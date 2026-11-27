@@ -350,6 +350,13 @@
 		freq = frequency
 		channel = null
 
+	var/city_radio = cyberpunk_uses_city_comms()
+	var/direct_radio = city_radio && is_cyberpunk_handheld_radio()
+	if(city_radio && !direct_radio && freq == FREQ_COMMON)
+		if(ismob(talking_movable))
+			to_chat(talking_movable, span_warning("В городе общий канал закрыт. Используйте рацию, служебный канал или Ситилинк."))
+		return
+
 	// Nearby active jammers prevent the message from transmitting
 	if(is_within_radio_jammer_range(src, freq)) // BANDASTATION EDIT - Jammer whitelisted channels: added `freq`
 		return
@@ -359,6 +366,18 @@
 
 	// Construct the signal
 	var/datum/signal/subspace/vocal/signal = new(src, freq, speaker, language, radio_message, spans, message_mods)
+
+	if(direct_radio)
+		var/turf/origin = get_turf(src)
+		if(origin)
+			signal.data["cyberpunk_direct_turf"] = origin
+			signal.data["frequency_name"] = "Рация"
+			signal.transmission_method = TRANSMISSION_RADIO
+			signal.levels = list(origin.z)
+			signal.broadcast()
+		else
+			qdel(speaker)
+		return
 
 	// Independent radios, on the CentCom frequency, reach all independent radios
 	if ((special_channels & RADIO_SPECIAL_CENTCOM) && (freq == FREQ_CENTCOM || freq == FREQ_STATUS_DISPLAYS))
@@ -429,6 +448,8 @@
 /// Checks if this radio can receive on the given frequency.
 /obj/item/radio/proc/can_receive(input_frequency, list/levels)
 	// deny checks
+	if(input_frequency == FREQ_COMMON && cyberpunk_uses_city_comms() && !is_cyberpunk_handheld_radio())
+		return FALSE
 	if (levels != RADIO_NO_Z_LEVEL_RESTRICTION)
 		var/turf/position = get_turf(src)
 		if(!position || !(position.z in levels))
@@ -492,6 +513,7 @@
 	data["minFrequency"] = freerange ? MIN_FREE_FREQ : MIN_FREQ
 	data["maxFrequency"] = freerange ? MAX_FREE_FREQ : MAX_FREQ
 	data["freqlock"] = freqlock != RADIO_FREQENCY_UNLOCKED
+	data["cityHeadset"] = istype(src, /obj/item/radio/headset) && cyberpunk_uses_city_comms()
 	data["channels"] = list()
 	for(var/channel in channels)
 		data["channels"][channel] = channels[channel] & FREQ_LISTENING
@@ -795,3 +817,6 @@
 	make_silly()
 
 #undef FREQ_LISTENING
+
+/obj/item/radio/proc/is_cyberpunk_handheld_radio()
+	return type == /obj/item/radio || istype(src, /obj/item/radio/off)

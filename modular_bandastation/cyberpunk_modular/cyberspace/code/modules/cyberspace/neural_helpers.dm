@@ -173,3 +173,252 @@
 	var/obj/machinery/engrammator/engrammator = new(get_turf(src))
 	engrammator.bind_body(src, src)
 	to_chat(src, span_notice("You create [engrammator]."))
+
+/proc/cyberpunk_uses_city_comms()
+	var/map_name = SSmapping?.current_map?.map_name
+	return map_name == "Bright City" || map_name == "Cyberpunk Test"
+
+/datum/mind
+	var/citylink_key
+	var/list/citylink_contacts
+	var/datum/weakref/citylink_peer
+	var/citylink_pending_until
+	var/citylink_incoming = FALSE
+	var/citylink_next_message = 0
+
+/datum/mind/proc/get_citylink_key()
+	if(!citylink_key)
+		citylink_key = uppertext(copytext(md5("citylink|[REF(src)]|[world.realtime]"), 1, 17))
+	return citylink_key
+
+/mob/living/carbon/proc/get_citylink_interface() as /obj/item/organ/cyberimp/brain/neural_interface
+	if(!cyberpunk_uses_city_comms() || !mind || stat != CONSCIOUS || !client || cyberdemon_implants_blocked())
+		return null
+	var/obj/item/organ/cyberimp/brain/neural_interface/neural = get_neural_interface()
+	return neural?.is_implant_functional() ? neural : null
+
+/datum/mind/proc/end_citylink_call(notify_peer = TRUE)
+	var/datum/mind/peer = citylink_peer?.resolve()
+	citylink_peer = null
+	citylink_pending_until = null
+	citylink_incoming = FALSE
+	if(peer?.citylink_peer?.resolve() == src)
+		peer.end_citylink_call(FALSE)
+		if(notify_peer && peer.current)
+			to_chat(peer.current, span_notice("Ситилинк: вызов завершён."))
+
+/datum/mind/proc/get_citylink_peer()
+	var/datum/mind/peer = citylink_peer?.resolve()
+	var/mob/living/carbon/peer_body = peer?.current
+	if(istype(peer_body) && peer_body.get_citylink_interface() && peer.citylink_peer?.resolve() == src)
+		if(!citylink_pending_until || world.time < citylink_pending_until)
+			return peer
+	if(citylink_peer)
+		end_citylink_call()
+	return null
+
+/datum/mind/proc/expire_citylink_call(deadline)
+	if(citylink_pending_until == deadline)
+		end_citylink_call()
+
+/datum/action/item_action/organ_action/citylink
+	name = "Ситилинк"
+	desc = "Контакты, личные вызовы и поиск по ключу."
+	button_icon = 'icons/hud/implants.dmi'
+	button_icon_state = "minimap"
+
+/datum/action/item_action/organ_action/citylink/IsAvailable(feedback = FALSE)
+	return cyberpunk_uses_city_comms() && ..()
+
+/datum/action/item_action/organ_action/citylink/do_effect(trigger_flags)
+	var/obj/item/organ/cyberimp/brain/neural_interface/neural = target
+	neural.ui_interact(owner)
+	return TRUE
+
+/obj/item/organ/cyberimp/brain/neural_interface/proc/citylink_examine(mob/living/carbon/person, mob/examiner, list/examine_list)
+	SIGNAL_HANDLER
+	var/mob/living/carbon/viewer = examiner
+	var/obj/item/organ/cyberimp/brain/neural_interface/their_link = istype(viewer) ? viewer.get_citylink_interface() : null
+	if(their_link && viewer != person && person.get_citylink_interface() == src && get_dist(viewer, person) <= 7)
+		examine_list += span_notice("Ситилинк: <a href='?src=[REF(their_link)];citylink_contact=[REF(person)]'>добавить контакт</a>.")
+
+/obj/item/organ/cyberimp/brain/neural_interface/Topic(href, href_list)
+	. = ..()
+	if(. || !href_list["citylink_contact"])
+		return
+	var/mob/living/carbon/viewer = usr
+	var/mob/living/carbon/person = locate(href_list["citylink_contact"])
+	if(!istype(viewer) || viewer.get_citylink_interface() != src || !istype(person) || person == viewer || !person.get_citylink_interface() || !(person in view(7, viewer)))
+		return
+	var/key = person.mind.get_citylink_key()
+	LAZYSET(viewer.mind.citylink_contacts, key, person.real_name)
+	to_chat(viewer, span_notice("Ситилинк: [person.real_name] добавлен в контакты."))
+	return TRUE
+
+/obj/item/organ/cyberimp/brain/neural_interface/ui_state(mob/user)
+	return GLOB.conscious_state
+
+/obj/item/organ/cyberimp/brain/neural_interface/ui_status(mob/user, datum/ui_state/state)
+	var/mob/living/carbon/subscriber = user
+	return istype(subscriber) && subscriber.get_citylink_interface() == src ? ..() : UI_CLOSE
+
+/obj/item/organ/cyberimp/brain/neural_interface/ui_interact(mob/user, datum/tgui/ui)
+	var/mob/living/carbon/subscriber = user
+	if(!istype(subscriber) || subscriber.get_citylink_interface() != src)
+		return
+	ui = SStgui.try_update_ui(user, src, ui)
+	if(!ui)
+		ui = new(user, src, "CyberpunkCitylink", "Ситилинк")
+		ui.open()
+
+/obj/item/organ/cyberimp/brain/neural_interface/proc/citylink_directory_group(datum/job/own_role, datum/job/contact_role)
+	if(!contact_role)
+		return null
+	var/corporation = contact_role.get_cyberpunk_corporation_id()
+	if(corporation && corporation == own_role?.get_cyberpunk_corporation_id())
+		return "Корпорация"
+	if(istype(contact_role, /datum/job/cyberpunk/government) || istype(contact_role, /datum/job/cyberpunk/councilor) || istype(contact_role, /datum/job/cyberpunk/police_officer))
+		return "Городские службы"
+	if(istype(contact_role, /datum/job/cyberpunk/city_worker))
+		return "Жители"
+	return null
+
+/obj/item/organ/cyberimp/brain/neural_interface/ui_data(mob/user)
+	var/mob/living/carbon/subscriber = user
+	if(!istype(subscriber) || subscriber.get_citylink_interface() != src)
+		return list()
+	var/datum/mind/account = subscriber.mind
+	var/datum/mind/peer = account.get_citylink_peer()
+	var/list/contacts = list()
+	var/list/contact_rows = list()
+	for(var/client/connection as anything in GLOB.clients)
+		var/mob/living/carbon/contact = connection.mob
+		if(!istype(contact) || contact == subscriber || !contact.get_citylink_interface())
+			continue
+		var/key = contact.mind.get_citylink_key()
+		var/listed = LAZYACCESS(account.citylink_contacts, key)
+		var/group = citylink_directory_group(account.assigned_role, contact.mind.assigned_role)
+		if(!listed && !group)
+			continue
+		contacts[key] = TRUE
+		contact_rows += list(list("key" = key, "name" = listed || contact.real_name, "group" = group || "Контакты", "online" = TRUE))
+	for(var/key in account.citylink_contacts)
+		if(!contacts[key])
+			contact_rows += list(list("key" = key, "name" = account.citylink_contacts[key], "group" = "Контакты", "online" = FALSE))
+	return list(
+		"ownKey" = account.get_citylink_key(),
+		"contacts" = contact_rows,
+		"peer" = peer?.current?.real_name,
+		"incoming" = !!account.citylink_incoming,
+		"ringing" = !!account.citylink_pending_until,
+	)
+
+/obj/item/organ/cyberimp/brain/neural_interface/proc/find_citylink_contact(key)
+	if(!istext(key) || length(key) != 16)
+		return null
+	for(var/client/connection as anything in GLOB.clients)
+		var/mob/living/carbon/contact = connection.mob
+		if(istype(contact) && contact.mind?.citylink_key == key && contact.get_citylink_interface())
+			return contact
+	return null
+
+/obj/item/organ/cyberimp/brain/neural_interface/ui_act(action, list/params, datum/tgui/ui)
+	. = ..()
+	if(.)
+		return
+	var/mob/living/carbon/subscriber = ui.user
+	if(!istype(subscriber) || subscriber.get_citylink_interface() != src)
+		return FALSE
+	var/datum/mind/account = subscriber.mind
+	var/datum/mind/peer = account.get_citylink_peer()
+	switch(action)
+		if("call", "locate")
+			var/entered_key = params["key"]
+			var/mob/living/carbon/contact = find_citylink_contact(istext(entered_key) ? uppertext(trim(entered_key)) : null)
+			if(!contact || contact == subscriber)
+				to_chat(subscriber, span_warning("Ситилинк: абонент недоступен."))
+				return TRUE
+			if(action == "locate")
+				var/turf/position = get_turf(contact)
+				if(position)
+					return_to_citylink_map(subscriber, contact, position)
+				return TRUE
+			var/datum/mind/recipient = contact.mind
+			if(peer || recipient.get_citylink_peer())
+				to_chat(subscriber, span_warning("Ситилинк: линия занята."))
+				return TRUE
+			var/deadline = world.time + 30 SECONDS
+			account.citylink_peer = WEAKREF(recipient)
+			account.citylink_pending_until = deadline
+			recipient.citylink_peer = WEAKREF(account)
+			recipient.citylink_pending_until = deadline
+			recipient.citylink_incoming = TRUE
+			addtimer(CALLBACK(account, TYPE_PROC_REF(/datum/mind, expire_citylink_call), deadline), 30 SECONDS)
+			to_chat(contact, span_notice("Ситилинк: входящий вызов от [subscriber.real_name]."))
+			var/obj/item/organ/cyberimp/brain/neural_interface/receiver = contact.get_citylink_interface()
+			receiver?.ui_interact(contact)
+			return TRUE
+		if("accept")
+			if(!peer || !account.citylink_incoming)
+				return FALSE
+			account.citylink_pending_until = null
+			peer.citylink_pending_until = null
+			account.citylink_incoming = FALSE
+			to_chat(peer.current, span_notice("Ситилинк: [subscriber.real_name] принял вызов."))
+			return TRUE
+		if("hangup")
+			account.end_citylink_call()
+			return TRUE
+		if("send")
+			if(!peer || account.citylink_pending_until || world.time < account.citylink_next_message || !istext(params["message"]))
+				return FALSE
+			var/message = trim(copytext_char(params["message"], 1, 257))
+			if(!length(message) || !subscriber.try_speak(message))
+				return FALSE
+			account.citylink_next_message = world.time + 1 SECONDS
+			var/formatted = span_notice("Ситилинк · [html_encode(subscriber.real_name)]: [html_encode(message)]")
+			to_chat(subscriber, formatted)
+			to_chat(peer.current, formatted)
+			subscriber.log_message("Ситилинк -> [peer.current]: [message]", LOG_TELECOMMS)
+			return TRUE
+
+/obj/item/organ/cyberimp/brain/neural_interface/proc/return_to_citylink_map(mob/living/carbon/subscriber, mob/living/carbon/contact, turf/position)
+	var/datum/cyberpunk_citylink_location/marker = new(subscriber, contact.real_name, position)
+	marker.ui_interact(subscriber)
+
+/datum/cyberpunk_citylink_location
+	var/datum/weakref/viewer
+	var/person_name
+	var/list/position
+	var/map_image
+
+/datum/cyberpunk_citylink_location/New(mob/living/carbon/subscriber, person, turf/target)
+	viewer = WEAKREF(subscriber)
+	person_name = person
+	position = cyberpunk_overmap_location(target)
+	if(is_station_level(target.z))
+		var/datum/minimap/city_map = get_minimap_for_z(target.z)
+		if(city_map?.base_map)
+			map_image = icon2base64(city_map.base_map)
+			position["mapX"] = target.x - city_map.min_x + 1
+			position["mapY"] = target.y - city_map.min_y + 1
+			position["sizeX"] = city_map.base_map.Width() / MINIMAP_PIXEL_MULTIPLIER
+			position["sizeY"] = city_map.base_map.Height() / MINIMAP_PIXEL_MULTIPLIER
+
+/datum/cyberpunk_citylink_location/ui_state(mob/user)
+	return GLOB.conscious_state
+
+/datum/cyberpunk_citylink_location/ui_interact(mob/user, datum/tgui/ui)
+	if(viewer?.resolve() != user)
+		return
+	ui = new(user, src, "CyberpunkCitylinkLocation", "Ситилинк — положение")
+	ui.open()
+	ui.set_autoupdate(FALSE)
+
+/datum/cyberpunk_citylink_location/ui_data(mob/user)
+	if(viewer?.resolve() == user)
+		return list("person" = person_name, "position" = position, "mapImage" = map_image)
+	return list()
+
+/datum/cyberpunk_citylink_location/ui_close(mob/user)
+	qdel(src)

@@ -354,13 +354,10 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	if(!length(cyberpunk_storyteller_event_packages))
 		cyberpunk_storyteller_event_packages = list(
 			build_cyberpunk_storyteller_event_package("aurora", "Aurora Caelus", "Aurora Caelus", 55, list("recovery", "city"), -4, 0, null, "city", "temporary", 12 MINUTES),
-			build_cyberpunk_storyteller_event_package("major_space_dust", "Major Space Dust", "Major Space Dust", 40, list("city", "security"), 6, 15 MINUTES, null, "city", "temporary", 14 MINUTES),
 			build_cyberpunk_storyteller_event_package("meteor_normal", "Meteor Wave: Normal", "Meteor Wave: Normal", 45, list("city", "security"), 12, 25 MINUTES, null, "city", "temporary", 18 MINUTES),
 			build_cyberpunk_storyteller_event_package("meteor_threatening", "Meteor Wave: Threatening", "Meteor Wave: Threatening", 55, list("escalation", "security"), 20, 35 MINUTES, null, "city", "temporary", 22 MINUTES),
 			build_cyberpunk_storyteller_event_package("meteor_catastrophic", "Meteor Wave: Catastrophic", "Meteor Wave: Catastrophic", 25, list("escalation"), 34, 45 MINUTES, null, "city", "temporary", 35 MINUTES),
 			build_cyberpunk_storyteller_event_package("ion_storm", "Ion Storm", "Ion Storm", 35, list("corporate", "security", "network"), 8, 10 MINUTES, null, "network", "temporary", 12 MINUTES),
-			build_cyberpunk_storyteller_event_package("communications_blackout", "Communications Blackout", "Communications Blackout", 35, list("corporate", "security", "network"), 10, 10 MINUTES, null, "network", "temporary", 14 MINUTES),
-			build_cyberpunk_storyteller_event_package("market_crash", "Market Crash", "Market Crash", 40, list("economy", "corporate"), 4, 0, null, "city", "instant", 18 MINUTES),
 			build_cyberpunk_storyteller_event_package("grid_check", "Grid Check", "Grid Check", 30, list("city", "recovery"), 3, 0, null, "city", "temporary", 12 MINUTES),
 			build_cyberpunk_storyteller_event_package("radiation_storm", "Radiation Storm", "Radiation Storm", 25, list("security", "escalation"), 18, 20 MINUTES, null, "city", "temporary", 24 MINUTES),
 			build_cyberpunk_storyteller_event_package("mass_hallucination", "Mass Hallucination", "Mass Hallucination", 30, list("city", "security"), 10, 10 MINUTES, null, "city", "temporary", 16 MINUTES),
@@ -385,10 +382,6 @@ SUBSYSTEM_DEF(cyberpunk_round)
 			build_cyberpunk_storyteller_native_package("npc_patrol", "District NPC Patrol Order", "npc_group_order", 35, list("city", "security"), 5, 15 MINUTES, null, "district", "temporary", 12 MINUTES),
 			build_cyberpunk_storyteller_native_package("npc_emergency_response", "District Emergency Response", "npc_emergency_response", 45, list("city", "security", "escalation"), 9, 20 MINUTES, null, "district", "temporary", 12 MINUTES),
 			build_cyberpunk_storyteller_native_package("npc_repair_crew", "District Repair Crew", "npc_repair_order", 40, list("city", "recovery", "economy"), -3, 0, null, "district", "temporary", 15 MINUTES),
-			build_cyberpunk_storyteller_native_package("npc_vendor_shift", "Street Vendor Shift", "npc_vendor_shift", 30, list("city", "social", "economy"), -1, 0, null, "district", "temporary", 20 MINUTES),
-			build_cyberpunk_storyteller_native_package("poi_scan", "Corporate Point of Interest", "point_of_interest", 40, list("corporate", "city"), 2, 10 MINUTES, null, "district", "instant", 10 MINUTES),
-			build_cyberpunk_storyteller_native_package("market_supply_shift", "World Supply Shift", "resource_market_shift", 35, list("economy", "contracts"), 3, 0, null, "city", "temporary", 18 MINUTES),
-			build_cyberpunk_storyteller_native_package("guest_hook", "Guest Role Hook", "guest_role_offer", 25, list("social", "city"), 4, 20 MINUTES, null, "city", "temporary", 20 MINUTES),
 		)
 	load_cyberpunk_storyteller_config_overrides()
 	if(!length(cyberpunk_storyteller_curve))

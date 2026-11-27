@@ -149,7 +149,7 @@
 	implant_flags = IMPLANT_NEURAL_INTERFACE
 	emp_stun_duration = 0
 	chromity_overheat = 0
-	actions_types = list(/datum/action/item_action/organ_action/use)
+	actions_types = list(/datum/action/item_action/organ_action/use, /datum/action/item_action/organ_action/citylink)
 	/// Legal key used by direct interfaces to bypass this neural implant's ice.
 	var/cryptographic_key
 	/// Configurable digital ice bound to this neural interface.
@@ -195,9 +195,12 @@
 		cryptographic_key = generate_neural_cryptokey()
 	receiver.corp_align = corp_manufacturer == "independent" ? null : corp_manufacturer
 	refresh_ice_model()
+	RegisterSignal(receiver, COMSIG_ATOM_EXAMINE, PROC_REF(citylink_examine))
 
 /obj/item/organ/cyberimp/brain/neural_interface/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
 	. = ..()
+	if(organ_owner)
+		UnregisterSignal(organ_owner, COMSIG_ATOM_EXAMINE)
 	if(organ_owner?.corp_align == corp_manufacturer)
 		organ_owner.corp_align = null
 

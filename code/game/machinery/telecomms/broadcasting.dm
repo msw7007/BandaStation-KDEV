@@ -129,6 +129,9 @@
 
 	// Assemble the list of radios
 	var/list/radios = list()
+	var/turf/direct_origin = data["cyberpunk_direct_turf"]
+	var/city_comms = cyberpunk_uses_city_comms()
+	var/datum/cyberpunk_overmap_sector/origin_sector = cyberpunk_overmap_sector_at(direct_origin)
 	switch (transmission_method)
 		if (TRANSMISSION_SUBSPACE)
 			// Reaches any radios on the levels
@@ -137,7 +140,7 @@
 				radios = all_radios_of_our_frequency.Copy()
 
 			for(var/obj/item/radio/subspace_radio in radios)
-				if(!subspace_radio.can_receive(frequency, signal_reaches_every_z_level))
+				if((city_comms && subspace_radio.is_cyberpunk_handheld_radio()) || !subspace_radio.can_receive(frequency, signal_reaches_every_z_level))
 					radios -= subspace_radio
 
 			// Syndicate radios can hear all well-known radio channels
@@ -150,8 +153,16 @@
 		if (TRANSMISSION_RADIO)
 			// Only radios not currently in subspace mode
 			for(var/obj/item/radio/non_subspace_radio in GLOB.all_radios["[frequency]"])
-				if(!non_subspace_radio.subspace_transmission && non_subspace_radio.can_receive(frequency, signal_reaches_every_z_level))
-					radios += non_subspace_radio
+				if(non_subspace_radio.subspace_transmission || !non_subspace_radio.can_receive(frequency, signal_reaches_every_z_level))
+					continue
+				if(direct_origin)
+					if(!non_subspace_radio.is_cyberpunk_handheld_radio() || !non_subspace_radio.get_listening() || !ismob(non_subspace_radio.loc) || get_dist(direct_origin, non_subspace_radio) > 40)
+						continue
+					if(cyberpunk_overmap_sector_at(get_turf(non_subspace_radio)) != origin_sector)
+						continue
+				else if(city_comms && non_subspace_radio.is_cyberpunk_handheld_radio())
+					continue
+				radios += non_subspace_radio
 
 		if (TRANSMISSION_SUPERSPACE)
 			// Only radios which are independent
@@ -163,11 +174,22 @@
 		called_radio.on_receive_message(data)
 	var/list/message_mods = data["mods"]
 	// From the list of radios, find all mobs who can hear those.
-	var/list/receive = get_hearers_in_radio_ranges(radios)
-	var/list/receive_radios = null
-
-	if(LAZYACCESS(message_mods, MODE_TTS_IDENTIFIER)) // only do this if we have a TTS identifier to save on perf
-		receive_radios = get_hearers_in_radio_ranges_track_radios(radios, frequency)
+	var/list/receive = list()
+	var/list/receive_radios
+	var/tts_id = LAZYACCESS(message_mods, MODE_TTS_IDENTIFIER)
+	if(direct_origin)
+		if(tts_id)
+			receive_radios = list()
+			receive_radios[TTS_GHOST_RADIO] = list()
+		for(var/obj/item/radio/handheld as anything in radios)
+			var/mob/listener = handheld.loc
+			receive |= listener
+			if(tts_id)
+				receive_radios[WEAKREF(handheld)] = filter_tts_listeners(list(WEAKREF(listener)), frequency)
+	else
+		receive = get_hearers_in_radio_ranges(radios)
+		if(tts_id)
+			receive_radios = get_hearers_in_radio_ranges_track_radios(radios, frequency)
 
 	// Add observers who have ghost radio enabled.
 	for(var/mob/dead/observer/ghost in GLOB.player_list)

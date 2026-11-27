@@ -4518,6 +4518,27 @@
 /turf/open/floor/asphalt,
 /area/cyberpunk/city/road)
 
+"jr" = (
+/obj/structure/cyberpunk_dungeon_entrance/metro/systems_test,
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+
+"js" = (
+/obj/structure/cyberpunk_overmap_gate/city,
+/turf/open/floor/asphalt,
+/area/cyberpunk/city/road)
+"jt" = (
+/obj/item/cyberpunk_overmap_beacon,
+/obj/item/cyberpunk_overmap_beacon,
+/obj/item/radio,
+/obj/item/radio,
+/turf/open/floor/asphalt,
+/area/cyberpunk/city/road)
+"ju" = (
+/obj/vehicle/sealed/car/cyberpunk/cargo_truck,
+/turf/open/floor/asphalt,
+/area/cyberpunk/city/road)
+
 (1,1,1) = {"
 aa
 aa
@@ -5814,7 +5835,7 @@ ab
 ab
 ab
 ab
-ab
+jr
 gQ
 ab
 gP
@@ -7078,7 +7099,7 @@ dO
 dE
 dG
 dG
-dG
+js
 dE
 "}
 (22,1,2) = {"
@@ -7120,7 +7141,7 @@ dP
 dE
 dG
 dG
-dG
+jt
 dE
 "}
 (23,1,2) = {"
@@ -7245,7 +7266,7 @@ dP
 dP
 dE
 dG
-dG
+ju
 dG
 dE
 "}
