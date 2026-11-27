@@ -92,13 +92,7 @@
 /mob/living/brain/update_mouse_pointer()
 	if (!client)
 		return
-	client.mouse_pointer_icon = initial(client.mouse_pointer_icon)
-	if(!container)
-		return
-	if (container.mecha)
-		var/obj/vehicle/sealed/mecha/M = container.mecha
-		if(M.mouse_pointer)
-			client.mouse_pointer_icon = M.mouse_pointer
+	client.mouse_pointer_icon = container?.mecha?.mouse_pointer || client.default_mouse_pointer_icon
 
 /mob/living/brain/proc/get_traumas()
 	. = list()

@@ -782,7 +782,7 @@ export function DataTab() {
           <CyberSectionHeader>Нейроинтерфейс</CyberSectionHeader>
           <CyberSelect
             icon="network-wired"
-            label="Производитель"
+            label="Имплант"
             value={String(value(data, 'corp_align') ?? 'none')}
             options={getChoiceOptions(serverData, 'corp_align')}
             onSelected={(newValue) => setPreference(act, 'corp_align', newValue)}

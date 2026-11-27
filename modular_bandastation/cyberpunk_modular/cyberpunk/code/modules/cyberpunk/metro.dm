@@ -254,17 +254,29 @@ SUBSYSTEM_DEF(cyberpunk_metro)
 /// Explicit rail edges are authoritative; a metro area alone is never a track.
 /obj/structure/fluff/tram_rail/cyberpunk
 	name = "metro rail"
+	icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/metro_rails.dmi'
+	icon_state = "track_3"
 	var/route_id = "main"
 	/// Cardinal exits; corners need two perpendicular exits.
 	var/rail_connections = NORTH | SOUTH
 
 /obj/structure/fluff/tram_rail/cyberpunk/Initialize(mapload)
 	. = ..()
+	update_appearance(UPDATE_ICON_STATE)
 	cyberpunk_metro_invalidate_route_path(route_id)
+
+/obj/structure/fluff/tram_rail/cyberpunk/update_icon_state()
+	. = ..()
+	icon_state = "track_[rail_connections & (NORTH | SOUTH | EAST | WEST)]"
 
 /obj/structure/fluff/tram_rail/cyberpunk/Destroy(force)
 	cyberpunk_metro_invalidate_route_path(route_id)
 	return ..()
+
+/// One rail of the paired tracks beneath the intercity train.
+/obj/structure/fluff/tram_rail/cyberpunk_arrival
+	icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/metro_rails.dmi'
+	icon_state = "arrival"
 
 /proc/cyberpunk_metro_rail_at(turf/track_turf, route_id)
 	if(!isopenturf(track_turf))

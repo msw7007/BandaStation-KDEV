@@ -197,7 +197,7 @@
 		return
 	UnregisterSignal(clicker, list(COMSIG_CLIENT_MOUSEDRAG, COMSIG_CLIENT_MOUSEUP))
 	clicker.mouse_override_icon = null
-	clicker.mouse_pointer_icon = null
+	clicker.mob?.update_mouse_pointer()
 
 #undef AUTOFIRE_MOUSEUP
 #undef AUTOFIRE_MOUSEDOWN

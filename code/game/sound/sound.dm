@@ -179,6 +179,11 @@
 	if(HAS_TRAIT(src, TRAIT_SOUND_DEBUGGED))
 		to_chat(src, span_admin("Max Range-[max_distance] Distance-[distance] Vol-[round(sound_to_use.volume, 0.01)] Sound-[sound_to_use.file]"))
 
+	if(turf_source && turf_source != get_turf(src) && ishuman(src))
+		var/mob/living/carbon/human/listener = src
+		if(istype(listener.dna?.species, /datum/species/resomi))
+			listener.cyberpunk_last_noise = turf_source
+			listener.cyberpunk_last_noise_time = world.time
 	SEND_SOUND(src, sound_to_use)
 	return TRUE
 

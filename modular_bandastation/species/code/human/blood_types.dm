@@ -17,3 +17,17 @@
 
 /obj/item/reagent_containers/blood/moth
 	blood_type = BLOOD_TYPE_MOTH
+
+/datum/blood_type/cp13_dwarf_beer
+	name = "Пиво"
+	color = "#c58b34"
+	reagent_type = /datum/reagent/blood/cp13_dwarf_beer
+	restoration_chem = /datum/reagent/consumable/ethanol/beer
+
+/datum/reagent/blood/cp13_dwarf_beer
+	name = "Дварфское пиво"
+	description = "Янтарная кровь дварфа, пригодная для переливания."
+	color = "#c58b34"
+
+/obj/item/reagent_containers/blood/cp13_dwarf_beer
+	blood_type = "Пиво"

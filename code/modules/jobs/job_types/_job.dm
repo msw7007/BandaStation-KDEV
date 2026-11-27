@@ -208,7 +208,9 @@
 
 	player_client?.prefs?.apply_character_role_setup_to_human(spawned_human, src)
 	var/list/configured_quirks = player_client?.prefs?.all_quirks
-	var/card_only = ("No Neural Interface" in configured_quirks)
+	var/card_only = player_client?.prefs?.cyberpunk_starts_without_neural_interface() || ("No Neural Interface" in configured_quirks)
+	if(card_only)
+		spawned_human.cyberpunk_remove_starting_neural_interface()
 	apply_cyberpunk_role_grants(spawned_human, card_only)
 
 	SEND_GLOBAL_SIGNAL(COMSIG_GLOB_JOB_AFTER_SPAWN, src, spawned, player_client)
@@ -422,6 +424,9 @@
 	title = "Council Member"
 	description = "City administration role: disputes, permits, funding, and public contracts."
 	config_tag = "CYBERPUNK_COUNCIL_MEMBER"
+	exp_requirements = 1200
+	exp_required_type = EXP_TYPE_CREW
+	exp_required_type_department = EXP_TYPE_CREW
 	total_positions = 4
 	spawn_positions = 4
 	department_for_prefs = /datum/job_department/captain
@@ -444,6 +449,9 @@
 	title = "Government Officer"
 	description = "Government authority with master city access and oversight over legal systems."
 	config_tag = "CYBERPUNK_GOVERNMENT_OFFICER"
+	exp_requirements = 1800
+	exp_required_type = EXP_TYPE_CREW
+	exp_required_type_department = EXP_TYPE_CREW
 	total_positions = 1
 	spawn_positions = 1
 	department_for_prefs = /datum/job_department/captain
@@ -631,6 +639,9 @@
 	title = "Corporate Representative"
 	description = "Corporate leadership role: contracts, staff direction, company profit, and negotiations."
 	config_tag = "CYBERPUNK_CORPORATE_REPRESENTATIVE"
+	exp_requirements = 1200
+	exp_required_type = EXP_TYPE_CREW
+	exp_required_type_department = EXP_TYPE_CREW
 	total_positions = 1
 	spawn_positions = 1
 	paycheck = PAYCHECK_COMMAND

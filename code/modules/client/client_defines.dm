@@ -105,6 +105,7 @@
 	var/account_age = -1
 
 	preload_rsc = PRELOAD_RSC
+	var/const/default_mouse_pointer_icon = 'icons/effects/mouse_pointers/cp13_default.dmi'
 
 	var/atom/movable/screen/click_catcher/void
 

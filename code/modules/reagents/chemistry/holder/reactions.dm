@@ -1,3 +1,11 @@
+/// Body chemistry resumes when the city NPC physically returns to a turf.
+/datum/reagents/proc/cyberpunk_has_suspended_owner()
+	if(!(flags & REAGENT_HOLDER_ALIVE))
+		return FALSE
+	var/obj/item/organ/stomach/stomach = my_atom
+	var/atom/body = istype(stomach) ? stomach.owner : my_atom
+	return istype(body?.loc, /obj/effect/cyberpunk_phantom_body)
+
 /**
  * Handle any reactions possible in this holder
  * Also UPDATES the reaction list
@@ -7,6 +15,9 @@
 		CRASH("[my_atom] is trying to handle reactions while being flagged for deletion. It presently has [length(reagent_list)] number of reactants in it. If that is over 0 then something terrible happened.")
 
 	if(!length(reagent_list))//The liver is calling this method a lot, and is often empty of reagents so it's pointless busywork. It should be an easy fix, but I'm nervous about touching things beyond scope. Also since everything is so handle_reactions() trigger happy it might be a good idea having this check anyways.
+		return FALSE
+
+	if(cyberpunk_has_suspended_owner())
 		return FALSE
 
 	if(flags & NO_REACT)
@@ -119,6 +130,8 @@
 * * seconds_per_tick - the time between each time step
 */
 /datum/reagents/process(seconds_per_tick)
+	if(cyberpunk_has_suspended_owner())
+		return
 	if(!is_reacting)
 		force_stop_reacting()
 		stack_trace("[src] | [my_atom] was forced to stop reacting. This might be unintentional.")

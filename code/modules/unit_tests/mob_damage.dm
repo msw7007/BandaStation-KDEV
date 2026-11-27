@@ -615,3 +615,35 @@
 	dummy_two.adjust_tox_loss(75)
 	var/datum/status_effect/tox_effect_two = dummy_two.has_status_effect(/datum/status_effect/tox_vomit)
 	TEST_ASSERT_NOTNULL(tox_effect_two, "Dummy didn't get tox_vomit status effect at [dummy_two.get_tox_loss()] toxin damage (METHOD: ADJUST)!")
+
+/datum/unit_test/cyberpunk_phantom_tox_vomit
+	var/vomit_count = 0
+
+/datum/unit_test/cyberpunk_phantom_tox_vomit/proc/on_vomit()
+	SIGNAL_HANDLER
+	vomit_count++
+
+/datum/unit_test/cyberpunk_phantom_tox_vomit/Run()
+	var/mob/living/carbon/human/body = allocate(/mob/living/carbon/human/consistent, run_loc_floor_bottom_left)
+	var/obj/effect/cyberpunk_phantom_body/proxy = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	body.set_nutrition(NUTRITION_LEVEL_FED, forced = TRUE)
+	body.set_tox_loss(75)
+	var/datum/status_effect/tox_vomit/effect = body.has_status_effect(/datum/status_effect/tox_vomit)
+	TEST_ASSERT_NOTNULL(effect, "The pawn must have an existing toxin nausea effect.")
+	RegisterSignal(body, COMSIG_CARBON_VOMITED, PROC_REF(on_vomit))
+	body.forceMove(proxy)
+
+	// At this elapsed time the nausea roll is deterministic under BYOND's float precision.
+	for(var/index in 1 to 50)
+		effect.tick(600)
+	TEST_ASSERT_EQUAL(vomit_count, 0, "Toxin nausea must not emit a physical vomit event in a phantom.")
+	TEST_ASSERT_EQUAL(body.nutrition, NUTRITION_LEVEL_FED, "Toxin nausea must not spend nutrition in a phantom.")
+	TEST_ASSERT_EQUAL(body.has_status_effect(/datum/status_effect/tox_vomit), effect, "Nausea must stay pending while the pawn is poisoned.")
+
+	body.forceMove(run_loc_floor_bottom_left)
+	for(var/index in 1 to 49)
+		effect.tick(600)
+	TEST_ASSERT_EQUAL(vomit_count, 0, "The nausea counter must not accrue hidden ticks.")
+	effect.tick(600)
+	TEST_ASSERT_EQUAL(vomit_count, 1, "Toxin nausea must resume once the pawn returns to a turf.")
+	UnregisterSignal(body, COMSIG_CARBON_VOMITED)

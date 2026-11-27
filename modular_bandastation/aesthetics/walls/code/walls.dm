@@ -133,4 +133,19 @@
 /turf/closed/wall/cyberpunk/interior
 	name = "city interior wall"
 
+/turf/closed/wall/cyberpunk/wood
+	name = "деревянная стена"
+	desc = "Стена из тёмных деревянных панелей."
+	icon = 'modular_bandastation/aesthetics/walls/icons/32x40city_wood.dmi'
+
+/turf/closed/wall/cyberpunk/stone
+	name = "каменная стена"
+	desc = "Стена из светлых каменных блоков."
+	icon = 'modular_bandastation/aesthetics/walls/icons/32x40city_stone.dmi'
+
+/turf/closed/wall/cyberpunk/panel
+	name = "панельная стена"
+	desc = "Городская стена с гладкой облицовкой."
+	icon = 'modular_bandastation/aesthetics/walls/icons/32x40city_panel.dmi'
+
 #undef CYBERPUNK_WALL_CONTINUATION_MASKS

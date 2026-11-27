@@ -432,6 +432,12 @@ GLOBAL_LIST_EMPTY(features_by_species)
 	if(regenerate_icons)
 		human_who_gained_species.regenerate_icons()
 
+	if(!human_who_gained_species.visual_only_organs)
+		for(var/action_type in cyberpunk_species_actions)
+			var/datum/action/species_action = new action_type()
+			species_action.Grant(human_who_gained_species)
+			LAZYADD(cyberpunk_granted_species_actions, species_action)
+
 	SEND_SIGNAL(human_who_gained_species, COMSIG_SPECIES_GAIN, src, old_species)
 
 	properly_gained = TRUE
@@ -488,6 +494,9 @@ GLOBAL_LIST_EMPTY(features_by_species)
 	for(var/language in losing_holder.blocked_understanding)
 		human.remove_blocked_language(language, UNDERSTOOD_LANGUAGE, LANGUAGE_SPECIES)
 
+	if(cyberpunk_granted_species_actions)
+		QDEL_LIST(cyberpunk_granted_species_actions)
+		cyberpunk_granted_species_actions = null
 	SEND_SIGNAL(human, COMSIG_SPECIES_LOSS, src)
 
 	human.living_flags &= ~STOP_OVERLAY_UPDATE_BODY_PARTS

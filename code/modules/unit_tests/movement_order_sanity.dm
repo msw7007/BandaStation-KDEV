@@ -183,3 +183,29 @@
 	shipment.process(1)
 	TEST_ASSERT_EQUAL(shipment.status, "failed", "Stolen queued cargo must invalidate dispatch.")
 	TEST_ASSERT_EQUAL(cargo.loc, thief, "A queue must never reclaim stolen cargo by teleportation.")
+
+/datum/unit_test/cyberpunk_test_logistics_custody/Run()
+	var/obj/effect/landmark/cyberpunk_test_logistics/mule/route = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/obj/vehicle/ridden/cyberpunk/cargo/logistics_test/mule = allocate(__IMPLIED_TYPE__, run_loc_floor_top_right)
+	var/obj/structure/closet/crate/cyberpunk_logistics_test/cargo = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	route.courier_ref = WEAKREF(mule)
+	route.cargo_ref = WEAKREF(cargo)
+	route.in_transit = TRUE
+	mule.cyberpunk_route_corporation_id = null
+	mule.test_route = WEAKREF(route)
+	mule.mule_dropoff_turf = run_loc_floor_top_right
+	mule.mule_cargo = list(cargo)
+
+	mule.cyberpunk_mule_unload_cargo()
+	TEST_ASSERT(!route.delivered, "Arriving without test cargo must not advance the route.")
+	TEST_ASSERT_EQUAL(cargo.loc, run_loc_floor_bottom_left, "Missing test cargo must not jump to the drop-off.")
+
+	cargo.forceMove(mule)
+	mule.mule_cargo = list(cargo)
+	mule.cyberpunk_mule_unload_cargo()
+	TEST_ASSERT(route.delivered, "The route should advance after physical unloading.")
+	TEST_ASSERT_EQUAL(route.next_stop, 2, "The next stop should be scheduled after unloading.")
+	TEST_ASSERT_EQUAL(cargo.loc, run_loc_floor_top_right, "The container should be physically dropped off.")
+	mule.mule_state = "despawn"
+	mule.process(1)
+	TEST_ASSERT(!QDELETED(mule) && !mule.mule_state, "A test mule should park for reuse at the end of delivery.")

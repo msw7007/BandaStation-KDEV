@@ -32,7 +32,7 @@
 			losebreath += seconds_per_tick
 
 /mob/living/carbon/proc/has_underwater_breathing()
-	if(internal || external)
+	if(HAS_TRAIT(src, TRAIT_NODROWN) || internal || external)
 		return TRUE
 	var/obj/item/clothing/mask/M = wear_mask
 	if(istype(M) && (M.clothing_flags & BREATHES_UNDERWATER))

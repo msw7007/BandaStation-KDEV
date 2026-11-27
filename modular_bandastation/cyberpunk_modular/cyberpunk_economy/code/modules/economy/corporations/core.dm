@@ -635,19 +635,22 @@
 		if(level < edict_level || active_edicts["[edict_level]"])
 			return FALSE
 		active_edicts["[edict_level]"] = edict_id
-		for(var/vendor_key in vendor_registry)
-			var/datum/weakref/vendor_ref = vendor_registry[vendor_key]
-			var/obj/machinery/vending/vendor = vendor_ref?.resolve()
-			if(!vendor)
-				continue
-			vendor.sync_cyberpunk_energy_stock()
-			vendor.sync_cyberpunk_subscription_stock()
-			vendor.cyberpunk_next_sale_rotation = min(vendor.cyberpunk_next_sale_rotation, world.time + vendor.get_cyberpunk_corporate_supply_interval())
-			vendor.update_static_data_for_all_viewers()
+		refresh_cyberpunk_edict_vendors()
 		var/edict_name = edict["name"]
 		add_history("activated level [edict_level] edict: [edict_name]")
 		return TRUE
 	return FALSE
+
+/datum/cyberpunk_corporation/proc/refresh_cyberpunk_edict_vendors()
+	for(var/vendor_key in vendor_registry)
+		var/datum/weakref/vendor_ref = vendor_registry[vendor_key]
+		var/obj/machinery/vending/vendor = vendor_ref?.resolve()
+		if(!vendor)
+			continue
+		vendor.sync_cyberpunk_energy_stock()
+		vendor.sync_cyberpunk_subscription_stock()
+		vendor.cyberpunk_next_sale_rotation = min(vendor.cyberpunk_next_sale_rotation, world.time + vendor.get_cyberpunk_corporate_supply_interval())
+		vendor.update_static_data_for_all_viewers()
 
 /datum/cyberpunk_corporation/proc/has_edict(edict_id)
 	for(var/level_key in active_edicts)

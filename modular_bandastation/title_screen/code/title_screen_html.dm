@@ -9,6 +9,7 @@
 	var/player_name = player.client.prefs.read_preference(/datum/preference/name/real_name)
 	var/screen_image_url = SSassets.transport.get_asset_url(asset_cache_item = screen_image)
 	var/loading_percentage = CLAMP01(SStitle.subsystems_loaded / SStitle.subsystems_total) * 100
+	var/terminal_layout = styles != 'modular_bandastation/title_screen/html/title_screen_old.css'
 
 	return {"
 		<!DOCTYPE html>
@@ -26,7 +27,7 @@
 					[styles ? file2text(styles) : ""]
 				</style>
 			</head>
-			<body>
+			<body class="[terminal_layout ? "lobby-terminal" : ""]">
 				<input type="checkbox" id="hide_menu">
 				<img id="screen_blur" class="bg bg-blur" src="[screen_image_url]" alt="Загрузка..." onerror="fixImage()">
 				<img id="screen_image" class="bg" src="[screen_image_url]" alt="Загрузка..." onerror="fixImage()">
@@ -35,7 +36,8 @@
 					<div class="lobby_container">
 						<div class="lobby-name">
 							<label class="lobby_element lobby-collapse" for="hide_menu"></label>
-							<span id="character_name" data-loading="[SStitle.subsystem_loading]" data-name="[player_name]"></span>
+							<img id="cp13_title_logo" src="[SSassets.transport.get_asset_url("cp13_title_logo.png")]" width="128" height="32" alt="Cyberpunk">
+							<span id="character_name" data-loading="[html_encode(SStitle.subsystem_loading)]" data-name="[html_encode(player_name)]"></span>
 							<div id="logo" data-loaded="[round(loading_percentage)]%">
 								<img src="[SSassets.transport.get_asset_url("ss220_logo.png")]">
 							</div>
@@ -48,13 +50,15 @@
 									[discord_linked ? create_trait_buttons(player) : ""]
 								</div>
 							"}]
-							<div id="lobby_admin" class="[check_rights_for(viewer, R_ADMIN|R_DEBUG) ? "" : "hidden"]">
-								<hr>
-								[create_button(player, "start_now", "Запустить раунд", enabled = SSticker && SSticker.current_state <= GAME_STATE_PREGAME)]
-								[create_button(player, "delay", "Отложить начало раунда", enabled = SSticker && SSticker.current_state <= GAME_STATE_PREGAME)]
-								[create_button(player, "notice", "Оставить уведомление")]
-								[create_button(player, "picture", "Сменить фон")]
-							</div>
+							<details id="lobby_admin" class="[check_rights_for(viewer, R_ADMIN|R_DEBUG) ? "" : "hidden"]">
+								<summary>Администрирование</summary>
+								<div class="lobby_admin_actions">
+									[create_button(player, "start_now", "Запустить раунд", enabled = SSticker && SSticker.current_state <= GAME_STATE_PREGAME)]
+									[create_button(player, "delay", "Отложить начало", enabled = SSticker && SSticker.current_state <= GAME_STATE_PREGAME)]
+									[create_button(player, "notice", "Оставить уведомление")]
+									[create_button(player, "picture", "Сменить фон")]
+								</div>
+							</details>
 						</div>
 					</div>
 					<div class="lobby_buttons-end">
@@ -75,9 +79,12 @@
 		</html>
 	"}
 
-/datum/title_screen/proc/create_button(user, href, text, tooltip, tooltip_position = "right", advanced_classes, enabled = TRUE)
+/datum/title_screen/proc/create_button(user, href, text, tooltip, tooltip_position = "right", advanced_classes, enabled = TRUE, pressed, accessible_label)
+	var/link_attributes = enabled ? "href='byond://?src=[REF(user)];[href]=1'" : "aria-disabled='true' role='link'"
+	var/pressed_attribute = isnull(pressed) ? "" : "role='button' aria-pressed='[pressed ? "true" : "false"]'"
+	var/label = accessible_label || (isnull(text) ? tooltip : null)
 	return {"
-		<a class="lobby_element lobby-[href] [!enabled ? "disabled" : ""] [advanced_classes]" href='byond://?src=[REF(user)];[href]=1'>
+		<a class="lobby_element lobby-[href] [!enabled ? "disabled" : ""] [advanced_classes]" [link_attributes] [pressed_attribute] [label ? "aria-label='[html_encode(label)]'" : ""]>
 			<span class="lobby-text">[text]</span>
 			[tooltip ? {"
 			<div class="lobby-tooltip" data-position="[tooltip_position]">
@@ -90,7 +97,8 @@
 	var/list/html = list()
 	if(discord_linked && !player.client.interviewee)
 		if(!SSticker || SSticker.current_state <= GAME_STATE_PREGAME)
-			html += create_button(player, "toggle_ready", "Готов", advanced_classes = "[player.ready == PLAYER_READY_TO_PLAY ? "good" : "bad"] checkbox")
+			var/is_ready = player.ready == PLAYER_READY_TO_PLAY
+			html += create_button(player, "toggle_ready", is_ready ? "Готов к раунду" : "Готов", advanced_classes = "[is_ready ? "good" : "bad"] checkbox", pressed = is_ready)
 			html += create_public_traits(player)
 		else
 			html += create_button(player, "late_join", "Присоединиться")
@@ -99,9 +107,10 @@
 		html += create_button(player, "observe", "Наблюдать")
 		html += {"
 			[create_button(player, "manifest", "Манифест персонала")]
-			<hr>
-			[create_button(player, "character_setup", "Настройка персонажа")]
-			[create_button(player, "settings", "Настройки игры")]
+			<div class="lobby_settings" role="group" aria-label="Настройки">
+				[create_button(player, "character_setup", "Персонаж", accessible_label = "Настройка персонажа")]
+				[create_button(player, "settings", "Игра", accessible_label = "Настройки игры")]
+			</div>
 		"}
 		return html.Join()
 

@@ -58,6 +58,9 @@
 #define CP13_HUD_INVENTORY 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/hud/cp13/inventory_32x32.dmi'
 #define CP13_HUD_ACTION_FRAME 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/hud/cp13/frames_24x16.dmi'
 #define CP13_HUD_STATUS_CARDS 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/hud/cp13/frames_24x32.dmi'
+#define CP13_HUD_DOLL 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/hud/cp13/health_doll_height48_width32.dmi'
+#define CP13_HUD_DOLL_LOCATION "EAST-1:0,SOUTH:5"
+#define CP13_HUD_MOOD_LOCATION "EAST-1:0,SOUTH+2:14"
 #define CP13_HUD_CARD_WIDTH 24
 #define CP13_HUD_CARD_GAP 2
 #define CP13_HUD_STATUS_LIMIT 8
@@ -71,6 +74,7 @@
 /atom/movable/screen
 	var/cp13_frame_file
 	var/cp13_frame_state
+	var/cp13_frame_shape
 	var/cp13_frame_hovered = FALSE
 	var/atom/movable/screen/cp13_button_frame/cp13_frame
 
@@ -119,6 +123,8 @@
 	var/state = cp13_frame_state
 	if(cp13_frame_hovered && (state in list("idle", "outline", "grid")))
 		state = "hover"
+	if(cp13_frame_shape)
+		state = "[cp13_frame_shape]_[state]"
 	if(isnull(icon))
 		QDEL_NULL(cp13_frame)
 		underlays = list(mutable_appearance(cp13_frame_file, state, appearance_flags = APPEARANCE_UI))
@@ -168,29 +174,41 @@
 		new_object = /atom/movable/screen/combattoggle/cp13
 	else if(hud_key == HUD_MOB_MEMORIES)
 		new_object = /atom/movable/screen/memories/cp13
+	else if(hud_key == HUD_MOB_ZONE_SELECTOR)
+		new_object = /atom/movable/screen/zone_sel/cp13
+		ui_icon = null
+	else if(hud_key == HUD_MOB_HEALTHDOLL)
+		new_object = /atom/movable/screen/healthdoll/cp13
 	// Publish only after the glyph and its frame have both been registered.
 	. = ..(new_object, hud_key, group_key, ui_icon, ui_loc, FALSE)
 	var/atom/movable/screen/button = .
 	switch(hud_key)
 		if(HUD_MOB_LANGUAGE_MENU)
+			button.cp13_frame_shape = "cut_top_right"
 			button.cp13_set_art(CP13_HUD_GLYPHS, "language")
 			button.screen_loc = "EAST:10,SOUTH+2:21"
 		if(HUD_MOB_CRAFTING_MENU)
+			button.cp13_frame_shape = "square"
 			button.cp13_set_art(CP13_HUD_GLYPHS, "craft")
 			button.screen_loc = "EAST:10,SOUTH+2:5"
 		if(HUD_MOB_NAVIGATE_MENU)
+			button.cp13_frame_shape = "square"
 			button.cp13_set_art(CP13_HUD_GLYPHS, "navigate")
 			button.screen_loc = "EAST:10,SOUTH:21"
 		if(HUD_MOB_AREA_CREATOR)
+			button.cp13_frame_shape = "cut_bottom_right"
 			button.cp13_set_art(CP13_HUD_GLYPHS, "area_create")
 			button.screen_loc = "EAST:10,SOUTH:5"
 		if(HUD_MOB_THROW)
+			button.cp13_frame_shape = "square"
 			button.cp13_set_art(CP13_HUD_GLYPHS, mymob.throw_mode ? "act_throw_on" : "act_throw")
 		if(HUD_MOB_FLOOR_CHANGER)
 			button.cp13_set_art(CP13_HUD_FLOOR, "floor_change_v", CP13_HUD_STATUS, "split")
 		if(HUD_MOB_MEMORIES)
+			button.cp13_frame_shape = "square"
 			button.cp13_set_art(CP13_HUD_GLYPHS, "memories")
 		if(HUD_MOB_RESIST)
+			button.cp13_frame_shape = "cut_top_right"
 			button.cp13_set_art(CP13_HUD_GLYPHS, "resist")
 		if(HUD_MOB_SLEEP)
 			button.cp13_set_art(CP13_HUD_GLYPHS, "sleep")
@@ -199,11 +217,13 @@
 		if(HUD_MOB_MOVE_INTENT, HUD_MOB_REST)
 			button.update_appearance()
 		if(HUD_MOB_MOOD)
-			button.screen_loc = "EAST:2,SOUTH+3:5"
+			button.screen_loc = CP13_HUD_MOOD_LOCATION
 		if(HUD_MOB_INTENTS)
 			button.update_appearance()
 	if(button.cp13_frame_file)
 		button.cp13_refresh_frame()
+	if(button.mouse_over_pointer == MOUSE_HAND_POINTER)
+		button.mouse_over_pointer = 'icons/effects/mouse_pointers/examine_pointer.dmi'
 	if(update_screen)
 		show_hud(hud_version)
 
@@ -217,38 +237,264 @@
 	add_screen_object(/atom/movable/screen/cp13_emotes, "cp13_emotes", HUD_GROUP_STATIC)
 	add_screen_object(/atom/movable/screen/cp13_underwear, "cp13_underwear", HUD_GROUP_TOGGLEABLE_INVENTORY)
 	add_screen_object(/atom/movable/screen/cp13_accessories, "cp13_accessories", HUD_GROUP_TOGGLEABLE_INVENTORY)
-	add_screen_object(/atom/movable/screen/cp13_vitals, "cp13_vitals", HUD_GROUP_INFO)
+	remove_screen_object(HUD_MOB_STAMINA, update = FALSE)
+	add_screen_object(/atom/movable/screen/cp13_vital_meter/health, "cp13_health_meter", HUD_GROUP_INFO)
+	add_screen_object(/atom/movable/screen/cp13_vital_meter/stamina, "cp13_stamina_meter", HUD_GROUP_INFO)
+	add_screen_object(/atom/movable/screen/cp13_vital_meter/experience, "cp13_experience_meter", HUD_GROUP_INFO)
 	cp13_position_controls()
+	cp13_update_health_meter()
+	cp13_update_stamina_meter()
 	cp13_update_vitals()
+
+/datum/hud/human/proc/cp13_update_health_meter()
+	var/mob/living/carbon/human/owner = mymob
+	var/atom/movable/screen/cp13_vital_meter/health/meter = screen_objects["cp13_health_meter"]
+	if(!istype(owner) || QDELETED(meter))
+		return
+	var/health_value = owner.stat == DEAD ? 0 : owner.health
+	if(owner.stat != DEAD)
+		var/datum/status_effect/grouped/screwy_hud/strongest_override
+		for(var/datum/status_effect/grouped/screwy_hud/distortion in owner.status_effects)
+			if(!strongest_override || distortion.priority > strongest_override.priority)
+				strongest_override = distortion
+		if(strongest_override)
+			health_value = strongest_override.override_icon == "health0" ? owner.maxHealth : 0
+	meter.set_meter(health_value, owner.maxHealth)
+
+/datum/hud/human/proc/cp13_update_stamina_meter()
+	var/mob/living/carbon/human/owner = mymob
+	var/atom/movable/screen/cp13_vital_meter/meter = screen_objects["cp13_stamina_meter"]
+	if(istype(owner) && !QDELETED(meter))
+		meter.set_meter(owner.stat == DEAD ? 0 : owner.stamina, owner.max_stamina)
+
+/mob/living/carbon/human/update_stamina_hud(shown_stamina_loss)
+	. = ..()
+	var/datum/hud/human/human_hud = hud_used
+	if(istype(human_hud))
+		human_hud.cp13_update_stamina_meter()
 
 /datum/hud/human/proc/cp13_update_vitals()
 	var/mob/living/carbon/human/owner = mymob
-	var/atom/movable/screen/cp13_vitals/vitals = screen_objects["cp13_vitals"]
-	if(!istype(owner) || QDELETED(vitals))
+	var/atom/movable/screen/cp13_vital_meter/experience/experience = screen_objects["cp13_experience_meter"]
+	if(!istype(owner) || QDELETED(experience))
 		return
-	if(owner.stat == DEAD)
-		vitals.maptext = null
-		return
+	var/show_experience = owner.stat != DEAD && owner.mind && owner.has_neural_implant()
+	experience.screen_loc = show_experience ? initial(experience.screen_loc) : null
+	if(show_experience)
+		experience.set_meter(owner.mind.unconverted_general_experience, ATTRIBUTE_LEVEL_POINT_EXPERIENCE)
 
-	var/hydration_color = owner.has_thirst() ? "#f0b45e" : "#a4c4cb"
-	var/rest_color = owner.has_sleepiness() ? "#f0b45e" : "#a4c4cb"
-	var/overheat_limit = round(owner.get_effective_chromity(), 0.1)
-	var/heat_color = owner.chromity_overheat > overheat_limit ? "#ff7979" : "#a4c4cb"
-	var/html = MAPTEXT("<div style='background-color:#111921;font-size:8px;padding:2px 4px'>\
-		<span style='color:[hydration_color]'>Вода [round(owner.hydration)]</span><br>\
-		<span style='color:[rest_color]'>Отдых [round(owner.tireness)]</span><br>\
-		<span style='color:#a4c4cb'>Запас сил [round(owner.energy_pool)]/[round(owner.max_energy_pool)]</span><br>\
-		<span style='color:[heat_color]'>Нагрев [round(owner.chromity_overheat, 0.1)]/[overheat_limit]</span></div>")
-	if(vitals.maptext != html)
-		vitals.maptext = html
-
-/atom/movable/screen/cp13_vitals
-	name = "Показатели организма"
-	icon = null
-	screen_loc = "EAST-3:4,SOUTH+4:0"
-	maptext_width = 104
-	maptext_height = 48
+/atom/movable/screen/cp13_vital_meter
+	icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/hud/cp13/vital_meters_56x16.dmi'
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+	var/meter_kind
+	var/meter_percent = 0
+	var/show_readout = FALSE
+
+/atom/movable/screen/cp13_vital_meter/proc/set_meter(value, maximum)
+	var/percent = maximum > 0 ? clamp(round(value / maximum * 100), 0, 100) : 0
+	if(meter_percent == percent)
+		return
+	meter_percent = percent
+	refresh_meter_icon()
+
+/atom/movable/screen/cp13_vital_meter/proc/refresh_meter_icon()
+	icon_state = "[meter_kind]_[meter_percent][show_readout ? "_hover" : ""]"
+
+/atom/movable/screen/cp13_vital_meter/health
+	name = "Здоровье"
+	meter_kind = "health"
+	icon_state = "health_0"
+	screen_loc = "EAST-2:8,SOUTH+1:29"
+	mouse_opacity = MOUSE_OPACITY_ICON
+
+/atom/movable/screen/cp13_vital_meter/health/MouseEntered(location, control, params)
+	. = ..()
+	if(usr == get_mob())
+		show_readout = TRUE
+		refresh_meter_icon()
+
+/atom/movable/screen/cp13_vital_meter/health/MouseExited(location, control, params)
+	. = ..()
+	if(show_readout)
+		show_readout = FALSE
+		refresh_meter_icon()
+
+/atom/movable/screen/cp13_vital_meter/stamina
+	name = "Выносливость"
+	meter_kind = "stamina"
+	icon_state = "stamina_0"
+	screen_loc = "EAST-2:8,SOUTH+1:20"
+	mouse_opacity = MOUSE_OPACITY_ICON
+
+/atom/movable/screen/cp13_vital_meter/stamina/MouseEntered(location, control, params)
+	. = ..()
+	var/mob/living/carbon/human/owner = get_mob()
+	if(!istype(owner) || usr != owner)
+		return
+	var/stamina = owner.stat == DEAD ? 0 : round(owner.stamina)
+	openToolTip(owner, src, params, title = "[name] [stamina]/[round(owner.max_stamina)]", content = {"
+		Запас сил [round(owner.energy_pool)]/[round(owner.max_energy_pool)]<br>
+		Вода [round(owner.hydration)] · Отдых [round(owner.tireness)]<br>
+		Нагрев [round(owner.chromity_overheat, 0.1)]/[round(owner.get_effective_chromity(), 0.1)]
+	"})
+
+/atom/movable/screen/cp13_vital_meter/stamina/MouseExited(location, control, params)
+	. = ..()
+	if(usr == get_mob())
+		closeToolTip(usr)
+
+/atom/movable/screen/cp13_vital_meter/experience
+	name = "Опыт"
+	meter_kind = "experience"
+	icon_state = "experience_0"
+	// The three tracks are centered above the doll and retain two-pixel gaps.
+	screen_loc = "EAST-2:8,SOUTH+2:4"
+
+// These two native HUD entries share one drawing and retain their separate update hooks.
+/atom/movable/screen/zone_sel/cp13
+	name = "Состояние тела и выбор цели"
+	desc = "ЛКМ выбирает зону. ПКМ осматривает свои раны."
+	icon = CP13_HUD_DOLL
+	icon_state = "silhouette"
+	overlay_icon = CP13_HUD_DOLL
+	selected_overlay_plane = ABOVE_HUD_PLANE
+	screen_loc = CP13_HUD_DOLL_LOCATION
+	mouse_opacity = MOUSE_OPACITY_ICON
+	layer = 2
+	var/hovered_aim_zone
+
+/atom/movable/screen/zone_sel/cp13/Click(location, control, params)
+	var/mob/living/carbon/owner = get_mob()
+	if(!istype(owner) || owner != usr)
+		return
+	var/list/modifiers = params2list(params)
+	if(LAZYACCESS(modifiers, RIGHT_CLICK))
+		owner.check_self_for_injuries()
+		return TRUE
+	return ..()
+
+/atom/movable/screen/zone_sel/cp13/MouseMove(location, control, params)
+	var/client/owner_client = usr?.client
+	if(!owner_client || usr != get_mob())
+		return
+	var/list/pointer = params2list(params)
+	var/zone = get_zone_at(text2num(LAZYACCESS(pointer, ICON_X)), text2num(LAZYACCESS(pointer, ICON_Y)))
+	if(hovered_aim_zone == zone)
+		return
+	hovered_aim_zone = zone
+	SSmouse_entered.hovers[owner_client] = src
+
+/atom/movable/screen/zone_sel/cp13/MouseExited(location, control, params)
+	if(usr == get_mob())
+		hovered_aim_zone = null
+	return ..()
+
+/atom/movable/screen/zone_sel/cp13/get_tip_name()
+	if(hovered_aim_zone == BODY_ZONE_PRECISE_ABDOMEN)
+		return "живот"
+	if(hovered_aim_zone)
+		return ru_parse_zone(hovered_aim_zone)
+	return ..()
+
+/atom/movable/screen/zone_sel/cp13/get_zone_at(icon_x, icon_y)
+	if(icon_x < 1 || icon_x > 32 || icon_y < 1 || icon_y > 48)
+		return null
+	var/static/icon/hit_mask = icon(CP13_HUD_DOLL, "hit_mask")
+	var/static/list/zones_by_color = list(
+		"#110101" = BODY_ZONE_HEAD,
+		"#110102" = BODY_ZONE_CHEST,
+		"#110103" = BODY_ZONE_L_ARM,
+		"#110104" = BODY_ZONE_R_ARM,
+		"#110105" = BODY_ZONE_L_LEG,
+		"#110106" = BODY_ZONE_R_LEG,
+		"#110107" = BODY_ZONE_PRECISE_NECK,
+		"#110108" = BODY_ZONE_PRECISE_EYES,
+		"#110109" = BODY_ZONE_PRECISE_EARS,
+		"#11010a" = BODY_ZONE_PRECISE_NOSE,
+		"#11010b" = BODY_ZONE_PRECISE_MOUTH,
+		"#11010c" = BODY_ZONE_PRECISE_ABDOMEN,
+		"#11010d" = BODY_ZONE_PRECISE_GROIN,
+	)
+	var/pixel = hit_mask.GetPixel(icon_x, icon_y)
+	return pixel ? zones_by_color[LOWER_TEXT(copytext(pixel, 1, 8))] : null
+
+/atom/movable/screen/zone_sel/cp13/get_overlay_state(zone)
+	switch(zone)
+		if(BODY_ZONE_PRECISE_L_HAND)
+			zone = BODY_ZONE_L_ARM
+		if(BODY_ZONE_PRECISE_R_HAND)
+			zone = BODY_ZONE_R_ARM
+		if(BODY_ZONE_PRECISE_L_FOOT)
+			zone = BODY_ZONE_L_LEG
+		if(BODY_ZONE_PRECISE_R_FOOT)
+			zone = BODY_ZONE_R_LEG
+	return "[zone]_selected"
+
+/atom/movable/screen/healthdoll/cp13
+	name = "Состояние тела"
+	icon = CP13_HUD_DOLL
+	icon_state = "blank"
+	screen_loc = CP13_HUD_DOLL_LOCATION
+	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+	layer = 2.1
+
+/atom/movable/screen/healthdoll/cp13/Initialize(mapload, datum/hud/hud_owner)
+	. = ..()
+	if(hud_owner?.mymob)
+		RegisterSignals(hud_owner.mymob, list(SIGNAL_ADDTRAIT(TRAIT_ANALGESIA), SIGNAL_REMOVETRAIT(TRAIT_ANALGESIA)), PROC_REF(on_analgesia_changed))
+		update_body_zones()
+
+/atom/movable/screen/healthdoll/cp13/Destroy()
+	if(hud?.mymob)
+		UnregisterSignal(hud.mymob, list(SIGNAL_ADDTRAIT(TRAIT_ANALGESIA), SIGNAL_REMOVETRAIT(TRAIT_ANALGESIA)))
+	return ..()
+
+/atom/movable/screen/healthdoll/cp13/proc/on_analgesia_changed()
+	SIGNAL_HANDLER
+	update_appearance(UPDATE_OVERLAYS)
+
+/atom/movable/screen/healthdoll/cp13/update_body_zones()
+	update_appearance(UPDATE_OVERLAYS)
+
+/atom/movable/screen/healthdoll/cp13/update_overlays()
+	. = ..()
+	var/mob/living/carbon/human/owner = hud?.mymob
+	if(!istype(owner))
+		return
+	var/static/list/zones = list(BODY_ZONE_HEAD, BODY_ZONE_CHEST, BODY_ZONE_L_ARM, BODY_ZONE_R_ARM, BODY_ZONE_L_LEG, BODY_ZONE_R_LEG)
+	var/list/parts = owner.get_bodyparts_by_zones()
+	var/numb = HAS_TRAIT(owner, TRAIT_ANALGESIA)
+	var/fake_healthy = owner.has_status_effect(/datum/status_effect/grouped/screwy_hud/fake_healthy)
+	for(var/zone in zones)
+		var/obj/item/bodypart/part = parts[zone]
+		if(!part || IS_STUMP(part))
+			. += mutable_appearance(CP13_HUD_DOLL, "[zone]_missing")
+			continue
+
+		var/fill = "numb"
+		if(!numb)
+			var/damage_percent = part.get_damage() * 100 / max(1, part.max_damage)
+			var/list/overridable_key = list(0)
+			if(SEND_SIGNAL(part, COMSIG_BODYPART_UPDATING_HEALTH_HUD, owner, overridable_key) & OVERRIDE_BODYPART_HEALTH_HUD)
+				damage_percent = overridable_key[1] * 20
+			else if(fake_healthy)
+				damage_percent = 0
+			fill = damage_percent > 50 ? "severe" : (damage_percent > 0 ? "hurt" : "healthy")
+		. += mutable_appearance(CP13_HUD_DOLL, "[zone]_[fill]")
+
+		var/has_cut = FALSE
+		var/has_trauma = FALSE
+		for(var/datum/wound/wound as anything in part.wounds)
+			if(istype(wound, /datum/wound/slash))
+				has_cut = TRUE
+			else
+				has_trauma = TRUE
+		if(has_trauma)
+			. += mutable_appearance(CP13_HUD_DOLL, "[zone]_trauma")
+		if(part.bodypart_disabled || HAS_TRAIT_FROM(part, TRAIT_PARALYSIS, EMP_TRAIT))
+			. += mutable_appearance(CP13_HUD_DOLL, "[zone]_disabled")
+		if(has_cut)
+			. += mutable_appearance(CP13_HUD_DOLL, "[zone]_cut")
 
 /datum/hud/human/build_hand_slots(update_hud = FALSE)
 	. = ..()
@@ -270,13 +516,10 @@
 		HUD_MOB_CRAFTING_MENU = "EAST:10,SOUTH+2:5",
 		HUD_MOB_NAVIGATE_MENU = "EAST:10,SOUTH:21",
 		HUD_MOB_AREA_CREATOR = "EAST:10,SOUTH:5",
-		HUD_MOB_HEALTHDOLL = "EAST-1:2,SOUTH+1:21",
-		HUD_MOB_ZONE_SELECTOR = "EAST-1:2,SOUTH:5",
-		HUD_MOB_HEALTH = "EAST-1:2,SOUTH+3:5",
-		HUD_MOB_STAMINA = "EAST-1:2,SOUTH+2:21",
-		HUD_MOB_MOOD = "EAST:2,SOUTH+3:5",
-		HUD_MOB_SPACESUIT = "EAST-2:0,SOUTH+3:5",
-		HUD_MOB_HUNGER = "EAST-2:0,SOUTH+2:5",
+		HUD_MOB_HEALTH = null,
+		HUD_MOB_MOOD = CP13_HUD_MOOD_LOCATION,
+		HUD_MOB_SPACESUIT = "EAST-2:0,SOUTH+4:5",
+		HUD_MOB_HUNGER = "EAST-2:0,SOUTH+3:5",
 	)
 	for(var/key in positions)
 		var/atom/movable/screen/button = screen_objects[key]
@@ -291,6 +534,7 @@
 		palette.screen_loc = null
 	var/atom/movable/screen/swap = screen_objects[HUD_MOB_SWAPHAND_2]
 	if(swap)
+		swap.cp13_frame_shape = "cut_top_left"
 		swap.cp13_set_art(CP13_HUD_GLYPHS, "swap")
 		swap.maptext = ""
 	for(var/key in screen_objects.Copy())
@@ -301,27 +545,33 @@
 /datum/hud/human/create_inventory_slots()
 	. = ..()
 	var/list/positions = list(
-		"[ITEM_SLOT_EYES]" = list("WEST:6,SOUTH+6:5", "glasses"),
-		"[ITEM_SLOT_HEAD]" = list("WEST+1:6,SOUTH+6:5", "head"),
-		"[ITEM_SLOT_EARS]" = list("WEST+2:6,SOUTH+6:5", "ears"),
-		"[ITEM_SLOT_MASK]" = list("WEST:6,SOUTH+5:5", "mask"),
-		"[ITEM_SLOT_OCLOTHING]" = list("WEST+1:6,SOUTH+5:5", "suit"),
-		"[ITEM_SLOT_NECK]" = list("WEST+2:6,SOUTH+5:5", "neck"),
-		"[ITEM_SLOT_SHOULDER_RIGHT]" = list("WEST:6,SOUTH+4:5", "shoulder_right"),
-		"[ITEM_SLOT_ICLOTHING]" = list("WEST+1:6,SOUTH+4:5", "uniform"),
-		"[ITEM_SLOT_SHOULDER_LEFT]" = list("WEST+2:6,SOUTH+4:5", "shoulder_left"),
-		"[ITEM_SLOT_GLOVES]" = list("WEST:6,SOUTH+3:5", "gloves"),
-		"[ITEM_SLOT_BELT]" = list("WEST+1:6,SOUTH+3:5", "belt"),
-		"[ITEM_SLOT_PANTS]" = list("WEST:6,SOUTH+2:5", "pants"),
-		"[ITEM_SLOT_FEET]" = list("WEST+1:6,SOUTH+2:5", "shoes"),
-		"[ITEM_SLOT_UNDERSHIRT]" = list("WEST+3:6,SOUTH+4:5", "undershirt"),
-		"[ITEM_SLOT_UNDERWEAR]" = list("WEST+3:6,SOUTH+3:5", "underwear"),
-		"[ITEM_SLOT_TIGHTS]" = list("WEST+3:6,SOUTH+2:5", "tights"),
+		"[ITEM_SLOT_EYES]" = list("WEST:6,SOUTH+5:5", "glasses"),
+		"[ITEM_SLOT_HEAD]" = list("WEST+1:6,SOUTH+5:5", "head"),
+		"[ITEM_SLOT_EARS]" = list("WEST+2:6,SOUTH+5:5", "ears"),
+		"[ITEM_SLOT_MASK]" = list("WEST:6,SOUTH+4:5", "mask"),
+		"[ITEM_SLOT_OCLOTHING]" = list("WEST+1:6,SOUTH+4:5", "suit"),
+		"[ITEM_SLOT_NECK]" = list("WEST+2:6,SOUTH+4:5", "neck"),
+		"[ITEM_SLOT_SHOULDER_RIGHT]" = list("WEST:6,SOUTH+3:5", "shoulder_right"),
+		"[ITEM_SLOT_ICLOTHING]" = list("WEST+1:6,SOUTH+3:5", "uniform"),
+		"[ITEM_SLOT_SHOULDER_LEFT]" = list("WEST+2:6,SOUTH+3:5", "shoulder_left"),
+		"[ITEM_SLOT_GLOVES]" = list("WEST:6,SOUTH+2:5", "gloves"),
+		"[ITEM_SLOT_BELT]" = list("WEST+1:6,SOUTH+2:5", "belt"),
+		"[ITEM_SLOT_PANTS]" = list("WEST:6,SOUTH+1:5", "pants"),
+		"[ITEM_SLOT_FEET]" = list("WEST+1:6,SOUTH+1:5", "shoes"),
+		"[ITEM_SLOT_UNDERSHIRT]" = list("WEST+3:6,SOUTH+3:5", "undershirt"),
+		"[ITEM_SLOT_UNDERWEAR]" = list("WEST+3:6,SOUTH+2:5", "underwear"),
+		"[ITEM_SLOT_TIGHTS]" = list("WEST+3:6,SOUTH+1:5", "tights"),
 		"[ITEM_SLOT_LPOCKET]" = list("CENTER-2:16,SOUTH:5", "pocket"),
 		"[ITEM_SLOT_RPOCKET]" = list("CENTER+1:16,SOUTH:5", "pocket"),
-		"[ITEM_SLOT_BACK]" = list("WEST:6,SOUTH+7:5", "back"),
-		"[ITEM_SLOT_ID]" = list("WEST+1:6,SOUTH+7:5", "id"),
-		"[ITEM_SLOT_SUITSTORE]" = list("WEST+2:6,SOUTH+7:5", "suit_storage"),
+		"[ITEM_SLOT_BACK]" = list("WEST:6,SOUTH+6:5", "back"),
+		"[ITEM_SLOT_ID]" = list("WEST+1:6,SOUTH+6:5", "id"),
+		"[ITEM_SLOT_SUITSTORE]" = list("WEST+2:6,SOUTH+6:5", "suit_storage"),
+	)
+	var/list/slot_frames = list(
+		"[ITEM_SLOT_BACK]" = "cut_top_left",
+		"[ITEM_SLOT_SUITSTORE]" = "cut_top_right",
+		"[ITEM_SLOT_LPOCKET]" = "cut_bottom_left",
+		"[ITEM_SLOT_RPOCKET]" = "cut_bottom_right",
 	)
 	for(var/slot_key in positions)
 		var/atom/movable/screen/inventory/slot = screen_objects[HUD_KEY_ITEM_SLOT(text2num(slot_key))]
@@ -335,6 +585,7 @@
 		slot.icon = CP13_HUD_INVENTORY
 		slot.icon_empty = slot_settings[2]
 		slot.icon_full = "occupied"
+		slot.cp13_frame_shape = slot_frames[slot_key] || "square"
 		slot.screen_loc = slot_settings[1]
 		slot.update_appearance()
 
@@ -598,11 +849,15 @@
 	. = ..()
 	if(held_index)
 		var/mob/owner = get_mob()
-		cp13_set_art(CP13_HUD_HANDS, "hand_[owner.held_index_to_dir(held_index)]", CP13_HUD_FRAME32, owner.active_hand_index == held_index ? "active" : "idle")
+		var/side = owner.held_index_to_dir(held_index)
+		cp13_frame_shape = "classic"
+		cp13_set_art(CP13_HUD_HANDS, "hand_[side]", CP13_HUD_FRAME32, owner.active_hand_index == held_index ? "active" : "idle")
 
 /atom/movable/screen/inventory/hand/cp13/update_overlays()
 	. = ..()
 	if(held_index && cp13_frame_file)
+		// The frame already shows the active hand. Retain the cuff and blocked overlays.
+		. -= (IS_LEFT_INDEX(held_index) ? "lhandactive" : "rhandactive")
 		var/mob/owner = get_mob()
 		cp13_frame_state = owner.active_hand_index == held_index ? "active" : "idle"
 		cp13_refresh_frame()
@@ -633,6 +888,7 @@
 
 /atom/movable/screen/human/toggle/cp13
 	name = "Equipment"
+	cp13_frame_shape = "cut_bottom_left"
 	screen_loc = "WEST:6,SOUTH:5"
 	maptext_width = 32
 	maptext_height = 32
@@ -654,7 +910,8 @@
 	name = "Underwear"
 	icon = CP13_HUD_FRAME32
 	icon_state = "idle"
-	screen_loc = "WEST+2:6,SOUTH+2:5"
+	cp13_frame_shape = "square"
+	screen_loc = "WEST+2:6,SOUTH+1:5"
 	maptext_width = 32
 	maptext_height = 32
 	mouse_over_pointer = MOUSE_HAND_POINTER
@@ -675,7 +932,8 @@
 	name = "Hand accessories"
 	icon = CP13_HUD_FRAME32
 	icon_state = "idle"
-	screen_loc = "WEST+2:6,SOUTH+3:5"
+	cp13_frame_shape = "square"
+	screen_loc = "WEST+2:6,SOUTH+2:5"
 	maptext_width = 32
 	maptext_height = 32
 	mouse_over_pointer = MOUSE_HAND_POINTER
@@ -692,6 +950,7 @@
 		owner.gloves.show_cyberpunk_modular_radial(owner)
 
 /atom/movable/screen/drop/cp13
+	cp13_frame_shape = "square"
 	icon = CP13_HUD_GLYPHS
 	icon_state = "drop"
 
@@ -725,6 +984,7 @@
 	cp13_set_art(CP13_HUD_MOVEMENT, "rest_[body]", CP13_HUD_FRAME_WIDE, owner.resting ? "active" : "idle")
 
 /atom/movable/screen/cp13_emotes
+	cp13_frame_shape = "square"
 	name = "Emotes"
 	icon = CP13_HUD_GLYPHS
 	icon_state = "emote"
@@ -929,6 +1189,53 @@
 		invisibility = INVISIBILITY_ABSTRACT
 
 #ifdef UNIT_TESTS
+/datum/unit_test/cp13_combined_doll/Run()
+	var/mob/living/carbon/human/consistent/dummy = allocate(__IMPLIED_TYPE__)
+	dummy.set_hud_used(new /datum/hud/human(dummy))
+	var/atom/movable/screen/zone_sel/cp13/selector = dummy.hud_used.screen_objects[HUD_MOB_ZONE_SELECTOR]
+	var/atom/movable/screen/healthdoll/cp13/doll = dummy.hud_used.screen_objects[HUD_MOB_HEALTHDOLL]
+	if(!istype(selector) || !istype(doll))
+		return Fail("The human HUD must create both parts of the combined doll.", __FILE__, __LINE__)
+	if(selector.screen_loc != doll.screen_loc)
+		return Fail("Damage and selection must share one screen position.", __FILE__, __LINE__)
+	var/list/target_samples = list(
+		list(16, 47, BODY_ZONE_HEAD),
+		list(16, 44, BODY_ZONE_PRECISE_EYES),
+		list(11, 42, BODY_ZONE_PRECISE_EARS),
+		list(22, 42, BODY_ZONE_PRECISE_EARS),
+		list(16, 42, BODY_ZONE_PRECISE_NOSE),
+		list(16, 40, BODY_ZONE_PRECISE_MOUTH),
+		list(16, 37, BODY_ZONE_PRECISE_NECK),
+		list(16, 32, BODY_ZONE_CHEST),
+		list(16, 25, BODY_ZONE_PRECISE_ABDOMEN),
+		list(5, 26, BODY_ZONE_R_ARM),
+		list(28, 26, BODY_ZONE_L_ARM),
+		list(11, 11, BODY_ZONE_R_LEG),
+		list(22, 11, BODY_ZONE_L_LEG),
+		list(16, 19, BODY_ZONE_PRECISE_GROIN),
+	)
+	var/mob/old_usr = usr
+	for(var/list/sample as anything in target_samples)
+		var/expected_zone = sample[3]
+		usr = dummy
+		selector.Click(null, null, list2params(list(LEFT_CLICK = 1, ICON_X = sample[1], ICON_Y = sample[2])))
+		usr = old_usr
+		if(dummy.zone_selected != expected_zone)
+			return Fail("Click must select [expected_zone] at ([sample[1]], [sample[2]]).", __FILE__, __LINE__)
+		if(selector.get_overlay_state(expected_zone) != "[expected_zone]_selected" || !icon_exists(selector.overlay_icon, "[expected_zone]_selected"))
+			return Fail("The exact target must have its own selection state: [expected_zone].", __FILE__, __LINE__)
+	if(!isnull(selector.get_zone_at(2, 2)))
+		return Fail("The transparent margin must not select a body part.", __FILE__, __LINE__)
+	selector.hovered_aim_zone = BODY_ZONE_PRECISE_EYES
+	if(selector.get_tip_name() != ru_parse_zone(BODY_ZONE_PRECISE_EYES))
+		return Fail("The hover label must name the exact target.", __FILE__, __LINE__)
+	var/list/selection_overlays = selector.update_overlays()
+	if(!length(selection_overlays))
+		return Fail("The targeting silhouette must render a selection outline.", __FILE__, __LINE__)
+	var/mutable_appearance/outline = selection_overlays[length(selection_overlays)]
+	if(outline.icon_state != "groin_selected" || outline.plane != ABOVE_HUD_PLANE)
+		return Fail("The red outline must use the HUD overlay plane and the selected zone.", __FILE__, __LINE__)
+
 /datum/unit_test/cp13_screentip_bounds/Run()
 	var/mob/living/carbon/human/consistent/human = allocate(__IMPLIED_TYPE__)
 	var/mob/dead/observer/ghost = allocate(__IMPLIED_TYPE__)

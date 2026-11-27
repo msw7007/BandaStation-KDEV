@@ -6337,7 +6337,7 @@
 /obj/structure/tram{
 	opacity = 1
 	},
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 2
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -6357,7 +6357,7 @@
 "eAo" = (
 /obj/structure/transport/linear/tram/cyberpunk_intercity,
 /obj/structure/thermoplastic/light,
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 2
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -6551,7 +6551,7 @@
 /obj/structure/chair/comfy/shuttle{
 	dir = 2
 	},
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 2
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -6684,7 +6684,7 @@
 /obj/structure/tram{
 	opacity = 1
 	},
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 1
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -6743,7 +6743,7 @@
 /obj/structure/chair/comfy/shuttle{
 	dir = 2
 	},
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 2
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -6786,7 +6786,7 @@
 /obj/structure/chair/comfy/shuttle{
 	dir = 1
 	},
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 1
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -6820,7 +6820,7 @@
 /turf/open/floor/iron/dark/textured,
 /area/cyberpunk/city/roof)
 "nXE" = (
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 1
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -6995,7 +6995,7 @@
 "rRB" = (
 /obj/structure/transport/linear/tram/cyberpunk_intercity,
 /obj/structure/thermoplastic/light,
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 1
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -7166,7 +7166,7 @@
 /obj/structure/chair/comfy/shuttle{
 	dir = 1
 	},
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 1
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -7270,7 +7270,7 @@
 /turf/open/floor/iron/dark/textured,
 /area/cyberpunk/city/underground)
 "xtU" = (
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 2
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -7394,6 +7394,58 @@
 /obj/machinery/computer/corporate_terminal/external_market/ryaznov,
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/ryaznov)
+"yjF" = (
+/obj/structure/cyberpunk_parked_car{
+	dir = 1
+	},
+/turf/open/floor/asphalt,
+/area/space)
+"yjG" = (
+/obj/structure/cyberpunk_parked_car/wagon{
+	dir = 1
+	},
+/turf/open/floor/asphalt,
+/area/space)
+"yjH" = (
+/obj/structure/cyberpunk_parked_car/hatchback{
+	dir = 1
+	},
+/turf/open/floor/asphalt,
+/area/space)
+"yjI" = (
+/obj/structure/cyberpunk_parked_car/compact{
+	dir = 1
+	},
+/turf/open/floor/asphalt,
+/area/space)
+"yjJ" = (
+/obj/machinery/cyberpunk_traffic_light{
+	dir = 1
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/transit_hub)
+"yjK" = (
+/obj/machinery/cyberpunk_traffic_light{
+	dir = 2
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/transit_hub)
+"yjL" = (
+/obj/machinery/cyberpunk_traffic_light{
+	dir = 4
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/transit_hub)
+"yjM" = (
+/obj/machinery/cyberpunk_traffic_light{
+	dir = 8
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/transit_hub)
+"yjN" = (
+/obj/effect/landmark/cyberpunk_liberation_target,
+/turf/open/floor/asphalt,
+/area/space)
 
 (1,1,1) = {"
 aaa
@@ -157974,7 +158026,7 @@ sIj
 sIj
 ygd
 fni
-fni
+yjN
 fni
 oPd
 oPd
@@ -162716,7 +162768,7 @@ mAW
 fni
 fni
 fni
-fni
+yjF
 fni
 fni
 fni
@@ -163988,7 +164040,7 @@ mAW
 fni
 fni
 fni
-fni
+yjG
 fni
 fni
 fni
@@ -165260,7 +165312,7 @@ mAW
 fni
 fni
 fni
-fni
+yjH
 fni
 fni
 fni
@@ -166532,7 +166584,7 @@ mAW
 fni
 fni
 fni
-fni
+yjI
 fni
 fni
 fni
@@ -233972,7 +234024,7 @@ yjE
 yjE
 yjE
 amg
-abN
+yjL
 abN
 abN
 amf
@@ -257255,7 +257307,7 @@ alZ
 abN
 amR
 abN
-abN
+yjK
 nio
 nio
 nio
@@ -257753,7 +257805,7 @@ nio
 nio
 nio
 nio
-abN
+yjJ
 abN
 abN
 abN
@@ -282944,7 +282996,7 @@ yjE
 yjE
 yjE
 amg
-abN
+yjM
 abN
 vYE
 yjE

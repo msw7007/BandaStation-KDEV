@@ -28,7 +28,7 @@
 	var/shift_x = 0
 	var/shift_y = 0
 	var/turf/support = get_step(fixture, fixture.dir)
-	if(mounted && iswallturf(support) && support.icon == 'icons/turf/walls/32x40wall.dmi')
+	if(mounted && iswallturf(support) && (support.icon == 'icons/turf/walls/32x40wall.dmi' || istype(support, /turf/closed/wall/cyberpunk)))
 		// Side faces start 7 px into this wall sheet, after the lamp's 4 px frame.
 		switch(fixture.dir)
 			if(EAST)

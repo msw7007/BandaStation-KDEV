@@ -8,10 +8,27 @@ function toggleGoodBadClass(element, condition) {
   element.classList.remove(!condition ? 'good' : 'bad');
 }
 
-const ready_int = 0;
 const readyElement = document.querySelector('.lobby-toggle_ready');
+readyElement?.addEventListener('keydown', (event) => {
+  if (event.key === ' ') {
+    event.preventDefault();
+    if (!event.repeat) {
+      readyElement.click();
+    }
+  }
+});
+
 function toggleReady(setReady) {
-  toggleGoodBadClass(readyElement, setReady === '1'); // YES. Byond sends true/false like a "1"/"0"
+  if (!readyElement) {
+    return;
+  }
+
+  const isReady = setReady === '1';
+  toggleGoodBadClass(readyElement, isReady);
+  readyElement.setAttribute('aria-pressed', String(isReady));
+  readyElement.querySelector('.lobby-text').textContent = isReady
+    ? 'Готов к раунду'
+    : 'Готов';
 }
 
 const noticeElement = document.getElementById('container_notice');

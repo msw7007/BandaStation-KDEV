@@ -709,6 +709,7 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen) // I hate this place
 	screen_loc = ui_zonesel
 	mouse_over_pointer = MOUSE_HAND_POINTER
 	var/overlay_icon = 'icons/hud/screen_gen.dmi'
+	var/selected_overlay_plane = FLOAT_PLANE
 	var/static/list/hover_overlays_cache = list()
 	var/hovering
 
@@ -834,7 +835,7 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen) // I hate this place
 	if(!hud?.mymob)
 		return
 	var/overlay_state = get_overlay_state(hud.mymob.zone_selected)
-	. += mutable_appearance(overlay_icon, "[overlay_state]")
+	. += mutable_appearance(overlay_icon, "[overlay_state]", offset_spokesman = src, plane = selected_overlay_plane)
 
 /atom/movable/screen/zone_sel/proc/get_overlay_state(choice)
 	switch(choice)

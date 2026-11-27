@@ -364,22 +364,23 @@
 	return TRUE
 
 /obj/effect/cyberpunk_traffic_node/proc/pedestrian_can_enter()
-	return !traffic_light || traffic_light.pedestrian_green
+	return QDELETED(traffic_light) || (!traffic_light.phase_changing && traffic_light.pedestrian_green)
 
 /obj/effect/cyberpunk_traffic_node/proc/vehicle_can_enter()
-	return !traffic_light || !traffic_light.pedestrian_green
+	return QDELETED(traffic_light) || (!traffic_light.phase_changing && !traffic_light.pedestrian_green)
 
 /obj/effect/cyberpunk_traffic_node/vehicle
 	node_kind = "vehicle"
 
 /obj/machinery/cyberpunk_traffic_light
-	name = "city traffic light"
-	desc = "An automated city signal that alternates pedestrian and vehicle flow."
-	icon = 'icons/obj/tram/crossing_signal.dmi'
-	icon_state = "green"
+	name = "городской светофор"
+	desc = "Красный останавливает транспорт и разрешает переход. На жёлтый оба потока ждут."
+	icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/traffic_light.dmi'
+	icon_state = "signal"
 	anchored = TRUE
 	density = FALSE
 	var/pedestrian_green = TRUE
+	var/phase_changing = FALSE
 	var/next_switch_at = 0
 	var/switch_interval = 20 SECONDS
 
@@ -396,13 +397,47 @@
 /obj/machinery/cyberpunk_traffic_light/proc/process_cyberpunk_traffic_light()
 	if(world.time < next_switch_at)
 		return
-	pedestrian_green = !pedestrian_green
-	next_switch_at = world.time + switch_interval
+	if(phase_changing)
+		pedestrian_green = !pedestrian_green
+		phase_changing = FALSE
+		next_switch_at = world.time + switch_interval
+	else
+		phase_changing = TRUE
+		next_switch_at = world.time + 5 SECONDS
 	update_cyberpunk_traffic_light_icon()
 
 /obj/machinery/cyberpunk_traffic_light/proc/update_cyberpunk_traffic_light_icon()
-	icon_state = pedestrian_green ? "green" : "red"
-	set_light(1.5, 0.8, pedestrian_green ? COLOR_GREEN : COLOR_RED)
+	update_appearance(UPDATE_OVERLAYS)
+	set_light(1.5, 0.8, phase_changing ? COLOR_YELLOW : (pedestrian_green ? COLOR_RED : COLOR_GREEN))
+
+/obj/machinery/cyberpunk_traffic_light/update_overlays()
+	. = ..()
+	var/phase = phase_changing ? "yellow" : (pedestrian_green ? "red" : "green")
+	var/mutable_appearance/signal_lens = mutable_appearance(icon, phase)
+	signal_lens.dir = dir
+	. += signal_lens
+
+/obj/structure/cyberpunk_parked_car
+	name = "припаркованный седан"
+	desc = "Припаркованная городская машина."
+	icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/vehicles/parked_cars.dmi'
+	icon_state = "Car"
+	base_pixel_x = -24
+	base_pixel_y = -24
+	anchored = TRUE
+	density = FALSE
+
+/obj/structure/cyberpunk_parked_car/wagon
+	name = "припаркованный универсал"
+	icon_state = "Car-1"
+
+/obj/structure/cyberpunk_parked_car/hatchback
+	name = "припаркованный хетчбэк"
+	icon_state = "Car-2"
+
+/obj/structure/cyberpunk_parked_car/compact
+	name = "припаркованная малолитражка"
+	icon_state = "Car-3"
 
 /obj/effect/cyberpunk_traffic_vehicle
 	name = "city traffic"
@@ -456,9 +491,8 @@
 	if(!target_node || QDELETED(target_node))
 		pick_next_node()
 		return
-	if(!target_node.vehicle_can_enter())
-		return
-	if(get_dist(src, target_node) <= 0)
+	var/distance_to_target = get_dist(src, target_node)
+	if(distance_to_target <= 0)
 		previous_node = current_node
 		current_node = target_node
 		route_hops++
@@ -467,8 +501,10 @@
 			return
 		pick_next_node()
 		return
+	if(distance_to_target == 1 && !target_node.vehicle_can_enter())
+		return
 	var/turf/next_turf = get_step(src, get_dir(src, target_node))
-	if(next_turf && !cyberpunk_turf_is_city_road_ground(next_turf) && get_dist(src, target_node) > 1)
+	if(next_turf && !cyberpunk_turf_is_city_road_ground(next_turf) && distance_to_target > 1)
 		current_node = SScyberpunk_city_ai?.nearest_traffic_node(src, "vehicle", 4)
 		pick_next_node()
 		return
@@ -567,6 +603,10 @@ SUBSYSTEM_DEF(cyberpunk_city_ai)
 	link_traffic_nodes()
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/create_automatic_traffic_network()
+	for(var/obj/machinery/cyberpunk_traffic_light/light as anything in traffic_lights)
+		if(QDELETED(light))
+			continue
+		add_mapped_crossing_nodes(light)
 	for(var/area/current_area as anything in GLOB.areas)
 		if(!istype(current_area, /area/cyberpunk/city/district))
 			continue
@@ -595,6 +635,24 @@ SUBSYSTEM_DEF(cyberpunk_city_ai)
 				continue
 			var/obj/effect/cyberpunk_traffic_node/vehicle/node = new(current_turf)
 			node.traffic_light = nearest_traffic_light(current_turf, 3)
+
+/datum/controller/subsystem/cyberpunk_city_ai/proc/add_mapped_crossing_nodes(obj/machinery/cyberpunk_traffic_light/light)
+	new /obj/effect/cyberpunk_traffic_node(get_turf(light))
+	for(var/road_direction in GLOB.cardinals)
+		var/turf/crossing = get_step(light, road_direction)
+		if(!cyberpunk_turf_is_city_road_ground(crossing))
+			continue
+		var/turf/inner_lane = get_step(crossing, road_direction)
+		if(cyberpunk_turf_is_city_road_ground(inner_lane))
+			crossing = inner_lane
+		var/obj/effect/cyberpunk_traffic_node/vehicle/node = new(crossing)
+		node.traffic_light = light
+		// Put approaches on the same lane so the normal route linker includes the crossing.
+		for(var/angle in list(90, -90))
+			var/turf/approach = get_ranged_target_turf(crossing, turn(road_direction, angle), 6)
+			if(cyberpunk_turf_is_city_road_ground(approach) && !nearest_traffic_node(approach, "vehicle", 2))
+				new /obj/effect/cyberpunk_traffic_node/vehicle(approach)
+		return
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/link_traffic_nodes()
 	for(var/obj/effect/cyberpunk_traffic_node/node as anything in traffic_nodes)
@@ -652,7 +710,7 @@ SUBSYSTEM_DEF(cyberpunk_city_ai)
 /datum/controller/subsystem/cyberpunk_city_ai/proc/traffic_turf_blocked(turf/target_turf, atom/ignore)
 	if(!target_turf)
 		return TRUE
-	for(var/obj/effect/cyberpunk_traffic_vehicle/vehicle as anything in target_turf)
+	for(var/obj/effect/cyberpunk_traffic_vehicle/vehicle in target_turf)
 		if(vehicle != ignore)
 			return TRUE
 	return FALSE
@@ -674,7 +732,7 @@ SUBSYSTEM_DEF(cyberpunk_city_ai)
 		return
 	var/list/vehicle_nodes = list()
 	for(var/obj/effect/cyberpunk_traffic_node/vehicle/node as anything in traffic_nodes)
-		if(istype(node) && length(node.linked_nodes) && traffic_near_players(node, active_players) && !traffic_turf_blocked(get_turf(node), null))
+		if(istype(node) && length(node.linked_nodes) && node.vehicle_can_enter() && traffic_near_players(node, active_players) && !traffic_turf_blocked(get_turf(node), null))
 			vehicle_nodes += node
 	if(length(vehicle_nodes))
 		new /obj/effect/cyberpunk_traffic_vehicle(null, pick(vehicle_nodes))
@@ -828,9 +886,10 @@ SUBSYSTEM_DEF(cyberpunk_city_ai)
 	return null
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/retire_vacancy_cover(mob/living/carbon/human/cyberpunk_npc/npc)
-	var/atom/movable/cargo = npc.ai_controller?.blackboard[BB_CP_CARGO]
+	var/datum/ai_controller/controller = npc.ai_controller
+	var/atom/movable/cargo = controller?.blackboard[BB_CP_CARGO]
 	if(cargo?.loc == npc)
-		cargo.forceMove(get_turf(npc))
+		cargo.forceMove(controller.cyberpunk_city_turf() || get_turf(npc))
 	qdel(npc)
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/count_corporate_specialists(corporation_id)
@@ -1424,3 +1483,277 @@ GLOBAL_LIST_EMPTY(cyberpunk_starlight_beacons)
 		to_chat(living_user, span_notice("Starlight accepts the delivery route."))
 	else
 		to_chat(living_user, span_warning("Starlight delivery request failed."))
+
+// Test-map fixtures use the ordinary service drone and transport state machines.
+/obj/effect/landmark/cyberpunk_test_logistics
+	name = "точка тестового маршрута"
+	invisibility = 0
+	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+	layer = BELOW_OBJ_LAYER
+	alpha = 140
+	var/route_kind
+	var/stop_index = 0
+	var/dispatch_delay = 20 SECONDS
+	var/dispatch_timer
+	var/next_stop = 1
+	var/datum/weakref/courier_ref
+	var/datum/weakref/cargo_ref
+	var/turf/destination
+	var/last_result = "Ожидает первого задания"
+	var/last_failure
+	var/commissioned_vending_stop = FALSE
+	var/in_transit = FALSE
+	var/delivered = FALSE
+
+/obj/effect/landmark/cyberpunk_test_logistics/drone
+	name = "маршрут техдрона"
+	route_kind = "drone"
+	color = "#fdc64e"
+	dispatch_delay = 16 SECONDS
+
+/obj/effect/landmark/cyberpunk_test_logistics/avi
+	name = "маршрут АВИ"
+	route_kind = "avi"
+	color = "#56d9ff"
+	dispatch_delay = 24 SECONDS
+
+/obj/effect/landmark/cyberpunk_test_logistics/mule
+	name = "маршрут мула"
+	route_kind = "mule"
+	color = "#73e588"
+	dispatch_delay = 32 SECONDS
+
+/obj/effect/landmark/cyberpunk_test_logistics/Initialize(mapload)
+	. = ..()
+	if(mapload && !stop_index && route_kind)
+		dispatch_timer = addtimer(CALLBACK(src, PROC_REF(run_route)), dispatch_delay, TIMER_STOPPABLE)
+
+/obj/effect/landmark/cyberpunk_test_logistics/Destroy()
+	if(dispatch_timer)
+		deltimer(dispatch_timer)
+	return ..()
+
+/obj/effect/landmark/cyberpunk_test_logistics/proc/get_stop(index)
+	if(!index)
+		return src
+	var/list/connected_z = SSmapping.get_connected_levels(z)
+	for(var/obj/effect/landmark/cyberpunk_test_logistics/point in GLOB.landmarks_list)
+		if(point.route_kind == route_kind && point.stop_index == index && (point.z == z || (point.z in connected_z)))
+			return point
+	return null
+
+/obj/effect/landmark/cyberpunk_test_logistics/proc/report_result(message, failed = FALSE)
+	last_result = message
+	if(failed)
+		last_failure = message
+	log_game("CP13 logistics test ([route_kind]): [message]")
+
+/obj/effect/landmark/cyberpunk_test_logistics/proc/arrived(atom/courier, message)
+	if(!in_transit || delivered || courier_ref?.resolve() != courier)
+		return FALSE
+	delivered = TRUE
+	report_result(message)
+	next_stop++
+	if(route_kind == "drone")
+		if(next_stop > 3)
+			next_stop = 1
+	else if(next_stop > 2)
+		next_stop = 0
+	return TRUE
+
+/obj/effect/landmark/cyberpunk_test_logistics/proc/run_route()
+	dispatch_timer = null
+	if(SSmapping.current_map?.map_name != "Cyberpunk Test" || SSticker?.IsPostgame())
+		return
+	if(!SSticker?.IsRoundInProgress())
+		schedule_route(dispatch_delay)
+		return
+	var/atom/movable/courier = courier_ref?.resolve()
+	if(courier_is_working(courier))
+		schedule_route(8 SECONDS)
+		return
+	if(in_transit && !delivered)
+		report_result("Маршрут до [destination?.x], [destination?.y], Z[destination?.z] прерван до выполнения задания.", failed = TRUE)
+	in_transit = FALSE
+	delivered = FALSE
+	destination = get_turf(get_stop(next_stop))
+	if(!destination)
+		report_result("Отсутствует маршрутная точка [next_stop].", failed = TRUE)
+	else if(route_kind == "drone")
+		start_drone_route()
+	else
+		start_cargo_route(courier)
+	schedule_route(dispatch_delay)
+
+/obj/effect/landmark/cyberpunk_test_logistics/proc/schedule_route(delay)
+	dispatch_timer = addtimer(CALLBACK(src, PROC_REF(run_route)), delay, TIMER_STOPPABLE)
+
+/obj/effect/landmark/cyberpunk_test_logistics/proc/courier_is_working(atom/movable/courier)
+	if(istype(courier, /mob/living/basic/cyberpunk_corporate_agent/service_drone/logistics_test))
+		return TRUE
+	if(istype(courier, /obj/vehicle/ridden/cyberpunk/avi/logistics_test))
+		var/obj/vehicle/ridden/cyberpunk/avi/avi = courier
+		return !!avi.avi_state
+	if(istype(courier, /obj/vehicle/ridden/cyberpunk/cargo/logistics_test))
+		var/obj/vehicle/ridden/cyberpunk/cargo/mule = courier
+		return !!mule.mule_state
+	return FALSE
+
+/obj/effect/landmark/cyberpunk_test_logistics/proc/start_drone_route()
+	var/obj/machinery/vending/vendor = locate(/obj/machinery/vending) in destination
+	if(!vendor)
+		report_result("На точке обслуживания нет автомата.", failed = TRUE)
+		next_stop = next_stop % 3 + 1
+		return
+	var/mob/living/basic/cyberpunk_corporate_agent/service_drone/logistics_test/drone = new(get_turf(src), CYBERPUNK_CORP_RYAZNOV, "logistics inspection")
+	drone.test_route = WEAKREF(src)
+	drone.target_ref = WEAKREF(vendor)
+	drone.ai_controller.set_blackboard_key(BB_BASIC_MOB_CURRENT_TARGET, vendor)
+	courier_ref = WEAKREF(drone)
+	in_transit = TRUE
+	last_result = "На выезде к автомату [vendor.name]"
+
+/obj/effect/landmark/cyberpunk_test_logistics/proc/start_cargo_route(obj/vehicle/ridden/cyberpunk/courier)
+	var/obj/structure/closet/crate/cyberpunk_logistics_test/cargo = cargo_ref?.resolve()
+	if(!cargo)
+		cargo = new(get_turf(src))
+		cargo_ref = WEAKREF(cargo)
+		// The replacement cargo starts at the depot, so the first delivery is to stop 1.
+		next_stop = 1
+		destination = get_turf(get_stop(next_stop))
+		if(!destination)
+			report_result("Нет первой точки для отправки нового контейнера.", failed = TRUE)
+			return
+	var/turf/pickup = cargo.loc
+	if(!isturf(pickup) || (pickup != get_turf(src) && pickup != get_turf(get_stop(1)) && pickup != get_turf(get_stop(2))))
+		last_result = "Контейнер снят с маршрута. Положите его на любую площадку этого маршрута."
+		return
+	if(pickup == destination)
+		next_stop = (next_stop + 1) % 3
+		destination = get_turf(get_stop(next_stop))
+		if(!destination)
+			return
+	if(length(courier?.buckled_mobs))
+		last_result = "Ожидает освобождения транспорта"
+		return
+
+	var/accepted
+	if(route_kind == "avi")
+		var/obj/vehicle/ridden/cyberpunk/avi/logistics_test/avi = courier || new /obj/vehicle/ridden/cyberpunk/avi/logistics_test(pickup)
+		avi.test_route = WEAKREF(src)
+		if(!courier || get_turf(avi) == get_turf(src))
+			refuel_at_test_dock(avi)
+		accepted = avi.start_cyberpunk_avi_delivery(pickup, destination, list(cargo))
+		courier = avi
+	else
+		var/obj/vehicle/ridden/cyberpunk/cargo/logistics_test/mule = courier || new /obj/vehicle/ridden/cyberpunk/cargo/logistics_test(pickup)
+		mule.test_route = WEAKREF(src)
+		if(!courier || get_turf(mule) == get_turf(src))
+			refuel_at_test_dock(mule)
+		accepted = mule.start_cyberpunk_mule_delivery(pickup, destination, list(cargo))
+		courier = mule
+	courier_ref = WEAKREF(courier)
+	if(!accepted)
+		report_result("Транспорт не принял грузовое задание.", failed = TRUE)
+		return
+	in_transit = TRUE
+	last_result = "Выезд за контейнером, выгрузка на точке [next_stop]"
+
+/obj/effect/landmark/cyberpunk_test_logistics/proc/refuel_at_test_dock(obj/vehicle/ridden/cyberpunk/vehicle)
+	if(vehicle.get_engine_resource_type() == "fuel" && vehicle.reagents.total_volume < vehicle.max_fuel)
+		vehicle.reagents.add_reagent(/datum/reagent/fuel/gasoline, vehicle.max_fuel - vehicle.reagents.total_volume)
+
+/obj/structure/closet/crate/cyberpunk_logistics_test
+	name = "оборотный контейнер · испытание логистики"
+	desc = "Возвращается в оборот, если оставить на размеченной площадке."
+	density = FALSE
+	anchored = FALSE
+
+/obj/vehicle/ridden/cyberpunk/avi/logistics_test
+	name = "АВИ испытательной службы"
+	cyberpunk_route_corporation_id = CYBERPUNK_CORP_STARLIGHT
+	avi_timeout = 100 SECONDS
+	var/datum/weakref/test_route
+
+/obj/vehicle/ridden/cyberpunk/avi/logistics_test/cyberpunk_avi_find_exit_turf(turf/origin)
+	return null
+
+/obj/vehicle/ridden/cyberpunk/avi/logistics_test/process(seconds_per_tick)
+	if(avi_state == "despawn")
+		avi_state = null
+	return ..()
+
+/obj/vehicle/ridden/cyberpunk/avi/logistics_test/cyberpunk_avi_unload_cargo()
+	var/obj/effect/landmark/cyberpunk_test_logistics/route = test_route?.resolve()
+	var/atom/movable/cargo = route?.cargo_ref?.resolve()
+	var/had_cargo = cargo?.loc == src
+	. = ..()
+	if(. && had_cargo && cargo.loc == avi_dropoff_turf)
+		route.arrived(src, "АВИ выгрузил контейнер в [avi_dropoff_turf.x], [avi_dropoff_turf.y], Z[avi_dropoff_turf.z].")
+
+/obj/vehicle/ridden/cyberpunk/cargo/logistics_test
+	name = "мул испытательной службы"
+	cyberpunk_route_corporation_id = CYBERPUNK_CORP_STARLIGHT
+	mule_timeout = 75 SECONDS
+	var/datum/weakref/test_route
+
+/obj/vehicle/ridden/cyberpunk/cargo/logistics_test/cyberpunk_mule_find_exit_turf(turf/origin)
+	return null
+
+/obj/vehicle/ridden/cyberpunk/cargo/logistics_test/process(seconds_per_tick)
+	if(mule_state == "despawn")
+		mule_state = null
+	return ..()
+
+/obj/vehicle/ridden/cyberpunk/cargo/logistics_test/cyberpunk_mule_unload_cargo()
+	var/obj/effect/landmark/cyberpunk_test_logistics/route = test_route?.resolve()
+	var/atom/movable/cargo = route?.cargo_ref?.resolve()
+	var/had_cargo = cargo?.loc == src
+	. = ..()
+	if(had_cargo && cargo.loc == mule_dropoff_turf)
+		route.arrived(src, "Мул выгрузил контейнер в [mule_dropoff_turf.x], [mule_dropoff_turf.y], Z[mule_dropoff_turf.z].")
+
+/mob/living/basic/cyberpunk_corporate_agent/service_drone/logistics_test
+	service_lifetime = 65 SECONDS
+	var/datum/weakref/test_route
+	var/returning_to_dock = FALSE
+
+/mob/living/basic/cyberpunk_corporate_agent/service_drone/logistics_test/complete_treatment()
+	var/obj/effect/landmark/cyberpunk_test_logistics/route = test_route?.resolve()
+	var/atom/target = target_ref?.resolve()
+	if(!route || !target?.IsReachableBy(src))
+		return FALSE
+	if(returning_to_dock)
+		route.report_result("Техдрон вернулся на базу после обслуживания.")
+		QDEL_IN(src, 1 SECONDS)
+		return TRUE
+	var/obj/machinery/vending/vendor = target
+	if(!istype(vendor))
+		return FALSE
+	var/obj/effect/landmark/cyberpunk_test_logistics/stop = route.get_stop(route.next_stop)
+	if(vendor.is_operational)
+		if(stop && !stop.commissioned_vending_stop && cyberpunk_queue_logistics_test_refill(vendor))
+			stop.commissioned_vending_stop = TRUE
+			if(vendor.cyberpunk_corporate_vendor_id == CYBERPUNK_CORP_RYAZNOV && vendor.cyberpunk_machine_wear < 5)
+				vendor.apply_cyberpunk_machine_wear(100, "logistics test")
+			log_game("CP13 logistics test: first inspection requested a physical refill for [vendor.name].")
+		vendor.process_cyberpunk_corporate_supply()
+	var/result = "Проведён осмотр [vendor.name]"
+	if(vendor.cyberpunk_corporate_vendor_id == CYBERPUNK_CORP_RYAZNOV && vendor.cyberpunk_machine_wear > 0)
+		if(SScyberpunk_corporations.cyberpunk_corporation_has_edict(CYBERPUNK_CORP_RYAZNOV, "ryaznov_tech_observation") && vendor.repair_cyberpunk_machine_wear(25))
+			result = "Устранён износ [vendor.name]"
+		else
+			result = "Обнаружен износ [vendor.name]. Для ремонта проверьте эдикт технического наблюдения Рязнова"
+	visible_message(span_notice("[src]: [result]."))
+	route.arrived(src, "[result]. Возвращается на базу.")
+	// The native behavior clears its target after this action returns.
+	addtimer(CALLBACK(src, PROC_REF(return_to_test_dock)), 3 SECONDS)
+	return TRUE
+
+/mob/living/basic/cyberpunk_corporate_agent/service_drone/logistics_test/proc/return_to_test_dock()
+	var/obj/effect/landmark/cyberpunk_test_logistics/route = test_route?.resolve()
+	if(!route || stat == DEAD)
+		return
+	returning_to_dock = TRUE
+	target_ref = WEAKREF(route)
+	ai_controller.set_blackboard_key(BB_BASIC_MOB_CURRENT_TARGET, route)

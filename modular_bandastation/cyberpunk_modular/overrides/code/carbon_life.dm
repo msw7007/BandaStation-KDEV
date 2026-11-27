@@ -95,14 +95,15 @@
 	// LIGHTWEIGHT ATMOS: water environment short-circuits normal breathing.
 	// On a water turf without underwater gear, run the breath-hold timer
 	// instead of pulling air from the environment.
-	if(is_water_turf(get_turf(src)))
+	var/breathing_water = is_water_turf(get_turf(src))
+	if(breathing_water)
 		handle_water_breath(seconds_per_tick)
 		if(!has_underwater_breathing())
 			return
 	else
 		end_water_breath()
 
-	var/area_breath_success = breathe_from_area(seconds_per_tick)
+	var/area_breath_success = (breathing_water && HAS_TRAIT(src, TRAIT_NODROWN) && !internal && !external) || breathe_from_area(seconds_per_tick)
 
 	var/datum/gas_mixture/breath
 

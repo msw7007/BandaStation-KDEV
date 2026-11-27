@@ -434,10 +434,10 @@ multiple modular subtrees with behaviors
 	return contract.fail("AI task: [reason]")
 
 /// TRUE when the controller should keep logical city-task processing while physically idle.
-/datum/ai_controller/proc/cyberpunk_should_process_phantom(check_chemistry = TRUE)
+/datum/ai_controller/proc/cyberpunk_should_process_phantom()
 	if(!blackboard[BB_CP_PHANTOM_ENABLED])
 		return FALSE
-	if(!cyberpunk_can_suspend_body(check_chemistry))
+	if(!cyberpunk_can_suspend_body())
 		return FALSE
 	cyberpunk_ensure_phantom_idle_behavior()
 	if(!blackboard_key_exists(BB_CP_CITY_TASK))
@@ -454,7 +454,7 @@ multiple modular subtrees with behaviors
 	return blackboard[BB_CP_PHANTOM_STATE] != CP_AI_PHANTOM_INACTIVE || should_idle()
 
 /// Only opt-in carbon/basic NPCs may suspend; players and interactive bodies never do.
-/datum/ai_controller/proc/cyberpunk_can_suspend_body(check_chemistry = TRUE)
+/datum/ai_controller/proc/cyberpunk_can_suspend_body()
 	var/mob/living/living_pawn = pawn
 	if(!istype(living_pawn) || living_pawn.client || living_pawn.ckey || living_pawn.mind?.key)
 		return FALSE
@@ -466,37 +466,21 @@ multiple modular subtrees with behaviors
 		return FALSE
 	if(phantom_body && (!get_turf(phantom_body) || !blackboard[BB_CP_PHANTOM_APPROX_TURF]))
 		return FALSE
-	if(!iscarbon(living_pawn) && !isbasicmob(living_pawn))
-		return FALSE
-	return !check_chemistry || cyberpunk_can_compact_chemistry(living_pawn)
+	return iscarbon(living_pawn) || isbasicmob(living_pawn)
 
-/// Digestion, blends and reagents with behavioral effects need a physical NPC.
-/datum/ai_controller/proc/cyberpunk_can_compact_chemistry(mob/living/living_pawn)
-	var/mob/living/carbon/carbon_pawn = living_pawn
-	if(!istype(carbon_pawn))
-		return !living_pawn.reagents?.total_volume
-
-	var/obj/item/organ/stomach/stomach = carbon_pawn.get_organ_slot(ORGAN_SLOT_STOMACH)
-	if(stomach?.reagents?.total_volume)
-		if(stomach.reagents.is_reacting || (stomach.organ_flags & ORGAN_FAILING))
-			return FALSE
-		for(var/datum/reagent/stomach_chem as anything in stomach.reagents.reagent_list)
-			if(stomach_chem.metabolization_rate > 0 && stomach_chem.volume > LAZYACCESS(stomach.food_reagents, stomach_chem.type))
-				return FALSE
-
+/// Existing linear healing can advance without running reagent callbacks.
+/datum/ai_controller/proc/cyberpunk_can_advance_phantom_treatment(mob/living/carbon/carbon_pawn)
 	var/datum/reagents/bloodstream = carbon_pawn.reagents
-	if(!bloodstream?.total_volume)
-		return TRUE
-	if(bloodstream.is_reacting || length(bloodstream.reagent_list) != 1)
+	if(!bloodstream?.total_volume || bloodstream.is_reacting)
 		return FALSE
 
-	var/datum/reagent/medicine = bloodstream.reagent_list[1]
-	if(medicine.type != /datum/reagent/medicine/omnizine && medicine.type != /datum/reagent/medicine/omnizine/protozine)
-		return FALSE
-	if(medicine.overdosed || medicine.overdosed_crit || (medicine.overdose_threshold && medicine.volume >= medicine.overdose_threshold))
-		return FALSE
-	if(medicine.overdose_crit_threshold && medicine.volume >= medicine.overdose_crit_threshold)
-		return FALSE
+	for(var/datum/reagent/medicine as anything in bloodstream.reagent_list)
+		if(medicine.type != /datum/reagent/medicine/omnizine && medicine.type != /datum/reagent/medicine/omnizine/protozine)
+			return FALSE
+		if(medicine.overdosed || medicine.overdosed_crit || (medicine.overdose_threshold && medicine.volume >= medicine.overdose_threshold))
+			return FALSE
+		if(medicine.overdose_crit_threshold && medicine.volume >= medicine.overdose_crit_threshold)
+			return FALSE
 
 	var/obj/item/organ/liver/liver = carbon_pawn.get_organ_slot(ORGAN_SLOT_LIVER)
 	if(liver?.type != /obj/item/organ/liver || (liver.organ_flags & ORGAN_FAILING) || (liver.organ_condition_flags & ORGAN_CONDITION_CIRRHOSIS))
@@ -759,6 +743,7 @@ multiple modular subtrees with behaviors
 		clear_blackboard_key(key)
 	var/mob/living/living_pawn = pawn
 	var/turf/approx_turf = blackboard[BB_CP_PHANTOM_APPROX_TURF]
+	var/was_suspended = living_pawn?.loc == phantom_body && !isnull(phantom_body)
 	cyberpunk_process_phantom_health(force = TRUE)
 	set_blackboard_key(BB_CP_PHANTOM_STATE, CP_AI_PHANTOM_INACTIVE)
 	if(istype(living_pawn) && approx_turf && !QDELETED(living_pawn) && (isnull(living_pawn.loc) || living_pawn.loc == phantom_body))
@@ -771,6 +756,15 @@ multiple modular subtrees with behaviors
 	cyberpunk_set_observation_proxy(reason)
 	if(reason)
 		set_blackboard_key(BB_CP_CITY_TASK_RESULT, "materialized: [reason]")
+	// Let the two body holders discover any reactions deferred while suspended.
+	if(was_suspended && iscarbon(living_pawn) && !QDELETED(living_pawn))
+		var/mob/living/carbon/carbon_pawn = living_pawn
+		if(carbon_pawn.reagents?.total_volume && !carbon_pawn.reagents.is_reacting)
+			carbon_pawn.reagents.handle_reactions()
+		if(!QDELETED(carbon_pawn))
+			var/obj/item/organ/stomach/stomach = carbon_pawn.get_organ_slot(ORGAN_SLOT_STOMACH)
+			if(stomach?.reagents?.total_volume && !stomach.reagents.is_reacting)
+				stomach.reagents.handle_reactions()
 	return TRUE
 
 /datum/ai_controller/proc/cyberpunk_materialize_phantom_cargo()
@@ -812,11 +806,6 @@ multiple modular subtrees with behaviors
 	var/mob/living/living_pawn = pawn
 	if(!istype(living_pawn) || QDELETED(living_pawn) || processing_phantom_medicine || living_pawn.client || living_pawn.ckey || living_pawn.mind?.key)
 		return FALSE
-	var/can_compact_chemistry = cyberpunk_can_compact_chemistry(living_pawn)
-	if(!can_compact_chemistry && !force)
-		cyberpunk_materialize_phantom("chemistry needs physical processing")
-		return FALSE
-
 	var/elapsed_seconds = (world.time - phantom_medical_at) / (1 SECONDS)
 	if(elapsed_seconds <= 0 || (!force && elapsed_seconds < 5))
 		return TRUE
@@ -829,68 +818,122 @@ multiple modular subtrees with behaviors
 		elapsed_seconds = min(elapsed_seconds, cyberpunk_phantom_tick_interval() / (1 SECONDS))
 
 	var/mob/living/carbon/carbon_pawn = living_pawn
-	var/active_medicine = can_compact_chemistry && istype(carbon_pawn) && carbon_pawn.reagents?.total_volume
+	var/active_medicine = istype(carbon_pawn) && cyberpunk_can_advance_phantom_treatment(carbon_pawn)
 	if(active_medicine && !force)
 		elapsed_seconds = FLOOR(elapsed_seconds, SSMOBS_DT)
 	phantom_medical_at += elapsed_seconds * (1 SECONDS)
 
 	if(active_medicine && living_pawn.stat != DEAD && !HAS_TRAIT(living_pawn, TRAIT_STASIS) && !HAS_TRAIT(living_pawn, TRAIT_NO_TRANSFORM))
 		cyberpunk_advance_phantom_medicine(carbon_pawn, elapsed_seconds)
+	var/health_changed = FALSE
+	if(!QDELETED(carbon_pawn) && istype(carbon_pawn) && carbon_pawn.stat != DEAD && !HAS_TRAIT(carbon_pawn, TRAIT_STASIS) && !HAS_TRAIT(carbon_pawn, TRAIT_NO_TRANSFORM))
+		health_changed = cyberpunk_advance_phantom_poisoning(carbon_pawn, elapsed_seconds)
 	if(virtual_turf && phantom_body && get_turf(phantom_body) != virtual_turf)
 		phantom_body.forceMove(virtual_turf)
 	if(!QDELETED(living_pawn))
 		if(needs_environment)
 			cyberpunk_phantom_medical_step(living_pawn, elapsed_seconds)
 		else
-			cyberpunk_advance_phantom_injury(living_pawn, elapsed_seconds)
+			health_changed |= cyberpunk_advance_phantom_injury(living_pawn, elapsed_seconds)
+			// Resolve the combined damage and stat before publishing the phantom snapshot.
+			if(health_changed && !QDELETED(living_pawn))
+				living_pawn.updatehealth()
 	processing_phantom_medicine = FALSE
 	if(QDELETED(living_pawn))
 		return FALSE
 	set_blackboard_key(BB_CP_PHANTOM_HEALTH_VALUE, living_pawn.health)
 	set_blackboard_key(BB_CP_PHANTOM_HEALTH_STATE, living_pawn.stat == DEAD ? "dead" : "[round(living_pawn.health)]/[living_pawn.maxHealth]")
-	if(!force)
-		if(living_pawn.stat == DEAD)
-			cyberpunk_materialize_phantom("death on the route")
-			return FALSE
-		if(needs_environment && !cyberpunk_can_compact_chemistry(living_pawn))
-			cyberpunk_materialize_phantom("chemistry needs physical processing")
-			return FALSE
+	if(!force && living_pawn.stat == DEAD)
+		cyberpunk_materialize_phantom("death on the route")
+		return FALSE
 	return TRUE
 
-/// Integrates a simple medicine's healing and consumption over elapsed time.
+/// Integrates healing and consumption of the supported medicines over elapsed time.
 /datum/ai_controller/proc/cyberpunk_advance_phantom_medicine(mob/living/carbon/body, elapsed_seconds)
-	var/datum/reagent/medicine/omnizine/medicine = body.reagents.reagent_list[1]
+	var/datum/reagents/bloodstream = body.reagents
 	var/circulation = 1
 	if(body.stat == HARD_CRIT && body.undergoing_cardiac_arrest())
 		circulation = CARBON_HARDCRIT_CIRCULATION_METABOLISM_MULTIPLIER
 
 	var/step_seconds = SSMOBS_DT * circulation
-	var/volume_per_step = medicine.get_metabolization_amount(body, step_seconds)
-	if(volume_per_step <= 0)
-		return
-
 	var/full_steps = FLOOR(elapsed_seconds / SSMOBS_DT, 1)
 	var/partial_seconds = (elapsed_seconds - full_steps * SSMOBS_DT) * circulation
-	var/full_volume = min(medicine.volume, volume_per_step * full_steps)
-	var/partial_volume = min(medicine.volume - full_volume, volume_per_step * partial_seconds / step_seconds)
-	var/exposure = REM * (full_volume * step_seconds + partial_volume * partial_seconds)
-	medicine.current_cycle += min(full_steps, CEILING(medicine.volume / volume_per_step, 1)) + (partial_volume > 0)
-	var/health_changed = medicine.heal_damage(body, exposure)
-	if(!QDELETED(body) && !QDELETED(medicine))
-		body.reagents.remove_reagent(medicine.type, full_volume + partial_volume)
+	var/health_changed = FALSE
+	// Removing a spent dose can change the reagent list while it is being processed.
+	for(var/datum/reagent/medicine/omnizine/medicine as anything in bloodstream.reagent_list.Copy())
+		if(QDELETED(body) || QDELETED(bloodstream))
+			break
+		if(QDELETED(medicine))
+			continue
+		var/volume_per_step = medicine.get_metabolization_amount(body, step_seconds)
+		if(volume_per_step <= 0)
+			continue
+		var/full_volume = min(medicine.volume, volume_per_step * full_steps)
+		var/partial_volume = min(medicine.volume - full_volume, volume_per_step * partial_seconds / step_seconds)
+		var/exposure = REM * (full_volume * step_seconds + partial_volume * partial_seconds)
+		medicine.current_cycle += min(full_steps, CEILING(medicine.volume / volume_per_step, 1)) + (partial_volume > 0)
+		health_changed |= !!medicine.heal_damage(body, exposure)
+		if(!QDELETED(body) && !QDELETED(bloodstream) && !QDELETED(medicine))
+			bloodstream.remove_reagent(medicine.type, full_volume + partial_volume)
 	if(!QDELETED(body) && health_changed)
 		body.updatehealth()
 
-/// Advance the consequences of existing injuries without running the pawn's body cycle.
+/// Integrate ongoing poison damage in one pass. Returns whether health needs recalculating.
+/datum/ai_controller/proc/cyberpunk_advance_phantom_poisoning(mob/living/carbon/body, elapsed_seconds)
+	var/datum/reagents/bloodstream = body.reagents
+	if(!bloodstream?.total_volume || elapsed_seconds <= 0)
+		return FALSE
+	var/health_changed = FALSE
+	var/obj/item/organ/liver/liver = body.get_organ_slot(ORGAN_SLOT_LIVER)
+	var/working_liver = liver && !(liver.organ_flags & ORGAN_FAILING) && !HAS_TRAIT(body, TRAIT_LIVERLESS_METABOLISM)
+	var/obj/item/organ/stomach/stomach = body.get_organ_slot(ORGAN_SLOT_STOMACH)
+	var/tolerance = liver ? liver.toxTolerance * clamp(1 - liver.damage / liver.maxHealth, 0, 1) : 0
+	var/circulation = body.stat == HARD_CRIT && body.undergoing_cardiac_arrest() ? CARBON_HARDCRIT_CIRCULATION_METABOLISM_MULTIPLIER : 1
+	var/filtering_toxins = working_liver && liver.filterToxins && !HAS_TRAIT(body, TRAIT_TOXINLOVER) && !HAS_TRAIT(body, TRAIT_TOXIMMUNE)
+	var/liver_pressure = 0
+	for(var/datum/reagent/reagent as anything in bloodstream.reagent_list.Copy())
+		var/datum/reagent/toxin/poison = reagent
+		if(!istype(poison) || QDELETED(poison) || (!working_liver && !poison.self_consuming))
+			continue
+		var/respiratory_poison = istype(poison, /datum/reagent/toxin/lexorin)
+		if(poison.toxpwr <= 0 && !respiratory_poison)
+			continue
+		var/rate = poison.get_metabolization_amount(body, circulation)
+		if(rate <= 0 || poison.metabolization_rate <= 0)
+			continue
+
+		var/consumed = min(poison.volume, elapsed_seconds * rate)
+		var/total_dose = poison.volume + (stomach?.reagents?.get_reagent_amount(poison.type) || 0)
+		var/active_volume = clamp(total_dose - tolerance * poison.liver_tolerance_multiplier, 0, consumed)
+		if(active_volume > 0)
+			var/exposure = REM * active_volume * SSMOBS_DT * circulation * poison.normalise_creation_purity()
+			if(poison.toxpwr > 0 && body.health > poison.health_required)
+				var/tox_loss = 0.5 * REAGENTS_METABOLISM / poison.metabolization_rate * poison.toxpwr * exposure
+				health_changed |= !!body.adjust_tox_loss(tox_loss, updating_health = FALSE, required_biotype = poison.affected_biotype)
+			if(respiratory_poison && !HAS_TRAIT(body, TRAIT_NOBREATH))
+				health_changed |= !!body.adjust_oxy_loss(2.5 * exposure, updating_health = FALSE, required_biotype = poison.affected_biotype, required_respiration_type = poison.affected_respiration_type)
+			if(filtering_toxins && (!poison.affected_organ_flags || (liver.organ_flags & poison.affected_organ_flags)))
+				var/average_dose = total_dose - active_volume * 0.5
+				liver_pressure += (average_dose / 15) * poison.toxpwr * poison.liver_damage_multiplier / liver.liver_resistance * (active_volume / rate)
+
+		poison.current_cycle += min(CEILING(elapsed_seconds / SSMOBS_DT, 1), CEILING(poison.volume / (rate * SSMOBS_DT), 1))
+		bloodstream.remove_reagent(poison.type, consumed)
+		if(QDELETED(body) || QDELETED(bloodstream))
+			return health_changed
+	if(liver_pressure > 0)
+		health_changed |= !!body.adjust_tox_loss(min(liver_pressure, 2 * elapsed_seconds) * 5, updating_health = FALSE, forced = TRUE)
+	return health_changed
+
+/// Advance existing injuries without a body tick. Returns whether health needs recalculating.
 /datum/ai_controller/proc/cyberpunk_advance_phantom_injury(mob/living/living_pawn, elapsed_seconds)
 	if(living_pawn.stat == DEAD || HAS_TRAIT(living_pawn, TRAIT_STASIS))
-		return
+		return FALSE
 	var/mob/living/carbon/carbon_pawn = living_pawn
 	if(!istype(carbon_pawn))
 		var/mob/living/basic/basic_pawn = living_pawn
 		if(istype(basic_pawn) && basic_pawn.staminaloss > 0)
 			basic_pawn.adjust_stamina_loss(-basic_pawn.stamina_recovery * elapsed_seconds, forced = TRUE)
-		return
+		return FALSE
 
 	if(isnull(phantom_bleed_rate))
 		phantom_bleed_rate = carbon_pawn.get_bleed_rate()
@@ -907,13 +950,15 @@ multiple modular subtrees with behaviors
 		carbon_pawn.adjust_blood_volume(-max(0, blood_lost))
 		if(carbon_pawn.get_blood_volume(apply_modifiers = TRUE) < BLOOD_VOLUME_SURVIVE && !HAS_TRAIT(carbon_pawn, TRAIT_NODEATH))
 			carbon_pawn.death()
-			return
+			return FALSE
 
+	var/health_changed = FALSE
 	if(carbon_pawn.undergoing_cardiac_arrest())
-		carbon_pawn.adjust_oxy_loss(CARBON_HARDCRIT_OXYLOSS_RATE * elapsed_seconds, updating_health = FALSE, forced = TRUE)
+		health_changed = !!carbon_pawn.adjust_oxy_loss(CARBON_HARDCRIT_OXYLOSS_RATE * elapsed_seconds, updating_health = FALSE, forced = TRUE)
 	if(carbon_pawn.oxygenation < 100 || carbon_pawn.get_blood_volume(apply_modifiers = TRUE) < BLOOD_VOLUME_SAFE || carbon_pawn.get_organ_loss(ORGAN_SLOT_LUNGS) > 0)
 		carbon_pawn.handle_oxygenation(elapsed_seconds)
-		carbon_pawn.updatehealth()
+		return TRUE
+	return health_changed
 
 /// Applies breathing and temperature effects without invoking the body's Life proc.
 /datum/ai_controller/proc/cyberpunk_phantom_medical_step(mob/living/living_pawn, elapsed_seconds)
@@ -1229,8 +1274,7 @@ multiple modular subtrees with behaviors
 	if(on_failed_planning_timeout || !able_to_run)
 		return AI_STATUS_OFF
 	if(!length(SSmobs.clients_by_zlevel[pawn_turf.z]))
-		// Keep the idle scheduler available so a city task can resume once physical chemistry clears.
-		return cyberpunk_should_process_phantom(check_chemistry = FALSE) ? AI_STATUS_IDLE : AI_STATUS_OFF
+		return cyberpunk_should_process_phantom() ? AI_STATUS_IDLE : AI_STATUS_OFF
 	if(should_idle())
 		return AI_STATUS_IDLE
 	return AI_STATUS_ON

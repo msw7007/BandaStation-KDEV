@@ -283,7 +283,8 @@
 	if(istype(patient))
 		for(var/obj/item/organ/organ as anything in patient.organs)
 			infusion_penalty += organ.cyberpunk_infusion_humanoidity_cost
-	humanoidity = clamp(HUMANOIDITY_DEFAULT - humanoidity_genetic_penalty - mutation_penalty - infusion_penalty, 0, HUMANOIDITY_DEFAULT)
+	var/genetic_stress = species ? species.cyberpunk_genetic_stress : 1
+	humanoidity = clamp(HUMANOIDITY_DEFAULT - (humanoidity_genetic_penalty + mutation_penalty) * genetic_stress - infusion_penalty, 0, HUMANOIDITY_DEFAULT)
 	if(holder && alert && humanoidity < old_humanoidity)
 		to_chat(holder, span_warning("Your body feels less human."))
 	if(holder && humanoidity <= 0)
@@ -381,6 +382,8 @@
 		old_species.on_species_loss(src, new_race, pref_load)
 
 	dna.species.on_species_gain(src, old_species, pref_load, icon_update, replace_missing)
+	if(old_species.cyberpunk_genetic_stress != new_race.cyberpunk_genetic_stress)
+		dna.update_humanoidity(alert = FALSE)
 	log_mob_tag("TAG: [tag] SPECIES: [key_name(src)] \[[mrace]\]")
 
 /mob/living/carbon/human/set_species(datum/species/mrace, icon_update = TRUE, pref_load = FALSE, replace_missing = TRUE)

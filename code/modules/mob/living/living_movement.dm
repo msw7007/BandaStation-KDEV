@@ -25,6 +25,9 @@
 			refresh_gravity()
 		return
 	// If the turf gravity has changed, then it's possible that our state has changed, so update
+	if(!forced && old_turf != new_turf && is_water_turf(new_turf))
+		cyberpunk_last_swim_time = world.time
+
 	if(HAS_TRAIT(old_turf, TRAIT_FORCED_GRAVITY) != HAS_TRAIT(new_turf, TRAIT_FORCED_GRAVITY) || new_turf.force_no_gravity != old_turf.force_no_gravity)
 		refresh_gravity()
 
@@ -881,22 +884,33 @@
 		return TRUE
 	if(world.time > vertical_last_fall_time + VERTICAL_FALL_CHAIN_RESET_TIME)
 		vertical_fall_chain = 0
-	if(vertical_fall_chain <= 0)
+	var/moth_glide = FALSE
+	if(!force && ishuman(src) && !incapacitated)
+		var/mob/living/carbon/human/human = src
+		var/obj/item/organ/wings/moth/wings = human.get_organ_slot(ORGAN_SLOT_EXTERNAL_WINGS)
+		moth_glide = istype(wings) && wings.can_soften_fall()
+	if(vertical_fall_chain <= 0 && !moth_glide)
 		vertical_fall_chain = 1
 		vertical_last_fall_time = world.time
 		return FALSE
-	set_vertical_state(VERTICAL_STATE_FALLING_RECOVER, VERTICAL_FALL_RECOVERY_TIME)
+	var/recovery_time = VERTICAL_FALL_RECOVERY_TIME + (moth_glide ? 0.5 SECONDS : 0)
+	set_vertical_state(VERTICAL_STATE_FALLING_RECOVER)
+	vertical_state_until = world.time + recovery_time
 	set_currently_z_moving(FALSE, TRUE)
-	addtimer(CALLBACK(src, PROC_REF(continue_delayed_vertical_fall), fall_from, levels, force, falling_from_move), VERTICAL_FALL_RECOVERY_TIME, TIMER_STOPPABLE)
+	addtimer(CALLBACK(src, PROC_REF(continue_delayed_vertical_fall), fall_from, levels, force, falling_from_move), recovery_time, TIMER_STOPPABLE)
 	return TRUE
 
 /mob/living/proc/continue_delayed_vertical_fall(turf/fall_from, levels = 1, force = FALSE, falling_from_move = FALSE)
-	if(QDELETED(src) || vertical_state != VERTICAL_STATE_FALLING_RECOVER || get_turf(src) != fall_from)
+	if(QDELETED(src) || vertical_state != VERTICAL_STATE_FALLING_RECOVER)
 		return
 	set_vertical_state(VERTICAL_STATE_NONE)
+	var/turf/current_turf = get_turf(src)
+	if(!current_turf)
+		return
 	vertical_fall_chain++
 	vertical_ignore_next_fall_delay = TRUE
-	fall_from.zFall(src, levels, force, falling_from_move)
+	if(!current_turf.zFall(src, levels, force && current_turf == fall_from, falling_from_move))
+		reset_vertical_fall_chain()
 
 /mob/living/proc/start_vertical_hanging(duration = VERTICAL_HANG_TIME, turf/anchor_turf = null)
 	if(!set_vertical_state(VERTICAL_STATE_HANGING, duration, anchor_turf))

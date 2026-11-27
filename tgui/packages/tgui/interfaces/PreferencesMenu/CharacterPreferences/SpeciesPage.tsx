@@ -227,22 +227,21 @@ type SpeciesPageInnerProps = {
 function SpeciesPageInner(props: SpeciesPageInnerProps) {
   const { act, data } = useBackend<PreferencesMenuData>();
   const setSpecies = createSetPreference(act, 'species');
+  const [family, setFamily] = useState('');
 
-  const species: [string, Species][] = Object.entries(props.species).map(
-    ([species, data]) => {
-      return [species, data];
-    },
+  const allSpecies = Object.entries(props.species);
+  const families = Array.from(
+    new Set(
+      allSpecies.flatMap(([, species]) => (species.family ? [species.family] : [])),
+    ),
   );
-
-  // Humans are always the top of the list
-  const humanIndex = species.findIndex(([species]) => species === 'human');
-  const swapWith = species[0];
-  species[0] = species[humanIndex];
-  species[humanIndex] = swapWith;
-
-  const currentSpecies = species.filter(([speciesKey]) => {
-    return speciesKey === data.character_preferences.misc.species;
-  })[0][1];
+  const species = family
+    ? allSpecies.filter(([, species]) => species.family === family)
+    : allSpecies;
+  const currentSpecies =
+    props.species[data.character_preferences.misc.species] ??
+    props.species.human ??
+    allSpecies[0][1];
 
   function SpeciesInfo(props) {
     return (
@@ -267,7 +266,9 @@ function SpeciesPageInner(props: SpeciesPageInnerProps) {
                   </Stack>
                 }
               >
-                {currentSpecies.desc}
+                {currentSpecies.family && <Box bold>{currentSpecies.family}</Box>}
+                {currentSpecies.city_trait && <Box>{currentSpecies.city_trait}</Box>}
+                <Box mt={1}>{currentSpecies.desc}</Box>
               </Section>
             </Stack.Item>
             <Stack.Item grow>
@@ -289,7 +290,7 @@ function SpeciesPageInner(props: SpeciesPageInnerProps) {
     );
   }
 
-  function SpeciesSelection(props) {
+  function SpeciesSelection() {
     const scrollRef = useRef<HTMLDivElement>(null);
     const [canScrollLeft, setCanScrollLeft] = useState(false);
     const [canScrollRight, setCanScrollRight] = useState(false);
@@ -387,7 +388,23 @@ function SpeciesPageInner(props: SpeciesPageInnerProps) {
       </Stack.Item>
       <Stack.Item>
         <Section fill overflow="hidden">
-          <SpeciesSelection />
+          {families.length > 0 && (
+            <Box mb={1}>
+              <Button selected={!family} onClick={() => setFamily('')}>
+                Все типы
+              </Button>
+              {families.map((type) => (
+                <Button
+                  key={type}
+                  selected={type === family}
+                  onClick={() => setFamily(type)}
+                >
+                  {type}
+                </Button>
+              ))}
+            </Box>
+          )}
+          <SpeciesSelection key={family} />
         </Section>
       </Stack.Item>
     </Stack>

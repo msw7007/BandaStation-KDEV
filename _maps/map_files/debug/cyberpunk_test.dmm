@@ -272,9 +272,6 @@
 	rail_connections = 5;
 	dir = 1
 	},
-/obj/structure/fluff/tram_rail/floor{
-	dir = 4
-	},
 /turf/open/floor/tram,
 /area/cyberpunk/city/metro)
 "bb" = (
@@ -313,9 +310,6 @@
 /obj/structure/fluff/tram_rail/cyberpunk{
 	rail_connections = 9;
 	dir = 1
-	},
-/obj/structure/fluff/tram_rail/floor{
-	dir = 4
 	},
 /turf/open/floor/tram,
 /area/cyberpunk/city/metro)
@@ -1933,9 +1927,6 @@
 	rail_connections = 6;
 	dir = 1
 	},
-/obj/structure/fluff/tram_rail/floor{
-	dir = 4
-	},
 /turf/open/floor/tram,
 /area/cyberpunk/city/metro)
 "dd" = (
@@ -1945,9 +1936,6 @@
 /obj/structure/fluff/tram_rail/cyberpunk{
 	rail_connections = 10;
 	dir = 1
-	},
-/obj/structure/fluff/tram_rail/floor{
-	dir = 4
 	},
 /turf/open/floor/tram,
 /area/cyberpunk/city/metro)
@@ -2023,7 +2011,7 @@
 /turf/open/floor/tram/cyberpunk_intercity,
 /area/cyberpunk/city/infrastructure/transit_hub)
 "dq" = (
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 1
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -2034,7 +2022,7 @@
 /obj/structure/tram{
 	opacity = 1
 	},
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 1
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -2048,7 +2036,7 @@
 /obj/structure/chair/comfy/shuttle{
 	dir = 1
 	},
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 1
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -2059,7 +2047,7 @@
 /obj/structure/chair/comfy/shuttle{
 	dir = 1
 	},
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 1
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -2067,7 +2055,7 @@
 "du" = (
 /obj/structure/transport/linear/tram/cyberpunk_intercity,
 /obj/structure/thermoplastic/light,
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 1
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -2100,7 +2088,7 @@
 /turf/open/floor/tram/cyberpunk_intercity,
 /area/cyberpunk/city/infrastructure/transit_hub)
 "dz" = (
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 2
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -2111,7 +2099,7 @@
 /obj/structure/tram{
 	opacity = 1
 	},
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 2
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -2125,7 +2113,7 @@
 /obj/structure/chair/comfy/shuttle{
 	dir = 2
 	},
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 2
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -2136,7 +2124,7 @@
 /obj/structure/chair/comfy/shuttle{
 	dir = 2
 	},
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 2
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -2144,7 +2132,7 @@
 "dD" = (
 /obj/structure/transport/linear/tram/cyberpunk_intercity,
 /obj/structure/thermoplastic/light,
-/obj/structure/fluff/tram_rail{
+/obj/structure/fluff/tram_rail/cyberpunk_arrival{
 	dir = 2
 	},
 /turf/open/floor/tram/cyberpunk_intercity,
@@ -4396,6 +4384,139 @@
 /obj/structure/closet/secure_closet/cyberpunk_emergency_armory,
 /turf/open/floor/iron,
 /area/cyberpunk/city/government)
+"ZG" = (
+/obj/structure/cyberpunk_parked_car{
+	dir = 1
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/parking)
+"ZH" = (
+/obj/structure/cyberpunk_parked_car/wagon{
+	dir = 1
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/parking)
+"ZI" = (
+/obj/structure/cyberpunk_parked_car/hatchback{
+	dir = 1
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/parking)
+"ZJ" = (
+/obj/structure/cyberpunk_parked_car/compact{
+	dir = 1
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/parking)
+"ZK" = (
+/turf/closed/wall/cyberpunk/wood,
+/area/cyberpunk/city/corporate/benn)
+"ZL" = (
+/turf/closed/wall/cyberpunk/panel,
+/area/cyberpunk/city/corporate/ryaznov)
+"ZM" = (
+/turf/closed/wall/cyberpunk/stone,
+/area/cyberpunk/city/corporate/starlight)
+"gE" = (
+/turf/open/water/no_planet_atmos/deep,
+/area/cyberpunk/city/business/lot_05)
+"gF" = (
+/turf/open/water/no_planet_atmos/deep,
+/area/cyberpunk/city/business)
+"gG" = (
+/obj/structure/cp13_service_opening,
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"gI" = (
+/obj/structure/closet/cp13_species_test,
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"gK" = (
+/obj/effect/landmark/cyberpunk_test_logistics/drone{
+	name = "Маршрут техдрона · Z1";
+	stop_index = 0
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"gN" = (
+/obj/effect/landmark/cyberpunk_test_logistics/drone{
+	name = "Старлайт · осмотр автомата";
+	stop_index = 1
+	},
+/obj/machinery/vending/cyberpunk_corporate/starlight/cyberpunk_test{
+	all_products_free = 0;
+	name = "Корпоративный автомат · Старлайт"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"gO" = (
+/obj/effect/landmark/cyberpunk_test_logistics/drone{
+	name = "Рязнов · осмотр и ремонт автомата";
+	stop_index = 2
+	},
+/obj/machinery/vending/cyberpunk_corporate/ryaznov/cyberpunk_test{
+	all_products_free = 0;
+	name = "Корпоративный автомат · Рязнов"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"gP" = (
+/obj/effect/landmark/cyberpunk_test_logistics/drone{
+	name = "Бэнь · осмотр автомата";
+	stop_index = 3
+	},
+/obj/machinery/vending/cyberpunk_corporate/benn/cyberpunk_test{
+	all_products_free = 0;
+	name = "Корпоративный автомат · Бэнь"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"gQ" = (
+/obj/machinery/computer/cyberpunk_logistics_test,
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"gR" = (
+/obj/effect/landmark/cyberpunk_test_logistics/mule{
+	name = "Маршрут мула · запад парковки";
+	stop_index = 0
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/parking)
+"gS" = (
+/obj/effect/landmark/cyberpunk_test_logistics/mule{
+	name = "Мул · восточная приёмка";
+	stop_index = 1
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/parking)
+"jn" = (
+/obj/effect/landmark/cyberpunk_test_logistics/mule{
+	name = "Мул · южная приёмка";
+	stop_index = 2
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/parking)
+"jo" = (
+/obj/effect/landmark/cyberpunk_test_logistics/avi{
+	name = "Маршрут АВИ · наземный терминал";
+	stop_index = 0
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"jp" = (
+/obj/effect/landmark/cyberpunk_test_logistics/avi{
+	name = "АВИ · верхняя площадка";
+	stop_index = 1
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/industry/loading_dock)
+"jq" = (
+/obj/effect/landmark/cyberpunk_test_logistics/avi{
+	name = "АВИ · южная площадка";
+	stop_index = 2
+	},
+/turf/open/floor/asphalt,
+/area/cyberpunk/city/road)
 
 (1,1,1) = {"
 aa
@@ -4637,7 +4758,7 @@ aY
 aY
 aY
 aY
-ab
+gG
 ab
 ab
 ab
@@ -4679,8 +4800,8 @@ bf
 bf
 ba
 aY
-ab
-ax
+gF
+gE
 aD
 ax
 ab
@@ -4721,8 +4842,8 @@ bg
 bg
 bb
 aY
-ab
-ax
+gF
+gE
 aE
 ax
 ab
@@ -4763,8 +4884,8 @@ bi
 bg
 bb
 aY
-ab
-ax
+gF
+gE
 aF
 ax
 ab
@@ -4805,7 +4926,7 @@ bi
 bg
 bb
 aY
-ab
+gF
 av
 ab
 ab
@@ -5355,7 +5476,7 @@ ab
 ab
 ab
 ab
-ab
+gI
 IO
 uu
 Ny
@@ -5444,7 +5565,7 @@ ab
 ab
 ab
 ab
-oy
+gN
 aa
 "}
 (26,1,1) = {"
@@ -5612,7 +5733,7 @@ ab
 eA
 ab
 ab
-VZ
+gO
 aa
 "}
 (30,1,1) = {"
@@ -5652,7 +5773,7 @@ ab
 em
 ab
 av
-ab
+gK
 ab
 ab
 aa
@@ -5694,9 +5815,9 @@ ab
 ab
 ab
 ab
+gQ
 ab
-ab
-Tq
+gP
 aa
 "}
 (32,1,1) = {"
@@ -6379,7 +6500,7 @@ dG
 dG
 dL
 dE
-eE
+ZK
 fB
 fC
 fB
@@ -6407,7 +6528,7 @@ ec
 dS
 dU
 dS
-dM
+ZM
 dE
 dK
 dG
@@ -6421,7 +6542,7 @@ dG
 dG
 dE
 dE
-eE
+ZK
 fB
 fB
 fB
@@ -6449,7 +6570,7 @@ ed
 dS
 dS
 dS
-dM
+ZM
 dE
 dG
 dG
@@ -6463,7 +6584,7 @@ dI
 dG
 dE
 dE
-eE
+ZK
 fW
 fB
 fB
@@ -6491,7 +6612,7 @@ ee
 dS
 dS
 dS
-dM
+ZM
 dE
 dG
 dI
@@ -6987,8 +7108,8 @@ dE
 dP
 dP
 dP
-dP
-dP
+gR
+ZG
 dP
 dP
 dP
@@ -7009,7 +7130,7 @@ dH
 dG
 dE
 dE
-eG
+ZL
 gb
 fT
 eM
@@ -7051,7 +7172,7 @@ dI
 dG
 dL
 dE
-eG
+ZL
 gc
 fU
 eM
@@ -7093,7 +7214,7 @@ dG
 dG
 dE
 dE
-eG
+ZL
 eM
 eM
 eM
@@ -7156,7 +7277,7 @@ dP
 dP
 dP
 dP
-dP
+ZH
 dP
 dP
 dP
@@ -7324,7 +7445,7 @@ dP
 dP
 dP
 dP
-dP
+ZI
 dP
 dP
 dP
@@ -7450,7 +7571,7 @@ dP
 dP
 dP
 dP
-dP
+ZJ
 dP
 dP
 dP
@@ -7491,11 +7612,11 @@ dE
 dP
 dP
 dP
+gS
 dP
 dP
 dP
-dP
-dP
+jn
 dP
 dP
 dP
@@ -7574,7 +7695,7 @@ dF
 dE
 dE
 dL
-dE
+jo
 dE
 dE
 dK
@@ -7622,7 +7743,7 @@ dG
 dG
 dG
 dG
-dG
+jq
 dG
 dG
 dG
@@ -9087,7 +9208,7 @@ gi
 gi
 gm
 gm
-gm
+jp
 gm
 gm
 gm

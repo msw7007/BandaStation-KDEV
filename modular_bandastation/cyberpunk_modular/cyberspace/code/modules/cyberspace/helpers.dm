@@ -178,6 +178,9 @@
 		|| istype(candidate, /obj/machinery/light) \
 		|| istype(candidate, /obj/machinery/vending) \
 		|| istype(candidate, /obj/machinery/computer) \
+		|| istype(candidate, /obj/machinery/rnd/server) \
+		|| istype(candidate, /obj/machinery/telecomms/server) \
+		|| istype(candidate, /obj/machinery/cyberpunk_bank_server) \
 		|| istype(candidate, /obj/machinery/modular_computer/preset/corporate_terminal) \
 		|| istype(candidate, /obj/machinery/airalarm) \
 		|| istype(candidate, /obj/machinery/firealarm) \

@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from build_cp13_hud import OUTPUT
+from build_cp13_hud import DOLL_DMI, DOLL_HIT_COLORS, OUTPUT
 from tools.dmi import Dmi
 
 
@@ -34,7 +34,7 @@ class HudAssetTests(unittest.TestCase):
                     image = state.get_frame().convert("RGBA")
                     self.assertEqual((state.dirs, state.framecount), (1, 1))
                     self.assertEqual(hashlib.sha256(image.tobytes()).hexdigest(), info["rgba_sha256"][state.name])
-                    if name == "inventory_32x32.dmi" and state.name == "occupied":
+                    if (name, state.name) in {("inventory_32x32.dmi", "occupied"), (f"{DOLL_DMI}.dmi", "blank")}:
                         self.assertIsNone(image.getbbox())
                     else:
                         self.assertIsNotNone(image.getbbox())
@@ -72,6 +72,21 @@ class HudAssetTests(unittest.TestCase):
         self.assertTrue({"act_throw", "act_throw_on", "act_resist_on", "act_sleep_flick", "arrow_up", "arrow_down"} <= {s.name for s in glyphs.states})
         frames = Dmi.from_file(OUTPUT / "frames_32x32.dmi")
         self.assertTrue({"scroll_up", "scroll_down", "reserved"} <= {s.name for s in frames.states})
+
+    def test_precise_doll_regions_and_visible_size(self):
+        doll = Dmi.from_file(OUTPUT / f"{DOLL_DMI}.dmi")
+        frames = {state.name: state.get_frame() for state in doll.states}
+        self.assertEqual((doll.width, doll.height), (32, 48))
+        self.assertEqual(frames["silhouette"].getbbox(), (0, 0, 32, 48))
+        self.assertEqual(frames["hit_mask"].getchannel("A"), frames["silhouette"].getchannel("A"))
+        hit = np.asarray(frames["hit_mask"])[:, :, :3]
+        for zone in ("eyes", "ears", "nose", "mouth", "neck", "abdomen", "groin"):
+            with self.subTest(zone=zone):
+                area = np.all(hit == DOLL_HIT_COLORS[zone], axis=2)
+                highlight = np.asarray(frames[f"{zone}_selected"].getchannel("A")) > 0
+                self.assertGreaterEqual(area.sum(), 12)
+                self.assertTrue(highlight.any())
+                self.assertFalse(np.any(highlight & ~area))
 
     def test_active_hand_outline_does_not_cover_items(self):
         hands = Dmi.from_file(OUTPUT / "hands_32x32.dmi")

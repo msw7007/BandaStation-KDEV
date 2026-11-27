@@ -2,3 +2,424 @@
 	name = "Species"
 	desc = "Добавление архитектуры для новых видов и конфигурирования существующих."
 	author = "Nlaysi, Podvaldeda, Dekupich"
+
+/datum/species
+	var/cyberpunk_species_family
+	var/cyberpunk_species_trait
+	var/cyberpunk_chromity_bonus = 0
+	var/cyberpunk_genetic_stress = 1
+	var/cyberpunk_brute_multiplier = 1
+	var/list/cyberpunk_species_actions
+	var/list/datum/action/cyberpunk_granted_species_actions
+
+/datum/species/human
+	cyberpunk_species_family = "Людоподобные"
+	cyberpunk_species_trait = "Повышенный предел хромированности."
+	cyberpunk_chromity_bonus = 8
+
+/datum/species/human/felinid
+	cyberpunk_species_family = "Зверолюди"
+	cyberpunk_species_trait = "Приобретённые гены и активные мутации меньше снижают гуманоидность."
+	cyberpunk_chromity_bonus = 0
+	cyberpunk_genetic_stress = 0.75
+
+/datum/species/tajaran
+	cyberpunk_species_family = "Зверолюди"
+	cyberpunk_species_trait = "Глаза постепенно привыкают к полумраку. Яркий свет сбрасывает привыкание."
+	var/cyberpunk_dark_adaptation = 0
+	var/cyberpunk_dark_adapted = FALSE
+
+/datum/species/vulpkanin
+	cyberpunk_species_family = "Зверолюди"
+	cyberpunk_species_trait = "Запоминает запахи и распознаёт смешанные следы крови и касаний."
+
+/datum/species/lizard
+	cyberpunk_species_family = "Чешуйчатые"
+	cyberpunk_species_trait = "Унати сохраняют температурные особенности своего вида."
+
+/datum/species/skrell
+	cyberpunk_species_family = "Водные"
+	cyberpunk_species_trait = "Дышит под водой и приспособлен к плаванию."
+
+/datum/species/moth
+	cyberpunk_species_family = "Крылатые"
+	cyberpunk_species_trait = "Целые крылья дают дополнительное время для манёвра при падении."
+
+/datum/species/android
+	cyberpunk_species_family = "Синтетики"
+	cyberpunk_species_trait = "Модульное синтетическое тело с заменяемыми деталями."
+
+/datum/species/cp13_dwarf
+	name = "Дварф"
+	id = "cp13_dwarf"
+	cyberpunk_species_family = "Людоподобные"
+	cyberpunk_species_trait = "Получает меньше физического урона. Пиво восстанавливает объём крови."
+	cyberpunk_brute_multiplier = 0.85
+	exotic_bloodtype = "Пиво"
+	inherent_traits = list(TRAIT_USES_SKINTONES)
+
+/datum/species/cp13_dwarf/on_species_gain(mob/living/carbon/human/new_dwarf, datum/species/old_species, pref_load, regenerate_icons, replace_missing)
+	. = ..()
+	new_dwarf.update_mob_height()
+
+/datum/species/cp13_dwarf/update_species_heights(mob/living/carbon/human/holder)
+	return min(..() || holder.base_mob_height, HUMAN_HEIGHT_SHORT)
+
+/datum/species/vox
+	name = "Вокс-кобольд"
+	id = "vox"
+	cyberpunk_species_family = "Крылатые"
+	cyberpunk_species_trait = "Ест металл и пролезает в узкие сервисные проёмы."
+	cyberpunk_species_actions = list(/datum/action/cooldown/cp13_metal_meal)
+	inherent_traits = list(TRAIT_MUTANT_COLORS)
+	mutant_organs = list(/obj/item/organ/wings/cp13_vox = /datum/sprite_accessory/wings/angel::name)
+	mutanttongue = /obj/item/organ/tongue/cp13_vox
+	bodypart_overrides = list(
+		BODY_ZONE_HEAD = /obj/item/bodypart/head/vox,
+		BODY_ZONE_CHEST = /obj/item/bodypart/chest/vox,
+		BODY_ZONE_L_ARM = /obj/item/bodypart/arm/left/vox,
+		BODY_ZONE_R_ARM = /obj/item/bodypart/arm/right/vox,
+		BODY_ZONE_L_LEG = /obj/item/bodypart/leg/left/vox,
+		BODY_ZONE_R_LEG = /obj/item/bodypart/leg/right/vox,
+	)
+
+/datum/species/vox/on_species_gain(mob/living/carbon/human/new_vox, datum/species/old_species, pref_load, regenerate_icons, replace_missing)
+	. = ..()
+	new_vox.mob_size = MOB_SIZE_SMALL
+	new_vox.update_mob_height()
+
+/datum/species/vox/update_species_heights(mob/living/carbon/human/holder)
+	return min(..() || holder.base_mob_height, HUMAN_HEIGHT_SHORT)
+
+/datum/species/vox/on_species_loss(mob/living/carbon/human/former_vox, datum/species/new_species, pref_load)
+	former_vox.mob_size = initial(former_vox.mob_size)
+	return ..()
+
+/datum/species/resomi
+	name = "Резоми"
+	id = "resomi"
+	cyberpunk_species_family = "Крылатые"
+	cyberpunk_species_trait = "Перешагивает через столы и прислушивается к недавним звукам."
+	cyberpunk_species_actions = list(/datum/action/cooldown/cp13_listen)
+	inherent_traits = list(TRAIT_MUTANT_COLORS)
+	bodypart_overrides = list(
+		BODY_ZONE_HEAD = /obj/item/bodypart/head/resomi,
+		BODY_ZONE_CHEST = /obj/item/bodypart/chest/resomi,
+		BODY_ZONE_L_ARM = /obj/item/bodypart/arm/left/resomi,
+		BODY_ZONE_R_ARM = /obj/item/bodypart/arm/right/resomi,
+		BODY_ZONE_L_LEG = /obj/item/bodypart/leg/left/resomi,
+		BODY_ZONE_R_LEG = /obj/item/bodypart/leg/right/resomi,
+	)
+
+/datum/species/resomi/on_species_gain(mob/living/carbon/human/new_resomi, datum/species/old_species, pref_load, regenerate_icons, replace_missing)
+	. = ..()
+	passtable_on(new_resomi, "resomi")
+
+/datum/species/resomi/on_species_loss(mob/living/carbon/human/former_resomi, datum/species/new_species, pref_load)
+	passtable_off(former_resomi, "resomi")
+	return ..()
+
+/datum/species/cp13_axian
+	name = "Аксиан"
+	id = "cp13_axian"
+	cyberpunk_species_family = "Водные"
+	cyberpunk_species_trait = "Чувствует недавнее движение в воде и делает короткий рывок вплавь."
+	cyberpunk_species_actions = list(/datum/action/cooldown/cp13_water_sense, /datum/action/cooldown/cp13_swim_lunge)
+	inherent_traits = list(TRAIT_MUTANT_COLORS, TRAIT_NODROWN, TRAIT_SWIMMER)
+	fixed_mut_color = "#849da7"
+	bodypart_overrides = list(
+		BODY_ZONE_HEAD = /obj/item/bodypart/head/cp13_axian,
+		BODY_ZONE_CHEST = /obj/item/bodypart/chest/cp13_axian,
+		BODY_ZONE_L_ARM = /obj/item/bodypart/arm/left/cp13_axian,
+		BODY_ZONE_R_ARM = /obj/item/bodypart/arm/right/cp13_axian,
+		BODY_ZONE_L_LEG = /obj/item/bodypart/leg/left/cp13_axian,
+		BODY_ZONE_R_LEG = /obj/item/bodypart/leg/right/cp13_axian,
+	)
+
+/datum/species/cp13_goblin
+	name = "Гоблин"
+	id = "cp13_goblin"
+	cyberpunk_species_family = "Зеленокожие"
+	cyberpunk_species_trait = "Собирает простую временную деталь из железа и подручного предмета."
+	cyberpunk_species_actions = list(/datum/action/cooldown/cp13_make_part)
+	inherent_traits = list(TRAIT_MUTANT_COLORS, TRAIT_FIXED_MUTANT_COLORS)
+	fixed_mut_color = "#78964f"
+
+/datum/species/cp13_goblin/on_species_gain(mob/living/carbon/human/new_goblin, datum/species/old_species, pref_load, regenerate_icons, replace_missing)
+	. = ..()
+	new_goblin.update_mob_height()
+
+/datum/species/cp13_goblin/update_species_heights(mob/living/carbon/human/holder)
+	return min(..() || holder.base_mob_height, HUMAN_HEIGHT_SHORT)
+
+/datum/species/cp13_orc
+	name = "Орк"
+	id = "cp13_orc"
+	cyberpunk_species_family = "Зеленокожие"
+	cyberpunk_species_trait = "Пустыми руками может выполнить некоторые операции ломом и кувалдой."
+	cyberpunk_species_actions = list(/datum/action/cooldown/cp13_orc_pry, /datum/action/cooldown/cp13_orc_break)
+	inherent_traits = list(TRAIT_MUTANT_COLORS, TRAIT_FIXED_MUTANT_COLORS)
+	fixed_mut_color = "#57734f"
+
+/datum/species/ipc
+	parent_type = /datum/species/android
+	name = "КПБ"
+	id = "ipc"
+	cyberpunk_species_trait = "Синтетическое тело с батареей, внешней зарядкой и ручным перезапуском."
+	cyberpunk_species_actions = list(/datum/action/cooldown/cp13_ipc_charge)
+	bodypart_overrides = list(
+		BODY_ZONE_HEAD = /obj/item/bodypart/head/robot/ipc,
+		BODY_ZONE_CHEST = /obj/item/bodypart/chest/robot/ipc,
+		BODY_ZONE_L_ARM = /obj/item/bodypart/arm/left/robot/ipc,
+		BODY_ZONE_R_ARM = /obj/item/bodypart/arm/right/robot/ipc,
+		BODY_ZONE_L_LEG = /obj/item/bodypart/leg/left/robot/ipc,
+		BODY_ZONE_R_LEG = /obj/item/bodypart/leg/right/robot/ipc,
+	)
+
+	var/cyberpunk_ipc_charge = 100
+	var/cyberpunk_ipc_shutdown = FALSE
+
+// Vox and Resomi body sprites, and the IPC Morpheus chassis, are from Primera.
+/obj/item/bodypart/head/vox
+	limb_id = "vox"
+	icon_greyscale = 'icons/bandastation/mob/species/vox/bodyparts.dmi'
+	is_dimorphic = FALSE
+
+/obj/item/bodypart/chest/vox
+	limb_id = "vox"
+	icon_greyscale = 'icons/bandastation/mob/species/vox/bodyparts.dmi'
+	is_dimorphic = FALSE
+
+/obj/item/bodypart/arm/left/vox
+	limb_id = "vox"
+	icon_greyscale = 'icons/bandastation/mob/species/vox/bodyparts.dmi'
+	is_dimorphic = FALSE
+
+/obj/item/bodypart/arm/right/vox
+	limb_id = "vox"
+	icon_greyscale = 'icons/bandastation/mob/species/vox/bodyparts.dmi'
+	is_dimorphic = FALSE
+
+/obj/item/bodypart/leg/left/vox
+	limb_id = "vox"
+	icon_greyscale = 'icons/bandastation/mob/species/vox/bodyparts.dmi'
+	is_dimorphic = FALSE
+
+/obj/item/bodypart/leg/right/vox
+	limb_id = "vox"
+	icon_greyscale = 'icons/bandastation/mob/species/vox/bodyparts.dmi'
+	is_dimorphic = FALSE
+
+/obj/item/bodypart/head/resomi
+	limb_id = "resomi"
+	icon_greyscale = 'icons/bandastation/mob/species/resomi/bodyparts.dmi'
+
+/obj/item/bodypart/chest/resomi
+	limb_id = "resomi"
+	icon_greyscale = 'icons/bandastation/mob/species/resomi/bodyparts.dmi'
+
+/obj/item/bodypart/arm/left/resomi
+	limb_id = "resomi"
+	icon_greyscale = 'icons/bandastation/mob/species/resomi/bodyparts.dmi'
+
+/obj/item/bodypart/arm/right/resomi
+	limb_id = "resomi"
+	icon_greyscale = 'icons/bandastation/mob/species/resomi/bodyparts.dmi'
+
+/obj/item/bodypart/leg/left/resomi
+	limb_id = "resomi"
+	icon_greyscale = 'icons/bandastation/mob/species/resomi/bodyparts.dmi'
+
+/obj/item/bodypart/leg/right/resomi
+	limb_id = "resomi"
+	icon_greyscale = 'icons/bandastation/mob/species/resomi/bodyparts.dmi'
+
+/obj/item/bodypart/head/robot/ipc
+	limb_id = "ipc"
+	icon_static = 'modular_bandastation/species/icons/ipc/morpheus.dmi'
+	change_exempt_flags = NONE
+	head_flags = HEAD_NO_DISFIGURE
+
+/obj/item/bodypart/chest/robot/ipc
+	limb_id = "ipc"
+	icon_static = 'modular_bandastation/species/icons/ipc/morpheus.dmi'
+	change_exempt_flags = NONE
+
+/obj/item/bodypart/arm/left/robot/ipc
+	limb_id = "ipc"
+	icon_static = 'modular_bandastation/species/icons/ipc/morpheus.dmi'
+	change_exempt_flags = NONE
+
+/obj/item/bodypart/arm/right/robot/ipc
+	limb_id = "ipc"
+	icon_static = 'modular_bandastation/species/icons/ipc/morpheus.dmi'
+	change_exempt_flags = NONE
+
+/obj/item/bodypart/leg/left/robot/ipc
+	limb_id = "ipc"
+	icon_static = 'modular_bandastation/species/icons/ipc/morpheus.dmi'
+	change_exempt_flags = NONE
+
+/obj/item/bodypart/leg/right/robot/ipc
+	limb_id = "ipc"
+	icon_static = 'modular_bandastation/species/icons/ipc/morpheus.dmi'
+	change_exempt_flags = NONE
+
+/obj/item/bodypart/head/cp13_axian
+	limb_id = "cp13_axian"
+	icon_greyscale = 'icons/bandastation/mob/species/cp13_axian/bodyparts.dmi'
+
+/obj/item/bodypart/chest/cp13_axian
+	limb_id = "cp13_axian"
+	icon_greyscale = 'icons/bandastation/mob/species/cp13_axian/bodyparts.dmi'
+
+/obj/item/bodypart/arm/left/cp13_axian
+	limb_id = "cp13_axian"
+	icon_greyscale = 'icons/bandastation/mob/species/cp13_axian/bodyparts.dmi'
+
+/obj/item/bodypart/arm/right/cp13_axian
+	limb_id = "cp13_axian"
+	icon_greyscale = 'icons/bandastation/mob/species/cp13_axian/bodyparts.dmi'
+
+/obj/item/bodypart/leg/left/cp13_axian
+	limb_id = "cp13_axian"
+	icon_greyscale = 'icons/bandastation/mob/species/cp13_axian/bodyparts.dmi'
+
+/obj/item/bodypart/leg/right/cp13_axian
+	limb_id = "cp13_axian"
+	icon_greyscale = 'icons/bandastation/mob/species/cp13_axian/bodyparts.dmi'
+
+
+/datum/species/tajaran/on_species_gain(mob/living/carbon/human/tajaran, datum/species/old_species, pref_load, regenerate_icons, replace_missing)
+	. = ..()
+	RegisterSignal(tajaran, COMSIG_LIVING_LIFE, PROC_REF(cyberpunk_adapt_to_light))
+
+/datum/species/tajaran/on_species_loss(mob/living/carbon/human/tajaran, datum/species/new_species, pref_load)
+	UnregisterSignal(tajaran, COMSIG_LIVING_LIFE)
+	REMOVE_TRAIT(tajaran, TRAIT_MINOR_NIGHT_VISION, "tajaran_dark_adaptation")
+	tajaran.update_sight()
+	return ..()
+
+/datum/species/tajaran/proc/cyberpunk_adapt_to_light(mob/living/carbon/human/tajaran, seconds_per_tick)
+	SIGNAL_HANDLER
+	var/turf/current_turf = get_turf(tajaran)
+	if(!current_turf)
+		return
+	var/light = current_turf.get_lumcount()
+	if(light >= 0.55)
+		cyberpunk_dark_adaptation = 0
+	else if(light <= 0.25)
+		cyberpunk_dark_adaptation = min(15, cyberpunk_dark_adaptation + seconds_per_tick)
+	var/adapted = cyberpunk_dark_adaptation >= 15
+	if(cyberpunk_dark_adapted == adapted)
+		return
+	cyberpunk_dark_adapted = adapted
+	if(adapted)
+		ADD_TRAIT(tajaran, TRAIT_MINOR_NIGHT_VISION, "tajaran_dark_adaptation")
+	else
+		REMOVE_TRAIT(tajaran, TRAIT_MINOR_NIGHT_VISION, "tajaran_dark_adaptation")
+	tajaran.update_sight()
+
+/obj/item/organ/wings/cp13_vox
+	name = "wings"
+	sprite_accessory_override = /datum/sprite_accessory/wings/angel
+	abstract_type = null
+
+/obj/item/organ/tongue/cp13_vox/Initialize(mapload)
+	. = ..()
+	AddComponent(/datum/component/speechmod, replacements = list("с" = "сс", "С" = "Сс", "s" = "ss", "S" = "Ss"))
+
+/obj/structure/cp13_service_opening
+	name = "узкий сервисный проём"
+	desc = "Через раму могут пройти только некрупные существа."
+	icon = 'icons/obj/structures_paradise.dmi'
+	icon_state = "brokengrille"
+	anchored = TRUE
+	density = TRUE
+
+/obj/structure/cp13_service_opening/CanAllowThrough(atom/movable/mover, border_dir)
+	if(isliving(mover))
+		var/mob/living/living_mover = mover
+		return living_mover.mob_size <= MOB_SIZE_SMALL
+	return ..()
+
+/datum/species/ipc/on_species_gain(mob/living/carbon/human/ipc, datum/species/old_species, pref_load, regenerate_icons, replace_missing)
+	. = ..()
+	RegisterSignal(ipc, COMSIG_LIVING_LIFE, PROC_REF(cyberpunk_drain_charge))
+	RegisterSignal(ipc, COMSIG_ATOM_EXAMINE, PROC_REF(cyberpunk_examine_ipc))
+	RegisterSignal(ipc, COMSIG_ATOM_ITEM_INTERACTION, PROC_REF(cyberpunk_ipc_service))
+	RegisterSignal(ipc, COMSIG_ATOM_ATTACK_HAND_SECONDARY, PROC_REF(cyberpunk_request_restart))
+
+/datum/species/ipc/on_species_loss(mob/living/carbon/human/ipc, datum/species/new_species, pref_load)
+	UnregisterSignal(ipc, list(COMSIG_LIVING_LIFE, COMSIG_ATOM_EXAMINE, COMSIG_ATOM_ITEM_INTERACTION, COMSIG_ATOM_ATTACK_HAND_SECONDARY))
+	REMOVE_TRAIT(ipc, TRAIT_INCAPACITATED, "ipc_power")
+	REMOVE_TRAIT(ipc, TRAIT_IMMOBILIZED, "ipc_power")
+	return ..()
+
+/datum/species/ipc/proc/cyberpunk_drain_charge(mob/living/carbon/human/ipc, seconds_per_tick)
+	SIGNAL_HANDLER
+	if(ipc.stat == DEAD || cyberpunk_ipc_shutdown)
+		return
+	cyberpunk_ipc_charge = max(0, cyberpunk_ipc_charge - seconds_per_tick / 30)
+	if(cyberpunk_ipc_charge > 0)
+		return
+	cyberpunk_ipc_shutdown = TRUE
+	ADD_TRAIT(ipc, TRAIT_INCAPACITATED, "ipc_power")
+	ADD_TRAIT(ipc, TRAIT_IMMOBILIZED, "ipc_power")
+	to_chat(ipc, span_warning("Батарея разряжена. После зарядки потребуется запустить корпус вручную."))
+
+/datum/species/ipc/proc/cyberpunk_examine_ipc(mob/living/carbon/human/ipc, mob/examiner, list/examine_text)
+	SIGNAL_HANDLER
+	examine_text += "Батарея КПБ: [round(cyberpunk_ipc_charge)]%. [cyberpunk_ipc_shutdown ? "Корпус выключен." : "Корпус включён."]"
+
+/datum/species/ipc/proc/cyberpunk_ipc_service(mob/living/carbon/human/ipc, mob/living/user, obj/item/tool)
+	SIGNAL_HANDLER
+	if(!user.Adjacent(ipc) || user.combat_mode)
+		return NONE
+	if(istype(tool, /obj/item/stock_parts/power_store) || istype(tool, /obj/item/stack/cable_coil) || tool.tool_behaviour == TOOL_WELDER)
+		INVOKE_ASYNC(src, PROC_REF(cyberpunk_apply_service), ipc, user, tool)
+		return ITEM_INTERACT_SUCCESS
+	return NONE
+
+/datum/species/ipc/proc/cyberpunk_apply_service(mob/living/carbon/human/ipc, mob/living/user, obj/item/tool)
+	var/obj/item/bodypart/limb = ipc.get_bodypart(user.zone_selected)
+	if(istype(tool, /obj/item/stock_parts/power_store))
+		if(do_after(user, 3 SECONDS, ipc) && !QDELETED(tool) && tool.loc == user && ipc.dna.species == src)
+			cyberpunk_charge_from(ipc, user, tool)
+		return
+	if(!(limb?.bodytype & BODYTYPE_ROBOTIC) || !(limb.brute_dam || limb.burn_dam))
+		to_chat(user, span_notice("Здесь нет повреждённого корпуса для ремонта."))
+		return
+	if(istype(tool, /obj/item/stack/cable_coil))
+		var/obj/item/stack/cable_coil/cable = tool
+		if(limb.burn_dam && do_after(user, 4 SECONDS, ipc) && limb.owner == ipc && ipc.dna.species == src && cable.loc == user && cable.use(1))
+			limb.heal_damage(burn = 12)
+	else if(limb.brute_dam && tool.use_tool(ipc, user, 4 SECONDS, amount = 1, volume = 40) && limb.owner == ipc && ipc.dna.species == src)
+		limb.heal_damage(brute = 12)
+
+/datum/species/ipc/proc/cyberpunk_charge_from(mob/living/carbon/human/ipc, mob/living/user, obj/item/stock_parts/power_store/cell/cell)
+	var/energy = min(1000, cell.charge, (100 - cyberpunk_ipc_charge) * 20)
+	if(energy <= 0 || !cell.use(energy))
+		to_chat(user, span_notice("Подзарядка сейчас невозможна."))
+		return FALSE
+	cyberpunk_ipc_charge += energy / 20
+	to_chat(user, span_notice("Заряд батареи корпуса: [round(cyberpunk_ipc_charge)]%."))
+	return TRUE
+
+/datum/species/ipc/proc/cyberpunk_request_restart(mob/living/carbon/human/ipc, mob/living/user)
+	SIGNAL_HANDLER
+	if(!cyberpunk_ipc_shutdown || ipc.stat == DEAD || user == ipc || user.combat_mode || !user.Adjacent(ipc))
+		return NONE
+	if(cyberpunk_ipc_charge < 5)
+		to_chat(user, span_warning("Для запуска корпуса нужен заряд батареи."))
+	else
+		INVOKE_ASYNC(src, PROC_REF(cyberpunk_restart), ipc, user)
+	return COMPONENT_CANCEL_ATTACK_CHAIN
+
+/datum/species/ipc/proc/cyberpunk_restart(mob/living/carbon/human/ipc, mob/living/user)
+	if(!do_after(user, 4 SECONDS, ipc) || ipc.dna.species != src || ipc.stat == DEAD || !cyberpunk_ipc_shutdown || cyberpunk_ipc_charge < 5)
+		return
+	cyberpunk_ipc_shutdown = FALSE
+	REMOVE_TRAIT(ipc, TRAIT_INCAPACITATED, "ipc_power")
+	REMOVE_TRAIT(ipc, TRAIT_IMMOBILIZED, "ipc_power")
+	to_chat(ipc, span_notice("Ваш корпус снова включён."))

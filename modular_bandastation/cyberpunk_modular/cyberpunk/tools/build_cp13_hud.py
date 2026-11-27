@@ -229,24 +229,61 @@ def frame_axis(original, target):
     return np.r_[np.arange(edge), middle.round().astype(int), np.arange(original - edge, original)]
 
 
-def frame(art, size, state, outline_only=False):
+def tint_frame(pixels, state, *, dim_idle=True):
+    """Apply the HUD state palette to a frame while preserving its source alpha."""
+    palette = {
+        "idle": ((23, 24, 32), (133, 53, 72)),
+        "hover": ((24, 34, 42), (88, 151, 173)),
+        "active": ((23, 39, 49), (106, 218, 234)),
+        "disabled": ((14, 17, 23), (63, 66, 77)),
+    }
+    if state in palette and (state != "idle" or dim_idle):
+        dark, light = map(np.array, palette[state])
+        intensity = np.clip((pixels[:, :, :1].astype(float) - 28) / 227, 0, 1)
+        pixels[:, :, :3] = (dark + intensity * (light - dark)).round()
+
+
+def frame(art, size, state, outline_only=False, *, dim_idle=True):
     """Use the supplied UI frame and keep hover, active and disabled distinct."""
     width, height = size
     tile = 16 if min(size) == 16 else 32
     source = art[tile, state == "combat"]
     pixels = np.array(source)[np.ix_(frame_axis(tile, height), frame_axis(tile, width))]
     cut = 2 if min(size) == 16 else 3
-    palette = {
-        "hover": ((24, 34, 42), (88, 151, 173)),
-        "active": ((23, 39, 49), (106, 218, 234)),
-        "disabled": ((14, 17, 23), (63, 66, 77)),
-    }
-    if state in palette:
-        dark, light = map(np.array, palette[state])
-        intensity = np.clip((pixels[:, :, :1].astype(float) - 28) / 227, 0, 1)
-        pixels[:, :, :3] = (dark + intensity * (light - dark)).round()
+    tint_frame(pixels, state, dim_idle=dim_idle)
     if outline_only:
         pixels[cut+1:-(cut+1), cut+1:-(cut+1), 3] = 0
+    return Image.fromarray(pixels)
+
+
+def classic_frame(size, state, outline_only=False):
+    """Rasterize StyleGuide__cutButton geometry directly on the native grid."""
+    w, h = size
+    cut = 2 if min(size) == 16 else 3
+    palette = {
+        "idle": ((7,9,14,235), (61,30,41,210)),
+        "hover": ((6,14,19,236), (42,77,88,235)),
+        "active": ((5,16,21,240), (55,105,117,255)),
+        "combat": ((24,8,13,238), (116,40,55,255)),
+        "disabled": ((5,7,11,225), (25,31,37,190)),
+    }
+    fill, border = palette[state]
+    image = Image.new("RGBA", size)
+    points = [(cut,0), (w-1,0), (w-1,h-1-cut), (w-1-cut,h-1), (0,h-1), (0,cut)]
+    ImageDraw.Draw(image).polygon(points, fill=None if outline_only else fill, outline=border)
+    return image
+
+
+def shaped_frame(art, state):
+    """Keep the atlas outline and dim the pinstripes beneath slot contents."""
+    pixels = np.array(art)
+    tint_frame(pixels, state)
+    alpha = pixels[:, :, 3] > 0
+    padded = np.pad(alpha, 1)
+    inside = alpha & padded[:-2, 1:-1] & padded[2:, 1:-1] & padded[1:-1, :-2] & padded[1:-1, 2:]
+    matte = np.array([11, 15, 21])
+    contrast = np.where(inside[alpha], 0.24, 0.82)[:, None]
+    pixels[alpha, :3] = np.rint(matte + contrast * (pixels[alpha, :3] - matte))
     return Image.fromarray(pixels)
 
 
@@ -254,6 +291,176 @@ def compose(frame_image, glyph):
     image = frame_image.copy()
     image.alpha_composite(glyph)
     return image
+
+
+VITAL_COLORS = {"health": "#ff625c", "stamina": "#ffe637", "experience": "#41faff"}
+VITAL_HEIGHTS = {"health": 8, "stamina": 6, "experience": 3}
+PERCENT_GLYPHS = {
+    "0": ("111", "101", "101", "101", "111"),
+    "1": ("010", "110", "010", "010", "111"),
+    "2": ("111", "001", "111", "100", "111"),
+    "3": ("111", "001", "111", "001", "111"),
+    "4": ("101", "101", "111", "001", "001"),
+    "5": ("111", "100", "111", "001", "111"),
+    "6": ("111", "100", "111", "101", "111"),
+    "7": ("111", "001", "010", "010", "010"),
+    "8": ("111", "101", "111", "101", "111"),
+    "9": ("111", "101", "111", "001", "111"),
+    "%": ("100", "001", "010", "100", "001"),
+}
+
+
+def add_health_readout(draw, percent):
+    """Draw the percentage in a native 16x16 frame beside the bar."""
+    draw.polygon([(0, 0), (12, 0), (15, 3), (15, 15), (0, 15)],
+                 fill="#191b24", outline=VITAL_COLORS["health"])
+    label = f"{percent}%"
+    # Use a narrow '1' to keep 100% inside the border.
+    letters = [("01", "11", "01", "01", "01") if character == "1" and percent == 100
+               else PERCENT_GLYPHS[character] for character in label]
+    x = (17 - sum(len(rows[0]) + 1 for rows in letters)) // 2
+    for rows in letters:
+        for y, row in enumerate(rows, 5):
+            for dx, pixel in enumerate(row):
+                if pixel == "1":
+                    draw.point((x + dx, y), fill="#ffedea")
+        x += len(rows[0]) + 1
+
+
+def vital_meter(kind, fill_percent, show_readout=False):
+    """Draw a 32-pixel track beside the optional health card or stamina bolt."""
+    image = Image.new("RGBA", (56, 16))
+    draw = ImageDraw.Draw(image)
+    color = VITAL_COLORS[kind]
+    height = VITAL_HEIGHTS[kind]
+    top = (16 - height) // 2
+    bottom = top + height - 1
+    left, right = 24, 55
+    track = [(left, top), (right, top), (right, bottom - 1),
+             (right - 1, bottom), (left, bottom)]
+    draw.polygon(track, fill="#141820", outline=color)
+    width = round((right - left - 1) * fill_percent / 100)
+    if width:
+        draw.rectangle((left + 1, top + 1, left + width, bottom - 1), fill=color)
+    if show_readout:
+        add_health_readout(draw, fill_percent)
+    elif kind == "stamina":
+        draw.polygon([(19, 5), (22, 5), (20, 8), (22, 8),
+                      (16, 12), (18, 9), (16, 9)], fill=color)
+    return image
+
+
+# Hit colors are mirrored in the CP13 zone selector.
+DOLL_SIZE = (32, 48)  # DMI stores width before height.
+DOLL_DMI = "health_doll_height48_width32"
+DOLL_HIT_COLORS = {
+    "head": (17, 1, 1), "chest": (17, 1, 2), "l_arm": (17, 1, 3),
+    "r_arm": (17, 1, 4), "l_leg": (17, 1, 5), "r_leg": (17, 1, 6),
+    "neck": (17, 1, 7), "eyes": (17, 1, 8), "ears": (17, 1, 9),
+    "nose": (17, 1, 10), "mouth": (17, 1, 11), "abdomen": (17, 1, 12),
+    "groin": (17, 1, 13),
+}
+
+
+def doll_hit_zone(part, x, y):
+    if part == "head":
+        if y >= 10:
+            return "neck"
+        if 3 <= y <= 8 and (x <= 11 or x >= 20):
+            return "ears"
+        if 3 <= y <= 4:
+            return "eyes"
+        if 5 <= y <= 6:
+            return "nose"
+        if 7 <= y <= 9:
+            return "mouth"
+    if part == "chest":
+        if y >= 27:
+            return "groin"
+        if y >= 20:
+            return "abdomen"
+    return part
+
+
+def doll_selection(mask):
+    padded = np.pad(mask, 1)
+    interior = padded[:-2, 1:-1] & padded[2:, 1:-1] & padded[1:-1, :-2] & padded[1:-1, 2:]
+    selected = np.zeros((*mask.shape, 4), dtype=np.uint8)
+    selected[mask & ~interior] = (255, 64, 70, 255)
+    return Image.fromarray(selected)
+
+
+def health_doll_states(source_dir):
+    """Build the six aligned parts, their status layers, and the clickable silhouette."""
+    size = DOLL_SIZE
+    files = {
+        "head": "head-neck", "chest": "torso-groin", "l_arm": "left-arm",
+        "r_arm": "right-arm", "l_leg": "left-leg", "r_leg": "right-leg",
+    }
+    cuts = {
+        "head": [(12, 3), (17, 6)], "chest": [(12, 15), (19, 19)],
+        "l_arm": [(27, 17), (25, 21)], "r_arm": [(4, 17), (6, 21)],
+        "l_leg": [(23, 35), (20, 39)], "r_leg": [(8, 35), (11, 39)],
+    }
+    inks = {
+        "healthy": (48, 216, 126),
+        "hurt": (255, 210, 67),
+        "severe": (255, 98, 92),
+        "missing": (33, 33, 37),
+    }
+    blank = Image.new("RGBA", size)
+    silhouette, hit_mask = blank.copy(), blank.copy()
+    states = {"blank": blank, "silhouette": silhouette, "hit_mask": hit_mask}
+    occupied = np.zeros((size[1], size[0]), dtype=bool)
+    yy, xx = np.indices(occupied.shape)
+    for zone, file in files.items():
+        with Image.open(source_dir / f"{file}.png") as source:
+            part = source.convert("RGBA")
+        pixels = np.array(part)
+        opaque = pixels[:, :, 3] > 0
+        assert part.size == size and opaque.any() and not (occupied & opaque).any()
+        occupied |= opaque
+        silhouette.alpha_composite(part)
+        for x, y in zip(xx[opaque], yy[opaque]):
+            hit = doll_hit_zone(zone, x, y)
+            hit_mask.putpixel((int(x), int(y)), (*DOLL_HIT_COLORS[hit], 255))
+
+        states[f"{zone}_numb"] = part
+        luma = pixels[opaque, :3].mean(axis=1)
+        light = np.clip((luma - 13) / 165, 0, 1)[:, None]
+        for state, ink in inks.items():
+            shaded = pixels.copy()
+            shadow = np.array((5, 9, 13)) if state != "missing" else np.array((6, 7, 10))
+            shaded[opaque, :3] = np.rint(shadow + light * (np.array(ink) - shadow))
+            states[f"{zone}_{state}"] = Image.fromarray(shaded)
+
+        states[f"{zone}_selected"] = doll_selection(opaque)
+
+        disabled = np.zeros_like(pixels)
+        disabled[opaque & ((xx - yy) % 4 == 0)] = (180, 204, 219, 220)
+        states[f"{zone}_disabled"] = Image.fromarray(disabled)
+
+        trauma = np.zeros_like(pixels)
+        stripe = (xx + yy) % 5
+        trauma[opaque & (stripe == 0)] = (13, 12, 16, 255)
+        trauma[opaque & ((stripe == 1) | (stripe == 4))] = (245, 194, 54, 240)
+        states[f"{zone}_trauma"] = Image.fromarray(trauma)
+
+        cut = blank.copy()
+        ImageDraw.Draw(cut).line(cuts[zone], fill="#901b2c")
+        cut_pixels = np.array(cut)
+        cut_pixels[~opaque] = 0
+        assert np.count_nonzero(cut_pixels[:, :, 3]) >= 2, zone
+        states[f"{zone}_cut"] = Image.fromarray(cut_pixels)
+    assert silhouette.getbbox() == (0, 0, *size), "The visible doll must reach all four canvas edges."
+    hit_pixels = np.asarray(hit_mask)[:, :, :3]
+    for zone, color in DOLL_HIT_COLORS.items():
+        precise = np.all(hit_pixels == color, axis=2)
+        assert precise.any(), f"Missing targeting area: {zone}"
+        state = f"{zone}_selected"
+        if state not in states:
+            states[state] = doll_selection(precise)
+    return states
 
 
 def inventory_glyphs(source_dir):
@@ -308,6 +515,14 @@ def main():
         (32, False): ui_sheet.states[21].get_frame(),
         (32, True): ui_sheet.states[5].get_frame(),
     }
+    # The sheet has duplicate state names, so use the authored order of its corners.
+    frame_shapes = {
+        "cut_top_left": (11, 1),
+        "cut_top_right": (12, 2),
+        "cut_bottom_left": (13, 3),
+        "cut_bottom_right": (14, 4),
+        "square": (15, 5),
+    }
     settings = json.loads((source_dir / "grid.json").read_text(encoding="utf-8"))
     contours = {name: contour_glyph(source_dir, spec) for name, spec in settings.items()}
     glyphs = dict.fromkeys((
@@ -346,6 +561,18 @@ def main():
     inventory = inventory_glyphs(source_dir)
     write_dmi(OUTPUT, "inventory_32x32", (32,32), inventory)
 
+    meters = {
+        f"{kind}_{percent}": vital_meter(kind, percent)
+        for kind in ("health", "stamina", "experience")
+        for percent in range(101)
+    }
+    meters.update({f"health_{percent}_hover": vital_meter("health", percent, show_readout=True)
+                   for percent in range(101)})
+    write_dmi(OUTPUT, "vital_meters_56x16", (56, 16), meters)
+
+    doll = health_doll_states(OUTPUT / "sources" / "doll")
+    write_dmi(OUTPUT, DOLL_DMI, DOLL_SIZE, doll)
+
     movement = {}
     lettering = json.loads((source_dir / "lettering.json").read_text(encoding="utf-8"))
     poses = {"walk": contours["walk"], "run": wordmark("RUN", lettering), "rest": wordmark("REST", lettering)}
@@ -358,7 +585,13 @@ def main():
 
     frames = {}
     for size in ((16,16), (32,16), (32,32), (16,32), (24,16), (24,32)):
-        states = {key: frame(frame_art, size, key) for key in ("idle", "hover", "active", "combat", "disabled")}
+        keys = ("idle", "hover", "active", "combat", "disabled")
+        if size in ((32,16), (24,16)):
+            states = {key: classic_frame(size, key) for key in keys}
+        else:
+            states = {key: frame(frame_art, size, key, dim_idle=size != (24,32)) for key in keys}
+        if size == (32,32):
+            states.update({f"classic_{key}": classic_frame(size, key) for key in ("idle", "hover", "active")})
         states.update({"outline": states["idle"].copy(), "grid": states["idle"].copy()})
         if size in ((16,32), (24,32)):
             states["buff"] = states["hover"].copy()
@@ -367,6 +600,14 @@ def main():
             states["split"] = Image.new("RGBA", size)
             states["split"].alpha_composite(frames[(16,16)]["idle"], (0,0))
             states["split"].alpha_composite(frames[(16,16)]["idle"], (0,16))
+        if size in ((16,16), (32,32)):
+            for shape, (small_cell, large_cell) in frame_shapes.items():
+                art = ui_sheet.states[small_cell if size[0] == 16 else large_cell].get_frame()
+                if size[0] == 16:
+                    art = art.crop((8, 8, 24, 24))
+                variants = ("idle", "hover") if size[0] == 16 else ("idle", "hover", "active")
+                for state in variants:
+                    states[f"{shape}_{state}"] = shaped_frame(art, state)
         frames[size] = states
         write_dmi(OUTPUT, f"frames_{size[0]}x{size[1]}", size, states)
 
@@ -416,13 +657,13 @@ def main():
         preview.save(REVIEW_OUTPUT / "catalogue.png")
     manifest = {
         "style_sources": ["tgui/packages/tgui/styles/interfaces/CyberpunkPanel.scss:.StyleGuide", "tgui/packages/tgui-panel/styles/themes/cyberpunk.scss"],
-        "method": "TG Midnight filled sprite construction: original inventory pixels darkened, original TG small controls, shaded five-ink cyberpunk hands/equipment and relief pixel lettering; frames from the supplied ui.dmi",
+        "method": "TG Midnight filled sprite construction: original inventory pixels darkened, original TG small controls, shaded five-ink cyberpunk hands/equipment and relief pixel lettering; equipment frames from the supplied ui.dmi and original CP13 movement/action frames",
         "max_colors_per_glyph": 5,
         "glyph_palette": ["#%02x%02x%02x" % color[:3] for color in GLYPH_PALETTE],
         "hand_palette": ["#%02x%02x%02x" % color[:3] for color in HAND_PALETTE],
         "slot_palette": ["#%02x%02x%02x" % color[:3] for color in SLOT_PALETTE],
         "palette": {"accent": "#be485b", "panel": "#07090e", "idle_border": "#3d1e29", "active_border": "#376975"},
-        "sources": {p.relative_to(OUTPUT / "sources").as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(source_dir.rglob("*")) if p.is_file()},
+        "sources": {p.relative_to(OUTPUT / "sources").as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((OUTPUT / "sources").rglob("*")) if p.is_file()},
         "dmi": {},
     }
     for path in sorted(OUTPUT.glob("*.dmi")):

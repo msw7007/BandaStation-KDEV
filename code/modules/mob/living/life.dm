@@ -266,6 +266,7 @@
 	if(iscarbon(src))
 		var/mob/living/carbon/carbon_owner = src
 		if(carbon_owner.dna)
+			effective_chromity += carbon_owner.dna.species?.cyberpunk_chromity_bonus || 0
 			effective_chromity *= carbon_owner.dna.get_humanoidity_chromity_multiplier()
 	effective_chromity -= get_neural_ice_chromity_penalty()
 	return max(0, effective_chromity)
@@ -1158,7 +1159,9 @@
 	energy_pool = clamp(energy_pool + amount, 0, max_energy_pool)
 	return energy_pool - old_value
 
-/mob/living/proc/adjust_satiation(amount)
+/mob/living/proc/adjust_satiation(amount, network_feed = FALSE)
+	if(amount > 0 && !network_feed && HAS_TRAIT(src, "elf_network_diet"))
+		return 0
 	var/old_value = satiety
 	satiety = clamp(satiety + amount, 0, MAX_SATIETY)
 	return satiety - old_value

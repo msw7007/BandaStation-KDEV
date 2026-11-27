@@ -47,6 +47,8 @@ export type Name = {
 
 export type Species = {
   name: string;
+  family?: string;
+  city_trait?: string;
   desc: string;
   lore: string[];
   icon: string;

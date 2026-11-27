@@ -217,7 +217,7 @@
 	autofire_stat = AUTOFIRE_STAT_ALERT
 	if(clicker)
 		clicker.mouse_override_icon = null
-		clicker.mouse_pointer_icon = clicker.mouse_override_icon
+		clicker.mob?.update_mouse_pointer()
 		UnregisterSignal(clicker, COMSIG_CLIENT_MOUSEDRAG)
 	if(!QDELETED(shooter))
 		UnregisterSignal(shooter, COMSIG_MOB_SWAP_HANDS)

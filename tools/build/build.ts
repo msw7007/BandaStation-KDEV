@@ -435,6 +435,53 @@ export const LowMemoryUnlockTarget = new Juke.Target({
   },
 });
 
+const TEST_SYSTEMS_PROJECT = `${DME_NAME}.systems.test`;
+
+export const BuildTestSystemsTarget = new Juke.Target({
+  parameters: [
+    DefineParameter,
+    DmVersionParameter,
+    WarningParameter,
+    NoWarningParameter,
+    SkipIconCutter,
+  ],
+  dependsOn: ({ get }) => [
+    RuNamesMergeTarget,
+    TguiTarget,
+    !get(SkipIconCutter) && IconCutterTarget,
+  ],
+  executes: async ({ get }) => {
+    const projectFile = `${TEST_SYSTEMS_PROJECT}.dme`;
+    fs.copyFileSync(`${DME_NAME}.dme`, projectFile, fs.constants.COPYFILE_EXCL);
+    try {
+      // LOWMEMORYMODE already forces the Cyberpunk Test map in _compile_options.dm.
+      await DreamMaker(projectFile, {
+        defines: ['CBT', 'LOWMEMORYMODE', ...get(DefineParameter)],
+        warningsAsErrors: get(WarningParameter).includes('error'),
+        ignoreWarningCodes: get(NoWarningParameter),
+        namedDmVersion: get(DmVersionParameter),
+      });
+    } finally {
+      fs.unlinkSync(projectFile);
+    }
+  },
+});
+
+export const RunTestSystemsTarget = new Juke.Target({
+  parameters: [DmVersionParameter, PortParameter],
+  dependsOn: [BuildTestSystemsTarget],
+  executes: async ({ get }) => {
+    await DreamDaemon(
+      {
+        dmbFile: `${TEST_SYSTEMS_PROJECT}.dmb`,
+        namedDmVersion: get(DmVersionParameter),
+      },
+      get(PortParameter) || '1338',
+      '-trusted',
+    );
+  },
+});
+
 export const ServerTarget = new Juke.Target({
   parameters: [DmVersionParameter, PortParameter],
   dependsOn: [BuildTarget],

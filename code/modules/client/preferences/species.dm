@@ -38,6 +38,8 @@
 
 		data[species_id] = list()
 		data[species_id]["name"] = species.name
+		data[species_id]["family"] = species.cyberpunk_species_family
+		data[species_id]["city_trait"] = species.cyberpunk_species_trait
 		data[species_id]["desc"] = species.get_species_description()
 		data[species_id]["lore"] = species.get_species_lore()
 		data[species_id]["icon"] = sanitize_css_class_name(species.name)

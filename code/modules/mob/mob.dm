@@ -1251,16 +1251,17 @@
 /mob/proc/update_mouse_pointer()
 	if(!client)
 		return
-	if(client.mouse_pointer_icon != initial(client.mouse_pointer_icon))//only send changes to the client if theyre needed
-		client.mouse_pointer_icon = initial(client.mouse_pointer_icon)
-	if(examine_cursor_icon && client.keys_held["Shift"]) //mouse shit is hardcoded, make this non hard-coded once we make mouse modifiers bindable
-		client.mouse_pointer_icon = examine_cursor_icon
+	var/pointer = client.default_mouse_pointer_icon
+	if(examine_cursor_icon && client.keys_held["Shift"])
+		pointer = examine_cursor_icon
 	if(istype(loc, /obj/vehicle/sealed))
-		var/obj/vehicle/sealed/E = loc
-		if(E.mouse_pointer)
-			client.mouse_pointer_icon = E.mouse_pointer
+		var/obj/vehicle/sealed/vehicle = loc
+		if(vehicle.mouse_pointer)
+			pointer = vehicle.mouse_pointer
 	if(client.mouse_override_icon)
-		client.mouse_pointer_icon = client.mouse_override_icon
+		pointer = client.mouse_override_icon
+	if(client.mouse_pointer_icon != pointer)
+		client.mouse_pointer_icon = pointer
 
 /**
  * Can this mob see in the dark

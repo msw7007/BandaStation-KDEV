@@ -401,8 +401,12 @@
 /// Sets the mouse cursor icon for the HUD client. Pass null to reset to default.
 /atom/movable/screen/minimap_display/proc/set_cursor_icon(icon/cursor_icon)
 	var/mob/owner = get_mob()
-	if(owner?.client)
-		owner.client.mouse_pointer_icon = cursor_icon
+	if(!owner?.client)
+		return
+	if(!cursor_icon)
+		owner.update_mouse_pointer()
+		return
+	owner.client.mouse_pointer_icon = cursor_icon
 
 /// Calculates the actual screen pixel size based on the client's view
 /atom/movable/screen/minimap_display/proc/get_screen_pixel_size()

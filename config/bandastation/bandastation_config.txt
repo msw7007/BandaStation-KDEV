@@ -35,6 +35,13 @@ AI_SECRETARY_MODEL gpt-oss:20b-cloud
 ## Bandastation Races
 ROUNDSTART_RACES vulpkanin
 ROUNDSTART_RACES tajaran
+ROUNDSTART_RACES cp13_dwarf
+ROUNDSTART_RACES vox
+ROUNDSTART_RACES resomi
+ROUNDSTART_RACES cp13_axian
+ROUNDSTART_RACES cp13_goblin
+ROUNDSTART_RACES cp13_orc
+ROUNDSTART_RACES ipc
 
 ## Thin wall client-side occlusion.
 ## Set PARTIAL_WALL_OCCLUSION to 0 to disable without recompiling; reboot after changing config.

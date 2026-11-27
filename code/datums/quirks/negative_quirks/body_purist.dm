@@ -86,12 +86,5 @@
 
 /datum/quirk/no_neural_interface/proc/remove_neural_interface()
 	var/mob/living/carbon/human/human_holder = quirk_holder
-	if(!istype(human_holder))
-		return
-	var/obj/item/organ/cyberimp/brain/neural_interface/neural_interface = human_holder.get_organ_slot(ORGAN_SLOT_NEURAL_IMPLANT)
-	if(!istype(neural_interface))
-		human_holder.corp_align = null
-		return
-	neural_interface.Remove(human_holder, special = TRUE)
-	qdel(neural_interface)
-	human_holder.corp_align = null
+	if(istype(human_holder))
+		human_holder.cyberpunk_remove_starting_neural_interface()

@@ -404,6 +404,7 @@
 	var/list/builders = list()
 	var/biomass = 0
 	var/plasma = 0
+	var/issued_first_builder = FALSE
 
 /datum/antagonist/cyberpunk
 	roundend_category = "Cyberpunk antagonists"
@@ -1977,8 +1978,8 @@
 	primary_points = 1
 	primary_delay = 8 SECONDS
 	primary_reason = "energy"
-	primary_target_prompt = "Choose nearby machinery."
-	role_briefing = "Drain machinery for energy. Spend energy on combat modes: disguise, heavy strike, weapon output, and dampening."
+	primary_target_prompt = "Выберите технику или снаряжение поблизости."
+	role_briefing = "Получайте энергию от машин или поглощайте переносимое снаряжение. Энергия открывает маскировку, усиленный удар, усиление оружия и защиту."
 	var/energy_points = 0
 	var/list/combat_modes = list()
 	var/list/hunted_players = list()
@@ -2027,8 +2028,9 @@
 
 /datum/antagonist/cyberpunk/major/combat_synthetic/get_primary_targets(mob/living/user)
 	var/list/targets = list()
-	for(var/obj/machinery/nearby in view(1, user))
-		targets += nearby
+	for(var/obj/nearby in view(1, user) | user.held_items)
+		if((ismachinery(nearby) && !(REF(nearby) in acted_refs)) || can_absorb_construct_equipment(user, nearby))
+			targets += nearby
 	return targets
 
 /datum/antagonist/cyberpunk/major/combat_synthetic/get_chip_options(mob/living/user)
@@ -2061,10 +2063,15 @@
 
 /datum/antagonist/cyberpunk/major/combat_synthetic/perform_primary_action(mob/living/user)
 	var/list/targets = get_primary_targets(user)
-	var/obj/machinery/target = tgui_input_list(user, primary_target_prompt, name, targets)
-	if(!target || (REF(target) in acted_refs) || !do_after(user, primary_delay, target = target))
+	var/obj/target = tgui_input_list(user, primary_target_prompt, name, targets)
+	if(QDELETED(user) || QDELETED(target) || !(target in get_primary_targets(user)) || !do_after(user, primary_delay, target = target))
 		return FALSE
-	acted_refs += REF(target)
+	if(QDELETED(user) || QDELETED(target) || user.stat != CONSCIOUS || !(target in get_primary_targets(user)))
+		return FALSE
+	if(isitem(target))
+		qdel(target)
+	else
+		acted_refs += REF(target)
 	energy_points++
 	to_chat(user, span_notice("Запас энергии: [energy_points]."))
 	return TRUE
@@ -2133,11 +2140,15 @@
 
 /datum/antagonist/cyberpunk/major/starlight_swarm/process(seconds_per_tick)
 	var/datum/team/cyberpunk_star_swarm/swarm = get_team()
-	if(!goal_completed && length(swarm.pylons) && swarm.biomass > 0)
+	if(length(swarm.pylons) && swarm.biomass > 0)
 		var/processed = min(swarm.biomass, 30 * seconds_per_tick)
 		swarm.biomass -= processed
 		swarm.plasma += processed
-		add_progress(processed, "произведена плазма")
+	if(!goal_completed)
+		progress_points = min(swarm.plasma, progress_goal)
+		if(progress_points >= progress_goal)
+			goal_completed = TRUE
+			on_goal_completed("накоплена плазма")
 	if(goal_completed && world.time >= next_sphere)
 		next_sphere = world.time + 10 SECONDS
 		spawn_sphere(swarm)
@@ -2183,14 +2194,19 @@
 		if("Поставить фотонную пушку")
 			return swarm.place_swarm_structure(user, /obj/structure/cyberpunk_photon_turret)
 		if("Позвать строителя")
+			if(!swarm.can_spend_plasma(user, swarm.issued_first_builder ? 300 : 0))
+				return FALSE
 			if(!action_ready(user, choice, 20 SECONDS))
 				return FALSE
 			var/mob/volunteer = SSpolling.poll_ghost_candidates("Сыграть строителем роя?", check_jobban = ROLE_SENTIENCE, role = ROLE_SENTIENCE, poll_time = 10 SECONDS, amount_to_pick = 1)
-			if(!volunteer?.key || QDELETED(user))
+			if(!volunteer?.key || QDELETED(user) || user.stat != CONSCIOUS)
+				return FALSE
+			if(!swarm.spend_plasma(user, swarm.issued_first_builder ? 300 : 0))
 				return FALSE
 			var/mob/living/basic/cyberpunk_swarm_builder/builder = new(get_turf(user))
 			builder.swarm = swarm
 			swarm.builders += builder
+			swarm.issued_first_builder = TRUE
 			builder.PossessByPlayer(volunteer.key)
 			return TRUE
 		if("Status")
@@ -2226,9 +2242,31 @@
 	qdel(body)
 	return TRUE
 
+/datum/team/cyberpunk_star_swarm/proc/can_spend_plasma(mob/living/user, amount)
+	if(plasma >= amount)
+		return TRUE
+	to_chat(user, span_warning("Нужно [amount] ед. плазмы. Сейчас [round(plasma)]."))
+	return FALSE
+
+/datum/team/cyberpunk_star_swarm/proc/spend_plasma(mob/living/user, amount)
+	if(!can_spend_plasma(user, amount))
+		return FALSE
+	plasma -= amount
+	return TRUE
+
+/datum/team/cyberpunk_star_swarm/proc/construction_plasma_cost(structure_type)
+	if(structure_type == /obj/structure/cyberpunk_swarm_pylon)
+		// If all pylons are lost, the swarm can restart production.
+		return length(pylons) ? 250 : 0
+	return 500
+
 /datum/team/cyberpunk_star_swarm/proc/place_swarm_structure(mob/living/user, structure_type)
 	var/turf/location = get_turf(user)
-	if(!location || (locate(structure_type) in location) || !do_after(user, 15 SECONDS, target = user) || (locate(structure_type) in location))
+	if(!location || (locate(structure_type) in location) || !can_spend_plasma(user, construction_plasma_cost(structure_type)))
+		return FALSE
+	if(!do_after(user, 15 SECONDS, target = user) || (locate(structure_type) in location))
+		return FALSE
+	if(!spend_plasma(user, construction_plasma_cost(structure_type)))
 		return FALSE
 	if(structure_type == /obj/structure/cyberpunk_swarm_pylon)
 		var/obj/structure/cyberpunk_swarm_pylon/pylon = new(location)
@@ -2346,7 +2384,7 @@
 	name = "Transformer"
 	pref_flag = ROLE_CYBERPUNK_TRANSFORMER
 	chip_name = "ядро Трансформера"
-	role_briefing = "Разбирайте городскую технику и сохраняйте ядро до конца раунда."
+	role_briefing = "Разбирайте городскую технику и поглощайте переносимое снаряжение, чтобы сохранить ядро до конца раунда."
 	primary_action = "Разобрать технику"
 	var/parts = 120
 	var/next_empty_warning
@@ -2395,17 +2433,57 @@
 
 /datum/antagonist/cyberpunk/major/transformer/perform_primary_action(mob/living/user)
 	var/list/targets = list()
-	for(var/obj/nearby in view(1, user))
-		if((istype(nearby, /obj/machinery) || istype(nearby, /obj/vehicle)) && !(locate(/mob/living) in nearby.contents))
+	for(var/obj/nearby in view(1, user) | user.held_items)
+		if(can_salvage_tech(user, nearby))
 			targets += nearby
 	var/obj/target = tgui_input_list(user, "Что разобрать?", name, targets)
-	if(!target || !do_after(user, 15 SECONDS, target = target) || QDELETED(target) || (locate(/mob/living) in target.contents))
+	if(!can_salvage_tech(user, target) || !do_after(user, 15 SECONDS, target = target))
 		return FALSE
-	target.deconstruct(TRUE)
+	return salvage_tech(user, target)
+
+/datum/antagonist/cyberpunk/major/transformer/proc/salvage_tech(mob/living/user, obj/target)
+	if(!can_salvage_tech(user, target))
+		return FALSE
+	var/portable = isitem(target)
+	if(portable)
+		qdel(target)
+	else
+		target.deconstruct(TRUE)
 	if(!QDELETED(target))
 		return FALSE
-	parts = min(400, parts + 45)
+	parts = min(400, parts + (portable ? 15 : 45))
+	to_chat(user, span_notice("Запас деталей: [round(parts)]."))
 	return TRUE
+
+/datum/antagonist/cyberpunk/major/transformer/proc/can_salvage_tech(mob/living/user, obj/target)
+	if(QDELETED(target) || QDELETED(user) || user.stat != CONSCIOUS)
+		return FALSE
+	if(isitem(target))
+		return can_absorb_construct_equipment(user, target)
+	return (ismachinery(target) || istype(target, /obj/vehicle)) && user.Adjacent(target) && !target.has_buckled_mobs() && !length(target.get_all_contents_type(/mob/living))
+
+/// Both machine roles can use loose technical equipment or items they actually hold.
+/datum/antagonist/cyberpunk/major/proc/can_absorb_construct_equipment(mob/living/user, obj/item/equipment)
+	if(!istype(equipment) || QDELETED(equipment) || QDELETED(user) || user.stat != CONSCIOUS)
+		return FALSE
+	if(equipment.item_flags & ABSTRACT || equipment.resistance_flags & INDESTRUCTIBLE || HAS_TRAIT(equipment, TRAIT_NODROP))
+		return FALSE
+	if(!(equipment.loc == user && user.get_held_index_of_item(equipment)) && (!isturf(equipment.loc) || !user.Adjacent(equipment)))
+		return FALSE
+	var/static/list/equipment_types = typecacheof(list(
+		/obj/item/stock_parts,
+		/obj/item/circuitboard,
+		/obj/item/electronics,
+		/obj/item/modular_computer,
+		/obj/item/radio,
+		/obj/item/gun,
+		/obj/item/shield,
+		/obj/item/clothing/head/helmet,
+		/obj/item/clothing/suit/armor,
+	))
+	if(!equipment.tool_behaviour && !is_type_in_typecache(equipment, equipment_types))
+		return FALSE
+	return !length(equipment.get_all_contents_type(/mob/living))
 
 /datum/antagonist/cyberpunk/major/transformer/proc/place_autossembler(mob/living/user)
 	if(parts < 60 || assembler_ref?.resolve() || !do_after(user, 20 SECONDS, target = user) || parts < 60 || assembler_ref?.resolve())
@@ -2921,13 +2999,21 @@
 	priority_announce("В Даунтауне взведено ядерное устройство. До взрыва пять минут.", "Городская тревога")
 	return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
 
+/obj/effect/landmark/cyberpunk_liberation_target
+	name = "Армия спасения · центр Даунтауна"
+
 /proc/cyberpunk_liberation_nuke_location(atom/device)
+	var/turf/device_turf = get_turf(device)
+	if(!device_turf)
+		return FALSE
+	for(var/obj/effect/landmark/cyberpunk_liberation_target/target in GLOB.landmarks_list)
+		if(target.z == device_turf.z && get_dist(target, device_turf) <= 12)
+			return TRUE
 	var/area/location = get_area(device)
 	if(location?.cyberpunk_district_id == "test_ground")
 		return TRUE
 	if(location?.cyberpunk_district_id != "downtown")
 		return FALSE
-	var/turf/device_turf = get_turf(device)
 	var/left = world.maxx
 	var/right = 1
 	var/bottom = world.maxy
@@ -2945,12 +3031,19 @@
 	var/datum/team/cyberpunk_liberation_army/army
 
 /obj/machinery/nuclearbomb/cyberpunk_liberation/actually_explode()
-	if(core && army && cyberpunk_liberation_nuke_location(src))
-		army.won = TRUE
-		for(var/datum/antagonist/cyberpunk/major/liberation_army/member in GLOB.antagonists)
-			if(member.get_team() == army)
-				member.add_progress(1, "подрыв боеголовки")
-	return ..()
+	if(!core || !army || !cyberpunk_liberation_nuke_location(src))
+		return ..()
+	army.won = TRUE
+	for(var/datum/antagonist/cyberpunk/major/liberation_army/member in GLOB.antagonists)
+		if(member.get_team() == army)
+			member.add_progress(1, "подрыв боеголовки")
+	// The mapped city target is authoritative for this warhead.
+	SSlag_switch.set_measure(DISABLE_NON_OBSJOBS, TRUE)
+	GLOB.station_was_nuked = TRUE
+	GLOB.station_nuke_source = DETONATION_HIT_STATION
+	really_actually_explode(DETONATION_HIT_STATION)
+	SSticker.roundend_check_paused = FALSE
+	return DETONATION_HIT_STATION
 
 /datum/antagonist/cyberpunk/major/data_cult
 	name = "Data Cult"

@@ -1,10 +1,14 @@
 /datum/species/ethereal
-	name = "\improper Ethereal"
+	name = "Эльф-эфириал"
 	id = SPECIES_ETHEREAL
 	meat = /obj/item/food/meat/slab/human/mutant/ethereal
 	mutantlungs = /obj/item/organ/lungs/ethereal
 	smoker_lungs = /obj/item/organ/lungs/ethereal/ethereal_smoker
-	mutantstomach = /obj/item/organ/stomach/ethereal
+	mutantstomach = /obj/item/organ/stomach
+	cyberpunk_species_family = "Кристаллические"
+	cyberpunk_species_trait = "Питается от узлов КиберСети. С запасом сетевой энергии быстрее двигается, а глаза светятся."
+	cyberpunk_species_actions = list(/datum/action/cooldown/cp13_network_feed)
+	var/cyberpunk_network_reserve = 35
 	mutanttongue = /obj/item/organ/tongue/ethereal
 	mutantheart = /obj/item/organ/heart/ethereal
 	exotic_bloodtype = BLOOD_TYPE_ETHEREAL
@@ -56,6 +60,13 @@
 	if(!ishuman(new_ethereal))
 		return
 	default_color = new_ethereal.dna.features[FEATURE_ETHEREAL_COLOR]
+	if(type == /datum/species/ethereal)
+		current_color = default_color || "#8ba4ad"
+		fixed_mut_color = current_color
+		ADD_TRAIT(new_ethereal, "elf_network_diet", SPECIES_TRAIT)
+		RegisterSignal(new_ethereal, COMSIG_LIVING_LIFE, PROC_REF(cyberpunk_network_life))
+		cyberpunk_refresh_network_traits(new_ethereal)
+		return
 	RegisterSignal(new_ethereal, COMSIG_ATOM_EMAG_ACT, PROC_REF(on_emag_act))
 	RegisterSignal(new_ethereal, COMSIG_ATOM_EMP_ACT, PROC_REF(on_emp_act))
 	RegisterSignal(new_ethereal, COMSIG_ATOM_SABOTEUR_ACT, PROC_REF(hit_by_saboteur))
@@ -72,6 +83,11 @@
 			limb.update_limb(is_creating = TRUE)
 
 /datum/species/ethereal/on_species_loss(mob/living/carbon/human/former_ethereal, datum/species/new_species, pref_load)
+	if(type == /datum/species/ethereal)
+		UnregisterSignal(former_ethereal, COMSIG_LIVING_LIFE)
+		REMOVE_TRAIT(former_ethereal, "elf_network_diet", SPECIES_TRAIT)
+		cyberpunk_network_reserve = 0
+		cyberpunk_refresh_network_traits(former_ethereal)
 	UnregisterSignal(former_ethereal, list(
 		COMSIG_ATOM_EMAG_ACT,
 		COMSIG_ATOM_EMP_ACT,
@@ -242,16 +258,22 @@
 	return 'sound/mobs/humanoids/ethereal/ethereal_hiss.ogg'
 
 /datum/species/ethereal/get_physical_attributes()
+	if(type == /datum/species/ethereal)
+		return "Сетевое питание поддерживает ускоренное движение и свечение глаз."
 	return "Ethereals process electricity as their power supply, not food, and are somewhat resistant to it.\
 		They do so via their crystal core, their equivalent of a human heart, which will also encase them in a reviving crystal if they die.\
 		However, their skin is very thin and easy to pierce with brute weaponry."
 
 /datum/species/ethereal/get_species_description()
+	if(type == /datum/species/ethereal)
+		return "Кристаллический вид Брайт Сити, приспособившийся к жизни рядом с городскими узлами КиберСети."
 	return "Coming from the planet of Sprout, the theocratic ethereals are \
 		separated socially by caste, and espouse a dogma of aiding the weak and \
 		downtrodden."
 
 /datum/species/ethereal/get_species_lore()
+	if(type == /datum/species/ethereal)
+		return list("Эльфы-эфириалы питаются через работающие компьютеры, серверы и терминалы КиберСети.")
 	return list(
 		"Ethereals are a species native to the planet Sprout. \
 		When they were originally discovered, they were at a medieval level of technological progression, \
@@ -259,6 +281,8 @@
 	)
 
 /datum/species/ethereal/create_pref_unique_perks()
+	if(type == /datum/species/ethereal)
+		return list()
 	var/list/to_add = list()
 
 	to_add += list(
@@ -298,6 +322,8 @@
 	return to_add
 
 /datum/species/ethereal/lustrous //Ethereal pirates with an inherent bluespace prophet trauma.
+	mutantstomach = /obj/item/organ/stomach/ethereal
+	cyberpunk_species_actions = null
 	name = "Lustrous"
 	id = SPECIES_ETHEREAL_LUSTROUS
 	examine_limb_id = SPECIES_ETHEREAL

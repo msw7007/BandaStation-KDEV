@@ -75,6 +75,8 @@
 	switch(damagetype)
 		if(BRUTE)
 			final_mod *= physiology.brute_mod
+			if(dna?.species)
+				final_mod *= dna.species.cyberpunk_brute_multiplier
 		if(BURN)
 			final_mod *= physiology.burn_mod
 		if(TOX)

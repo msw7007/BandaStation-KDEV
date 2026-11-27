@@ -1828,3 +1828,120 @@
 	name = "Starlight Data Terminal Board"
 	id = "cyberpunk_starlight_data_terminal_board"
 	build_path = /obj/item/circuitboard/computer/corporate_data_terminal/starlight
+
+// The debug map has no permanent corporate leadership, so this terminal exposes the real round edict state.
+/obj/machinery/computer/cyberpunk_logistics_test
+	name = "стенд логистики и эдиктов"
+	desc = "Состояние автоматических маршрутов, эдикты корпораций и заявки на испытания. Работает на тестовой карте."
+	icon_screen = "cargo"
+	icon_keyboard = "tech_key"
+	use_power = NO_POWER_USE
+
+/obj/machinery/computer/cyberpunk_logistics_test/proc/can_run_test(mob/living/user)
+	return !QDELETED(src) && istype(user) && !user.incapacitated && Adjacent(user) && SSmapping.current_map?.map_name == "Cyberpunk Test"
+
+/obj/machinery/computer/cyberpunk_logistics_test/attack_hand(mob/living/user, list/modifiers)
+	if(!can_run_test(user))
+		return
+	var/choice = tgui_input_list(user, "Выберите проверку", name, list(
+		"Состояние маршрутов",
+		"Корпоративные эдикты",
+		"Запросить пополнение автомата",
+		"Создать износ автомата Рязнова",
+	))
+	if(!can_run_test(user))
+		return TRUE
+	switch(choice)
+		if("Состояние маршрутов")
+			show_routes(user)
+		if("Корпоративные эдикты")
+			edit_test_edicts(user)
+		if("Запросить пополнение автомата")
+			test_vending_task(user, repair = FALSE)
+		if("Создать износ автомата Рязнова")
+			test_vending_task(user, repair = TRUE)
+	return TRUE
+
+/obj/machinery/computer/cyberpunk_logistics_test/proc/show_routes(mob/living/user)
+	var/list/messages = list()
+	for(var/obj/effect/landmark/cyberpunk_test_logistics/route in GLOB.landmarks_list)
+		if(route.stop_index)
+			continue
+		var/turf/position = get_turf(route.courier_ref?.resolve())
+		var/location_text = position ? " · [position.x], [position.y], Z[position.z]" : ""
+		messages += "[route.name][location_text] — [route.last_result]"
+		if(route.last_failure)
+			messages += "Последний сбой — [route.last_failure]"
+	if(!length(messages))
+		messages += "Маршрутные точки не обнаружены."
+	tgui_alert(user, jointext(messages, "\n"), name, list("Закрыть"))
+
+/obj/machinery/computer/cyberpunk_logistics_test/proc/edit_test_edicts(mob/living/user)
+	SScyberpunk_corporations.ensure_cyberpunk_corporations_seeded()
+	var/list/corporations = list()
+	for(var/id in SScyberpunk_corporations.cyberpunk_corporations)
+		var/datum/cyberpunk_corporation/candidate = SScyberpunk_corporations.get_cyberpunk_corporation(id)
+		if(length(candidate?.edicts))
+			corporations[candidate.name] = candidate
+	var/corporation_choice = tgui_input_list(user, "Выберите корпорацию", name, corporations)
+	var/datum/cyberpunk_corporation/corporation = corporations[corporation_choice]
+	if(!corporation || !can_run_test(user))
+		return
+	var/list/edicts = list()
+	for(var/list/edict as anything in corporation.edicts)
+		var/edict_id = edict["id"]
+		var/level = edict["level"] || 1
+		var/state = corporation.has_edict(edict_id) ? "активен" : corporation.active_edicts["[level]"] ? "заменит текущий" : "выключен"
+		edicts["Ур. [level] · [edict["name"]] · [state]"] = edict
+	var/edict_choice = tgui_input_list(user, "Выберите эдикт. Повторный выбор отключает активный эдикт. На уровне действует один эдикт.", corporation.name, edicts)
+	var/list/selected = edicts[edict_choice]
+	if(!selected || !can_run_test(user))
+		return
+	var/level_key = "[selected["level"] || 1]"
+	var/was_active = corporation.active_edicts[level_key] == selected["id"]
+	if(was_active)
+		corporation.active_edicts -= level_key
+	else
+		corporation.active_edicts[level_key] = selected["id"]
+	corporation.refresh_cyberpunk_edict_vendors()
+	var/change = was_active ? "выключен" : "включён"
+	corporation.add_history("Тестовый стенд: [selected["name"]] [change].")
+	log_game("CP13 logistics test: [key_name(user)] [change] [corporation.id] edict [selected["id"]].")
+	to_chat(user, span_notice("[selected["name"]] [change]. [selected["description"]]"))
+
+/obj/machinery/computer/cyberpunk_logistics_test/proc/test_vending_task(mob/living/user, repair)
+	var/list/vendors = list()
+	for(var/obj/effect/landmark/cyberpunk_test_logistics/drone/stop in GLOB.landmarks_list)
+		if(!stop.stop_index || stop.z != z)
+			continue
+		var/obj/machinery/vending/vendor = locate(/obj/machinery/vending) in get_turf(stop)
+		if(!vendor)
+			continue
+		if(repair)
+			if(vendor.cyberpunk_corporate_vendor_id == CYBERPUNK_CORP_RYAZNOV)
+				if(vendor.cyberpunk_machine_wear < 5)
+					vendor.apply_cyberpunk_machine_wear(100, "logistics test")
+				to_chat(user, span_notice("Текущий износ [round(vendor.cyberpunk_machine_wear, 0.1)]. Дрон проверит автомат на ближайшем плановом обходе."))
+				return
+			continue
+		vendors[vendor.name] = vendor
+	if(!length(vendors))
+		to_chat(user, span_warning("Автоматы маршрута недоступны."))
+		return
+	var/vendor_choice = tgui_input_list(user, "Автомат для заявки на одну дополнительную единицу", name, vendors)
+	var/obj/machinery/vending/vendor = vendors[vendor_choice]
+	if(QDELETED(vendor) || !can_run_test(user))
+		return
+	var/datum/data/vending_product/product = cyberpunk_queue_logistics_test_refill(vendor)
+	if(!product)
+		to_chat(user, span_warning("У автомата нет подходящей товарной позиции."))
+		return
+	to_chat(user, span_notice("Заявка поставлена в очередь на товар «[product.name]». Отгрузка пойдёт через штатный канал пополнения."))
+
+/proc/cyberpunk_queue_logistics_test_refill(obj/machinery/vending/vendor)
+	if(!vendor || !length(vendor.product_records) || !vendor.get_cyberpunk_supply_corporation())
+		return null
+	var/datum/data/vending_product/product = vendor.product_records[1]
+	var/desired_stock = max(1, product.amount - LAZYLEN(product.returned_products) + 1, LAZYACCESS(vendor.cyberpunk_supply_targets, product))
+	LAZYSET(vendor.cyberpunk_supply_targets, product, desired_stock)
+	return product

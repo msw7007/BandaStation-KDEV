@@ -11,7 +11,8 @@
 		qdel(src)
 		return
 
-	if(owner.stat == DEAD || HAS_TRAIT(owner, TRAIT_STASIS))
+	// Retain the pending nausea while the NPC has no physical body on a turf.
+	if(owner.stat == DEAD || HAS_TRAIT(owner, TRAIT_STASIS) || istype(owner.loc, /obj/effect/cyberpunk_phantom_body))
 		return
 
 	puke_counter += SPT_PROB(30, seconds_between_ticks)
