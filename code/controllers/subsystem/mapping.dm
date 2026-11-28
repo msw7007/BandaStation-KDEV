@@ -457,7 +457,9 @@ Used by the AI doomsday and the self-destruct nuke.
 	for(var/client/viewer as anything in GLOB.clients)
 		if(viewer.stat_tab == "Status" && viewer.stat_panel?.is_ready())
 			SSstatpanels.set_status_tab(viewer)
-	LoadGroup(FailedZs, "Station", current_map.map_path, current_map.map_file, current_map.traits, ZTRAITS_STATION, height_autosetup = current_map.height_autosetup)
+	var/list/station_maps = LoadGroup(FailedZs, "Station", current_map.map_path, current_map.map_file, current_map.traits, ZTRAITS_STATION, height_autosetup = current_map.height_autosetup)
+	if(cyberpunk_uses_city_comms())
+		cyberpunk_overmap_register_city_bounds(station_maps)
 
 	if(SSdbcore.Connect())
 		var/datum/db_query/query_round_map_name = SSdbcore.NewQuery({"
@@ -646,6 +648,8 @@ ADMIN_VERB(load_away_mission, R_FUN, "Load Away Mission", "Load a specific away 
 		for(var/i in levels_by_trait(ZTRAIT_RESERVED))
 			if(reserve.reserve(width, height, z_size, i))
 				return reserve
+			if(QDELETED(reserve))
+				return
 		//If we didn't return at this point, theres a good chance we ran out of room on the exisiting reserved z levels, so lets try a new one
 		var/datum/space_level/newReserved = add_reservation_zlevel()
 		initialize_reserved_level(newReserved.z_value)

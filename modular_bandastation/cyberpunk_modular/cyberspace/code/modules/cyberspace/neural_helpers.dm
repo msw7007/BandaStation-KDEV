@@ -184,7 +184,6 @@
 	var/datum/weakref/citylink_peer
 	var/citylink_pending_until
 	var/citylink_incoming = FALSE
-	var/citylink_next_message = 0
 
 /datum/mind/proc/get_citylink_key()
 	if(!citylink_key)
@@ -197,29 +196,83 @@
 	var/obj/item/organ/cyberimp/brain/neural_interface/neural = get_neural_interface()
 	return neural?.is_implant_functional() ? neural : null
 
-/datum/mind/proc/end_citylink_call(notify_peer = TRUE)
+/datum/mind/proc/end_citylink_ringing(notify_peer = TRUE)
 	var/datum/mind/peer = citylink_peer?.resolve()
 	citylink_peer = null
 	citylink_pending_until = null
 	citylink_incoming = FALSE
 	if(peer?.citylink_peer?.resolve() == src)
-		peer.end_citylink_call(FALSE)
+		peer.end_citylink_ringing(FALSE)
 		if(notify_peer && peer.current)
 			to_chat(peer.current, span_notice("Ситилинк: вызов завершён."))
 
-/datum/mind/proc/get_citylink_peer()
+/datum/mind/proc/get_citylink_ringing_peer()
 	var/datum/mind/peer = citylink_peer?.resolve()
 	var/mob/living/carbon/peer_body = peer?.current
 	if(istype(peer_body) && peer_body.get_citylink_interface() && peer.citylink_peer?.resolve() == src)
 		if(!citylink_pending_until || world.time < citylink_pending_until)
 			return peer
 	if(citylink_peer)
-		end_citylink_call()
+		end_citylink_ringing()
 	return null
 
 /datum/mind/proc/expire_citylink_call(deadline)
 	if(citylink_pending_until == deadline)
-		end_citylink_call()
+		end_citylink_ringing()
+
+/obj/item/organ/cyberimp/brain/neural_interface/proc/get_citylink_modlink()
+	if(!citylink_modlink)
+		citylink_modlink = new(
+			src,
+			"CP13_CITYLINK",
+			CALLBACK(src, PROC_REF(get_citylink_user)),
+			CALLBACK(src, PROC_REF(can_continue_citylink_call)),
+			CALLBACK(src, PROC_REF(make_citylink_visual)),
+			CALLBACK(src, PROC_REF(receive_citylink_visual)),
+			CALLBACK(src, PROC_REF(remove_citylink_visual)),
+		)
+	return citylink_modlink
+
+/obj/item/organ/cyberimp/brain/neural_interface/proc/get_citylink_user()
+	return owner
+
+/obj/item/organ/cyberimp/brain/neural_interface/proc/can_continue_citylink_call()
+	return !QDELETED(src) && owner?.get_citylink_interface() == src
+
+/obj/item/organ/cyberimp/brain/neural_interface/proc/make_citylink_visual()
+	var/obj/effect/overlay/projection = make_link_visual_generic(citylink_modlink, PROC_REF(on_citylink_overlay_change))
+	projection.name = "Голограмма Ситилинка ([owner.real_name])"
+	return projection
+
+/obj/item/organ/cyberimp/brain/neural_interface/proc/receive_citylink_visual(atom/movable/projection)
+	return get_link_visual_generic(citylink_modlink, projection, PROC_REF(on_citylink_user_dir), owner)
+
+/obj/item/organ/cyberimp/brain/neural_interface/proc/remove_citylink_visual(mob/living/old_user)
+	return delete_link_visual_generic(citylink_modlink, old_user)
+
+/obj/item/organ/cyberimp/brain/neural_interface/proc/on_citylink_overlay_change(atom/source)
+	SIGNAL_HANDLER
+	addtimer(CALLBACK(src, PROC_REF(update_citylink_visual)), 1 TICKS, TIMER_UNIQUE)
+
+/obj/item/organ/cyberimp/brain/neural_interface/proc/update_citylink_visual()
+	var/obj/effect/overlay/projection = citylink_modlink?.visual
+	if(QDELETED(projection) || !owner)
+		return
+	projection.cut_overlay(citylink_modlink.visual_overlays)
+	citylink_modlink.visual_overlays = owner.overlays - owner.active_thinking_indicator
+	projection.add_overlay(citylink_modlink.visual_overlays)
+
+/obj/item/organ/cyberimp/brain/neural_interface/proc/on_citylink_user_dir(atom/source, old_dir, new_dir)
+	SIGNAL_HANDLER
+	on_user_set_dir_generic(citylink_modlink, new_dir || SOUTH)
+
+/obj/item/organ/cyberimp/brain/neural_interface/Hear(atom/movable/speaker, message_language, raw_message, radio_freq, radio_freq_name, radio_freq_color, list/spans, list/message_mods, message_range)
+	. = ..()
+	var/datum/mod_link_call/active_call = citylink_modlink?.link_call
+	var/obj/effect/overlay/projection = citylink_modlink?.visual
+	if(speaker != owner || radio_freq || QDELETED(active_call) || QDELETED(projection) || !active_call.can_continue_call())
+		return
+	projection.say(raw_message, spans = spans, sanitize = FALSE, language = message_language, message_range = 3, message_mods = message_mods)
 
 /datum/action/item_action/organ_action/citylink
 	name = "Ситилинк"
@@ -288,7 +341,9 @@
 	if(!istype(subscriber) || subscriber.get_citylink_interface() != src)
 		return list()
 	var/datum/mind/account = subscriber.mind
-	var/datum/mind/peer = account.get_citylink_peer()
+	var/datum/mind/ringing_peer = account.get_citylink_ringing_peer()
+	var/datum/mod_link/connected_link = citylink_modlink?.get_other()
+	var/mob/living/connected_peer = connected_link?.get_user_callback.Invoke()
 	var/list/contacts = list()
 	var/list/contact_rows = list()
 	for(var/client/connection as anything in GLOB.clients)
@@ -308,9 +363,9 @@
 	return list(
 		"ownKey" = account.get_citylink_key(),
 		"contacts" = contact_rows,
-		"peer" = peer?.current?.real_name,
+		"peer" = connected_peer?.real_name || ringing_peer?.current?.real_name,
 		"incoming" = !!account.citylink_incoming,
-		"ringing" = !!account.citylink_pending_until,
+		"ringing" = !!ringing_peer,
 	)
 
 /obj/item/organ/cyberimp/brain/neural_interface/proc/find_citylink_contact(key)
@@ -330,7 +385,7 @@
 	if(!istype(subscriber) || subscriber.get_citylink_interface() != src)
 		return FALSE
 	var/datum/mind/account = subscriber.mind
-	var/datum/mind/peer = account.get_citylink_peer()
+	var/datum/mind/peer = account.get_citylink_ringing_peer()
 	switch(action)
 		if("call", "locate")
 			var/entered_key = params["key"]
@@ -344,7 +399,7 @@
 					return_to_citylink_map(subscriber, contact, position)
 				return TRUE
 			var/datum/mind/recipient = contact.mind
-			if(peer || recipient.get_citylink_peer())
+			if(peer || recipient.get_citylink_ringing_peer() || HAS_TRAIT(subscriber, TRAIT_IN_CALL) || HAS_TRAIT(contact, TRAIT_IN_CALL))
 				to_chat(subscriber, span_warning("Ситилинк: линия занята."))
 				return TRUE
 			var/deadline = world.time + 30 SECONDS
@@ -355,31 +410,25 @@
 			recipient.citylink_incoming = TRUE
 			addtimer(CALLBACK(account, TYPE_PROC_REF(/datum/mind, expire_citylink_call), deadline), 30 SECONDS)
 			to_chat(contact, span_notice("Ситилинк: входящий вызов от [subscriber.real_name]."))
+			contact.playsound_local(get_turf(contact), 'sound/items/weapons/ring.ogg', 15, vary = TRUE)
 			var/obj/item/organ/cyberimp/brain/neural_interface/receiver = contact.get_citylink_interface()
-			receiver?.ui_interact(contact)
+			receiver.ui_interact(contact)
 			return TRUE
 		if("accept")
 			if(!peer || !account.citylink_incoming)
 				return FALSE
-			account.citylink_pending_until = null
-			peer.citylink_pending_until = null
-			account.citylink_incoming = FALSE
-			to_chat(peer.current, span_notice("Ситилинк: [subscriber.real_name] принял вызов."))
+			var/mob/living/carbon/caller_body = peer.current
+			var/obj/item/organ/cyberimp/brain/neural_interface/caller_interface = caller_body.get_citylink_interface()
+			if(!caller_interface || HAS_TRAIT(subscriber, TRAIT_IN_CALL) || HAS_TRAIT(caller_body, TRAIT_IN_CALL))
+				account.end_citylink_ringing()
+				to_chat(subscriber, span_warning("Ситилинк: линия недоступна."))
+				return TRUE
+			account.end_citylink_ringing(FALSE)
+			new /datum/mod_link_call(caller_interface.get_citylink_modlink(), get_citylink_modlink())
 			return TRUE
 		if("hangup")
-			account.end_citylink_call()
-			return TRUE
-		if("send")
-			if(!peer || account.citylink_pending_until || world.time < account.citylink_next_message || !istext(params["message"]))
-				return FALSE
-			var/message = trim(copytext_char(params["message"], 1, 257))
-			if(!length(message) || !subscriber.try_speak(message))
-				return FALSE
-			account.citylink_next_message = world.time + 1 SECONDS
-			var/formatted = span_notice("Ситилинк · [html_encode(subscriber.real_name)]: [html_encode(message)]")
-			to_chat(subscriber, formatted)
-			to_chat(peer.current, formatted)
-			subscriber.log_message("Ситилинк -> [peer.current]: [message]", LOG_TELECOMMS)
+			account.end_citylink_ringing()
+			citylink_modlink?.end_call()
 			return TRUE
 
 /obj/item/organ/cyberimp/brain/neural_interface/proc/return_to_citylink_map(mob/living/carbon/subscriber, mob/living/carbon/contact, turf/position)

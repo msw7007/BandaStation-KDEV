@@ -506,7 +506,7 @@
 
 /// Freebie quirk points. Can't go negative because we have no way of enforcing a person has a quirk before they join.
 /datum/config_entry/number/default_quirk_points
-	default = 2
+	default = 0
 	min_val = 0
 
 /datum/config_entry/number/default_quirk_points/ValidateAndSet(str_val)

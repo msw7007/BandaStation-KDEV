@@ -150,6 +150,7 @@
 
 /datum/mind/Destroy()
 	SSticker.minds -= src
+	clear_cyberpunk_allocation()
 	QDEL_NULL(antag_hud)
 	QDEL_LIST_ASSOC_VAL(character_attributes)
 	QDEL_LIST_ASSOC_VAL(memories)

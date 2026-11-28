@@ -196,6 +196,9 @@ SUBSYSTEM_DEF(ticker)
 /datum/controller/subsystem/ticker/proc/check_finished()
 	if(!setup_done)
 		return FALSE
+	var/shift_ends_at = SSautomatic_transfer?.shift_ends_at
+	if(shift_ends_at && world.time >= shift_ends_at)
+		return TRUE
 	if(SSshuttle.emergency && (SSshuttle.emergency.mode == SHUTTLE_ENDGAME))
 		return TRUE
 	if(GLOB.station_was_nuked)

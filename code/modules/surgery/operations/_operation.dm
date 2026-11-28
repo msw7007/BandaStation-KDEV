@@ -96,7 +96,7 @@
  */
 /mob/living/proc/get_available_operations(atom/movable/operating_on, potential_tool = IMPLEMENT_HAND, operating_zone = zone_selected)
 	// List of typepaths of operations we *can* do
-	var/list/possible_operations = GLOB.operations.get_public_operation_typepaths()
+	var/list/possible_operations = GLOB.operations.unlocked.Copy()
 	// Signals can add hidden/special operation types to the list.
 	SEND_SIGNAL(src, COMSIG_LIVING_OPERATING_ON, operating_on, possible_operations)
 	SEND_SIGNAL(operating_on, COMSIG_ATOM_BEING_OPERATED_ON, src, possible_operations)
@@ -344,17 +344,6 @@ GLOBAL_DATUM_INIT(operations, /datum/operation_holder, new)
 		if(filter_replaced && is_replaced(operation, typepaths))
 			continue
 		result += operation
-	return result
-
-/// Returns all operations that are generally knowable without research.
-/// Hidden operation variants are still added through signals by their owning systems.
-/datum/operation_holder/proc/get_public_operation_typepaths()
-	var/list/result = unlocked.Copy()
-	for(var/datum/surgery_operation/operation_type as anything in locked)
-		var/datum/surgery_operation/operation = operations_by_typepath[operation_type]
-		if(isnull(operation) || (operation.operation_flags & OPERATION_NO_WIKI))
-			continue
-		result += operation_type
 	return result
 
 /// Check if the passed operation has been replaced by a typepath in the provided operation pool

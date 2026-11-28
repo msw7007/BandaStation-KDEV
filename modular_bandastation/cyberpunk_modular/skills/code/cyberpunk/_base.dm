@@ -578,6 +578,16 @@
 /obj/item/proc/get_cyberpunk_weapon_skill()
 	if(cyberpunk_weapon_skill)
 		return cyberpunk_weapon_skill
+	if(cyberpunk_weapon_form)
+		switch(get_cyberpunk_effective_weapon_form())
+			if("knife")
+				return SKILL_DAGGERS
+			if("staff")
+				return SKILL_POLEARMS
+			if("sniper")
+				return SKILL_PRECISE_RANGED
+	else if(istype(src, /obj/item/knife))
+		return SKILL_DAGGERS
 	if(istype(src, /obj/item/gun))
 		if(w_class >= WEIGHT_CLASS_BULKY)
 			return SKILL_HEAVY_RANGED
@@ -597,6 +607,11 @@
 
 /obj/item/proc/is_cyberpunk_combat_weapon()
 	return force > 0 || istype(src, /obj/item/gun)
+
+/mob/living/proc/reward_cyberpunk_weapon_hit_experience(obj/item/weapon, damage_dealt)
+	if(!mind)
+		return
+	reward_character_check_experience(weapon.get_cyberpunk_weapon_skill(), min(3, damage_dealt * 0.1))
 
 /proc/cyberpunk_precision_general_miss_chance(accuracy)
 	if(accuracy > 10)

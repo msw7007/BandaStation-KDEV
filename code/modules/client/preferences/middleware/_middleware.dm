@@ -77,11 +77,13 @@
 /datum/preference_middleware/character_setup/get_ui_data(mob/user)
 	var/list/data = list()
 	var/datum/mind/user_mind = user?.mind
-	user_mind?.recalculate_character_skill_point_pools()
+	var/can_edit = isnewplayer(user) && !!user_mind
+	if(can_edit)
+		user_mind.recalculate_character_skill_point_pools()
 
 	var/list/attributes = list()
 	for(var/attribute_id in ATTRIBUTE_ALL)
-		var/attribute_editable = !!user_mind
+		var/attribute_editable = can_edit
 		attributes[attribute_id] = list(
 			"value" = user_mind?.get_attribute_base_value(attribute_id) || ATTRIBUTE_DEFAULT,
 			"min" = ATTRIBUTE_MINIMUM,
@@ -111,17 +113,17 @@
 					var/can_decrease = user_mind?.can_set_character_perk_rank(skill_type, perk_index, perk_rank - 1, FALSE, independent_perk) || FALSE
 					perks["[perk_index]"] = list(
 						"rank" = perk_rank,
-						"can_increase" = can_increase,
-						"can_decrease" = can_decrease,
+					"can_increase" = can_edit && can_increase,
+					"can_decrease" = can_edit && can_decrease,
 					)
 			var/skill_level = user_mind?.get_character_skill_level(skill_type) || CHARACTER_SKILL_LEVEL_NONE
 			skills["[skill_type]"] = list(
 				"level" = skill_level,
 				"spent_points" = user_mind?.get_character_skill_spent_points(skill_type) || 0,
 				"perks" = perks,
-				"can_increase" = user_mind?.can_pay_character_skill_points(skill_type, 1) && skill_level < skill_datum.max_character_level,
-				"can_decrease" = skill_level > CHARACTER_SKILL_LEVEL_NONE,
-				"editable" = !!user_mind,
+				"can_increase" = can_edit && user_mind?.can_pay_character_skill_points(skill_type, 1) && skill_level < skill_datum.max_character_level,
+				"can_decrease" = can_edit && skill_level > CHARACTER_SKILL_LEVEL_NONE,
+				"editable" = can_edit,
 				"disabled_reason" = user_mind ? null : "Character mind is not available.",
 			)
 		if(temporary_skill)
@@ -171,6 +173,8 @@
 	return data
 
 /datum/preference_middleware/character_setup/proc/adjust_character_attribute(list/params, mob/user)
+	if(!isnewplayer(user))
+		return FALSE
 	var/attribute_id = params["attribute_id"]
 	if(!(attribute_id in ATTRIBUTE_ALL))
 		return FALSE
@@ -203,6 +207,8 @@
 	return TRUE
 
 /datum/preference_middleware/character_setup/proc/adjust_character_perk(list/params, mob/user)
+	if(!isnewplayer(user))
+		return FALSE
 	var/datum/mind/user_mind = user?.mind
 	if(!user_mind)
 		return FALSE
@@ -229,6 +235,8 @@
 	return TRUE
 
 /datum/preference_middleware/character_setup/proc/adjust_character_skill_level(list/params, mob/user)
+	if(!isnewplayer(user))
+		return FALSE
 	var/datum/mind/user_mind = user?.mind
 	if(!user_mind)
 		return FALSE

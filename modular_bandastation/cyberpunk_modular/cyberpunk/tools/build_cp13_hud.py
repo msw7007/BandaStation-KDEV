@@ -256,7 +256,7 @@ def frame(art, size, state, outline_only=False, *, dim_idle=True):
     return Image.fromarray(pixels)
 
 
-def classic_frame(size, state, outline_only=False):
+def classic_frame(size, state, outline_only=False, *, cuts=("top_left", "bottom_right")):
     """Rasterize StyleGuide__cutButton geometry directly on the native grid."""
     w, h = size
     cut = 2 if min(size) == 16 else 3
@@ -269,7 +269,13 @@ def classic_frame(size, state, outline_only=False):
     }
     fill, border = palette[state]
     image = Image.new("RGBA", size)
-    points = [(cut,0), (w-1,0), (w-1,h-1-cut), (w-1-cut,h-1), (0,h-1), (0,cut)]
+    top_left = cut if "top_left" in cuts else 0
+    top_right = cut if "top_right" in cuts else 0
+    bottom_right = cut if "bottom_right" in cuts else 0
+    points = [
+        (top_left, 0), (w-1-top_right, 0), (w-1, top_right),
+        (w-1, h-1-bottom_right), (w-1-bottom_right, h-1), (0, h-1), (0, top_left),
+    ]
     ImageDraw.Draw(image).polygon(points, fill=None if outline_only else fill, outline=border)
     return image
 
@@ -579,6 +585,8 @@ def main():
     for body in ("human", "anthro"):
         for pose, image in poses.items():
             movement[f"{pose}_{body}"] = image.copy()
+    movement["jump"] = wordmark("JUMP", lettering)
+    movement["stealth"] = wordmark("STEALTH", lettering["compact"])
     movement["fight"] = wordmark("FIGHT", lettering, ACCENT)
     movement["fight_active"] = wordmark("FIGHT", lettering)
     write_dmi(OUTPUT, "movement_32x16", (32,16), movement)
@@ -593,13 +601,15 @@ def main():
         if size == (32,32):
             states.update({f"classic_{key}": classic_frame(size, key) for key in ("idle", "hover", "active")})
         states.update({"outline": states["idle"].copy(), "grid": states["idle"].copy()})
-        if size in ((16,32), (24,32)):
+        if size == (24,32):
+            states["buff"] = classic_frame(size, "active")
+            states["debuff"] = classic_frame(size, "combat")
+        if size == (16,32):
             states["buff"] = states["hover"].copy()
             states["debuff"] = states["combat"].copy()
-        if size == (16,32):
             states["split"] = Image.new("RGBA", size)
-            states["split"].alpha_composite(frames[(16,16)]["idle"], (0,0))
-            states["split"].alpha_composite(frames[(16,16)]["idle"], (0,16))
+            states["split"].alpha_composite(classic_frame((16,16), "idle", cuts=("top_right",)), (0,0))
+            states["split"].alpha_composite(classic_frame((16,16), "idle", cuts=("bottom_right",)), (0,16))
         if size in ((16,16), (32,32)):
             for shape, (small_cell, large_cell) in frame_shapes.items():
                 art = ui_sheet.states[small_cell if size[0] == 16 else large_cell].get_frame()

@@ -31,28 +31,6 @@
 	var/last_cold_organ_damage = 0
 	var/last_acid_organ_damage = 0
 	COOLDOWN_DECLARE(pain_collapse_cd)
-	bodypart_overlays = list()
-/obj/item/bodypart/Destroy()
-	if(owner && !QDELETED(owner))
-		forced_removal(special = FALSE, dismembered = TRUE, move_to_floor = FALSE)
-		update_owner(null)
-	for(var/wound in wounds)
-		qdel(wound) // wounds is a lazylist, and each wound removes itself from it on deletion.
-	if(length(wounds))
-		stack_trace("[type] qdeleted with [length(wounds)] uncleared wounds")
-		wounds.Cut()
-
-	owner = null
-
-	QDEL_LIST_ASSOC_VAL(applied_items)
-	QDEL_LAZYLIST(scars)
-
-	for(var/atom/movable/movable in contents)
-		qdel(movable)
-
-	QDEL_LIST_ASSOC_VAL(feature_offsets)
-
-	return ..()
 
 /obj/item/bodypart/grind_results()
 	return IS_ORGANIC_LIMB(src) ? list() : list(/datum/reagent/bone_dust = 10, /datum/reagent/consumable/liquidgibs = 5)
@@ -1656,28 +1634,6 @@
 	husk_blood.layer = thing_to_husk.layer
 	husk_blood.color = LAZYLEN(blood_dna_info) ? get_color_from_blood_list(blood_dna_info) : BLOOD_COLOR_RED
 	return husk_blood
-
-///Add a bodypart overlay and call the appropriate update procs
-/obj/item/bodypart/add_bodypart_overlay(datum/bodypart_overlay/overlay, update = TRUE)
-	bodypart_overlays += overlay
-	overlay.added_to_limb(src)
-	if(!update)
-		return
-	if(!owner)
-		update_icon_dropped()
-	else if(!(owner.living_flags & STOP_OVERLAY_UPDATE_BODY_PARTS))
-		owner.update_body_parts()
-
-///Remove a bodypart overlay and call the appropriate update procs
-/obj/item/bodypart/remove_bodypart_overlay(datum/bodypart_overlay/overlay, update = TRUE)
-	bodypart_overlays -= overlay
-	overlay.removed_from_limb(src)
-	if(!update)
-		return
-	if(!owner)
-		update_icon_dropped()
-	else if(!(owner.living_flags & STOP_OVERLAY_UPDATE_BODY_PARTS))
-		owner.update_body_parts()
 
 /obj/item/bodypart/atom_deconstruct(disassembled = TRUE)
 

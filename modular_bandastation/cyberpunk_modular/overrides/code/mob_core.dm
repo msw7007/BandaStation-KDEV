@@ -161,6 +161,11 @@
 		memories += list(list("name" = memory.name, "quality" = memory.story_value))
 
 	var/mob/living/living_holder = isliving(mind_reference?.current) ? mind_reference.current : null
+	if(mind_reference && user?.mind == mind_reference && cyberpunk_uses_city_comms())
+		// A remembered address stays available even if the interface is removed.
+		if(mind_reference.citylink_key || (iscarbon(living_holder) && living_holder.get_neural_interface()))
+			data["citylinkKey"] = mind_reference.get_citylink_key()
+
 	if(length(living_holder?.cyberpunk_memory_notes))
 		for(var/note in living_holder.cyberpunk_memory_notes)
 			notes += list(list("text" = note))

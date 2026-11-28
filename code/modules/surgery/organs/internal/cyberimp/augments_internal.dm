@@ -387,7 +387,7 @@
 			LAZYOR(loaded_surgeries, surgery_disk.surgeries)
 		else
 			var/obj/machinery/computer/operating/surgery_computer = design_holder
-			LAZYOR(loaded_surgeries, surgery_computer.advanced_surgeries)
+			LAZYOR(loaded_surgeries, surgery_computer.get_advanced_surgeries())
 		playsound(src, 'sound/machines/terminal/terminal_success.ogg', 25, TRUE)
 		return ITEM_INTERACT_SUCCESS
 	return ITEM_INTERACT_BLOCKING

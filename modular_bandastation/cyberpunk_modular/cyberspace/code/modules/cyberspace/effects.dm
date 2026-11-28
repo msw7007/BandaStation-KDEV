@@ -898,7 +898,8 @@
 
 /datum/computer_file/program/app_cracker/proc/print_help()
 	append_log("Core: help, status, ls -node, ls -trace, ls -objs, ping <id>, connect <id>, select <id>, crack id, stop, key, disconnect.")
-	append_log("Procs: proc/emp, proc/shut, proc/hack, proc/setting. Selected objects also accept proc/function, e.g. proc/camera_rotate.")
+	append_log("Use ls -objs to find an object, then select <id> and enter one of its listed proc/ commands, for example proc/light_toggle.")
+	append_log("Examples: proc/interface opens the selected device's interface, proc/settings opens its settings, and proc/emp activates EMP.")
 	append_log("Crack repeats every 10 seconds. Hacking skill improves ICE damage and lowers detection chance.")
 	if(connected_node)
 		append_log("Connected node functions depend on selected object type.")
@@ -936,7 +937,7 @@
 			var/index = 1
 			for(var/atom/movable/object as anything in connected_node.get_live_objects())
 				var/list/object_data = cyberspace_node_object_ui_data(object, index, connected_node, operator_ref?.resolve())
-				append_log("[app_cracker_dns(object, "O")] [object.name] ice:[object_data["reserve"]]/[object_data["max_reserve"]] access:[object_data["access"] ? "open" : "locked"] functions:[english_list(object_data["functions"] || list(), "none")]")
+				append_log("[app_cracker_dns(object, "O")] [object.name] ice:[object_data["reserve"]]/[object_data["max_reserve"]] access:[object_data["access"] ? "open" : "locked"] commands:[format_proc_commands(object_data["functions"])]")
 				index++
 			if(index == 1)
 				append_log("Node has no live objects.")
@@ -955,7 +956,7 @@
 	if(object)
 		var/datum/cyberspace_node/object_node = find_node_for_object(object)
 		var/list/object_data = cyberspace_node_object_ui_data(object, 1, object_node, operator_ref?.resolve())
-		append_log("PING [app_cracker_dns(object, "O")]: [object.name] [object_data["category"]] ice:[object_data["reserve"]]/[object_data["max_reserve"]] functions:[english_list(object_data["functions"] || list(), "none")]")
+		append_log("PING [app_cracker_dns(object, "O")]: [object.name] [object_data["category"]] ice:[object_data["reserve"]]/[object_data["max_reserve"]] commands:[format_proc_commands(object_data["functions"])]")
 		return
 	append_log("ERR: no node, trace, or object matches [arg].")
 
@@ -978,7 +979,7 @@
 		return
 	selected_object = object
 	var/list/object_data = cyberspace_node_object_ui_data(object, 1, connected_node, operator_ref?.resolve())
-	append_log("Selected [app_cracker_dns(object, "O")] [object.name]. ICE [object_data["reserve"]]/[object_data["max_reserve"]]. Functions: [english_list(object_data["functions"] || list(), "none")].")
+	append_log("Selected [app_cracker_dns(object, "O")] [object.name]. ICE [object_data["reserve"]]/[object_data["max_reserve"]]. Commands: [format_proc_commands(object_data["functions"])].")
 
 /datum/computer_file/program/app_cracker/proc/run_crack(mob/living/user, arg)
 	if(length(arg))
@@ -1045,6 +1046,15 @@
 	for(var/datum/cyberspace_cryptokey/cryptokey as anything in connected_node.cryptokeys)
 		append_log("KEY [cryptokey.key] rights:[english_list(cryptokey.rights || list(), "none")]")
 
+/// List full terminal commands without changing the function IDs used by the node UI.
+/datum/computer_file/program/app_cracker/proc/format_proc_commands(list/functions)
+	if(!length(functions))
+		return "none"
+	var/list/commands = list()
+	for(var/function_id in functions)
+		commands += "proc/[function_id]"
+	return commands.Join(", ")
+
 /datum/computer_file/program/app_cracker/proc/run_proc_command(mob/living/user, command)
 	if(!connected_node)
 		append_log("ERR: connect to a node first.")
@@ -1058,13 +1068,14 @@
 		append_log(extracted > 0 ? "Extracted [extracted] net-data." : "No net-data extracted.")
 		return
 	if(!selected_object)
-		append_log("ERR: select an object first.")
+		append_log("ERR: select an object first with select <id>. Use ls -objs to find its ID.")
 		return
 	var/list/object_data = cyberspace_node_object_ui_data(selected_object, 1, connected_node, user)
 	if(!(function_id in object_data["functions"]))
 		append_log("ERR: [selected_object.name] has no [function_id] endpoint.")
 		return
-	var/success = connected_node.run_control_mode(user, selected_object, function_id, computer)
+	var/control_mode = function_id == "interface" ? "open_ui" : function_id
+	var/success = connected_node.run_control_mode(user, selected_object, control_mode, computer)
 	append_log(success ? "OK: [function_id] executed." : "ERR: [function_id] rejected.")
 
 /datum/computer_file/program/app_cracker/proc/proc_command_to_function(command)
@@ -1073,8 +1084,8 @@
 			return "emp_activate"
 		if("proc/shut", "proc/shutdown")
 			return "shutdown"
-		if("proc/hack")
-			return "open_ui"
+		if("proc/hack", "proc/open_ui")
+			return "interface"
 		if("proc/setting", "proc/settings")
 			return "settings"
 		if("proc/key", "proc/extract")

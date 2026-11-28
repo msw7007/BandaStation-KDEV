@@ -55,6 +55,7 @@
  * optional inline_html string - Custom HTML to inject.
  * optional inline_js string - Custom JS to inject.
  * optional inline_css string - Custom CSS to inject.
+ * return bool Whether initialization finished with a connected client.
  */
 /datum/tgui_window/proc/initialize(
 		strict_mode = FALSE,
@@ -65,8 +66,8 @@
 	log_tgui(client,
 		context = "[id]/initialize",
 		window = src)
-	if(!client)
-		return
+	if(QDELETED(client))
+		return FALSE
 	src.initial_assets = assets
 	src.initial_inline_html = inline_html
 	src.initial_inline_js = inline_js
@@ -105,13 +106,19 @@
 	if (inline_css)
 		inline_css = "<style>\n[isfile(inline_css) ? file2text(inline_css) : inline_css]\n</style>"
 		html = replacetextEx(html, "<!-- tgui:inline-css -->", inline_css)
-	// Open the window
+	if(QDELETED(client))
+		return FALSE
 	client << browse(html, "window=[id];[options]")
-	// Detect whether the control is a browser
-	is_browser = winexists(client, id) == "BROWSER"
-	// Instruct the client to signal UI when the window is closed.
-	if(!is_browser)
+
+	// winexists waits for a reply, during which the client can disconnect.
+	var/control_type = winexists(client, id)
+	if(QDELETED(client))
+		return FALSE
+
+	is_browser = control_type == "BROWSER"
+	if(control_type && !is_browser)
 		winset(client, id, "on-close=\"uiclose [id]\"")
+	return TRUE
 
 /**
  * public
@@ -119,12 +126,14 @@
  * Reinitializes the panel with previous data used for initialization.
  */
 /datum/tgui_window/proc/reinitialize()
-	initialize(
+	if(!initialize(
 		strict_mode = initial_strict_mode,
 		assets = initial_assets,
 		inline_html = initial_inline_html,
 		inline_js = initial_inline_js,
-		inline_css = initial_inline_css)
+		inline_css = initial_inline_css,
+	))
+		return
 	// Resend assets
 	for(var/datum/asset/asset in sent_assets)
 		send_asset(asset)

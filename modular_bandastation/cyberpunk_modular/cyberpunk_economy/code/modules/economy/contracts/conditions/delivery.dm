@@ -266,7 +266,7 @@
 	delivery_items.Cut()
 	for(var/datum/cyberpunk_contract_condition/delivery/delivery in completion_conditions)
 		delivery.stop_person_delivery()
-	for(var/datum/cyberpunk_contract_condition/guard/condition as anything in completion_conditions)
+	for(var/datum/cyberpunk_contract_condition/guard/condition in completion_conditions)
 		var/obj/item/guarded_item = locate(condition.protected_ref)
 		if(istype(guarded_item) && guarded_item.cyberpunk_contract_id == id)
 			guarded_item.cyberpunk_contract_id = 0

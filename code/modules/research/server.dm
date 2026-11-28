@@ -30,6 +30,8 @@
 	//servers handle techwebs differently as we are expected to be there to connect
 	//every other machinery on-station.
 	if(!stored_research)
+		stored_research = get_cyberpunk_corporate_research_web(src)
+	if(!stored_research)
 		if(cyberpunk_normalize_manufacturer_id(get_cyberspace_manufacturer(src)) != "none")
 			stored_research = new /datum/techweb
 			stored_research.organization = get_cyberspace_manufacturer(src)
@@ -51,7 +53,7 @@
 		inserted_corporate_data_disk = null
 	if(stored_research)
 		stored_research.techweb_servers -= src
-	if(CONFIG_GET(flag/no_default_techweb_link))
+	if(CONFIG_GET(flag/no_default_techweb_link) && !istype(stored_research, /datum/techweb/cyberpunk_corporate))
 		QDEL_NULL(stored_research)
 	return ..()
 
@@ -120,6 +122,9 @@
 /obj/machinery/rnd/server/multitool_act(mob/living/user, obj/item/multitool/tool)
 	if(!stored_research)
 		return
+	if(istype(stored_research, /datum/techweb/cyberpunk_corporate))
+		balloon_alert(user, "используйте корпоративный ключ")
+		return ITEM_INTERACT_BLOCKING
 	tool.set_buffer(stored_research)
 	balloon_alert(user, "saved to multitool buffer")
 	return TRUE

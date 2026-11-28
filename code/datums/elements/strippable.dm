@@ -83,8 +83,13 @@
 /datum/strippable_item/proc/get_inventory_slot()
 	return NONE
 
+/// Items that can be removed without using or training Theft.
+/proc/is_cyberpunk_theft_exempt(obj/item/item)
+	var/static/list/exempt_types = typecacheof(/obj/item/cigarette) - typecacheof(list(/obj/item/cigarette/cigar, /obj/item/cigarette/pipe))
+	return is_type_in_typecache(item, exempt_types)
+
 /datum/strippable_item/proc/should_hide_theft_notice(atom/source, mob/user)
-	if(!isliving(user))
+	if(!isliving(user) || is_cyberpunk_theft_exempt(get_item(source)))
 		return FALSE
 	var/mob/living/living_user = user
 	var/theft_level = living_user.get_cyberpunk_theft_search_level()
@@ -203,7 +208,7 @@
 
 	if(ishuman(source))
 		var/mob/living/carbon/human/victim_human = source
-		if(victim_human.key && !victim_human.client) // AKA braindead
+		if(victim_human.key && !victim_human.client && !is_cyberpunk_theft_exempt(item)) // AKA braindead
 			if(victim_human.stat <= SOFT_CRIT && LAZYLEN(victim_human.afk_thefts) <= AFK_THEFT_MAX_MESSAGES)
 				var/list/new_entry = list(list(user.name, "пытался снять [item.ru_p_yours(ACCUSATIVE)] [item.declent_ru(ACCUSATIVE)]", world.time))
 				LAZYADD(victim_human.afk_thefts, new_entry)
@@ -287,6 +292,9 @@
 		return
 	if(!isliving(source) || !isliving(user) || source == user)
 		return TRUE
+	var/obj/item/item = get_item(source)
+	if(is_cyberpunk_theft_exempt(item))
+		return TRUE
 	var/mob/living/living_source = source
 	if(living_source.stat != CONSCIOUS || living_source.IsSleeping() || living_source.IsUnconscious())
 		return TRUE
@@ -305,7 +313,6 @@
 	if(living_user.get_cyberpunk_theft_protected_level() >= required_level)
 		return TRUE
 
-	var/obj/item/item = get_item(source)
 	to_chat(user, span_warning("You are not skilled enough to steal [item] from an alert target."))
 	return FALSE
 
@@ -357,10 +364,11 @@
 
 	var/hidden_strip = should_hide_theft_notice(source, user)
 	var/mob/living/living_source = source
-	if(istype(living_source) && !living_source.in_code_fov(user, ignore_self = TRUE))
+	var/obj/item/item = get_item(source)
+	if(!is_cyberpunk_theft_exempt(item) && istype(living_source) && !living_source.in_code_fov(user, ignore_self = TRUE))
 		hidden_strip = TRUE
 
-	return start_unequip_mob(get_item(source), source, user, hidden = hidden_strip)
+	return start_unequip_mob(item, source, user, hidden = hidden_strip)
 
 /datum/strippable_item/mob_item_slot/finish_unequip(atom/source, mob/user)
 	var/obj/item/item = get_item(source)
@@ -385,7 +393,7 @@
 /proc/start_unequip_mob(obj/item/item, mob/source, mob/user, strip_delay, hidden = FALSE)
 	var/final_strip_delay = strip_delay || item.strip_delay
 	var/timed_action_flags = NONE
-	if(isliving(user))
+	if(isliving(user) && !is_cyberpunk_theft_exempt(item))
 		var/mob/living/living_user = user
 		var/theft_speed_bonus = living_user.get_cyberpunk_skill_perk_bonus(SKILL_THEFT, 4)
 		if(theft_speed_bonus > 0)
@@ -404,7 +412,7 @@
 /proc/finish_unequip_mob(obj/item/item, mob/source, mob/user)
 	if (!item.doStrip(user, source))
 		return FALSE
-	if(isliving(user))
+	if(isliving(user) && !is_cyberpunk_theft_exempt(item))
 		var/mob/living/living_user = user
 		living_user.reward_character_check_experience(SKILL_THEFT, max(1, item.w_class || 1), FALSE, 1)
 		if(living_user.has_character_giga_perk(ATTRIBUTE_CHARISMA) && prob(living_user.get_character_skill_level(SKILL_THEFT) * 20))

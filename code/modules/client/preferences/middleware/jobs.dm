@@ -352,6 +352,7 @@
 			continue
 		if(skill_datum.skill_kind == CHARACTER_SKILL_KIND_PHYSICAL || skill_datum.skill_kind == CHARACTER_SKILL_KIND_PROFESSIONAL)
 			var/list/perks = list()
+			var/has_attribute_room = can_role_skill_use_attribute(user_mind, setup, job, skill_datum, skill_type, 1)
 			if(skill_datum.uses_perks())
 				for(var/perk_index in 1 to length(skill_datum.perks))
 					var/base_rank = user_mind?.get_character_perk_rank(skill_type, perk_index) || 0
@@ -361,13 +362,14 @@
 						"rank" = effective_rank,
 						"base_rank" = base_rank,
 						"bonus" = bonus_rank,
-						"can_increase" = can_increase_role_perk(user_mind, setup, job, skill_datum, skill_type, perk_index),
+						"can_increase" = has_attribute_room && can_increase_role_perk(user_mind, setup, job, skill_datum, skill_type, perk_index),
 						"can_decrease" = bonus_rank > 0 && can_decrease_role_perk(user_mind, setup, skill_datum, skill_type, perk_index),
 					)
 			skills["[skill_type]"] = list(
 				"level" = min(skill_datum.max_character_level, get_effective_role_skill_level(user_mind, setup, skill_type)),
 				"spent_points" = user_mind?.get_character_skill_spent_points(skill_type) || 0,
 				"bonus_points" = get_role_skill_bonus_points(setup, skill_type),
+				"reached_attribute_limit" = has_attribute_room ? null : get_effective_role_attribute_value(user_mind, job, skill_datum.attribute_id),
 				"perks" = perks,
 				"can_increase" = FALSE,
 				"can_decrease" = FALSE,
@@ -541,8 +543,6 @@
 				return FALSE
 		else
 			return FALSE
-	if(!can_role_skill_use_attribute(user_mind, setup, job, skill_datum, skill, 1))
-		return FALSE
 	var/effective_rank = get_effective_role_perk_rank(user_mind, setup, skill, perk_index)
 	if(effective_rank >= skill_datum.max_perk_rank)
 		return FALSE

@@ -1,4 +1,5 @@
 // CYBERPUNK BUILD - rebuild and delete before release
+import { useCopyToClipboard } from '@uidotdev/usehooks';
 import { useState } from 'react';
 import {
   Box,
@@ -31,6 +32,7 @@ const MemoryQuality = (props) => {
 
 export const MemoryPanel = () => {
   const { act, data } = useBackend();
+  const [, copyToClipboard] = useCopyToClipboard();
   const memories = data.memories || [];
   const notes = data.notes || [];
   const cryptokeys = data.cryptokeys || [];
@@ -44,6 +46,23 @@ export const MemoryPanel = () => {
   return (
     <Window title="Memory" width={700} height={620}>
       <Window.Content scrollable className="CyberpunkPanel">
+        {data.citylinkKey && (
+          <Section title="Мой ключ Ситилинка">
+            <Stack align="center">
+              <Stack.Item grow className="CyberpunkPanel__Mono">
+                {data.citylinkKey}
+              </Stack.Item>
+              <Stack.Item>
+                <Button
+                  icon="copy"
+                  onClick={() => copyToClipboard(data.citylinkKey)}
+                >
+                  Скопировать
+                </Button>
+              </Stack.Item>
+            </Stack>
+          </Section>
+        )}
         <Section title="Add information">
           <Stack vertical>
             <Stack.Item>

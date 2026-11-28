@@ -36,22 +36,24 @@ export const CharacterPreview = (props: {
 
   return (
     <div className="CharacterPreview">
-      <ByondUi
-        height={props.height}
-        width={props.width ?? '220px'}
-        params={{
-          id: props.id,
-          type: 'map',
-          ...(props.transparent
-            ? {
-                background: 'transparent',
-                backgroundColor: 'transparent',
-                background_color: 'transparent',
-                transparent: true,
-              }
-            : {}),
-        }}
-      />
+      {!!props.id && (
+        <ByondUi
+          height={props.height}
+          width={props.width ?? '220px'}
+          params={{
+            id: props.id,
+            type: 'map',
+            ...(props.transparent
+              ? {
+                  background: 'transparent',
+                  backgroundColor: 'transparent',
+                  background_color: 'transparent',
+                  transparent: true,
+                }
+              : {}),
+          }}
+        />
+      )}
     </div>
   );
 };

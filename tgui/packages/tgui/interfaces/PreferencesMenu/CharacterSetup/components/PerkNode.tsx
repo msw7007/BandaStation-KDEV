@@ -11,6 +11,7 @@ type PerkNodeProps = {
   skillKind?: string;
   locked?: boolean;
   disabled?: boolean;
+  disabledReason?: string;
   onClick?: () => void;
   onContextMenu?: (event: MouseEvent<HTMLButtonElement>) => void;
 };
@@ -31,6 +32,7 @@ export function PerkNode(props: PerkNodeProps) {
   const {
     description,
     disabled,
+    disabledReason,
     locked,
     maxRank,
     name,
@@ -51,6 +53,7 @@ export function PerkNode(props: PerkNodeProps) {
     <div className="PerkNode__tooltip">
       <strong>{name}</strong>
       <em>{kindLabel}</em>
+      {!!disabledReason && <p>{disabledReason}</p>}
       <ol className="PerkNode__levels">
         {Array.from({ length: maxRank }, (_, index) => {
           const level = index + 1;

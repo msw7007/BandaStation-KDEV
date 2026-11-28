@@ -27,7 +27,15 @@
 
 	. = ..()
 
+/obj/docking_port/mobile/emergency/proc/get_station_dock()
+	var/obj/docking_port/stationary/dock = SSshuttle.getDock("emergency_home", warn_if_missing = FALSE)
+	if(QDELETED(dock) || !dock.z)
+		return null
+	return dock
+
 /obj/docking_port/mobile/emergency/request(obj/docking_port/stationary/S, area/signal_origin, reason, red_alert, set_coefficient=null)
+	if(!get_station_dock())
+		return FALSE
 	if(!isnum(set_coefficient))
 		set_coefficient = SSsecurity_level.current_security_level.shuttle_call_time_mod
 	alert_coeff = set_coefficient
@@ -54,6 +62,7 @@
 		sender_override = "Аварийное оповещение эвакуационного шаттла",
 		color_override = "orange",
 		)
+	return TRUE
 
 /// This proc will assume you have done all of the necessary checks to see if the shuttle can be recalled, it will always recall when invoked.
 /// signal_origin is an optional parameter that will log where the recall signal was sent from
@@ -135,20 +144,29 @@
 	query_round_shuttle_name.Execute()
 	qdel(query_round_shuttle_name)
 
+/obj/docking_port/mobile/emergency/proc/abort_invalid_arrival(reason)
+	remove_ripples()
+	mode = SHUTTLE_IDLE
+	timer = 0
+	SSticker.emergency_reason = null
+	message_admins("Вызов эвакуационного шаттла отменён: [reason].")
+
 /obj/docking_port/mobile/emergency/check()
 	if(!timer)
 		return
 	var/time_left = timeLeft(1)
+	var/obj/docking_port/stationary/station_dock
+	if(mode == SHUTTLE_CALL)
+		station_dock = get_station_dock()
+		if(!station_dock)
+			abort_invalid_arrival("порт emergency_home недоступен")
+			return
 
 	// The emergency shuttle doesn't work like others so this
 	// ripple check is slightly different
 	if(!ripples.len && (time_left <= SHUTTLE_RIPPLE_TIME) && ((mode == SHUTTLE_CALL) || (mode == SHUTTLE_ESCAPE)))
-		var/destination
-		if(mode == SHUTTLE_CALL)
-			destination = SSshuttle.getDock("emergency_home")
-		else if(mode == SHUTTLE_ESCAPE)
-			destination = SSshuttle.getDock("emergency_away")
-		create_ripples(destination)
+		var/obj/docking_port/stationary/target_dock = mode == SHUTTLE_CALL ? station_dock : SSshuttle.getDock("emergency_away", warn_if_missing = FALSE)
+		create_ripples(target_dock)
 
 	switch(mode)
 		if(SHUTTLE_RECALL)
@@ -158,7 +176,11 @@
 		if(SHUTTLE_CALL)
 			if(time_left <= 0)
 				//move emergency shuttle to station
-				if(initiate_docking(SSshuttle.getDock("emergency_home")) != DOCKING_SUCCESS)
+				var/error = initiate_docking(station_dock)
+				if(error & (DOCKING_NULL_DESTINATION | DOCKING_NULL_SOURCE))
+					abort_invalid_arrival("невозможно пристыковаться к emergency_home (ошибка [error])")
+					return
+				if(error)
 					setTimer(20)
 					return
 				mode = SHUTTLE_DOCKED

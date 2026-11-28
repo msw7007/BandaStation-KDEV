@@ -24,6 +24,8 @@
 	var/list/subsidiaries = list()
 	var/list/research_data = list()
 	var/list/unlocked_technologies = list()
+	/// One round-local R&D network for all of this corporation's servers and equipment.
+	var/datum/techweb/cyberpunk_corporate/research_web
 	var/list/active_edicts = list()
 	var/list/subscribers = list()
 	var/list/vendor_sales = list()
@@ -425,19 +427,19 @@
 	var/list/prereq_ids = list()
 	for(var/prereq_id in node.prereq_ids)
 		var/datum/techweb_node/prereq_node = SSresearch.techweb_node_by_id(prereq_id)
-		if(get_cyberpunk_techweb_node_corporation_id(prereq_node) == id)
+		if(can_view_technology_node(prereq_node) && (!node.cyberpunk_standard || prereq_node.cyberpunk_standard))
 			prereq_ids += prereq_id
 	var/list/unlock_ids = list()
 	for(var/unlock_id in node.unlock_ids)
 		var/datum/techweb_node/unlock_node = SSresearch.techweb_node_by_id(unlock_id)
-		if(get_cyberpunk_techweb_node_corporation_id(unlock_node) == id)
+		if(can_view_technology_node(unlock_node))
 			unlock_ids += unlock_id
 	var/prereqs_unlocked = TRUE
 	for(var/prereq_id in prereq_ids)
 		if(!has_technology(prereq_id))
 			prereqs_unlocked = FALSE
 			break
-	var/is_unlocked = !!unlocked_technologies[node.id] || node.starting_node
+	var/is_unlocked = has_technology(node.id)
 	return list(
 		"id" = node.id,
 		"name" = node.display_name,
@@ -451,6 +453,9 @@
 		"dataType" = get_techweb_node_data_type(node),
 		"description" = node.description,
 		"unlocked" = is_unlocked,
+		"standard" = node.cyberpunk_standard,
+		"exportable" = is_unlocked && !node.cyberpunk_standard && owns_technology(node.id),
+		"openResearch" = node.cyberpunk_open_research,
 		"canUnlock" = !is_unlocked && prereqs_unlocked && research_points >= current_cost,
 	)
 
@@ -458,7 +463,7 @@
 	var/list/technology_records = list()
 	for(var/node_id in SSresearch.techweb_nodes)
 		var/datum/techweb_node/node = SSresearch.techweb_node_by_id(node_id)
-		if(get_cyberpunk_techweb_node_corporation_id(node) != id)
+		if(!can_view_technology_node(node))
 			continue
 		var/list/node_record = get_cyberpunk_technology_node_record(node)
 		if(node_record)
@@ -471,7 +476,7 @@
 	var/applied = FALSE
 	for(var/node_id in SSresearch.techweb_nodes)
 		var/datum/techweb_node/node = SSresearch.techweb_node_by_id(node_id)
-		if(get_cyberpunk_techweb_node_corporation_id(node) != id)
+		if(!can_view_technology_node(node))
 			continue
 		var/list/technology = get_cyberpunk_technology_node_record(node)
 		var/technology_id = node.id
@@ -589,8 +594,11 @@
 	return TRUE
 
 /datum/cyberpunk_corporation/proc/get_technology(technology_id)
-	var/datum/techweb_node/node = SSresearch.techweb_node_by_id(resolve_cyberpunk_corporate_technology_id(technology_id))
-	if(node && get_cyberpunk_techweb_node_corporation_id(node) == id)
+	technology_id = resolve_cyberpunk_corporate_technology_id(technology_id)
+	if(!technology_id)
+		return null
+	var/datum/techweb_node/node = SSresearch.techweb_nodes[technology_id]
+	if(can_view_technology_node(node))
 		return get_cyberpunk_technology_node_record(node)
 	return null
 
@@ -611,20 +619,16 @@
 	if(!technology)
 		return FALSE
 	if(technology["unlocked"])
-		unlocked_technologies[technology_id] = TRUE
 		return TRUE
-	for(var/prereq_id in technology["prereqIds"])
-		if(!has_technology(prereq_id))
-			return FALSE
-	var/cost = get_technology_cost(technology)
-	if(research_points < cost)
+	if(!technology["canUnlock"])
 		return FALSE
-	research_points -= cost
+	research_points -= technology["cost"]
 	unlocked_technologies[technology_id] = TRUE
 	technology_discount_points -= technology_id
+	clear_foreign_technology_progress(technology_id)
 	var/technology_name = technology["name"]
 	add_history("unlocked technology: [technology_name]")
-	SScyberpunk_corporations.refresh_cyberpunk_corporate_fabricators(id)
+	research_web?.sync_research()
 	return TRUE
 
 /datum/cyberpunk_corporation/proc/choose_edict(edict_id)
@@ -660,9 +664,19 @@
 
 /datum/cyberpunk_corporation/proc/has_technology(technology_id)
 	technology_id = resolve_cyberpunk_corporate_technology_id(technology_id)
+	if(!technology_id)
+		return FALSE
+	return !!stolen_technologies[technology_id] || owns_technology(technology_id)
+
+/datum/cyberpunk_corporation/proc/owns_technology(technology_id)
+	technology_id = resolve_cyberpunk_corporate_technology_id(technology_id)
+	if(!technology_id)
+		return FALSE
 	if(unlocked_technologies[technology_id])
 		return TRUE
 	var/datum/techweb_node/node = SSresearch.techweb_node_by_id(technology_id)
+	if(node?.cyberpunk_standard)
+		return can_view_technology_node(node)
 	return !!node?.starting_node && get_cyberpunk_techweb_node_corporation_id(node) == id
 
 /datum/cyberpunk_corporation/proc/subscribe(mob/living/user)
@@ -909,7 +923,7 @@
 		"combatDoctrine" = combat_doctrine,
 		"hidden" = hidden,
 		"canManage" = can_manage(user, source_terminal),
-		"canCouncilVote" = can_vote_council(user),
+		"canCouncilVote" = id == CYBERPUNK_CORP_GOVERNMENT && source_terminal?.corporation_id == id && source_terminal.is_operational && can_vote_council(user),
 		"subsidiaries" = subsidiary_records,
 		"level" = level,
 		"experience" = experience,

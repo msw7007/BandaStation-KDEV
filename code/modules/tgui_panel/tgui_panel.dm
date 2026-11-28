@@ -44,11 +44,11 @@
 	sleep(1 TICKS)
 	initialized_at = world.time
 	// Perform a clean initialization
-	window.initialize(
+	if(!window.initialize(
 		strict_mode = TRUE,
-		assets = list(
-			get_asset_datum(/datum/asset/simple/tgui_panel),
-		))
+		assets = list(get_asset_datum(/datum/asset/simple/tgui_panel)),
+	))
+		return
 	window.send_asset(get_asset_datum(/datum/asset/simple/namespaced/fontawesome))
 	window.send_asset(get_asset_datum(/datum/asset/simple/namespaced/tgfont))
 	window.send_asset(get_asset_datum(/datum/asset/spritesheet_batched/chat))

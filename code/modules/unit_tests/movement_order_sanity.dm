@@ -18,6 +18,29 @@
 	TEST_ASSERT(findtext(movement_cache[3], "Moved from"),"Movement step 3 was not a Moved() call.\nMovement Log\n[jointext(movement_cache, "\n")]")
 	TEST_ASSERT(findtext(movement_cache[4], "Moved from"),"Movement step 4 was not a Moved() call.\nMovement Log\n[jointext(movement_cache, "\n")]")
 
+/datum/unit_test/cyberpunk_jump_from_table/Run()
+	var/turf/table_turf = run_loc_floor_bottom_left
+	var/turf/landing_turf = get_step(get_step(table_turf, EAST), EAST)
+	allocate(/obj/structure/table, table_turf)
+	var/mob/living/carbon/human/consistent/jumper = allocate(__IMPLIED_TYPE__, table_turf)
+	jumper.add_offsets("jump_from_table_test", x_add = 3, y_add = -2, z_add = 4, animate = FALSE)
+	TEST_ASSERT_EQUAL(jumper.pixel_z, jumper.base_pixel_z + 12 + 4, "The jumper must start at table height with its own offset.")
+
+	TEST_ASSERT(jumper.perform_jump_sequence(EAST), "A short jump from a table must reach the open landing turf.")
+	TEST_ASSERT_EQUAL(get_turf(jumper), landing_turf, "The jumper must land two tiles east.")
+	TEST_ASSERT_EQUAL(jumper.pixel_x, jumper.base_pixel_x + 3, "Landing must preserve the unrelated horizontal offset.")
+	TEST_ASSERT_EQUAL(jumper.pixel_y, jumper.base_pixel_y - 2, "Landing must preserve the unrelated vertical offset.")
+	TEST_ASSERT_EQUAL(jumper.pixel_z, jumper.base_pixel_z + 4, "Landing must clear only the table elevation.")
+
+/datum/unit_test/shuttle_missing_destination/Run()
+	var/obj/docking_port/mobile/shuttle = new(run_loc_floor_bottom_left)
+	var/list/ripple_turfs = shuttle.ripple_area(null)
+	var/docking_result = shuttle.initiate_docking(null)
+	qdel(shuttle, force = TRUE)
+
+	TEST_ASSERT(islist(ripple_turfs) && !length(ripple_turfs), "A missing destination must not produce landing ripples.")
+	TEST_ASSERT_EQUAL(docking_result, DOCKING_NULL_DESTINATION, "Docking must return the missing-destination error.")
+
 /obj/movement_tester
 	name = "movement debugger"
 	var/list/movement_order = list()
@@ -209,3 +232,18 @@
 	mule.mule_state = "despawn"
 	mule.process(1)
 	TEST_ASSERT(!QDELETED(mule) && !mule.mule_state, "A test mule should park for reuse at the end of delivery.")
+
+/datum/unit_test/cyberpunk_car_exit/Run()
+	var/obj/vehicle/sealed/car/cyberpunk/standard_car/car = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/mob/living/carbon/human/consistent/driver = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/mob/living/carbon/human/consistent/passenger = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	car.mob_enter(driver, silent = TRUE)
+	car.mob_enter(passenger, silent = TRUE)
+
+	TEST_ASSERT(car.is_driver(driver) && !car.is_driver(passenger), "Test setup must cover both seats.")
+	for(var/mob/occupant in list(driver, passenger))
+		TEST_ASSERT(occupant.has_alert("cyberpunk_car_exit"), "Vehicle occupants must have a separate exit button.")
+		TEST_ASSERT(car.cyberpunk_use_exit_action(occupant), "The exit controls must invoke the seat's normal action.")
+		TEST_ASSERT_EQUAL(occupant.loc, run_loc_floor_bottom_left, "The occupant must return to the vehicle's turf.")
+		TEST_ASSERT(!car.is_occupant(occupant) && !occupant.has_alert("cyberpunk_car_exit"), "Exiting must clear the seat and its exit button.")
+		TEST_ASSERT(!car.cyberpunk_use_exit_action(occupant), "Exit must have no effect after leaving the vehicle.")

@@ -11,6 +11,29 @@
 /obj/item/clothing/proc/cyberpunk_is_modular_clothing()
 	return cyberpunk_modular_clothing || greyscale_config || greyscale_config_worn || greyscale_colors
 
+/// Mirrors the human renderer's slot defaults for garments without a worn icon override.
+/obj/item/clothing/proc/cyberpunk_get_design_worn_file(use_original = FALSE)
+	var/file = use_original ? initial(worn_icon) : worn_icon
+	if(file)
+		return file
+	var/static/list/worn_files = list(
+		"[ITEM_SLOT_OCLOTHING]" = DEFAULT_SUIT_FILE,
+		"[ITEM_SLOT_ICLOTHING]" = 'icons/mob/clothing/under/default.dmi',
+		"[ITEM_SLOT_HEAD]" = 'icons/mob/clothing/head/default.dmi',
+		"[ITEM_SLOT_MASK]" = 'icons/mob/clothing/mask.dmi',
+		"[ITEM_SLOT_FEET]" = DEFAULT_SHOES_FILE,
+		"[ITEM_SLOT_GLOVES]" = 'icons/mob/clothing/hands.dmi',
+		"[ITEM_SLOT_NECK]" = 'icons/mob/clothing/neck.dmi',
+		"[ITEM_SLOT_EYES]" = 'icons/mob/clothing/eyes.dmi',
+		"[ITEM_SLOT_EARS]" = 'icons/mob/clothing/ears.dmi',
+		"[ITEM_SLOT_BACK]" = 'icons/mob/clothing/back.dmi',
+		"[ITEM_SLOT_BELT]" = 'icons/mob/clothing/belt.dmi',
+	)
+	for(var/slot in worn_files)
+		if(slot_flags & text2num(slot))
+			return worn_files[slot]
+	return use_original ? initial(icon) : icon
+
 /obj/item/clothing/cyberpunk_underwear
 	name = "underwear"
 	desc = "A lightweight wearable underlayer."
@@ -75,7 +98,7 @@
 		"kind" = "clothing",
 		"type_path" = "[type]",
 		"icon_state" = cyberpunk_base_icon_state || icon_state,
-		"worn_icon_state" = cyberpunk_base_worn_icon_state || worn_icon_state,
+		"worn_icon_state" = cyberpunk_base_worn_icon_state || worn_icon_state || cyberpunk_base_icon_state || icon_state,
 		"greyscale_colors" = greyscale_colors,
 		"material_signature" = cyberpunk_material_signature(),
 		"directions" = list(
@@ -101,7 +124,7 @@
 
 	var/has_pixel_design = cyberpunk_visual_design_has_pixel_payload(design)
 	var/base_icon_state = design["icon_state"] || cyberpunk_base_icon_state || icon_state
-	var/base_worn_state = design["worn_icon_state"] || cyberpunk_base_worn_icon_state || worn_icon_state
+	var/base_worn_state = design["worn_icon_state"] || cyberpunk_base_worn_icon_state || worn_icon_state || base_icon_state
 	name = design["name"] || name
 	cyberpunk_base_icon_state = base_icon_state
 	cyberpunk_base_worn_icon_state = base_worn_state
@@ -121,12 +144,8 @@
 					has_worn_pixel_design = TRUE
 					break
 		if(has_worn_pixel_design)
-			var/icon/base_worn_icon
-			if(initial(worn_icon) && base_worn_state)
-				base_worn_icon = icon(initial(worn_icon), base_worn_state)
-			else if(worn_icon && base_worn_state)
-				base_worn_icon = icon(worn_icon, base_worn_state)
-			var/icon/custom_worn_icon = cyberpunk_bake_directional_pixel_icon(directions, base_worn_icon, "cyberpunk_custom_worn")
+			var/base_worn_file = cyberpunk_get_design_worn_file(use_original = TRUE)
+			var/icon/custom_worn_icon = cyberpunk_bake_directional_pixel_icon(directions, base_worn_file, "cyberpunk_custom_worn", base_worn_state, replace_base = TRUE)
 			if(custom_worn_icon)
 				worn_icon = custom_worn_icon
 				worn_icon_state = "cyberpunk_custom_worn"

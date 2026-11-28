@@ -270,6 +270,8 @@
 			condition = new /datum/cyberpunk_contract_condition/elimination
 		if(CYBERPUNK_CONTRACT_GUARD)
 			condition = new /datum/cyberpunk_contract_condition/guard
+		if(CYBERPUNK_CONTRACT_DUNGEON)
+			condition = new /datum/cyberpunk_contract_condition/dungeon
 	if(!condition)
 		return
 	condition.configure_from_contract(src, params)

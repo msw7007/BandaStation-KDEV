@@ -163,6 +163,7 @@
 		else
 			projectile_brute_type = BODYPART_DAMAGE_BLUNT
 	var/mob/living/cyberpunk_attacker = proj.firer
+	var/target_was_alive = stat != DEAD
 	var/previous_attacker
 	var/previous_attacker_key
 	var/credit_cyberpunk_kill = istype(cyberpunk_attacker) && cyberpunk_attacker.ckey && cyberpunk_attacker.mind?.has_antag_datum(/datum/antagonist/cyberpunk, check_subtypes = TRUE)
@@ -191,6 +192,8 @@
 	if(damage_dealt > 0 && isliving(proj.firer) && isitem(proj.fired_from))
 		var/mob/living/living_firer = proj.firer
 		var/obj/item/fired_weapon = proj.fired_from
+		if(target_was_alive && living_firer != src && armor_check < 100 && istype(fired_weapon, /obj/item/gun))
+			living_firer.reward_cyberpunk_weapon_hit_experience(fired_weapon, damage_dealt)
 		apply_cyberpunk_heavy_weapon_armor_effects(living_firer, fired_weapon, def_zone, proj.armor_flag, proj.armour_penetration, proj.damage_type, proj.sharpness, projectile_brute_type)
 		living_firer.try_cyberpunk_giga_perception_blind(src, SKILL_PRECISE_WEAPON)
 

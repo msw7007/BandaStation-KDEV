@@ -37,6 +37,9 @@ SUBSYSTEM_DEF(statpanels)
 			SScyberpunk_round.update_cyberpunk_round_clock()
 			global_data += "City Time/CT: [SScyberpunk_round.cyberpunk_round_clock_text()]"
 
+		if(SSautomatic_transfer?.shift_ends_at && SSticker.IsRoundInProgress())
+			global_data += "До конца смены: [DisplayTimeText(max(SSautomatic_transfer.shift_ends_at - world.time, 0))]"
+
 		global_data += "Time Dilation: [round(SStime_track.time_dilation_current,1)]% AVG:([round(SStime_track.time_dilation_avg_fast,1)]%, [round(SStime_track.time_dilation_avg,1)]%, [round(SStime_track.time_dilation_avg_slow,1)]%)"
 
 		if(SSshuttle.emergency)

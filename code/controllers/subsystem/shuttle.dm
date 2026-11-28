@@ -268,7 +268,7 @@ SUBSYSTEM_DEF(shuttle)
 	if(total <= 0)
 		return //no players no autoevac
 
-	if(alive / total <= threshold)
+	if(alive / total <= threshold && emergency.get_station_dock())
 		var/msg = "Автоматическая отправка эвакуационного шаттла в связи с гибелью экипажа."
 		message_admins(msg)
 		log_shuttle("[msg] Alive: [alive], Roundstart: [total], Threshold: [threshold]")
@@ -317,15 +317,18 @@ SUBSYSTEM_DEF(shuttle)
 			return M
 	WARNING("couldn't find shuttle with id: [id]")
 
-/datum/controller/subsystem/shuttle/proc/getDock(id)
+/datum/controller/subsystem/shuttle/proc/getDock(id, warn_if_missing = TRUE)
 	for(var/obj/docking_port/stationary/S in stationary_docking_ports)
 		if(S.shuttle_id == id)
 			return S
-	WARNING("couldn't find dock with id: [id]")
+	if(warn_if_missing)
+		WARNING("couldn't find dock with id: [id]")
 
 /// Check if we can call the evac shuttle.
 /// Returns TRUE if we can. Otherwise, returns a string detailing the problem.
 /datum/controller/subsystem/shuttle/proc/canEvac()
+	if(!emergency?.get_station_dock())
+		return "На карте нет доступного порта эвакуации."
 	var/shuttle_refuel_delay = CONFIG_GET(number/shuttle_refuel_delay)
 	if(world.time - SSticker.round_start_time < shuttle_refuel_delay)
 		return "Эвакуационный шаттл на дозаправке. Следующий вызов будет доступен в течении [DisplayTimeText(shuttle_refuel_delay - (world.time - SSticker.round_start_time))]."
@@ -386,7 +389,9 @@ SUBSYSTEM_DEF(shuttle)
 		return
 
 	var/area/signal_origin = get_area(user)
-	call_evac_shuttle(call_reason, signal_origin)
+	if(!call_evac_shuttle(call_reason, signal_origin))
+		to_chat(user, span_alert("Вызов эвакуационного шаттла отклонён. Проверьте состояние порта и шаттла."))
+		return
 
 	log_shuttle("[key_name(user)] has called the emergency shuttle.")
 	deadchat_broadcast(" has called the shuttle at [span_name("[signal_origin.name]")].", span_name("[user.real_name]"), user, message_type=DEADCHAT_ANNOUNCEMENT)
@@ -407,11 +412,12 @@ SUBSYSTEM_DEF(shuttle)
 
 	var/emergency_reason = "\n\nХарактер происшествия:\n[call_reason]"
 
-	emergency.request(
+	if(!emergency.request(
 		signal_origin = signal_origin,
 		reason = html_decode(emergency_reason),
 		red_alert = (SSsecurity_level.get_current_level_as_number() >= SEC_LEVEL_RED)
-	)
+	))
+		return FALSE
 
 	var/datum/radio_frequency/frequency = SSradio.return_frequency(FREQ_STATUS_DISPLAYS)
 
@@ -419,6 +425,7 @@ SUBSYSTEM_DEF(shuttle)
 		// Start processing shuttle-mode displays to display the timer
 		var/datum/signal/status_signal = new(list("command" = "update"))
 		frequency.post_signal(src, status_signal)
+	return TRUE
 
 /// Does a fluffy CentCom recall of the emergency shuttle with additional message as desired.
 /// Returns TRUE on success, FALSE otherwise.
@@ -550,11 +557,9 @@ SUBSYSTEM_DEF(shuttle)
 			callShuttle = FALSE
 			break
 
-	if(callShuttle)
-		if(EMERGENCY_IDLE_OR_RECALLED)
-			emergency.request(null, set_coefficient = ALERT_COEFF_AUTOEVAC_NORMAL)
-			log_shuttle("There is no means of calling the emergency shuttle anymore. Shuttle automatically called.")
-			message_admins("All the communications consoles were destroyed and all AIs are inactive. Shuttle called.")
+	if(callShuttle && EMERGENCY_IDLE_OR_RECALLED && emergency.request(null, set_coefficient = ALERT_COEFF_AUTOEVAC_NORMAL))
+		log_shuttle("There is no means of calling the emergency shuttle anymore. Shuttle automatically called.")
+		message_admins("All the communications consoles were destroyed and all AIs are inactive. Shuttle called.")
 
 /datum/controller/subsystem/shuttle/proc/registerHostileEnvironment(datum/bad)
 	hostile_environments[bad] = TRUE

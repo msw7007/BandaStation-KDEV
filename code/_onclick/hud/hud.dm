@@ -118,6 +118,9 @@ GLOBAL_LIST_INIT(available_ui_styles, list(
 	// So they can be render targeted by anything in the world
 	for(var/obj/starlight_appearance/starlight as anything in GLOB.starlight_objects)
 		register_reuse(starlight)
+	if(SScyberpunk_round?.is_cyberpunk_daylight_map())
+		for(var/offset in 0 to SSmapping.max_plane_offset)
+			register_reuse(SScyberpunk_round.get_cyberpunk_daylight_render_source(offset))
 
 	RegisterSignal(SSmapping, COMSIG_PLANE_OFFSET_INCREASE, PROC_REF(on_plane_increase))
 	RegisterSignal(mymob, COMSIG_MOB_LOGIN, PROC_REF(client_refresh))
@@ -258,6 +261,8 @@ GLOBAL_LIST_INIT(available_ui_styles, list(
 	SIGNAL_HANDLER
 	for(var/i in old_max_offset + 1 to new_max_offset)
 		register_reuse(GLOB.starlight_objects[i + 1])
+		if(SScyberpunk_round?.is_cyberpunk_daylight_map())
+			register_reuse(SScyberpunk_round.get_cyberpunk_daylight_render_source(i))
 	build_plane_groups(old_max_offset + 1, new_max_offset)
 
 /// Creates the required plane masters to fill out new z layers (because each "level" of multiz gets its own plane master set)

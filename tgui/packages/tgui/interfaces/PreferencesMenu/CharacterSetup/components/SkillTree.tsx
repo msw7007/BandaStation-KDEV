@@ -1,6 +1,7 @@
 import { Button } from 'tgui-core/components';
 
 import type {
+  CharacterSetupAttribute,
   CharacterSetupRuntimePerk,
   CharacterSetupRuntimeSkill,
   CharacterSetupSkill,
@@ -10,6 +11,7 @@ import { PerkNode } from './PerkNode';
 type SkillTreeProps = {
   skills: CharacterSetupSkill[];
   runtimeSkills?: Record<string, CharacterSetupRuntimeSkill>;
+  attributes?: Record<string, CharacterSetupAttribute>;
   attributeId?: string;
   className?: string;
   compact?: boolean;
@@ -39,6 +41,7 @@ function getRuntimePerk(
 export function SkillTree(props: SkillTreeProps) {
   const {
     attributeId,
+    attributes,
     className,
     compact,
     onAdjustPerk,
@@ -62,7 +65,13 @@ export function SkillTree(props: SkillTreeProps) {
     >
       {shownSkills.map((skill) => {
         const runtime = runtimeSkills?.[skill.id];
-        const disabledReason = runtime?.disabled_reason;
+        const attributeName = attributes?.[skill.attribute_id]?.name;
+        const attributeLimit = runtime?.reached_attribute_limit;
+        const attributeLimitReason =
+          attributeLimit != null && attributeName
+            ? `Достигнут лимит характеристики «${attributeName}» (${attributeLimit}). Чтобы вложить больше очков, поднимите её в «Биометрии».`
+            : undefined;
+        const disabledReason = attributeLimitReason || runtime?.disabled_reason;
         const isWeaponSkill = skill.kind === 'weapon';
         const convertedExperience = runtime?.converted_experience || 0;
         const pendingExperience = runtime?.pending_experience || 0;
@@ -80,7 +89,12 @@ export function SkillTree(props: SkillTreeProps) {
           (skill.weapon_cooldown_reduction_per_level || 0) * skillLevel * 100,
         );
         const branchTooltip = isWeaponSkill
-          ? `Суммарный бонус: +${weaponDamageBonus}% урона, -${weaponCooldownBonus}% отката.`
+          ? [
+              disabledReason,
+              `Суммарный бонус: +${weaponDamageBonus}% урона, -${weaponCooldownBonus}% отката.`,
+            ]
+              .filter(Boolean)
+              .join('\n')
           : disabledReason;
         return (
           <div key={skill.id} className="SkillTree__branch" title={branchTooltip}>
@@ -111,6 +125,7 @@ export function SkillTree(props: SkillTreeProps) {
                     <PerkNode
                       key={perk.index}
                       disabled={disabled}
+                      disabledReason={attributeLimitReason}
                       locked={locked}
                       name={perk.name}
                       description={perk.description}

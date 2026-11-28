@@ -111,7 +111,7 @@
 		"cyberpunk_unload_business_name" = cyberpunk_persistent_read_var(thing, "business_name"),
 		"cyberpunk_machine_modules" = machine_module_types,
 		"cyberpunk_vending_stock" = vending_stock,
-		"cyberpunk_corporate_markup" = vendor?.cyberpunk_corporate_markup_percent,
+		"cyberpunk_corporate_markup" = istype(vendor) ? vendor.cyberpunk_corporate_markup_percent : null,
 		"req_access" = islist(req_access) ? req_access.Copy() : null,
 		"req_one_access" = islist(req_one_access) ? req_one_access.Copy() : null,
 	)

@@ -470,6 +470,7 @@
 		SSblackbox.record_feedback("tally", "zone_targeted", 1, user.zone_selected)
 
 	var/damage_done = 0
+	var/target_was_alive = stat != DEAD
 	//CYBERPUNK BUILD - rebuild and delete before release
 	var/list/forced_damage_profile = LAZYACCESS(modifiers, "cyberpunk_damage_profile")
 	var/list/cyberpunk_damage_entries = forced_damage_profile || attacking_item.get_cyberpunk_damage_entries()
@@ -533,6 +534,8 @@
 	if(weakness_critical && damage_done > 0)
 		user.apply_cyberpunk_weakness_critical_effects(src)
 	if(damage_done > 0 && user != src)
+		if(target_was_alive)
+			user.reward_cyberpunk_weapon_hit_experience(attacking_item, damage_done)
 		user.try_cyberpunk_giga_perception_blind(src, SKILL_PRECISE_WEAPON)
 		if(user.roll_cyberpunk_weapon_free_repeat(attacking_item))
 			user.changeNext_move(0)

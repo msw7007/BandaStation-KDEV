@@ -20,6 +20,7 @@ import {
 } from '../components/CyberInput';
 import { CyberPanel, CyberSectionHeader } from '../components/CyberPanel';
 import {
+  getCharacterPreviewScale,
   getChoiceOptions,
   getPreferenceValue,
   setPreference,
@@ -359,7 +360,9 @@ function renderAppearanceControl(
 function SpeciesPickerModal(props: {
   currentSpeciesKey: string;
   species: Record<string, Species>;
-  previewId: string;
+  previewImage?: string;
+  previewScaleX: number;
+  previewScaleY: number;
   onClose: () => void;
   onSelect: (species: string) => void;
 }) {
@@ -369,53 +372,57 @@ function SpeciesPickerModal(props: {
   return (
     <Modal
       className="CharacterSetup__speciesModal"
-      width="min(1120px, calc(100vw - 3rem))"
+      width="calc(100vw - 3rem)"
     >
       <div className="CharacterSetup__speciesModalHeader">
-        <b>Выбор вида / типа тела</b>
-        <Button icon="xmark" onClick={props.onClose} />
+        <b>Выбор вида</b>
+        <Button icon="xmark" tooltip="Закрыть" onClick={props.onClose} />
       </div>
       <div className="CharacterSetup__speciesModalBody">
         <div className="CharacterSetup__speciesList">
           {speciesEntries.map(([speciesKey, species]) => (
-            <div
+            <button
               key={speciesKey}
+              type="button"
+              aria-pressed={speciesKey === props.currentSpeciesKey}
               className={
                 speciesKey === props.currentSpeciesKey
-                  ? 'CharacterSetup__speciesChoice selected'
-                  : 'CharacterSetup__speciesChoice'
+                  ? 'CharacterSetup__speciesOption selected'
+                  : 'CharacterSetup__speciesOption'
               }
-            >
-              <button
-                className={
-                  speciesKey === props.currentSpeciesKey
-                    ? 'CharacterSetup__speciesOption selected'
-                    : 'CharacterSetup__speciesOption'
+              onClick={() => {
+                if (speciesKey !== props.currentSpeciesKey) {
+                  props.onSelect(speciesKey);
                 }
-                onClick={() => props.onSelect(speciesKey)}
-              >
-                <b>{species.name}</b>
-              </button>
-              <span className="CharacterSetup__speciesDescription">
-                {species.desc}
-              </span>
-            </div>
+              }}
+            >
+              {species.name}
+            </button>
           ))}
         </div>
         <div className="CharacterSetup__speciesDetails">
-          <CharacterPreview height="180px" id={props.previewId} transparent />
-          <h3>{currentSpecies?.name || props.currentSpeciesKey}</h3>
-          <p>{currentSpecies?.desc || 'Описание вида недоступно.'}</p>
-          {!!currentSpecies?.enabled_features?.length && (
-            <div>
-              <b>Доступные особенности</b>
-              <span>{currentSpecies.enabled_features.join(', ')}</span>
-            </div>
-          )}
-          {!!currentSpecies?.lore?.length && (
-            <div>
-              <b>Описание</b>
-              <span>{currentSpecies.lore[0]}</span>
+          <div className="CharacterSetup__speciesPortrait">
+            <CharacterPreview
+              id=""
+              height="100%"
+              width="100%"
+              imageBase64={props.previewImage}
+              scaleX={props.previewScaleX}
+              scaleY={props.previewScaleY}
+            />
+          </div>
+          {currentSpecies && (
+            <div className="CharacterSetup__speciesBackground">
+              <h3>{currentSpecies.name}</h3>
+              <p>{currentSpecies.desc}</p>
+              {currentSpecies.lore?.map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
+              {!!currentSpecies.city_trait && (
+                <p className="CharacterSetup__speciesTrait">
+                  {currentSpecies.city_trait}
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -430,16 +437,16 @@ export function DataTab() {
   const [selectedCategory, setSelectedCategory] = useState('body');
   const [speciesModalOpen, setSpeciesModalOpen] = useState(false);
 
-  const nameKey = data.name_to_use;
   const currentName =
-    data.character_preferences.names[nameKey] ||
+    data.character_preferences.names.real_name ||
     data.character_profiles[data.active_slot - 1] ||
     '';
   const hackerAlias = data.character_preferences.names.hacker_alias || '';
   const ttsSeeds = serverData?.text_to_speech?.seeds || [];
   const currentSpeciesKey = String(data.character_preferences.misc.species ?? '');
-  const currentSpeciesName =
-    serverData?.species?.[currentSpeciesKey]?.name || currentSpeciesKey || 'Не выбран';
+  const currentSpecies = serverData?.species?.[currentSpeciesKey];
+  const currentSpeciesName = currentSpecies?.name || 'Не выбран';
+  const previewScales = getCharacterPreviewScale(data, serverData);
   const visibleAppearanceCategories = appearanceCategories.filter(
     (category) => !hiddenAppearanceCategoryIds.has(category.id),
   );
@@ -520,17 +527,6 @@ export function DataTab() {
         }))}
         onSelected={(newValue) => act('select_voice', { seed: newValue })}
       />
-      <CyberColorButton
-        buttonLabel="Выбрать цвет"
-        color={String(value(data, 'voice_color') ?? 'c8c8c8')}
-        icon="palette"
-        label="Цвет голоса ТТС"
-        onClick={() =>
-          act('set_color_preference', {
-            preference: 'voice_color',
-          })
-        }
-      />
     </>
   );
 
@@ -587,13 +583,12 @@ export function DataTab() {
       {speciesModalOpen && serverData?.species && (
         <SpeciesPickerModal
           currentSpeciesKey={currentSpeciesKey}
-          previewId={data.character_preview_view}
+          previewImage={data.character_preview_icon}
+          previewScaleX={previewScales.previewScale * previewScales.previewScaleX}
+          previewScaleY={previewScales.previewScale * previewScales.previewScaleY}
           species={serverData.species}
           onClose={() => setSpeciesModalOpen(false)}
-          onSelect={(newSpecies) => {
-            setPreference(act, 'species', newSpecies);
-            setSpeciesModalOpen(false);
-          }}
+          onSelect={(newSpecies) => setPreference(act, 'species', newSpecies)}
         />
       )}
 
@@ -603,16 +598,26 @@ export function DataTab() {
         scrollable
       >
         <CyberInput
+          commitOnBlur
           icon="user"
           label="Полное имя"
           value={currentName}
-          onChange={(newValue) => setPreference(act, nameKey, newValue)}
+          onChange={(newValue) => setPreference(act, 'real_name', newValue)}
         />
         <CyberInput
+          commitOnBlur
           icon="id-badge"
           label="Никнейм"
           value={hackerAlias}
           onChange={(newValue) => setPreference(act, 'hacker_alias', newValue)}
+        />
+        <CyberColorButton
+          color={String(value(data, 'voice_color') ?? 'c8c8c8')}
+          icon="comment-dots"
+          label="Цвет речи"
+          onClick={() =>
+            act('set_color_preference', { preference: 'voice_color' })
+          }
         />
         <CyberSlider
           icon="calendar"
@@ -644,7 +649,7 @@ export function DataTab() {
           <div className="CharacterSetup__summaryActions">
             <CyberButton
               icon="dice"
-              onClick={() => act('randomize_name', { preference: nameKey })}
+              onClick={() => act('randomize_name', { preference: 'real_name' })}
             >
               Случайное имя
             </CyberButton>
@@ -678,9 +683,7 @@ export function DataTab() {
           key={`${data.character_preview_view}-${currentSpeciesKey}`}
           previewImage={data.character_preview_icon}
           previewId={data.character_preview_view}
-          previewScale={numberValue(data, 'sprite_size', 1)}
-          previewScaleX={numberValue(data, 'sprite_width', 1)}
-          previewScaleY={numberValue(data, 'sprite_height', 1)}
+          {...previewScales}
           selectedSlot={selectedCategory}
           slots={visibleAppearanceCategories}
           onSelectSlot={setSelectedCategory}

@@ -1,9 +1,12 @@
+import type { ReactNode } from 'react';
 import { Icon } from 'tgui-core/components';
 import { classes } from 'tgui-core/react';
 
 type SlotButtonProps = {
   label: string;
   icon?: string;
+  itemIcon?: ReactNode;
+  itemName?: string;
   state?: string;
   selected?: boolean;
   disabled?: boolean;
@@ -12,7 +15,18 @@ type SlotButtonProps = {
 };
 
 export function SlotButton(props: SlotButtonProps) {
-  const { disabled, icon, label, onClick, selected, state, warning } = props;
+  const {
+    disabled,
+    icon,
+    itemIcon,
+    itemName,
+    label,
+    onClick,
+    selected,
+    state,
+    warning,
+  } = props;
+  const occupiedLabel = itemName ? `${label}: ${itemName}` : undefined;
 
   return (
     <button
@@ -20,13 +34,16 @@ export function SlotButton(props: SlotButtonProps) {
         'SlotButton',
         selected && 'selected',
         warning && 'warning',
+        itemName && 'SlotButton--occupied',
       ])}
       disabled={disabled}
-      title={warning}
+      type="button"
+      aria-label={occupiedLabel}
+      title={warning || occupiedLabel}
       onClick={onClick}
     >
-      {!!icon && <Icon name={icon} />}
-      <span>{label}</span>
+      {itemIcon || (!!icon && <Icon name={icon} />)}
+      <span>{itemName || label}</span>
       {!!state && <small>{state}</small>}
     </button>
   );

@@ -146,7 +146,7 @@
 	Knockdown(STAMINA_SPRINT_COLLISION_KNOCKDOWN, ignore_canstun = TRUE)
 	visible_message(span_warning("[capitalize(declent_ru(NOMINATIVE))] crashes and falls!"), span_userdanger("You crash and fall!"))
 
-/mob/living/proc/try_jump_forward(long_jump = FALSE)
+/mob/living/proc/try_jump_forward(long_jump = FALSE, jump_dir = dir)
 	if(currently_jumping)
 		return FALSE
 	if(!(mobility_flags & MOBILITY_MOVE) || body_position != STANDING_UP || buckled || incapacitated)
@@ -160,7 +160,7 @@
 		return FALSE
 
 	long_jump = (long_jump || move_intent == MOVE_INTENT_RUN) && !(movement_type & FLOATING)
-	INVOKE_ASYNC(src, PROC_REF(perform_jump_sequence), dir, long_jump)
+	INVOKE_ASYNC(src, PROC_REF(perform_jump_sequence), jump_dir, long_jump)
 	return TRUE
 
 /mob/living/proc/perform_jump_sequence(jump_dir, long_jump = FALSE)
@@ -198,6 +198,10 @@
 	var/travel_pixel_y = (landing_turf.y - current_turf.y) * ICON_SIZE_Y
 	forceMove(landing_turf)
 	setDir(jump_dir)
+	// Leaving or entering an elevated turf updates the mob's offsets during forceMove.
+	var/landing_pixel_x = pixel_x
+	var/landing_pixel_y = pixel_y
+	var/landing_pixel_z = pixel_z
 	pixel_x = original_pixel_x - travel_pixel_x
 	pixel_y = original_pixel_y - travel_pixel_y
 	pixel_z = original_pixel_z
@@ -209,14 +213,14 @@
 	else
 		visible_message(span_notice("[capitalize(declent_ru(NOMINATIVE))] jumps forward."), span_notice("You jump forward."))
 	var/jump_animation_time = long_jump ? 0.12 SECONDS : 0.08 SECONDS
-	animate_jump_arc(air_distance, original_pixel_x, original_pixel_y, original_pixel_z, travel_pixel_x, travel_pixel_y, jump_animation_time)
+	animate_jump_arc(air_distance, landing_pixel_x, landing_pixel_y, landing_pixel_z, jump_animation_time)
 	animate_jump_camera(jumping_client, original_client_pixel_x, original_client_pixel_y, jump_animation_time)
 	sleep(jump_animation_time)
 
+	update_offsets()
 	apply_cyberpunk_acrobatics_speed_bonus()
 	if(long_jump && !roll_cyberpunk_acrobatics_skip_long_jump_step())
 		continue_long_jump(jump_dir)
-	reset_jump_pixels(original_pixel_x, original_pixel_y, original_pixel_z)
 	reset_jump_camera(jumping_client, original_client_pixel_x, original_client_pixel_y)
 	currently_jumping = FALSE
 	return TRUE
@@ -240,9 +244,15 @@
 	var/arc_peak = total_steps > 1 ? 14 : 10
 	return arc_peak
 
-/mob/living/proc/animate_jump_arc(total_steps, original_pixel_x, original_pixel_y, original_pixel_z, travel_pixel_x, travel_pixel_y, animation_time)
-	animate(src, pixel_x = original_pixel_x - round(travel_pixel_x * 0.5), pixel_y = original_pixel_y - round(travel_pixel_y * 0.5), pixel_z = original_pixel_z + get_jump_arc_peak(total_steps), time = animation_time * 0.5, easing = SINE_EASING|EASE_OUT)
-	animate(pixel_x = original_pixel_x, pixel_y = original_pixel_y, pixel_z = original_pixel_z, time = animation_time * 0.5, easing = SINE_EASING|EASE_IN)
+/mob/living/proc/animate_jump_arc(total_steps, landing_pixel_x, landing_pixel_y, landing_pixel_z, animation_time)
+	animate(src,
+		pixel_x = round((pixel_x + landing_pixel_x) * 0.5),
+		pixel_y = round((pixel_y + landing_pixel_y) * 0.5),
+		pixel_z = max(pixel_z, landing_pixel_z) + get_jump_arc_peak(total_steps),
+		time = animation_time * 0.5,
+		easing = SINE_EASING|EASE_OUT,
+	)
+	animate(pixel_x = landing_pixel_x, pixel_y = landing_pixel_y, pixel_z = landing_pixel_z, time = animation_time * 0.5, easing = SINE_EASING|EASE_IN)
 
 /mob/living/proc/animate_jump_camera(client/jumping_client, original_client_pixel_x, original_client_pixel_y, animation_time)
 	if(!jumping_client)
@@ -454,6 +464,7 @@
 	stealth_mode = TRUE
 	ADD_TRAIT(src, TRAIT_SNEAK, TRAIT_GENERIC)
 	update_stealth_chameleon()
+	hud_used?.screen_objects[HUD_MOB_CP13_STEALTH]?.update_appearance(UPDATE_ICON_STATE)
 	balloon_alert(src, "stealth on")
 
 /mob/living/proc/end_stealth(revealed = FALSE)
@@ -466,6 +477,7 @@
 	restore_stealth_cover_layer()
 	alpha = initial(alpha)
 	REMOVE_TRAIT(src, TRAIT_SNEAK, TRAIT_GENERIC)
+	hud_used?.screen_objects[HUD_MOB_CP13_STEALTH]?.update_appearance(UPDATE_ICON_STATE)
 	if(revealed)
 		visible_message(span_warning("[capitalize(declent_ru(NOMINATIVE))] emerges from concealment."))
 	else

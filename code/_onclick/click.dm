@@ -106,6 +106,12 @@
 	if(LAZYACCESS(modifiers, BUTTON4) || LAZYACCESS(modifiers, BUTTON5))
 		return
 
+	// Shift may be held for sprinting while the jump button is armed.
+	if(ishuman(src) && LAZYACCESS(modifiers, MIDDLE_CLICK) && !LAZYACCESS(modifiers, CTRL_CLICK) && !LAZYACCESS(modifiers, ALT_CLICK))
+		var/atom/movable/screen/cp13_jump/jump_button = hud_used?.screen_objects[HUD_MOB_CP13_JUMP]
+		if(jump_button?.try_aimed_jump(A, modifiers))
+			return
+
 	if(isliving(src) && !(LAZYACCESS(modifiers, SHIFT_CLICK) && LAZYACCESS(modifiers, MIDDLE_CLICK)))
 		var/mob/living/living_user = src
 		living_user.stop_held_intent_listen()
@@ -462,8 +468,10 @@
 /mob/living/MiddleMouseDownOn(atom/A, params, atom/location = null)
 	var/list/modifiers = params2list(params)
 	if(LAZYACCESS(modifiers, SHIFT_CLICK) && A == src)
-		prepare_held_intent_listen(A)
-		return COMSIG_MOB_CANCEL_CLICKON
+		var/atom/movable/screen/cp13_jump/jump_button = hud_used?.screen_objects[HUD_MOB_CP13_JUMP]
+		if(!jump_button?.armed)
+			prepare_held_intent_listen(A)
+			return COMSIG_MOB_CANCEL_CLICKON
 	return ..()
 
 /mob/proc/MiddleMouseUpOn(atom/A, params, atom/location = null)

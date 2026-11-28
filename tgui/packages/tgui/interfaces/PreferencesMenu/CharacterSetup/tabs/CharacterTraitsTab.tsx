@@ -14,7 +14,7 @@ import { PreferenceList } from '../../CharacterPreferences/MainPage';
 import { CyberSearch } from '../components/CyberInput';
 import { CyberPanel, CyberSectionHeader } from '../components/CyberPanel';
 import { QuirkCard } from '../components/QuirkCard';
-import { numberValue } from '../helpers';
+import { getCharacterPreviewScale } from '../helpers';
 
 function personalityIcon(personality: Personality) {
   const text = `${personality.name} ${(personality.groups || []).join(' ')}`.toLowerCase();
@@ -100,6 +100,8 @@ function PersonalityEffects(props: { personality: Personality }) {
 export function CharacterTraitsTab() {
   const { act, data } = useBackend<PreferencesMenuData>();
   const serverData = useServerPrefs();
+  const { previewScale, previewScaleX, previewScaleY } =
+    getCharacterPreviewScale(data, serverData);
   const [personalitySearch, setPersonalitySearch] = useState('');
   const [quirkSearch, setQuirkSearch] = useState('');
 
@@ -148,7 +150,13 @@ export function CharacterTraitsTab() {
     selectedQuirkCost += quirks[key]?.value || 0;
   }
   const availableQuirkPoints = data.default_quirk_balance - selectedQuirkCost;
-  const displayedQuirkBalance = -selectedQuirkCost;
+
+  function quirkRemovalReason(quirk: Quirk) {
+    if (serverData?.quirks.points_enabled && availableQuirkPoints + quirk.value < 0) {
+      return 'Сначала снимите положительную черту, чтобы хватило очков.';
+    }
+    return null;
+  }
 
   function canAddQuirk(key: string) {
     const quirk = quirks[key];
@@ -273,9 +281,9 @@ export function CharacterTraitsTab() {
               height="230px"
               id={data.character_preview_view}
               imageBase64={data.character_preview_icon}
-              scale={numberValue(data, 'sprite_size', 1)}
-              scaleX={numberValue(data, 'sprite_width', 1)}
-              scaleY={numberValue(data, 'sprite_height', 1)}
+              scale={previewScale}
+              scaleX={previewScaleX}
+              scaleY={previewScaleY}
               transparent
             />
           </div>
@@ -288,7 +296,7 @@ export function CharacterTraitsTab() {
             </span>
             <span>Квирки: {selectedQuirks.length}</span>
             <span>Положительные квирки: {positiveSelected}/{maxPositive}</span>
-            <span>Баланс квирков: {displayedQuirkBalance}</span>
+            <span>Баланс квирков: {availableQuirkPoints}</span>
           </div>
         </div>
 
@@ -356,6 +364,7 @@ export function CharacterTraitsTab() {
                   );
                   const hasCustomization =
                     Object.entries(customizationPreferences).length > 0;
+                  const removalReason = quirkRemovalReason(quirk);
 
                   return (
                     <div
@@ -367,7 +376,11 @@ export function CharacterTraitsTab() {
                           <Icon name={quirk.icon || 'diamond'} />
                           <b>{quirk.name}</b>
                           <span>{quirk.value}</span>
-                          <button onClick={() => act('remove_quirk', { quirk: quirk.name })}>
+                          <button
+                            disabled={!!removalReason}
+                            title={removalReason || 'Снять квирк'}
+                            onClick={() => act('remove_quirk', { quirk: quirk.name })}
+                          >
                             ×
                           </button>
                         </div>
@@ -412,7 +425,7 @@ export function CharacterTraitsTab() {
         <div className="CharacterSetup__storeList">
           {quirkEntries.map(([key, quirk]) => {
             const selected = selectedQuirks.includes(key);
-            const reason = selected ? null : canAddQuirk(key);
+            const reason = selected ? quirkRemovalReason(quirk) : canAddQuirk(key);
             return (
               <QuirkCard
                 key={key}

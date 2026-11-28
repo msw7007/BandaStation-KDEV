@@ -151,10 +151,10 @@ export function RoleGearPreview(props: RoleGearPreviewProps) {
     <div className="RoleGearPreview">
       <div className="RoleGearPreview__doll">
         <div className="RoleGearPreview__portraitTitle">{roleDisplayName(roleId)}</div>
-        {!!previewId && (
+        {!!(previewImage || previewId) && (
           <CharacterPreview
             height="180px"
-            id={previewId}
+            id={previewId || ''}
             imageBase64={previewImage}
             scale={previewScale}
             scaleX={previewScaleX}

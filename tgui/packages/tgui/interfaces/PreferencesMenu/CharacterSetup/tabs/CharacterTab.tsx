@@ -21,10 +21,10 @@ import { SkillTree } from '../components/SkillTree';
 import { SlotButton } from '../components/SlotButton';
 import {
   attributeOrder,
+  getCharacterPreviewScale,
   getChoiceOptions,
   getDisplayName,
   getPreferenceValue,
-  numberValue,
   setPreference,
 } from '../helpers';
 
@@ -824,9 +824,7 @@ export function CharacterTab() {
           <CharacterPaperdollHub
             previewImage={data.character_preview_icon}
             previewId={data.character_preview_view}
-            previewScale={numberValue(data, 'sprite_size', 1)}
-            previewScaleX={numberValue(data, 'sprite_width', 1)}
-            previewScaleY={numberValue(data, 'sprite_height', 1)}
+            {...getCharacterPreviewScale(data, serverData)}
             selectedSlot={selectedBodyPart || undefined}
             slots={toImplantBodyPartSlots(setup?.implant_slots)}
             onSelectSlot={selectBodyPart}

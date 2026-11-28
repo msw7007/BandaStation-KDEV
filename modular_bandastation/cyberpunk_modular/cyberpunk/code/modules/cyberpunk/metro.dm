@@ -1331,6 +1331,9 @@ SUBSYSTEM_DEF(cyberpunk_metro)
 #undef CYBERPUNK_METRO_MOVE_STEP_DELAY
 
 GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
+GLOBAL_LIST_EMPTY(cyberpunk_dungeon_generation_queue)
+GLOBAL_VAR_INIT(cyberpunk_dungeon_generation_running, FALSE)
+GLOBAL_VAR_INIT(cyberpunk_dungeon_sequence, 0)
 
 #define CYBERPUNK_DUNGEON_CHUNK_SIZE 16
 #define CYBERPUNK_DUNGEON_DEFAULT_WIDTH 5
@@ -1341,6 +1344,16 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 #define CYBERPUNK_DUNGEON_EXIT_SOUTH (1<<2)
 #define CYBERPUNK_DUNGEON_EXIT_WEST (1<<3)
 #define CYBERPUNK_DUNGEON_EXIT_ALL (CYBERPUNK_DUNGEON_EXIT_NORTH|CYBERPUNK_DUNGEON_EXIT_EAST|CYBERPUNK_DUNGEON_EXIT_SOUTH|CYBERPUNK_DUNGEON_EXIT_WEST)
+
+/turf/closed/wall/rust/cyberpunk_dungeon
+	// An adjacent chunk can be smoothed before this wall is initialized.
+	smoothing_groups = null
+
+/turf/closed/wall/rust/cyberpunk_dungeon/Initialize(mapload)
+	var/turf/closed/wall/rust/wall_type = /turf/closed/wall/rust
+	smoothing_groups = initial(wall_type.smoothing_groups)
+	. = ..()
+	QUEUE_SMOOTH_NEIGHBORS(src)
 
 /datum/cyberpunk_dungeon_chunk
 	/// Stable id used by logs and future config files.
@@ -1618,6 +1631,20 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 		rows += "[path]"
 	return rows
 
+/datum/turf_reservation/cyberpunk_dungeon
+	incremental_turf_initialization = TRUE
+
+/// A single worker staggers map writes across all entrances, including contracts posted together.
+/proc/cyberpunk_generate_queued_dungeons()
+	while(length(GLOB.cyberpunk_dungeon_generation_queue))
+		var/datum/cyberpunk_dungeon_instance/dungeon = GLOB.cyberpunk_dungeon_generation_queue[1]
+		GLOB.cyberpunk_dungeon_generation_queue.Cut(1, 2)
+		CHECK_TICK
+		if(!QDELETED(dungeon))
+			dungeon.run_generation()
+		sleep(world.tick_lag)
+	GLOB.cyberpunk_dungeon_generation_running = FALSE
+
 /datum/cyberpunk_dungeon_instance
 	var/instance_id
 	var/theme = "cave"
@@ -1628,6 +1655,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 	var/generated = FALSE
 	var/generating = FALSE
 	var/datum/weakref/entry_ref
+	var/datum/weakref/contract_ref
 	var/turf/return_turf
 	var/z_value
 	var/turf/start_turf
@@ -1640,7 +1668,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 
 /datum/cyberpunk_dungeon_instance/New(obj/structure/cyberpunk_dungeon_entrance/entry, new_theme, new_difficulty, new_width_chunks, new_height_chunks)
 	. = ..()
-	instance_id = "dungeon_[world.time]_[rand(1000, 9999)]"
+	instance_id = "dungeon_[++GLOB.cyberpunk_dungeon_sequence]"
 	if(entry)
 		entry_ref = WEAKREF(entry)
 		return_turf = get_turf(entry)
@@ -1656,17 +1684,25 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 
 /datum/cyberpunk_dungeon_instance/Destroy(force)
 	GLOB.cyberpunk_dungeon_instances -= src
+	GLOB.cyberpunk_dungeon_generation_queue -= src
 	var/obj/structure/cyberpunk_dungeon_entrance/entry = entry_ref?.resolve()
 	if(entry?.instance == src)
 		entry.instance = null
+	for(var/obj/effect/landmark/cyberpunk_dungeon/landmark as anything in dungeon_landmarks)
+		if(!QDELETED(landmark))
+			qdel(landmark)
 	QDEL_NULL(reservation)
 	entry_ref = null
+	contract_ref = null
 	return_turf = null
 	start_turf = null
 	exit_turf = null
 	generated_atoms = null
 	dungeon_landmarks = null
 	return ..()
+
+/datum/cyberpunk_dungeon_instance/proc/contains_turf(turf/location)
+	return reservation && location && SSmapping.used_turfs[location] == reservation
 
 /datum/cyberpunk_dungeon_instance/proc/begin_collapse(reason = "entrance destroyed")
 	if(closing)
@@ -1676,49 +1712,72 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 	if(entry)
 		entry.closed = TRUE
 		SSpoints_of_interest?.remove_point_of_interest(entry)
+	if(!completed)
+		var/datum/cyberpunk_contract/dungeon/contract = contract_ref?.resolve()
+		contract?.fail("dungeon entrance closed")
+	if(!generated)
+		// The worker owns partial map loads and will release the reservation on return.
+		if(!generating)
+			qdel(src)
+		return
 	for(var/mob/living/person as anything in GLOB.mob_living_list)
-		if(person.z == z_value)
+		if(contains_turf(get_turf(person)))
 			to_chat(person, span_warning("This route is collapsing. Return to the exit within two minutes."))
 	SScyberpunk_round?.record_cyberpunk_round_event("dungeon_closed", "poi", "city", SScyberpunk_round.cyberpunk_round_chaos, "[instance_id]: [reason]", "completed")
 	addtimer(CALLBACK(src, PROC_REF(finish_collapse)), 2 MINUTES)
 
 /datum/cyberpunk_dungeon_instance/proc/finish_collapse()
-	if(z_value)
+	if(reservation)
 		for(var/mob/living/person as anything in GLOB.mob_living_list)
 			var/datum/ai_controller/controller = person.ai_controller
-			var/turf/phantom_turf = controller?.blackboard[BB_CP_PHANTOM_APPROX_TURF]
-			if(person.z == z_value || (isnull(person.loc) && phantom_turf?.z == z_value))
+			var/turf/person_turf = get_turf(person)
+			if(isnull(person.loc))
+				person_turf = controller?.blackboard[BB_CP_PHANTOM_APPROX_TURF]
+			if(contains_turf(person_turf))
 				if(!return_turf)
 					return
 				controller?.cyberpunk_materialize_phantom("dungeon closing")
 				if(person.buckled)
 					person.buckled.unbuckle_mob(person, force = TRUE)
 				person.forceMove(return_turf)
+	var/datum/cyberpunk_contract/dungeon/contract = contract_ref?.resolve()
+	contract?.close_entrance()
 	qdel(src)
 
-/datum/cyberpunk_dungeon_instance/proc/ensure_generated()
-	if(generated)
-		return TRUE
-	if(generating)
-		return FALSE
+/datum/cyberpunk_dungeon_instance/proc/queue_generation()
+	if(generated || generating || closing)
+		return
 	generating = TRUE
-	var/result = generate()
+	GLOB.cyberpunk_dungeon_generation_queue += src
+	if(!GLOB.cyberpunk_dungeon_generation_running)
+		GLOB.cyberpunk_dungeon_generation_running = TRUE
+		addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(cyberpunk_generate_queued_dungeons)), 1 TICKS)
+
+/datum/cyberpunk_dungeon_instance/proc/run_generation()
+	var/succeeded = !closing && generate()
+	if(QDELETED(src))
+		return
 	generating = FALSE
-	generated = result
-	if(!result)
-		QDEL_NULL(reservation)
-		z_value = null
-		start_turf = null
-		exit_turf = null
-		generated_atoms.Cut()
-		dungeon_landmarks.Cut()
-	return result
+	if(closing)
+		qdel(src)
+		return
+
+	var/obj/structure/cyberpunk_dungeon_entrance/entry = entry_ref?.resolve()
+	if(!succeeded)
+		entry?.on_dungeon_failed()
+		var/datum/cyberpunk_contract/dungeon/contract = contract_ref?.resolve()
+		qdel(src)
+		contract?.fail("dungeon generation failed")
+		return
+	generated = TRUE
+	entry?.on_dungeon_ready()
 
 /datum/cyberpunk_dungeon_instance/proc/enter(mob/living/user)
 	if(!istype(user) || closing)
 		return FALSE
-	if(!ensure_generated())
-		user.balloon_alert(user, "dungeon failed")
+	if(!generated)
+		queue_generation()
+		user.balloon_alert(user, "вход готовится")
 		return FALSE
 	if(!start_turf)
 		user.balloon_alert(user, "no entry")
@@ -1743,28 +1802,36 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 /datum/cyberpunk_dungeon_instance/proc/generate()
 	var/total_width = width_chunks * chunk_size
 	var/total_height = height_chunks * chunk_size
-	// Reserve the full usable interior. The outer ring of reservable turfs is the cordon.
-	var/reservation_width = world.maxx - 2 * SHUTTLE_TRANSIT_BORDER - 1
-	var/reservation_height = world.maxy - 2 * SHUTTLE_TRANSIT_BORDER - 1
-	if(total_width > reservation_width || total_height > reservation_height)
+	// The reservation system supplies its own one-tile cordon around the dungeon.
+	var/max_reservation_width = world.maxx - 2 * SHUTTLE_TRANSIT_BORDER - 1
+	var/max_reservation_height = world.maxy - 2 * SHUTTLE_TRANSIT_BORDER - 1
+	if(total_width > max_reservation_width || total_height > max_reservation_height)
 		stack_trace("Cyberpunk dungeon [instance_id] is too large for its reservation: [total_width]x[total_height].")
 		return FALSE
-
-	reservation = SSmapping.request_turf_block_reservation(reservation_width, reservation_height)
-	if(!reservation)
-		stack_trace("Cyberpunk dungeon [instance_id] failed to create a z-level.")
-		return FALSE
-	var/turf/origin = reservation.bottom_left_turfs[1]
-	z_value = origin.z
 
 	var/list/plan = build_plan()
 	if(!length(plan))
 		stack_trace("Cyberpunk dungeon [instance_id] generated an empty plan.")
 		return FALSE
 
+	var/datum/turf_reservation/new_reservation = SSmapping.request_turf_block_reservation(total_width, total_height, reservation_type = /datum/turf_reservation/cyberpunk_dungeon)
+	if(QDELETED(src))
+		qdel(new_reservation)
+		return FALSE
+	reservation = new_reservation
+	if(!reservation)
+		stack_trace("Cyberpunk dungeon [instance_id] could not reserve [total_width]x[total_height] turfs.")
+		return FALSE
+	var/turf/origin = reservation.bottom_left_turfs[1]
+	z_value = origin.z
+
 	var/origin_x = origin.x
 	var/origin_y = origin.y
 	for(var/key as anything in plan)
+		sleep(world.tick_lag)
+		CHECK_TICK
+		if(closing || QDELETED(src) || QDELETED(reservation))
+			return FALSE
 		var/list/cell = plan[key]
 		var/datum/cyberpunk_dungeon_chunk/chunk = cyberpunk_dungeon_pick_chunk(theme, cell["exits"], cell["role"], cell["depth"])
 		if(!chunk)
@@ -1773,7 +1840,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 		if(!load_chunk(chunk, origin_x + ((cell["x"] - 1) * chunk_size), origin_y + ((cell["y"] - 1) * chunk_size)))
 			return FALSE
 
-	spawn_content()
+	if(!spawn_content())
+		return FALSE
 	if(!start_turf || !exit_turf)
 		stack_trace("Cyberpunk dungeon [instance_id] generated without an entry or return landmark.")
 		return FALSE
@@ -1795,15 +1863,14 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 	start_cell["role"] = "start"
 	main_path += list(start_cell)
 
-	var/guard = width_chunks * height_chunks * 4
-	while(current_x < width_chunks && guard-- > 0)
-		var/list/choices = list()
-		choices[EAST] = 6
-		if(current_y < height_chunks)
-			choices[NORTH] = 2
-		if(current_y > 1)
-			choices[SOUTH] = 2
-		var/chosen_dir = pick_weight(choices)
+	while(current_x < width_chunks)
+		// East is always available and weighted 3:1 against each vertical branch.
+		var/list/choices = list(EAST, EAST, EAST)
+		if(current_y < height_chunks && !cells[cyberpunk_dungeon_cell_key(current_x, current_y + 1)])
+			choices += NORTH
+		if(current_y > 1 && !cells[cyberpunk_dungeon_cell_key(current_x, current_y - 1)])
+			choices += SOUTH
+		var/chosen_dir = pick(choices)
 		var/next_x = current_x
 		var/next_y = current_y
 		switch(chosen_dir)
@@ -1813,8 +1880,6 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 				next_y++
 			if(SOUTH)
 				next_y--
-		if(next_x < 1 || next_x > width_chunks || next_y < 1 || next_y > height_chunks)
-			continue
 		connect_cells(cells, current_x, current_y, next_x, next_y)
 		current_x = next_x
 		current_y = next_y
@@ -1904,10 +1969,10 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 		stack_trace("Cyberpunk dungeon [instance_id] failed to load chunk [chunk.id] at [x_pos],[y_pos],[z_value].")
 		qdel(template)
 		return FALSE
-	for(var/atom/created as anything in template.created_atoms)
-		generated_atoms += created
-		if(istype(created, /obj/effect/landmark/cyberpunk_dungeon))
-			var/obj/effect/landmark/cyberpunk_dungeon/landmark = created
+	generated_atoms += template.created_atoms
+	// Landmarks initialize in New() and are absent from the template's created_atoms list.
+	for(var/turf/chunk_turf as anything in template.get_affected_turfs(load_turf))
+		for(var/obj/effect/landmark/cyberpunk_dungeon/landmark in chunk_turf)
 			landmark.instance_id = instance_id
 			dungeon_landmarks += landmark
 	template.created_atoms.Cut()
@@ -1916,6 +1981,9 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 
 /datum/cyberpunk_dungeon_instance/proc/spawn_content()
 	for(var/obj/effect/landmark/cyberpunk_dungeon/landmark as anything in dungeon_landmarks)
+		CHECK_TICK
+		if(closing || QDELETED(src) || QDELETED(reservation))
+			return FALSE
 		if(QDELETED(landmark))
 			continue
 		var/turf/landmark_turf = get_turf(landmark)
@@ -1935,6 +2003,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 		else if(istype(landmark, /obj/effect/landmark/cyberpunk_dungeon/loot))
 			spawn_loot(landmark_turf)
 		qdel(landmark)
+	return TRUE
 
 /datum/cyberpunk_dungeon_instance/proc/spawn_enemy(turf/spawn_turf)
 	var/list/enemies = list(
@@ -2009,8 +2078,9 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 /obj/structure/cyberpunk_dungeon_entrance
 	name = "unstable underground entrance"
 	desc = "A route into generated underground space."
-	icon = 'icons/mob/simple/animal.dmi'
-	icon_state = "hole"
+	icon = 'icons/obj/anomaly.dmi'
+	icon_state = "portal"
+	layer = HIGH_OBJ_LAYER
 	anchored = TRUE
 	density = FALSE
 	var/theme = "cave"
@@ -2043,6 +2113,21 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 	desc = "[desc] Ghosts may track it as a city point of interest."
 	SSpoints_of_interest?.make_point_of_interest(src)
 
+/obj/structure/cyberpunk_dungeon_entrance/examine(mob/user)
+	. = ..()
+	if(closed)
+		. += span_warning("Проход закрыт.")
+	else if(instance?.generated)
+		. += span_notice("Проход открыт. Нажмите пустой рукой и подождите пять секунд.")
+	else if(instance?.generating)
+		. += span_notice("Подземелье готовится. Когда проход откроется, можно будет войти.")
+
+/obj/structure/cyberpunk_dungeon_entrance/proc/on_dungeon_ready()
+	visible_message(span_notice("Подземный проход открыт."))
+
+/obj/structure/cyberpunk_dungeon_entrance/proc/on_dungeon_failed()
+	visible_message(span_warning("Проход не удалось открыть."))
+
 /obj/structure/cyberpunk_dungeon_entrance/attack_hand(mob/living/user, list/modifiers)
 	. = ..()
 	if(.)
@@ -2052,10 +2137,45 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 	enter_dungeon(user)
 
 /obj/structure/cyberpunk_dungeon_entrance/proc/enter_dungeon(mob/living/user)
-	if(closed)
+	if(closed || !Adjacent(user))
 		return FALSE
 	var/datum/cyberpunk_dungeon_instance/dungeon = get_or_create_dungeon_instance()
+	if(!dungeon.generated)
+		return dungeon.enter(user)
+	var/datum/cyberpunk_dungeon_entry_attempt/attempt = new(user)
+	var/finished = do_after(user, 5 SECONDS, target = src, timed_action_flags = IGNORE_SLOWDOWNS | DO_AFTER_DEFER_STAMINA_COST | DO_AFTER_CHECK_NEXT_MOVE, extra_checks = CALLBACK(attempt, TYPE_PROC_REF(/datum/cyberpunk_dungeon_entry_attempt, can_continue)), interaction_key = "cyberpunk_dungeon_entry")
+	qdel(attempt)
+	if(!finished || QDELETED(src) || closed || !Adjacent(user) || instance != dungeon || QDELETED(dungeon))
+		return FALSE
 	return dungeon.enter(user)
+
+/datum/cyberpunk_dungeon_entry_attempt
+	var/interrupted = FALSE
+	var/started = FALSE
+
+/datum/cyberpunk_dungeon_entry_attempt/New(mob/living/user)
+	. = ..()
+	RegisterSignals(user, list(COMSIG_MOB_CLICKON, COMSIG_MOB_THROW, COMSIG_LIVING_EARLY_UNARMED_ATTACK, COMSIG_ATOM_WAS_ATTACKED), PROC_REF(interrupt))
+	RegisterSignal(user, COMSIG_MOB_APPLY_DAMAGE, PROC_REF(on_damage))
+	RegisterSignal(user, COMSIG_DO_AFTER_BEGAN, PROC_REF(on_action_start))
+
+/datum/cyberpunk_dungeon_entry_attempt/proc/interrupt()
+	SIGNAL_HANDLER
+	interrupted = TRUE
+
+/datum/cyberpunk_dungeon_entry_attempt/proc/on_damage(mob/living/user, damage)
+	SIGNAL_HANDLER
+	if(damage > 0)
+		interrupted = TRUE
+
+/datum/cyberpunk_dungeon_entry_attempt/proc/on_action_start()
+	SIGNAL_HANDLER
+	if(started)
+		interrupted = TRUE
+	started = TRUE
+
+/datum/cyberpunk_dungeon_entry_attempt/proc/can_continue()
+	return !interrupted
 
 /obj/structure/cyberpunk_dungeon_entrance/proc/get_or_create_dungeon_instance()
 	if(QDELETED(instance))
@@ -2081,8 +2201,11 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 	if(closed)
 		return
 	var/datum/cyberpunk_dungeon_instance/dungeon = get_or_create_dungeon_instance()
-	if(dungeon.ensure_generated())
-		log_game("CP13 dungeon test: [dungeon.instance_id] ready at [AREACOORD(src)].")
+	dungeon.queue_generation()
+
+/obj/structure/cyberpunk_dungeon_entrance/metro/systems_test/on_dungeon_ready()
+	. = ..()
+	log_game("CP13 dungeon test: [instance.instance_id] ready at [AREACOORD(src)].")
 
 /obj/structure/closet/crate/cyberpunk_dungeon_reward
 	name = "sealed salvage cache"
@@ -2094,6 +2217,11 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 	if(!..())
 		return FALSE
 	var/datum/cyberpunk_dungeon_instance/instance = instance_ref?.resolve()
+	var/datum/cyberpunk_contract/dungeon/contract = instance?.contract_ref?.resolve()
+	if(contract && !instance.completed && !contract.can_act_as_contractor(user))
+		if(user)
+			balloon_alert(user, "требуется исполнитель контракта")
+		return FALSE
 	if(!rewards_generated && instance)
 		rewards_generated = TRUE
 		for(var/index in 1 to (2 + instance.difficulty))
@@ -2105,6 +2233,11 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 	. = ..()
 	var/datum/cyberpunk_dungeon_instance/instance = instance_ref?.resolve()
 	if(instance && !instance.completed)
+		var/datum/cyberpunk_contract/dungeon/contract = instance.contract_ref?.resolve()
+		if(contract?.can_act_as_contractor(user) && contract.complete("final dungeon cache opened"))
+			contract.delivered_amount = 1
+			for(var/datum/cyberpunk_contract_condition/condition as anything in contract.completion_conditions)
+				condition.delivered_amount = 1
 		instance.completed = TRUE
 		instance.begin_collapse("final cache opened")
 
@@ -2164,10 +2297,17 @@ GLOBAL_LIST_EMPTY(cyberpunk_dungeon_instances)
 #undef CYBERPUNK_DUNGEON_EXIT_ALL
 
 #define CYBERPUNK_OVERMAP_SIZE 100
+#define CYBERPUNK_OVERMAP_RADIUS 4
 
 GLOBAL_LIST_EMPTY(cyberpunk_overmap_sectors)
-GLOBAL_VAR(cyberpunk_overmap_city_gate)
+GLOBAL_LIST_EMPTY(cyberpunk_overmap_sectors_by_reservation)
+GLOBAL_LIST_EMPTY(cyberpunk_overmap_city_bounds)
+GLOBAL_VAR(cyberpunk_overmap_city_boundary_gate)
+GLOBAL_VAR(cyberpunk_overmap_city_arrival)
+GLOBAL_VAR(cyberpunk_overmap_city_edge_landing)
+GLOBAL_VAR(cyberpunk_overmap_city_routes)
 GLOBAL_VAR(cyberpunk_overmap_generating)
+GLOBAL_LIST_EMPTY(cyberpunk_overmap_journeys)
 
 /area/cyberpunk/overmap
 	name = "Загородный сектор"
@@ -2176,14 +2316,30 @@ GLOBAL_VAR(cyberpunk_overmap_generating)
 	static_lighting = FALSE
 	base_lighting_alpha = 255
 
+/turf/open/water/beach/cyberpunk_overmap/Enter(atom/movable/mover)
+	if(istype(mover, /obj/vehicle/sealed/car))
+		return FALSE
+	return ..()
+
+/turf/open/water/deep_beach/cyberpunk_overmap/Enter(atom/movable/mover)
+	if(istype(mover, /obj/vehicle/sealed/car))
+		return FALSE
+	return ..()
+
 /proc/cyberpunk_overmap_sector_at(turf/position)
 	if(!position || !istype(get_area(position), /area/cyberpunk/overmap))
 		return null
-	for(var/id in GLOB.cyberpunk_overmap_sectors)
-		var/datum/cyberpunk_overmap_sector/sector = GLOB.cyberpunk_overmap_sectors[id]
-		if(sector.reservation?.calculate_turf_bounds_information(position))
-			return sector
-	return null
+	var/datum/turf_reservation/reservation = SSmapping.used_turfs[position]
+	return reservation ? GLOB.cyberpunk_overmap_sectors_by_reservation[reservation] : null
+
+/proc/cyberpunk_overmap_request_sector(x_position, y_position)
+	var/key = "[x_position],[y_position]"
+	var/datum/cyberpunk_overmap_sector/destination = GLOB.cyberpunk_overmap_sectors[key]
+	if(QDELETED(destination))
+		destination = new(x_position, y_position)
+		GLOB.cyberpunk_overmap_sectors[key] = destination
+		addtimer(CALLBACK(destination, TYPE_PROC_REF(/datum/cyberpunk_overmap_sector, prepare)), 1 TICKS)
+	return destination
 
 /proc/cyberpunk_overmap_location(turf/position)
 	var/datum/cyberpunk_overmap_sector/sector = cyberpunk_overmap_sector_at(position)
@@ -2200,42 +2356,79 @@ GLOBAL_VAR(cyberpunk_overmap_generating)
 	var/datum/turf_reservation/reservation
 	var/ready = FALSE
 	var/list/pois = list()
-	var/list/gates = list()
+	var/list/landing_turfs = list()
+	var/list/land_routes
+	var/list/map_bounds
+	var/datum/cyberpunk_overmap_boundary/boundary_gate
 
 /datum/cyberpunk_overmap_sector/New(sector_x, sector_y)
 	src.sector_x = sector_x
 	src.sector_y = sector_y
 
 /datum/cyberpunk_overmap_sector/Destroy()
+	var/key = "[sector_x],[sector_y]"
+	if(GLOB.cyberpunk_overmap_sectors[key] == src)
+		GLOB.cyberpunk_overmap_sectors -= key
+	if(reservation)
+		GLOB.cyberpunk_overmap_sectors_by_reservation -= reservation
+	QDEL_NULL(boundary_gate)
 	QDEL_NULL(reservation)
+	map_bounds = null
 	pois = null
-	gates = null
+	landing_turfs = null
+	land_routes = null
 	return ..()
 
+/datum/cyberpunk_overmap_sector/proc/prepare()
+	// Players travelling to the same sector share this preparation.
+	UNTIL(!GLOB.cyberpunk_overmap_generating || QDELETED(src))
+	if(QDELETED(src))
+		return
+	GLOB.cyberpunk_overmap_generating = TRUE
+	var/generated = generate()
+	GLOB.cyberpunk_overmap_generating = FALSE
+	if(!generated)
+		qdel(src)
+
 /datum/cyberpunk_overmap_sector/proc/generate()
+	var/elevation = cyberpunk_overmap_elevation(sector_x, sector_y)
+	if(elevation <= 0)
+		return FALSE
 	reservation = SSmapping.request_turf_block_reservation(CYBERPUNK_OVERMAP_SIZE, CYBERPUNK_OVERMAP_SIZE)
 	if(!reservation)
 		return FALSE
 	var/area/exterior = GLOB.areas_by_type[/area/cyberpunk/overmap] || new /area/cyberpunk/overmap
-	var/profile = rand(1, 3)
-	switch(profile)
-		if(1)
-			name = "Каменистая пустошь"
-		if(2)
-			name = "Заброшенная промзона"
-		if(3)
-			name = "Заросшая окраина"
+	var/profile = cyberpunk_overmap_terrain(elevation)
+	name = cyberpunk_overmap_sector_name(sector_x, sector_y, elevation, cyberpunk_overmap_medium(sector_x, sector_y, elevation))
+	var/open_roads = NONE
+	for(var/direction in GLOB.cardinals)
+		if(cyberpunk_overmap_land_edge(sector_x, sector_y, direction))
+			open_roads |= direction
 
 	var/turf/origin = reservation.bottom_left_turfs[1]
-	for(var/turf/plot as anything in block(origin, reservation.top_right_turfs[1]))
+	var/turf/far_corner = reservation.top_right_turfs[1]
+	map_bounds = list(origin.x, origin.y, origin.z, far_corner.x, far_corner.y, far_corner.z)
+	GLOB.cyberpunk_overmap_sectors_by_reservation[reservation] = src
+	for(var/turf/plot as anything in block(origin, far_corner))
 		var/local_x = plot.x - origin.x + 1
 		var/local_y = plot.y - origin.y + 1
+		var/height = cyberpunk_overmap_elevation(sector_x + (local_x - 50.5) / CYBERPUNK_OVERMAP_SIZE, sector_y + (local_y - 50.5) / CYBERPUNK_OVERMAP_SIZE)
+		var/vertical_road = abs(local_x - 50) <= 2 && (abs(local_y - 50) <= 2 || (open_roads & (local_y > 50 ? NORTH : SOUTH)))
+		var/horizontal_road = abs(local_y - 50) <= 2 && (abs(local_x - 50) <= 2 || (open_roads & (local_x > 50 ? EAST : WEST)))
 		var/turf_type = /turf/open/misc/dirt/jungle/wasteland
-		if(abs(local_x - 50) <= 2 || abs(local_y - 50) <= 2)
+		if(height <= -30)
+			turf_type = /turf/open/water/deep_beach/cyberpunk_overmap
+		else if(height <= 0)
+			turf_type = /turf/open/water/beach/cyberpunk_overmap
+		else if(vertical_road || horizontal_road)
 			turf_type = /turf/open/floor/asphalt
 		else if(profile == 2 && local_x > 12 && local_x < 35 && local_y > 65 && local_y < 86)
 			turf_type = /turf/open/floor/iron
-		else if(profile == 3 && ((local_x + round(local_y / 8)) % 24 < 10))
+		else if(height < 100)
+			turf_type = /turf/open/misc/dirt
+		else if(height < 500)
+			turf_type = /turf/open/misc/grass/jungle
+		else if(height < 840)
 			turf_type = /turf/open/misc/dirt/dark/jungle
 		var/area/old_area = get_area(plot)
 		if(old_area != exterior)
@@ -2244,40 +2437,52 @@ GLOBAL_VAR(cyberpunk_overmap_generating)
 		CHECK_TICK
 
 	for(var/direction in GLOB.cardinals)
-		var/turf/gate_turf
+		if(!(open_roads & direction))
+			continue
 		switch(direction)
 			if(NORTH)
-				gate_turf = local_turf(50, 99)
+				landing_turfs["[direction]"] = local_turf(50, 99)
 			if(SOUTH)
-				gate_turf = local_turf(50, 2)
+				landing_turfs["[direction]"] = local_turf(50, 2)
 			if(WEST)
-				gate_turf = local_turf(2, 50)
+				landing_turfs["[direction]"] = local_turf(2, 50)
 			if(EAST)
-				gate_turf = local_turf(99, 50)
-		var/obj/structure/cyberpunk_overmap_gate/gate = new(gate_turf)
-		gate.sector = src
-		gate.exit_direction = direction
-		gates["[direction]"] = gate
+				landing_turfs["[direction]"] = local_turf(99, 50)
 
-	var/obj/structure/cyberpunk_overmap_poi/point
+	var/turf/poi_site = find_land_poi()
+	if(!poi_site)
+		ready = TRUE
+		return TRUE
+
+	var/obj/structure/cyberpunk_overmap_poi/point = new(poi_site)
 	switch(profile)
 		if(1)
-			point = new(local_turf(rand(20, 32), rand(70, 80)))
 			point.name = "Рудная россыпь"
 			new /obj/item/stack/ore/iron(get_step(point, EAST), rand(4, 12))
 			new /obj/item/stack/ore/silver(get_step(point, WEST), rand(2, 5))
 		if(2)
-			point = new(local_turf(25, 75))
 			point.name = "Заброшенный промышленный бункер"
 			new /obj/structure/cyberpunk_dungeon_entrance/wasteland(get_step(point, EAST))
 		if(3)
-			point = new(local_turf(rand(68, 82), rand(19, 34)))
 			point.name = "Старая ремонтная стоянка"
 			new /obj/item/stack/cable_coil(get_step(point, NORTH), rand(4, 15))
 			new /obj/item/stack/sheet/iron(get_step(point, SOUTH), rand(3, 8))
 	pois += point
 	ready = TRUE
 	return TRUE
+
+/datum/cyberpunk_overmap_sector/proc/find_land_poi()
+	for(var/attempt in 1 to 35)
+		var/turf/site = local_turf(rand(7, 93), rand(7, 93))
+		if(istype(site, /turf/open/floor/asphalt))
+			continue
+		var/dry_patch = TRUE
+		for(var/turf/open/water/water in range(2, site))
+			dry_patch = FALSE
+			break
+		if(dry_patch)
+			return site
+	return null
 
 /datum/cyberpunk_overmap_sector/proc/local_turf(x_position, y_position)
 	var/turf/origin = reservation.bottom_left_turfs[1]
@@ -2319,53 +2524,24 @@ GLOBAL_VAR(cyberpunk_overmap_generating)
 	to_chat(user, span_warning("Рядом нет точки интереса без маяка."))
 	return TRUE
 
-/obj/structure/cyberpunk_overmap_gate
-	name = "выход на овермапу"
-	desc = "Откройте карту здесь, чтобы перейти в соседний квадрат."
-	icon = 'icons/obj/machines/computer.dmi'
-	icon_state = "computer"
-	anchored = TRUE
-	density = FALSE
+/obj/effect/landmark/cyberpunk_overmap_city_arrival
+	name = "овермапа · прибытие в город"
+
+/obj/effect/landmark/cyberpunk_overmap_city_arrival/Initialize(mapload)
+	..()
+	GLOB.cyberpunk_overmap_city_arrival = get_turf(src)
+	return INITIALIZE_HINT_QDEL
+
+/datum/cyberpunk_overmap_boundary
 	var/datum/cyberpunk_overmap_sector/sector
-	var/exit_direction
 
-/obj/structure/cyberpunk_overmap_gate/city
-	name = "Брайт Сити · выезд за город"
-
-/obj/structure/cyberpunk_overmap_gate/city/Initialize(mapload)
-	. = ..()
-	GLOB.cyberpunk_overmap_city_gate = src
-
-/obj/structure/cyberpunk_overmap_gate/city/Destroy()
-	if(GLOB.cyberpunk_overmap_city_gate == src)
-		GLOB.cyberpunk_overmap_city_gate = null
-	return ..()
-
-/obj/structure/cyberpunk_overmap_gate/proc/can_access(mob/living/user)
-	var/turf/user_position = get_turf(user)
-	var/turf/gate_position = get_turf(src)
-	return istype(user) && !user.incapacitated && user_position && gate_position && user_position.z == gate_position.z && get_dist(user_position, gate_position) <= 1
-
-/obj/structure/cyberpunk_overmap_gate/Click(location, control, params)
-	var/mob/living/user = usr
-	if(istype(user) && istype(user.loc, /obj/vehicle/sealed/car) && can_access(user))
-		ui_interact(user)
-		return
-	return ..()
-
-/obj/structure/cyberpunk_overmap_gate/attack_hand(mob/living/user, list/modifiers)
-	. = ..()
-	if(!. && can_access(user))
-		ui_interact(user)
-		return TRUE
-
-/obj/structure/cyberpunk_overmap_gate/ui_state(mob/user)
+/datum/cyberpunk_overmap_boundary/ui_state(mob/user)
 	return GLOB.always_state
 
-/obj/structure/cyberpunk_overmap_gate/ui_status(mob/user, datum/ui_state/state)
+/datum/cyberpunk_overmap_boundary/ui_status(mob/user, datum/ui_state/state)
 	return can_access(user) ? ..() : UI_CLOSE
 
-/obj/structure/cyberpunk_overmap_gate/ui_interact(mob/user, datum/tgui/ui)
+/datum/cyberpunk_overmap_boundary/ui_interact(mob/user, datum/tgui/ui)
 	if(!can_access(user))
 		return
 	ui = SStgui.try_update_ui(user, src, ui)
@@ -2373,108 +2549,496 @@ GLOBAL_VAR(cyberpunk_overmap_generating)
 		ui = new(user, src, "CyberpunkOvermap", "Овермапа")
 		ui.open()
 
-/obj/structure/cyberpunk_overmap_gate/ui_data(mob/user)
-	var/current_x = sector?.sector_x || 0
-	var/current_y = sector?.sector_y || 0
+/proc/cyberpunk_overmap_register_city_bounds(list/maps)
+	for(var/datum/parsed_map/map as anything in maps)
+		var/list/bounds = map.bounds
+		if(!bounds || bounds[MAP_MINZ] > bounds[MAP_MAXZ])
+			continue
+		for(var/z_level in bounds[MAP_MINZ] to bounds[MAP_MAXZ])
+			GLOB.cyberpunk_overmap_city_bounds["[z_level]"] = cyberpunk_overmap_playable_bounds(bounds, z_level)
+
+/proc/cyberpunk_overmap_playable_bounds(list/map_bounds, z_level)
+	var/turf/bottom_left = locate(map_bounds[MAP_MINX], map_bounds[MAP_MINY], z_level)
+	var/turf/top_right = locate(map_bounds[MAP_MAXX], map_bounds[MAP_MAXY], z_level)
+	var/list/ground_bounds = list(INFINITY, INFINITY, z_level, 0, 0, z_level)
+	// Many floors have padding or open air outside their built footprint.
+	for(var/turf/tile as anything in block(bottom_left, top_right))
+		if(istype(tile, /turf/open/floor) || istype(tile, /turf/open/misc))
+			ground_bounds[MAP_MINX] = min(ground_bounds[MAP_MINX], tile.x)
+			ground_bounds[MAP_MINY] = min(ground_bounds[MAP_MINY], tile.y)
+			ground_bounds[MAP_MAXX] = max(ground_bounds[MAP_MAXX], tile.x)
+			ground_bounds[MAP_MAXY] = max(ground_bounds[MAP_MAXY], tile.y)
+		CHECK_TICK
+	return ground_bounds[MAP_MAXX] ? ground_bounds : map_bounds
+
+/proc/cyberpunk_overmap_at_map_edge(turf/position, direction, margin = 0)
+	if(!length(GLOB.cyberpunk_overmap_city_bounds) || !position || !direction || (direction & (UP|DOWN)))
+		return FALSE
+	var/datum/cyberpunk_overmap_sector/sector = cyberpunk_overmap_sector_at(position)
+	var/list/bounds = sector ? sector.map_bounds : GLOB.cyberpunk_overmap_city_bounds["[position.z]"]
+	if(!bounds || position.x < bounds[MAP_MINX] || position.x > bounds[MAP_MAXX] || position.y < bounds[MAP_MINY] || position.y > bounds[MAP_MAXY])
+		return FALSE
+	// Pixel-based vehicles extend beyond their turf origin, so they need clearance at the edge.
+	return ((direction & WEST) && position.x <= bounds[MAP_MINX] + margin) 		|| ((direction & EAST) && position.x >= bounds[MAP_MAXX] - margin) 		|| ((direction & SOUTH) && position.y <= bounds[MAP_MINY] + margin) 		|| ((direction & NORTH) && position.y >= bounds[MAP_MAXY] - margin)
+
+/proc/cyberpunk_overmap_try_map_edge(mob/living/user, direction, margin = 0)
+	if(!user?.client || user.incapacitated)
+		return FALSE
+	var/turf/position = get_turf(user)
+	if(!cyberpunk_overmap_at_map_edge(position, direction, margin))
+		return FALSE
+	var/datum/cyberpunk_overmap_sector/sector = cyberpunk_overmap_sector_at(position)
+	var/datum/cyberpunk_overmap_boundary/gate
+	if(sector)
+		if(QDELETED(sector.boundary_gate))
+			sector.boundary_gate = new
+			sector.boundary_gate.sector = sector
+		gate = sector.boundary_gate
+	else
+		gate = GLOB.cyberpunk_overmap_city_boundary_gate
+		if(QDELETED(gate))
+			gate = new
+			GLOB.cyberpunk_overmap_city_boundary_gate = gate
+	if(!SStgui.get_open_ui(user, gate))
+		gate.ui_interact(user)
+	return TRUE
+
+/datum/cyberpunk_overmap_boundary/proc/can_access(mob/living/user)
+	if(!istype(user) || user.incapacitated)
+		return FALSE
+	var/turf/position = get_turf(user)
+	if(!position || cyberpunk_overmap_sector_at(position) != sector)
+		return FALSE
+	var/margin = istype(user.loc, /obj/vehicle/sealed/car/cyberpunk) ? 2 : 0
+	return cyberpunk_overmap_at_map_edge(position, NORTH|SOUTH|EAST|WEST, margin)
+
+/proc/cyberpunk_overmap_elevation(x, y)
+	var/static/phase = rand(0, 359)
+	var/bay_offset = (y - 1.65) / 0.71
+	var/shore = -1.15 + 0.92 * sin(y * 35 + 9) + 0.42 * sin(y * 100 - 24) + 1.63 / (1 + bay_offset * bay_offset) + 0.16 * sin(y * 174 + phase)
+	var/mainland = x - shore + 0.16 * sin(x * 87 + y * 61 + phase) + 0.07 * sin(x * 149 - y * 123)
+	var/island_x = x + 2.95
+	var/island_y = (y + 1.85) * 1.34
+	var/island = 0.81 - sqrt(island_x * island_x + island_y * island_y) + 0.07 * sin(x * 134 - y * 92 + phase)
+	var/coast_distance = max(mainland, island)
+	if(coast_distance <= 0)
+		return -clamp(round(-coast_distance * (82 + 13 * cos(y * 22 + 10))), 1, 650)
+
+	var/hills = 680 + 320 * sin(x * 22 + y * 15 + phase) + 210 * cos(y * 40 - x * 18 - phase) + 130 * sin(x * 67 + y * 49 + phase) + 95 * cos(y * 109 - x * 59)
+	return max(1, round(clamp(coast_distance / 2.35, 0, 1) * max(180, hills) + min(215, 48 * coast_distance)))
+
+/proc/cyberpunk_overmap_land_edge(x, y, direction)
+	var/delta_x = (direction == EAST) - (direction == WEST)
+	var/delta_y = (direction == NORTH) - (direction == SOUTH)
+	for(var/sample in 0 to 16)
+		if(cyberpunk_overmap_elevation(x + delta_x * sample / 16, y + delta_y * sample / 16) <= 16)
+			return FALSE
+	return TRUE
+
+/proc/cyberpunk_overmap_medium(x, y, elevation)
+	if(elevation <= 0)
+		return "sea"
+	for(var/y_offset in list(-0.5, 0, 0.5))
+		for(var/x_offset in list(-0.5, 0, 0.5))
+			if(cyberpunk_overmap_elevation(x + x_offset, y + y_offset) <= 0)
+				return "coast"
+	return "land"
+
+/proc/cyberpunk_overmap_build_land_routes(current_x, current_y)
+	var/list/start = list("x" = current_x, "y" = current_y, "steps" = 0)
+	var/list/queue = list(start)
+	var/list/routes = list("[current_x],[current_y]" = start)
+	for(var/index = 1, index <= length(queue), index++)
+		var/list/node = queue[index]
+		var/x = node["x"]
+		var/y = node["y"]
+		for(var/direction in GLOB.cardinals)
+			var/other_x = x + (direction == EAST) - (direction == WEST)
+			var/other_y = y + (direction == NORTH) - (direction == SOUTH)
+			var/key = "[other_x],[other_y]"
+			if(routes[key] || abs(other_x - current_x) > CYBERPUNK_OVERMAP_RADIUS || abs(other_y - current_y) > CYBERPUNK_OVERMAP_RADIUS)
+				continue
+			if(!cyberpunk_overmap_land_edge(x, y, direction))
+				continue
+			var/list/neighbor = list(
+				"x" = other_x,
+				"y" = other_y,
+				"steps" = node["steps"] + 1,
+				"parentX" = x,
+				"parentY" = y,
+				"approach" = turn(direction, 180),
+			)
+			routes[key] = neighbor
+			queue += list(neighbor)
+	return routes
+
+/proc/cyberpunk_overmap_terrain(elevation)
+	if(elevation >= 1120)
+		return 1
+	if(elevation >= 640)
+		return 2
+	return 3
+
+/proc/cyberpunk_overmap_sector_name(x, y, elevation, medium)
+	if(!x && !y)
+		return "Брайт Сити"
+	switch(medium)
+		if("sea")
+			return "Открытое море"
+		if("coast")
+			return "Побережье"
+	switch(cyberpunk_overmap_terrain(elevation))
+		if(1)
+			return "Каменистая пустошь"
+		if(2)
+			return "Промышленное плато"
+		if(3)
+			return "Заросшая низина"
+
+/proc/cyberpunk_overmap_relief(current_x, current_y)
+	var/resolution = (2 * CYBERPUNK_OVERMAP_RADIUS + 1) * 4 + 1
+	var/list/elevations = list()
+	for(var/row in 0 to resolution - 1)
+		for(var/column in 0 to resolution - 1)
+			elevations += cyberpunk_overmap_elevation(current_x - CYBERPUNK_OVERMAP_RADIUS - 0.5 + column / 4, current_y + CYBERPUNK_OVERMAP_RADIUS + 0.5 - row / 4)
+	return list("elevations" = elevations, "reliefSize" = resolution, "gridSize" = 2 * CYBERPUNK_OVERMAP_RADIUS + 1)
+
+/proc/cyberpunk_overmap_map_data(current_x, current_y, pace, transport, list/routes)
 	var/list/cells = list()
-	for(var/y_pos in current_y + 3 to current_y - 3 step -1)
-		for(var/x_pos in current_x - 3 to current_x + 3)
+	for(var/y_pos in current_y + CYBERPUNK_OVERMAP_RADIUS to current_y - CYBERPUNK_OVERMAP_RADIUS step -1)
+		for(var/x_pos in current_x - CYBERPUNK_OVERMAP_RADIUS to current_x + CYBERPUNK_OVERMAP_RADIUS)
 			var/datum/cyberpunk_overmap_sector/known = GLOB.cyberpunk_overmap_sectors["[x_pos],[y_pos]"]
 			var/list/marks = list()
 			for(var/obj/structure/cyberpunk_overmap_poi/point as anything in known?.pois)
 				if(!QDELETED(point) && !QDELETED(point.beacon))
 					marks += point.name
-			var/is_city = !x_pos && !y_pos
-			var/direction
-			if(abs(x_pos - current_x) + abs(y_pos - current_y) == 1)
-				if(x_pos > current_x)
-					direction = EAST
-				else if(x_pos < current_x)
-					direction = WEST
-				else
-					direction = y_pos > current_y ? NORTH : SOUTH
+			var/elevation = cyberpunk_overmap_elevation(x_pos, y_pos)
+			var/medium = cyberpunk_overmap_medium(x_pos, y_pos, elevation)
+			var/list/route = routes["[x_pos],[y_pos]"]
 			cells += list(list(
-				"x" = x_pos, "y" = y_pos, "city" = is_city, "visited" = !!known?.ready,
-				"current" = x_pos == current_x && y_pos == current_y,
-				"name" = is_city ? "Брайт Сити" : known?.name,
-				"marks" = marks, "direction" = (direction && (!exit_direction || direction == exit_direction)) ? direction : null,
+				"x" = x_pos,
+				"y" = y_pos,
+				"city" = !x_pos && !y_pos,
+				"visited" = !!known?.ready,
+				"name" = cyberpunk_overmap_sector_name(x_pos, y_pos, elevation, medium),
+				"marks" = marks,
+				"elevation" = elevation,
+				"medium" = medium,
+				"reachable" = !!route,
+				"steps" = route?["steps"],
+				"parentX" = route?["parentX"],
+				"parentY" = route?["parentY"],
+				"seconds" = route ? round(route["steps"] * pace / (1 SECONDS), 0.1) : null,
 			))
-	return list("cells" = cells, "mode" = istype(user.loc, /obj/vehicle/sealed/car) ? "На машине" : "Пешком")
+	return list(
+		"cells" = cells,
+		"origin" = list("x" = current_x, "y" = current_y),
+		"transport" = transport,
+		"rate" = round(1 MINUTES / pace, 0.1),
+	)
 
-/obj/structure/cyberpunk_overmap_gate/ui_act(action, list/params, datum/tgui/ui)
+/proc/cyberpunk_overmap_travel_pace(mob/living/user, obj/vehicle/sealed/car/carrier)
+	if(!carrier)
+		return 12 SECONDS
+	var/obj/vehicle/sealed/car/cyberpunk/city_car = carrier
+	if(!istype(city_car))
+		return clamp(5 SECONDS * max(1, carrier.vehicle_move_delay), 4 SECONDS, 12 SECONDS)
+	var/nominal_pace = istype(city_car, /obj/vehicle/sealed/car/cyberpunk/cargo_truck) ? 8 SECONDS : 5 SECONDS
+	var/speed = city_car.base_max_speed / 180 * city_car.get_vehicle_stat_multiplier("speed") * user.get_cyberpunk_driving_speed_multiplier()
+	return round(clamp(nominal_pace / max(0.25, speed), 3 SECONDS, 24 SECONDS))
+
+/datum/cyberpunk_overmap_boundary/proc/get_land_routes()
+	if(sector)
+		if(!sector.land_routes)
+			sector.land_routes = cyberpunk_overmap_build_land_routes(sector.sector_x, sector.sector_y)
+		return sector.land_routes
+	if(!GLOB.cyberpunk_overmap_city_routes)
+		GLOB.cyberpunk_overmap_city_routes = cyberpunk_overmap_build_land_routes(0, 0)
+	return GLOB.cyberpunk_overmap_city_routes
+
+/datum/cyberpunk_overmap_boundary/ui_static_data(mob/user)
+	return cyberpunk_overmap_relief(sector?.sector_x || 0, sector?.sector_y || 0)
+
+/datum/cyberpunk_overmap_boundary/ui_data(mob/user)
+	var/mob/living/traveller = user
+	var/obj/vehicle/sealed/car/carrier = traveller.loc
+	if(!istype(carrier))
+		carrier = null
+	var/list/data = cyberpunk_overmap_map_data(sector?.sector_x || 0, sector?.sector_y || 0, cyberpunk_overmap_travel_pace(traveller, carrier), carrier ? carrier.name : "Пешком", get_land_routes())
+	data["canTravel"] = carrier ? (carrier.is_driver(traveller) && carrier.canmove) : (isturf(traveller.loc) && !traveller.buckled)
+	return data
+
+/datum/cyberpunk_overmap_boundary/ui_act(action, list/params, datum/tgui/ui)
 	. = ..()
 	if(. || action != "travel")
 		return
 	var/mob/living/user = ui.user
-	var/direction = text2num(params["direction"])
-	if(!can_access(user) || !(direction in GLOB.cardinals) || (exit_direction && direction != exit_direction))
+	var/target_x = text2num(params["x"])
+	var/target_y = text2num(params["y"])
+	var/current_x = sector?.sector_x || 0
+	var/current_y = sector?.sector_y || 0
+	if(!can_access(user) || !isnum(target_x) || !isnum(target_y) || target_x != round(target_x) || target_y != round(target_y))
 		return FALSE
-	var/obj/vehicle/sealed/car/carrier = user.loc
-	if(istype(carrier))
-		if(!carrier.is_driver(user) || !carrier.canmove)
-			to_chat(user, span_warning("Начать поездку может водитель исправной машины."))
-			return TRUE
-	else
-		carrier = null
-		if(!isturf(user.loc) || user.buckled)
-			return FALSE
-	var/turf/departure = get_turf(user)
-	var/duration = 12 SECONDS
-	if(carrier)
-		duration = istype(carrier, /obj/vehicle/sealed/car/cyberpunk/cargo_truck) ? 8 SECONDS : 5 SECONDS
-	if(!do_after(user, duration, target = src, interaction_key = "cyberpunk_overmap_travel"))
+	if(target_x == current_x && target_y == current_y)
+		return FALSE
+	var/list/routes = get_land_routes()
+	var/list/route = routes["[target_x],[target_y]"]
+	if(!route)
+		to_chat(user, span_warning("К этой точке нет сухопутного маршрута."))
 		return TRUE
-	if(can_access(user) && get_turf(user) == departure && (!carrier || (user.loc == carrier && carrier.is_driver(user) && carrier.canmove)))
-		travel(user, carrier, direction, departure)
+
+	var/obj/vehicle/sealed/car/carrier = user.loc
+	if(!istype(carrier))
+		carrier = null
+	if(carrier)
+		var/obj/vehicle/sealed/car/cyberpunk/city_car = carrier
+		if(!carrier.is_driver(user) || !carrier.canmove || (istype(city_car) && city_car.fuel <= 0))
+			to_chat(user, span_warning("Для поездки нужен водитель и исправная заправленная машина."))
+			return TRUE
+	else if(!isturf(user.loc) || user.buckled)
+		to_chat(user, span_warning("Чтобы отправиться пешком, нужно стоять на земле и отстегнуться."))
+		return TRUE
+
+	var/atom/movable/traveller = carrier || user
+	var/trip_id = REF(traveller)
+	if(GLOB.cyberpunk_overmap_journeys[trip_id])
+		return TRUE
+	var/datum/cyberpunk_overmap_journey/journey = new
+	GLOB.cyberpunk_overmap_journeys[trip_id] = journey
+	journey.traveller_id = trip_id
+	journey.origin_x = current_x
+	journey.origin_y = current_y
+	journey.goal_x = target_x
+	journey.goal_y = target_y
+	journey.land_routes = routes
+	journey.steps = route["steps"]
+	journey.approach = route["approach"]
+	journey.arrow_mode = params["mode"] == "arrows"
+	if(!journey.begin(src, user, traveller, carrier))
+		qdel(journey)
 	return TRUE
 
-/obj/structure/cyberpunk_overmap_gate/proc/travel(mob/living/user, obj/vehicle/sealed/car/carrier, direction, turf/departure)
-	var/target_x = (sector?.sector_x || 0) + (direction == EAST) - (direction == WEST)
-	var/target_y = (sector?.sector_y || 0) + (direction == NORTH) - (direction == SOUTH)
-	var/obj/structure/cyberpunk_overmap_gate/arrival
-	if(!target_x && !target_y)
-		arrival = GLOB.cyberpunk_overmap_city_gate
-	else
-		var/key = "[target_x],[target_y]"
-		var/datum/cyberpunk_overmap_sector/destination = GLOB.cyberpunk_overmap_sectors[key]
-		if(!destination)
-			if(GLOB.cyberpunk_overmap_generating)
-				to_chat(user, span_notice("Подготавливается другой сектор. Попробуйте снова."))
-				return
-			destination = new(target_x, target_y)
-			GLOB.cyberpunk_overmap_sectors[key] = destination
-			GLOB.cyberpunk_overmap_generating = TRUE
-			var/generated = destination.generate()
-			GLOB.cyberpunk_overmap_generating = FALSE
-			if(!generated)
-				GLOB.cyberpunk_overmap_sectors -= key
-				qdel(destination)
-				to_chat(user, span_warning("Сектор не удалось подготовить."))
-				return
-		if(!destination.ready)
-			to_chat(user, span_notice("Сектор подготавливается. Попробуйте снова."))
-			return
-		arrival = destination.gates["[turn(direction, 180)]"]
-	if(!can_access(user) || get_turf(user) != departure || (carrier && (user.loc != carrier || !carrier.is_driver(user) || !carrier.canmove)) || (!carrier && (!isturf(user.loc) || user.buckled)))
-		return
-	var/turf/arrival_center = get_turf(arrival)
-	if(!arrival_center)
-		to_chat(user, span_warning("Место остановки недоступно."))
-		return
-	for(var/turf/landing in range(1, arrival_center))
-		if(landing == arrival_center || landing.density || !istype(landing, /turf/open/floor/asphalt))
-			continue
-		var/clear = TRUE
-		for(var/atom/movable/obstacle in landing)
-			if(obstacle.density || ismob(obstacle))
-				clear = FALSE
-				break
-		if(!clear)
-			continue
-		var/atom/movable/traveller = carrier || user
-		if(traveller.forceMove(landing))
-			to_chat(user, span_notice("Вы прибыли: [arrival.sector?.name || "Брайт Сити"]."))
-			return
-	to_chat(user, span_warning("Площадка остановки занята или недоступна."))
+/area/cyberpunk/overmap_transit
+	name = "Комната перехода"
+	requires_power = FALSE
+	default_gravity = STANDARD_GRAVITY
+	static_lighting = FALSE
+	base_lighting_alpha = 255
 
+/obj/structure/cyberpunk_overmap_transit_console
+	name = "навигационный экран"
+	desc = "Показывает маршрут, скорость и остаток времени в пути."
+	icon = 'icons/obj/machines/computer.dmi'
+	icon_state = "computer"
+	anchored = TRUE
+	density = FALSE
+	var/datum/weakref/journey_ref
+
+/obj/structure/cyberpunk_overmap_transit_console/ui_interact(mob/user, datum/tgui/ui)
+	var/datum/cyberpunk_overmap_journey/journey = journey_ref?.resolve()
+	journey?.ui_interact(user)
+
+/datum/cyberpunk_overmap_journey
+	var/traveller_id
+	var/datum/weakref/carrier_ref
+	var/datum/weakref/console_ref
+	var/datum/weakref/destination_ref
+	var/turf/departure
+	var/datum/turf_reservation/reservation
+	var/list/turf/room_floors
+	var/origin_x
+	var/origin_y
+	var/goal_x
+	var/goal_y
+	var/list/land_routes
+	var/steps
+	var/approach
+	var/pace
+	var/transport
+	var/arrival_at
+	var/duration
+	var/arrow_mode = FALSE
+	var/wait_reason
+	var/returning = FALSE
+	var/landing_blocked_since
+
+/datum/cyberpunk_overmap_journey/Destroy()
+	SStgui.close_uis(src)
+	var/obj/vehicle/sealed/car/carrier = carrier_ref?.resolve()
+	if(carrier)
+		carrier.canmove = TRUE
+	GLOB.cyberpunk_overmap_journeys -= traveller_id
+	QDEL_NULL(reservation)
+	room_floors = null
+	land_routes = null
+	departure = null
+	carrier_ref = null
+	console_ref = null
+	destination_ref = null
+	return ..()
+
+/datum/cyberpunk_overmap_journey/proc/begin(datum/cyberpunk_overmap_boundary/gate, mob/living/user, atom/movable/traveller, obj/vehicle/sealed/car/carrier)
+	departure = get_turf(traveller)
+	pace = cyberpunk_overmap_travel_pace(user, carrier)
+	transport = carrier ? carrier.name : "Пешком"
+	duration = steps * pace
+	// The outer wall tiles enclose a 3×3 usable interior.
+	reservation = SSmapping.request_turf_block_reservation(5, 5)
+	if(!reservation)
+		to_chat(user, span_warning("Комната перехода пока недоступна."))
+		return FALSE
+	var/can_depart = carrier ? (user.loc == carrier && carrier.is_driver(user) && carrier.canmove) : (isturf(user.loc) && !user.buckled)
+	if(QDELETED(traveller) || !gate.can_access(user) || get_turf(traveller) != departure || !can_depart)
+		to_chat(user, span_warning("Отправление отменено: условия поездки изменились."))
+		return FALSE
+
+	var/area/transit = GLOB.areas_by_type[/area/cyberpunk/overmap_transit] || new /area/cyberpunk/overmap_transit
+	var/turf/origin = reservation.bottom_left_turfs[1]
+	room_floors = list()
+	for(var/turf/tile as anything in block(origin, reservation.top_right_turfs[1]))
+		tile.change_area(get_area(tile), transit)
+		var/wall = tile.x == origin.x || tile.x == origin.x + 4 || tile.y == origin.y || tile.y == origin.y + 4
+		var/turf_type = wall ? /turf/closed/indestructible/riveted : /turf/open/floor/iron/dark
+		var/turf/built_tile = tile.ChangeTurf(turf_type, turf_type)
+		if(!wall)
+			room_floors += built_tile
+	var/turf/center = locate(origin.x + 2, origin.y + 2, origin.z)
+	var/obj/structure/cyberpunk_overmap_transit_console/console = new(locate(origin.x + 1, origin.y + 3, origin.z))
+	console.journey_ref = WEAKREF(src)
+	console_ref = WEAKREF(console)
+
+	if(!traveller.forceMove(center))
+		to_chat(user, span_warning("Не удалось переместиться в комнату перехода."))
+		return FALSE
+	if(!origin_x && !origin_y && !GLOB.cyberpunk_overmap_city_edge_landing)
+		GLOB.cyberpunk_overmap_city_edge_landing = departure
+	if(carrier)
+		carrier_ref = WEAKREF(carrier)
+		carrier.canmove = FALSE
+		var/obj/vehicle/sealed/car/cyberpunk/city_car = carrier
+		if(istype(city_car))
+			city_car.clear_control_vector()
+			city_car.cy_set_velocity_from_dir(city_car.dir, 0)
+
+	arrival_at = world.time + duration
+	if(goal_x || goal_y)
+		var/datum/cyberpunk_overmap_sector/destination = cyberpunk_overmap_request_sector(goal_x, goal_y)
+		destination_ref = WEAKREF(destination)
+	addtimer(CALLBACK(src, PROC_REF(try_arrive)), duration)
+	if(carrier)
+		for(var/mob/living/passenger in carrier)
+			ui_interact(passenger)
+	else
+		ui_interact(user)
+	return TRUE
+
+/datum/cyberpunk_overmap_journey/proc/in_transit(mob/user)
+	return isliving(user) && (get_turf(user) in room_floors)
+
+/datum/cyberpunk_overmap_journey/ui_state(mob/user)
+	return GLOB.always_state
+
+/datum/cyberpunk_overmap_journey/ui_status(mob/user, datum/ui_state/state)
+	return in_transit(user) ? ..() : UI_CLOSE
+
+/datum/cyberpunk_overmap_journey/ui_interact(mob/user, datum/tgui/ui)
+	if(!in_transit(user) || !user.client)
+		return
+	ui = SStgui.try_update_ui(user, src, ui)
+	if(!ui)
+		ui = new(user, src, "CyberpunkOvermap", "Овермапа")
+		ui.open()
+
+/datum/cyberpunk_overmap_journey/ui_static_data(mob/user)
+	return cyberpunk_overmap_relief(origin_x, origin_y)
+
+/datum/cyberpunk_overmap_journey/ui_data(mob/user)
+	var/list/data = cyberpunk_overmap_map_data(origin_x, origin_y, pace, transport, land_routes)
+	data["journey"] = list(
+		"x" = goal_x,
+		"y" = goal_y,
+		"remaining" = max(0, arrival_at - world.time) / (1 SECONDS),
+		"duration" = duration / (1 SECONDS),
+		"reason" = wait_reason,
+		"arrowMode" = arrow_mode,
+	)
+	return data
+
+/datum/cyberpunk_overmap_journey/proc/try_arrive()
+	var/turf/landing
+	if(returning)
+		landing = cyberpunk_overmap_find_landing(departure, road_only = FALSE)
+	else if(!goal_x && !goal_y)
+		landing = cyberpunk_overmap_find_landing(GLOB.cyberpunk_overmap_city_arrival) || cyberpunk_overmap_find_landing(GLOB.cyberpunk_overmap_city_edge_landing, road_only = FALSE)
+	else
+		var/datum/cyberpunk_overmap_sector/destination = destination_ref?.resolve()
+		if(!destination)
+			returning = TRUE
+			retry_arrival("Сектор недоступен. Возвращаемся")
+			return
+		if(!destination.ready)
+			retry_arrival("Подготавливаем сектор")
+			return
+		var/turf/arrival = destination.landing_turfs["[approach]"]
+		if(!arrival)
+			returning = TRUE
+			retry_arrival("Место остановки недоступно. Возвращаемся")
+			return
+		landing = cyberpunk_overmap_find_landing(arrival)
+	if(!landing)
+		landing_blocked_since ||= world.time
+		if(!returning && world.time >= landing_blocked_since + 20 SECONDS)
+			returning = TRUE
+			retry_arrival("Площадка занята. Возвращаемся")
+		else
+			retry_arrival("Площадка остановки занята")
+		return
+	landing_blocked_since = null
+
+	var/obj/vehicle/sealed/car/carrier = carrier_ref?.resolve()
+	var/obj/structure/cyberpunk_overmap_transit_console/console = console_ref?.resolve()
+	if(carrier && (get_turf(carrier) in room_floors))
+		if(!carrier.forceMove(landing))
+			retry_arrival("Машина не может выехать")
+			return
+		carrier.canmove = TRUE
+		var/obj/vehicle/sealed/car/cyberpunk/city_car = carrier
+		if(istype(city_car))
+			city_car.cy_sync_occupant_cameras()
+
+	var/delivered_all = TRUE
+	for(var/turf/floor as anything in room_floors)
+		for(var/atom/movable/occupant in floor.contents.Copy())
+			if(occupant == console || QDELETED(occupant))
+				continue
+			if(!occupant.forceMove(landing))
+				delivered_all = FALSE
+	if(!delivered_all)
+		retry_arrival("Ожидаем выхода из комнаты перехода")
+		return
+	qdel(src)
+
+/datum/cyberpunk_overmap_journey/proc/retry_arrival(reason)
+	wait_reason = reason
+	addtimer(CALLBACK(src, PROC_REF(try_arrive)), 2 SECONDS)
+
+/proc/cyberpunk_overmap_find_landing(turf/center, road_only = TRUE)
+	if(!center)
+		return null
+	for(var/radius in 1 to 2)
+		for(var/turf/landing in range(radius, center))
+			if(landing.density || !(istype(landing, /turf/open/floor) || istype(landing, /turf/open/misc)))
+				continue
+			if(road_only && !istype(landing, /turf/open/floor/asphalt))
+				continue
+			var/clear = TRUE
+			for(var/atom/movable/obstacle in landing)
+				if(obstacle.density || ismob(obstacle))
+					clear = FALSE
+					break
+			if(clear)
+				return landing
+	return null
+
+#undef CYBERPUNK_OVERMAP_RADIUS
 #undef CYBERPUNK_OVERMAP_SIZE

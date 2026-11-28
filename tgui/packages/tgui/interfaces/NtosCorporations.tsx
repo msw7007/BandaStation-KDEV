@@ -1,9 +1,9 @@
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { useState } from 'react';
 import {
+  Box,
   Icon,
   LabeledList,
-  NumberInput,
   Table,
   Tooltip,
 } from 'tgui-core/components';
@@ -32,6 +32,9 @@ type CorporateTechnology = {
   description: string;
   unlocked: BooleanLike;
   canUnlock: BooleanLike;
+  standard?: BooleanLike;
+  exportable?: BooleanLike;
+  openResearch?: BooleanLike;
 };
 
 type CorporateSubsidiary = {
@@ -228,12 +231,14 @@ type ExternalTradeOffer = {
   imports: { key: string; name: string; price: number }[];
   heldExport?: { key: string; name: string; price: number; amount: number };
   personal?: boolean;
+  hasDropSpace: BooleanLike;
 };
 
 export type CorporateInterfaceData = {
   accountName?: string;
   accountBalance: number;
   corporations: Corporation[];
+  dungeonContracts?: boolean;
   selected?: Corporation;
   externalTrade?: ExternalTradeOffer;
 };
@@ -257,13 +262,15 @@ const contractTypes = [
   ['build', 'Стройка'],
   ['mining', 'Добыча'],
   ['sabotage', 'Саботаж'],
+  ['dungeon', 'Экспедиция в подземелье'],
 ];
 
 export const NtosCorporations = () => {
   const { act, data } = useBackend<CorporateInterfaceData>();
+  const personalMarket = !!data.externalTrade?.personal;
 
   return (
-    <NtosWindow width={980} height={760}>
+    <NtosWindow width={personalMarket ? 680 : 980} height={personalMarket ? 440 : 760}>
       <NtosWindow.Content scrollable className="CyberpunkPanel StyleGuide CorporateInterface">
         <NtosCorporationsContent data={data} act={act} />
       </NtosWindow.Content>
@@ -397,96 +404,124 @@ function ExternalTradeTab(props: {
   balance: number;
   act: (action: string, payload: Record<string, unknown>) => void;
 }) {
-  const { imports, heldExport } = props.offer;
+  const { imports, heldExport, hasDropSpace, personal } = props.offer;
   const [selected, setSelected] = useState('');
   const [buyAmount, setBuyAmount] = useState(1);
   const [sellAmount, setSellAmount] = useState(1);
   const product = imports.find((item) => item.key === selected) ?? imports[0];
-  const available = Math.min(100, heldExport?.amount || 1);
+  const available = Math.min(100, heldExport?.amount ?? 1);
   const quantity = Math.min(sellAmount, available);
+  const buyTotal = buyAmount * (product?.price ?? 0);
+  const buyBlock = !product
+    ? 'Каталог пуст.'
+    : !Number.isInteger(buyAmount) || buyAmount < 1 || buyAmount > 100
+      ? 'Укажи количество от 1 до 100.'
+      : buyTotal > props.balance
+        ? 'На счёте недостаточно средств.'
+        : !hasDropSpace
+          ? 'Освободи место рядом с терминалом.'
+          : '';
 
   return (
-    <div className="CorporateInterface__tabGrid">
-      <MetricPanel title="Закупка">
-        <LabeledList>
-          <LabeledList.Item label="Товар">
+    <div className="CorporateTrade">
+      <div className="CorporateTrade__balance">
+        <span>{personal ? 'Личный счёт' : 'Счёт корпорации'}</span>
+        <strong>{formatCredits(props.balance)}</strong>
+      </div>
+      <div className="CorporateTrade__forms">
+        <section className="CorporateTrade__form">
+          <div className="StyleGuide__blockTitle">Закупка</div>
+          <div className="CorporateTrade__field">
+            <span>Товар</span>
             <CorporateDropdown
               options={imports.map(({ key, name }) => ({
                 value: key,
                 displayText: name,
               }))}
               selected={product?.key ?? ''}
-              displayText={product?.name ?? ''}
+              displayText={product?.name ?? 'Нет товаров'}
               onSelected={setSelected}
             />
-          </LabeledList.Item>
-          <LabeledList.Item label="Количество">
-            <NumberInput
-              value={buyAmount}
-              minValue={1}
-              maxValue={100}
+          </div>
+          <label className="CorporateTrade__field">
+            <span>Количество</span>
+            <input
+              type="number"
+              min={1}
+              max={100}
               step={1}
-              onChange={setBuyAmount}
+              value={buyAmount || ''}
+              onChange={(event) => setBuyAmount(Number(event.currentTarget.value))}
             />
-          </LabeledList.Item>
-        </LabeledList>
-        <button
-          type="button"
-          className="StyleGuide__button"
-          disabled={
-            !product ||
-            !Number.isInteger(buyAmount) ||
-            buyAmount * product.price > props.balance
-          }
-          onClick={() =>
-            product &&
-            props.act('external_import', {
-              item: product.key,
-              quantity: buyAmount,
-              price: product.price,
-            })
-          }
-        >
-          Заказать за {formatCredits(buyAmount * (product?.price ?? 0))}
-        </button>
-        <p>Ящик с товаром прибудет к этому терминалу.</p>
-      </MetricPanel>
-      <MetricPanel title="Продажа">
-        {heldExport ? (
-          <>
-            <LabeledList>
-              <LabeledList.Item label="Товар в руке">
-                {heldExport.name}
-              </LabeledList.Item>
-              <LabeledList.Item label="Количество">
-                <NumberInput
-                  value={quantity}
-                  minValue={1}
-                  maxValue={available}
+          </label>
+          {!!product && (
+            <div className="CorporateTrade__field">
+              <span>За единицу</span>
+              <strong>{formatCredits(product.price)}</strong>
+            </div>
+          )}
+          <button
+            type="button"
+            className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
+            disabled={!!buyBlock}
+            onClick={() =>
+              product &&
+              props.act('external_import', {
+                item: product.key,
+                quantity: buyAmount,
+                price: product.price,
+              })
+            }
+          >
+            Заказать за {formatCredits(buyTotal)}
+          </button>
+          <p>
+            {buyBlock || 'Ящик с товаром прибудет к этому терминалу.'}
+          </p>
+        </section>
+        <section className="CorporateTrade__form">
+          <div className="StyleGuide__blockTitle">Продажа</div>
+          {heldExport ? (
+            <>
+              <div className="CorporateTrade__field">
+                <span>Товар в руке</span>
+                <strong>{heldExport.name}</strong>
+              </div>
+              <label className="CorporateTrade__field">
+                <span>Количество</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={available}
                   step={1}
-                  onChange={setSellAmount}
+                  value={quantity || ''}
+                  onChange={(event) => setSellAmount(Number(event.currentTarget.value))}
                 />
-              </LabeledList.Item>
-            </LabeledList>
-            <button
-              type="button"
-              className="StyleGuide__button"
-              disabled={!Number.isInteger(quantity) || !heldExport.price}
-              onClick={() =>
-                props.act('external_export', {
-                  item: heldExport.key,
-                  quantity,
-                  price: heldExport.price,
-                })
-              }
-            >
-              Продать за {formatCredits(quantity * heldExport.price)}
-            </button>
-          </>
-        ) : (
-          <p>Возьми в активную руку товар из каталога.</p>
-        )}
-      </MetricPanel>
+              </label>
+              <div className="CorporateTrade__field">
+                <span>За единицу</span>
+                <strong>{formatCredits(heldExport.price)}</strong>
+              </div>
+              <button
+                type="button"
+                className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
+                disabled={!Number.isInteger(quantity) || quantity < 1 || !heldExport.price}
+                onClick={() =>
+                  props.act('external_export', {
+                    item: heldExport.key,
+                    quantity,
+                    price: heldExport.price,
+                  })
+                }
+              >
+                Продать за {formatCredits(quantity * heldExport.price)}
+              </button>
+            </>
+          ) : (
+            <p>Возьми в активную руку товар из каталога.</p>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
@@ -663,7 +698,7 @@ function GovernmentStateTab(props: { corporation: Corporation }) {
             {council?.emergencyActive ? 'active' : 'inactive'}
           </LabeledList.Item>
           <LabeledList.Item label="Votes">
-            {council?.yesVotes || 0} / {council?.requiredVotes || 4}
+            {council?.yesVotes ?? 0} / {council?.requiredVotes ?? '—'}
           </LabeledList.Item>
           <LabeledList.Item label="Directive">
             {council?.directive || '-'}
@@ -675,11 +710,15 @@ function GovernmentStateTab(props: { corporation: Corporation }) {
             </LabeledList.Item>
           )}
         </LabeledList>
+        <Box color="label" mt={1}>
+          Голосуйте у терминала правительства с личным чипом совета в активной
+          руке.
+        </Box>
         <div className="CorporateInterface__actions">
           <button
             type="button"
             className="StyleGuide__cutButton StyleGuide__cutButton--red-dark"
-            disabled={!corporation.canCouncilVote}
+            disabled={!corporation.canCouncilVote || !!council?.emergencyActive}
             onClick={() =>
               act('government_emergency_vote', {
                 corporation_id: corporation.id,
@@ -693,7 +732,7 @@ function GovernmentStateTab(props: { corporation: Corporation }) {
           <button
             type="button"
             className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
-            disabled={!corporation.canCouncilVote}
+            disabled={!corporation.canCouncilVote || !!council?.emergencyActive}
             onClick={() =>
               act('government_emergency_vote', {
                 corporation_id: corporation.id,
@@ -1381,18 +1420,37 @@ function ResearchTab(props: {
   );
 }
 
-function CorporateTechnologyWeb(props: {
-  corporation: Corporation;
+export type CorporateResearch = Pick<
+  Corporation,
+  | 'id'
+  | 'name'
+  | 'canManage'
+  | 'researchPoints'
+  | 'technologies'
+  | 'foreignTechBonus'
+  | 'stolenTechnologies'
+  | 'stolenProgress'
+>;
+
+export function CorporateTechnologyWeb(props: {
+  corporation: CorporateResearch;
   activeView: string;
   setActiveView: (value: string) => void;
+  diskTransfer?: {
+    canWrite: boolean;
+    download: (technologyId: string) => void;
+  };
 }) {
   const { act } = useBackend<CorporateInterfaceData>();
-  const { corporation, activeView, setActiveView } = props;
+  const { corporation, activeView, setActiveView, diskTransfer } = props;
   const technologies = corporation.technologies || [];
   const technologyById = Object.fromEntries(
     technologies.map((technology) => [technology.id, technology]),
   );
   const visibleTechnologies = technologies.filter((technology) => {
+    if (activeView === 'exportable') {
+      return !!technology.exportable;
+    }
     const prereqDone = (technology.prereqIds || []).every(
       (id) => !!technologyById[id]?.unlocked,
     );
@@ -1419,6 +1477,7 @@ function CorporateTechnologyWeb(props: {
             ['available', 'Доступно'],
             ['researched', 'Изучено'],
             ['future', 'Будущее'],
+            ...(diskTransfer ? [['exportable', 'Для записи']] : []),
           ].map(([id, label]) => (
             <button
               key={id}
@@ -1444,6 +1503,7 @@ function CorporateTechnologyWeb(props: {
               corporation={corporation}
               technology={technology}
               technologyById={technologyById}
+              diskTransfer={diskTransfer}
               onResearch={() =>
                 act('unlock_technology', {
                   corporation_id: corporation.id,
@@ -1459,12 +1519,17 @@ function CorporateTechnologyWeb(props: {
 }
 
 function CorporateTechnologyNode(props: {
-  corporation: Corporation;
+  corporation: CorporateResearch;
   technology: CorporateTechnology;
   technologyById: Record<string, CorporateTechnology>;
   onResearch: () => void;
+  diskTransfer?: {
+    canWrite: boolean;
+    download: (technologyId: string) => void;
+  };
 }) {
-  const { corporation, technology, technologyById, onResearch } = props;
+  const { corporation, technology, technologyById, onResearch, diskTransfer } =
+    props;
   const prereqs = (technology.prereqIds || [])
     .map((id) => technologyById[id]?.name || id)
     .join(', ');
@@ -1505,6 +1570,10 @@ function CorporateTechnologyNode(props: {
           </Tooltip>
           <div className="CorporateInterface__techNodeMeta">
             <span>Данные: {technology.dataType || 'общие'}</span>
+            {!!technology.standard && <span>Стартовый стандарт</span>}
+            {!!technology.openResearch && (
+              <span>Может изучить любая корпорация</span>
+            )}
             {!!technology.discount && <span>Скидка: {technology.discount} RP</span>}
             {!!prereqs && <span>Требует: {prereqs}</span>}
           </div>
@@ -1518,6 +1587,17 @@ function CorporateTechnologyNode(props: {
           </div>
         </div>
       </div>
+      {diskTransfer && !!technology.exportable ? (
+        <button
+          type="button"
+          disabled={!diskTransfer.canWrite}
+          className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
+          onClick={() => diskTransfer.download(technology.id)}
+        >
+          <Icon name="floppy-disk" />
+          <span>Скачать данные на диск</span>
+        </button>
+      ) : (
       <Tooltip content={unlocks || 'Прямых открытий нет'} position="bottom">
         <button
           type="button"
@@ -1529,11 +1609,12 @@ function CorporateTechnologyNode(props: {
           <span>{technology.unlocked ? 'Готово' : 'Изучить'}</span>
         </button>
       </Tooltip>
+      )}
     </div>
   );
 }
 
-function ForeignTechnologyPanel(props: { corporation: Corporation }) {
+export function ForeignTechnologyPanel(props: { corporation: CorporateResearch }) {
   const { act } = useBackend<CorporateInterfaceData>();
   const { corporation } = props;
 
@@ -1633,15 +1714,18 @@ function EdictsTab(props: { corporation: Corporation }) {
 }
 
 function ContractsTab(props: { corporation: Corporation }) {
-  const { act } = useBackend<CorporateInterfaceData>();
+  const { act, data } = useBackend<CorporateInterfaceData>();
   const { corporation } = props;
+  const availableTypes = contractTypes.filter(
+    ([type]) => type !== 'dungeon' || data.dungeonContracts,
+  );
 
   return (
     <div className="CorporateInterface__tabGrid">
       <div className="StyleGuide__blockShell CorporateInterface__wide">
         <div className="StyleGuide__blockTitle">Корпоративные контракты</div>
         <div className="CorporateInterface__actions">
-          {contractTypes.map(([type, label]) => (
+          {availableTypes.map(([type, label]) => (
             <button
               key={type}
               type="button"

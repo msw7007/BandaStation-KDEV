@@ -87,7 +87,9 @@
 			if("1")
 				if(EMERGENCY_AT_LEAST_DOCKED)
 					return
-				SSshuttle.emergency.request()
+				if(!SSshuttle.emergency?.request())
+					to_chat(usr, span_warning("Вызов эвакуационного шаттла отклонён. Проверьте состояние порта и шаттла."))
+					return
 				log_admin("[key_name(usr)] called the Emergency Shuttle.")
 				message_admins(span_adminnotice("[key_name_admin(usr)] called the Emergency Shuttle to the station."))
 
@@ -100,7 +102,9 @@
 						log_admin("[key_name(usr)] sent the Emergency Shuttle back.")
 						message_admins(span_adminnotice("[key_name_admin(usr)] sent the Emergency Shuttle back."))
 					else
-						SSshuttle.emergency.request()
+						if(!SSshuttle.emergency?.request())
+							to_chat(usr, span_warning("Вызов эвакуационного шаттла отклонён. Проверьте состояние порта и шаттла."))
+							return
 						log_admin("[key_name(usr)] called the Emergency Shuttle.")
 						message_admins(span_adminnotice("[key_name_admin(usr)] called the Emergency Shuttle to the station."))
 

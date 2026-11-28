@@ -214,7 +214,7 @@
 			button.cp13_set_art(CP13_HUD_GLYPHS, "sleep")
 			button.maptext_width = 16
 			button.maptext_height = 16
-		if(HUD_MOB_MOVE_INTENT, HUD_MOB_REST)
+		if(HUD_MOB_MOVE_INTENT, HUD_MOB_REST, HUD_MOB_CP13_JUMP, HUD_MOB_CP13_STEALTH)
 			button.update_appearance()
 		if(HUD_MOB_MOOD)
 			button.screen_loc = CP13_HUD_MOOD_LOCATION
@@ -235,6 +235,8 @@
 	add_screen_object(/atom/movable/screen/drop/cp13, HUD_MOB_DROP, HUD_GROUP_STATIC)
 	remove_screen_object(HUD_MOB_PULL, update = FALSE)
 	add_screen_object(/atom/movable/screen/cp13_emotes, "cp13_emotes", HUD_GROUP_STATIC)
+	add_screen_object(/atom/movable/screen/cp13_jump, HUD_MOB_CP13_JUMP, HUD_GROUP_HOTKEYS)
+	add_screen_object(/atom/movable/screen/cp13_stealth, HUD_MOB_CP13_STEALTH, HUD_GROUP_HOTKEYS)
 	add_screen_object(/atom/movable/screen/cp13_underwear, "cp13_underwear", HUD_GROUP_TOGGLEABLE_INVENTORY)
 	add_screen_object(/atom/movable/screen/cp13_accessories, "cp13_accessories", HUD_GROUP_TOGGLEABLE_INVENTORY)
 	remove_screen_object(HUD_MOB_STAMINA, update = FALSE)
@@ -504,7 +506,9 @@
 	var/list/positions = list(
 		HUD_MOB_REST = "WEST+1:6,SOUTH:21",
 		HUD_MOB_MOVE_INTENT = "WEST+1:6,SOUTH:5",
-		HUD_MOB_FLOOR_CHANGER = "WEST+2:6,SOUTH:5",
+		HUD_MOB_CP13_JUMP = "WEST+2:6,SOUTH:21",
+		HUD_MOB_CP13_STEALTH = "WEST+2:6,SOUTH:5",
+		HUD_MOB_FLOOR_CHANGER = "WEST+3:6,SOUTH:5",
 		HUD_MOB_THROW = "CENTER-1:16,SOUTH+1:5",
 		HUD_MOB_SWAPHAND_2 = "CENTER-1:0,SOUTH+1:5",
 		HUD_MOB_INTENTS = "CENTER:0,SOUTH+1:5",
@@ -983,6 +987,60 @@
 	var/body = owner.get_organ_slot(ORGAN_SLOT_EXTERNAL_TAIL) ? "anthro" : "human"
 	cp13_set_art(CP13_HUD_MOVEMENT, "rest_[body]", CP13_HUD_FRAME_WIDE, owner.resting ? "active" : "idle")
 
+/atom/movable/screen/cp13_jump
+	name = "Режим прыжка (СКМ)"
+	mouse_over_pointer = MOUSE_HAND_POINTER
+	/// The next unmodified middle click on the map consumes this mode.
+	var/armed = FALSE
+
+/atom/movable/screen/cp13_jump/Click(location, control, params)
+	if(usr != get_mob() || !LAZYACCESS(params2list(params), LEFT_CLICK))
+		return
+	set_armed(!armed)
+
+/atom/movable/screen/cp13_jump/proc/set_armed(new_armed)
+	armed = new_armed
+	update_appearance(UPDATE_ICON_STATE)
+
+/atom/movable/screen/cp13_jump/update_icon_state()
+	. = ..()
+	cp13_set_art(CP13_HUD_MOVEMENT, "jump", CP13_HUD_FRAME_WIDE, armed ? "active" : "idle")
+
+/atom/movable/screen/cp13_jump/proc/try_aimed_jump(atom/target, list/modifiers)
+	if(!armed)
+		return FALSE
+	set_armed(FALSE)
+
+	var/mob/living/carbon/human/jumper = get_mob()
+	var/turf/clicked_turf = get_turf(target)
+	if(!isturf(jumper?.loc) || !clicked_turf || clicked_turf.z != jumper.z)
+		return TRUE
+
+	var/delta_x = (clicked_turf.x - jumper.x) * ICON_SIZE_X
+	var/delta_y = (clicked_turf.y - jumper.y) * ICON_SIZE_Y
+	if(isturf(target))
+		// A turf's icon coordinates also let the player aim inside their own tile.
+		delta_x += (text2num(LAZYACCESS(modifiers, ICON_X)) || ICON_SIZE_X / 2) - ICON_SIZE_X / 2
+		delta_y += (text2num(LAZYACCESS(modifiers, ICON_Y)) || ICON_SIZE_Y / 2) - ICON_SIZE_Y / 2
+	var/jump_dir = (delta_x || delta_y) ? angle2dir(delta_to_angle(delta_x, delta_y)) : jumper.dir
+	jumper.try_jump_forward(jump_dir = jump_dir)
+	return TRUE
+
+/atom/movable/screen/cp13_stealth
+	name = "Переключить скрытность (Shift+C)"
+	mouse_over_pointer = MOUSE_HAND_POINTER
+
+/atom/movable/screen/cp13_stealth/Click(location, control, params)
+	var/mob/living/owner = get_mob()
+	if(!istype(owner) || usr != owner || !LAZYACCESS(params2list(params), LEFT_CLICK))
+		return
+	owner.toggle_stealth_mode()
+
+/atom/movable/screen/cp13_stealth/update_icon_state()
+	. = ..()
+	var/mob/living/owner = get_mob()
+	cp13_set_art(CP13_HUD_MOVEMENT, "stealth", CP13_HUD_FRAME_WIDE, owner?.stealth_mode ? "active" : "idle")
+
 /atom/movable/screen/cp13_emotes
 	cp13_frame_shape = "square"
 	name = "Emotes"
@@ -1295,7 +1353,7 @@
 				return Fail("Hand [index] lost its glyph after inventory update [update]: [hand.icon], [hand.icon_state]", __FILE__, __LINE__)
 	for(var/key in list(
 		HUD_KEY_HAND_SLOT(1), HUD_KEY_HAND_SLOT(2), HUD_HUMAN_TOGGLE_INVENTORY,
-		HUD_MOB_REST, HUD_MOB_MOVE_INTENT, HUD_MOB_FLOOR_CHANGER,
+		HUD_MOB_REST, HUD_MOB_MOVE_INTENT, HUD_MOB_CP13_JUMP, HUD_MOB_CP13_STEALTH, HUD_MOB_FLOOR_CHANGER,
 		HUD_MOB_SWAPHAND_2, HUD_MOB_THROW, HUD_MOB_DROP, HUD_MOB_RESIST,
 		HUD_MOB_LANGUAGE_MENU, HUD_MOB_CRAFTING_MENU, HUD_MOB_MEMORIES,
 		"cp13_emotes", HUD_MOB_NAVIGATE_MENU, HUD_MOB_AREA_CREATOR,

@@ -12,6 +12,7 @@ import {
 import { SkillTree } from './PreferencesMenu/CharacterSetup/components/SkillTree';
 import { attributeOrder } from './PreferencesMenu/CharacterSetup/helpers';
 import type {
+  CharacterSetupRuntimePerk,
   CharacterSetupRuntimeSkill,
   CharacterSetupSkill,
 } from './PreferencesMenu/types';
@@ -56,7 +57,7 @@ type SkillEntry = {
   can_increase?: BooleanLike;
   can_decrease?: BooleanLike;
   editable?: BooleanLike;
-  runtime_perks?: Record<string, unknown>;
+  runtime_perks?: Record<string, number | CharacterSetupRuntimePerk>;
   disabled_reason?: string;
   weaponDamageBonus?: number;
   weaponCooldownReduction?: number;
@@ -108,6 +109,7 @@ type SkillInterfaceData = {
   canWriteCryptoKey?: BooleanLike;
   cryptoKeyTarget?: string;
   levelPoints: number;
+  hasAllocationDraft: BooleanLike;
   skillPoints: number;
   professionalSkillPoints: number;
   weaponSkillPoints: number;
@@ -119,6 +121,7 @@ type SkillInterfaceData = {
       value: number;
       min: number;
       max: number;
+      effective_value?: number;
       effective_max?: number;
       super_threshold: number;
       editable: BooleanLike;
@@ -129,7 +132,6 @@ type SkillInterfaceData = {
   skillchips: SkillchipEntry[];
   implants: InstalledImplant[];
   implantMetrics?: ImplantMetrics;
-  characterPreviewView?: string;
 };
 
 const implantBodyParts = [
@@ -433,10 +435,7 @@ export const CyberpunkSkillInterface = () => {
       attributeId,
       delta,
     });
-  const convertLevelPoint = () =>
-    act('convert_level_points', {
-      amount: 1,
-    });
+  const convertLevelPoint = () => act('convert_level_points');
 
   return (
     <Window title="Skill Interface" width={1240} height={840}>
@@ -462,27 +461,27 @@ export const CyberpunkSkillInterface = () => {
             <span>Опыт: {Math.round(data.unconvertedExperience || 0)}</span>
             <span>Ключи памяти: {data.memoryKeys || 0}</span>
           </div>
-          <div className="CharacterSetup__topActions">
+          <div className="SkillInterface__topActions">
             <Button
               icon="microchip"
               disabled={!hasNeuralInterface}
               onClick={() => act('install_skillchip')}
             >
-              Чип из руки
+              Установить чип
             </Button>
             <Button
               icon="eject"
               disabled={!hasNeuralInterface || !skillchips.length}
               onClick={() => act('remove_skillchip')}
             >
-              Быстро извлечь
+              Извлечь чип
             </Button>
             <Button
               icon="id-card"
               disabled={!hasNeuralInterface || !data.accessCard}
               onClick={() => act('sync_card')}
             >
-              Синхр. ID
+              Синхронизировать ID
             </Button>
           </div>
           <div className="SkillInterface__generalXp">
@@ -497,6 +496,17 @@ export const CyberpunkSkillInterface = () => {
               <span style={{ width: `${generalExperienceProgress}%` }} />
             </div>
           </div>
+          {!!data.hasAllocationDraft && !!accessGranted && (
+            <div className="SkillInterface__allocationActions">
+              <span>Черновик распределения очков</span>
+              <Button icon="undo" onClick={() => act('reset_allocation')}>
+                Сбросить
+              </Button>
+              <Button icon="check" onClick={() => act('confirm_allocation')}>
+                Подтвердить
+              </Button>
+            </div>
+          )}
         </header>
 
         <main className="CharacterSetup__content">
@@ -515,7 +525,7 @@ export const CyberpunkSkillInterface = () => {
                   disabled={!accessGranted || !data.levelPoints}
                   onClick={convertLevelPoint}
                 >
-                  +2 skill
+                  Обменять на 2 очка навыков
                 </Button>
               </div>
               {attributeOrder.map((attributeId) => {
@@ -546,7 +556,13 @@ export const CyberpunkSkillInterface = () => {
                       min={runtimeAttribute?.min}
                       minusDisabled={spentPhysicalPoints >= attributeValue}
                       plusDisabled={!accessGranted || !data.levelPoints}
-                      reason={runtimeAttribute?.disabled_reason}
+                      reason={
+                        runtimeAttribute?.disabled_reason ||
+                        (runtimeAttribute?.effective_value !== undefined &&
+                        runtimeAttribute.effective_value !== runtimeAttribute.min
+                          ? 'Эффективное значение: ' + runtimeAttribute.effective_value
+                          : undefined)
+                      }
                       value={attributeValue}
                       onMinus={() => adjustAttribute(attributeId, -1)}
                       onPlus={() => adjustAttribute(attributeId, 1)}
@@ -627,6 +643,9 @@ export const CyberpunkSkillInterface = () => {
             </CyberPanel>
 
             <CyberPanel title="B. Навыки и профессиональный рост" scrollable>
+              <div className="SkillTree__pool">
+                <span>Общие очки навыков: {data.skillPoints || 0}</span>
+              </div>
               <CyberSectionHeader>Профессиональные навыки</CyberSectionHeader>
               <div className="SkillTree__pool">
                 <span>Очки профессий: {data.professionalSkillPoints || 0}</span>
@@ -643,6 +662,7 @@ export const CyberpunkSkillInterface = () => {
               </div>
               <SkillTree
                 compact
+                className="SkillTree--weapon"
                 runtimeSkills={runtimeSkills}
                 skills={skillTreeWeaponSkills}
                 onAdjustPerk={adjustPerk}

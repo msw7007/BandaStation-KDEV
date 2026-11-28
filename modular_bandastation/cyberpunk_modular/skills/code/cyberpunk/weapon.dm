@@ -72,3 +72,24 @@
 	name = "Точное дальнобойное"
 	title = "Точный стрелок"
 	attribute_id = ATTRIBUTE_PERCEPTION
+
+/obj/item/melee/cultblade/dagger
+	cyberpunk_weapon_skill = SKILL_DAGGERS
+
+/obj/item/staff
+	cyberpunk_weapon_skill = SKILL_POLEARMS
+
+/obj/item/bambostaff
+	cyberpunk_weapon_skill = SKILL_POLEARMS
+
+/obj/item/melee/cultblade/halberd
+	cyberpunk_weapon_skill = SKILL_CHOPPING
+
+/obj/item/gun/ballistic/rifle/sniper_rifle
+	cyberpunk_weapon_skill = SKILL_PRECISE_RANGED
+
+/obj/item/gun/ballistic/rifle/cyberpunk/marksman
+	cyberpunk_weapon_skill = SKILL_PRECISE_RANGED
+
+/obj/item/gun/ballistic/revolver/grenadelauncher
+	cyberpunk_weapon_skill = SKILL_PRECISE_RANGED

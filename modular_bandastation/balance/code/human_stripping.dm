@@ -9,6 +9,14 @@
 	return finish_unequip_mob_pocket(item, source, user)
 
 /datum/strippable_item/mob_item_slot/pocket/proc/finish_unequip_mob_pocket(obj/item/item, mob/source, mob/user)
+	if(is_cyberpunk_theft_exempt(item))
+		if(!finish_unequip_mob(item, source, user))
+			return FALSE
+		if(ishuman(user))
+			user.put_in_hands(item)
+		source.update_equipment_speed_mods()
+		return TRUE
+
 	if (!item.doStrip(user, source))
 		return FALSE
 	if(istype(user, /mob/living/carbon/human))

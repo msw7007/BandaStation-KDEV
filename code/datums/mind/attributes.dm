@@ -87,6 +87,8 @@
 	return final_experience
 
 /datum/mind/proc/convert_rest_experience()
+	if(unconverted_general_experience < ATTRIBUTE_LEVEL_POINT_EXPERIENCE && !length(pending_skill_experience))
+		return
 	if(unconverted_general_experience >= ATTRIBUTE_LEVEL_POINT_EXPERIENCE)
 		var/new_points = FLOOR(unconverted_general_experience / ATTRIBUTE_LEVEL_POINT_EXPERIENCE, 1)
 		level_points += new_points
@@ -96,6 +98,7 @@
 	for(var/skill_key in pending_skill_experience)
 		converted_skill_experience[skill_key] = (converted_skill_experience[skill_key] || 0) + pending_skill_experience[skill_key]
 	pending_skill_experience.Cut()
+	QDEL_NULL(cyberpunk_allocation_preview)
 
 /datum/mind/proc/spend_level_point_on_attribute(attribute_id)
 	if(level_points <= 0)

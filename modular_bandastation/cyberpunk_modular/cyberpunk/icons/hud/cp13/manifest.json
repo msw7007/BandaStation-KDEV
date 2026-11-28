@@ -37,7 +37,7 @@
     "contour/generation.json": "6d327ef6527f5b3ac9f7d8856741e4d4ab62882286ef62b9ecdd4e0d3ebe05b7",
     "contour/grid.json": "e880f0e84fa3771b973b96774f46dc17854aa475c7bfc0ba8a8f45853d0ddd4c",
     "contour/inventory_base.dmi": "c408bda514623c3ef49a0586a3b67d94aa44dc85df58089c7e2228b68e7f9ef7",
-    "contour/lettering.json": "3e52d51ed998331728078cdfb78cec75d733adb2af9341f718e6d51686c8a845",
+    "contour/lettering.json": "d792dd0c2f0449585b64490d9cc8df6b38b3eae1f6deb3304ca77f9e09626d15",
     "contour/palette/accessories.png": "779e622c96b771cb26425d66c0a4c0fa59cbf9dcf25b3e83f8787d154a24ae2b",
     "contour/palette/equipment.png": "3e7e3765af39cbe8fa6ec744eabcc3e1161ad968ccfbb9e36c29349ce48e527f",
     "contour/palette/generation.json": "18b915a4fbaaff5cd623d81e201c100b2882b04f4cced4f43a7d028150870a1b",
@@ -135,7 +135,7 @@
         "grid": "c0eb0ba25309dee15e7f849d177c77e8aa284d99d84c330bde2b741d90cb43e2",
         "buff": "3297ec5803a5d36ab3c01f4c68925be61541ddee6d4333e9cf4fa58583c5eb84",
         "debuff": "07ad0160305413a363f0090f5a2f22ba626807f1e87f84b670e59646c2bf1d57",
-        "split": "a10a7b49e4f238659911ce4d726ad37b1bbb3b1b49a470f1ff7248ae9176641a"
+        "split": "08ec79eba6fcedad7147ea5ff50c7a45fc3cbfbe8a0f00d5d526cbcebd84d6ab"
       }
     },
     "frames_24x16.dmi": {
@@ -182,8 +182,8 @@
         "disabled": "ec58cf204675d6c7d30cc68e41cd28fc5607ff1e4bbee576e800b0b4f24f1df3",
         "outline": "bb420544a150eb3660e0a4caf5a98a3a4bac0ee9081a8cea33ac6098a15fdf82",
         "grid": "bb420544a150eb3660e0a4caf5a98a3a4bac0ee9081a8cea33ac6098a15fdf82",
-        "buff": "cf4329387f2373e13741e6a90bb127ce215b0f8ac468ba7aade81230f9da376b",
-        "debuff": "4a283a1c03f3ce59650f6d5deefd0f41349fa465b287e10484fede153aa0a7e1"
+        "buff": "7bbdfcad6a8e20a9dcf8b46377b37d38ae40d46c3486efe79ffeae89781fe972",
+        "debuff": "f36539aaa9201a262799f908cd8fe1cdba9a8ab932a39e6bd4601cdd5ff35136"
       }
     },
     "frames_32x16.dmi": {
@@ -544,6 +544,8 @@
         "walk_anthro",
         "run_anthro",
         "rest_anthro",
+        "jump",
+        "stealth",
         "fight",
         "fight_active"
       ],
@@ -554,6 +556,8 @@
         "walk_anthro": "b8181b02f36467e685eccf34d7442d57c0640c790081bf54a8d722902bfe7c28",
         "run_anthro": "bf277bf6cd3ac4a2cf38d314cc87ffa0820a9b403caf9a11fb72aa4bc10126a0",
         "rest_anthro": "77d9ef76cdf1c8d05658b826213296d058c41e39b9c23ec702cebfb8109549ce",
+        "jump": "124ebb7ef74aebe98d183ba6cec39b33107d89ad9a931f4b471b4bfd2a298220",
+        "stealth": "69a9e48475ff85c86954887456dc48fa237c505b99a8b5b6be89a992f92f9faa",
         "fight": "9cf25ae087363e979d4fa9f3f55cf74bc762b48954da1abdb0ef3c15f14bd2dd",
         "fight_active": "29ea828afb2d5bc4346e488699f92b91d25e822e0bc6744afc77d2c5f015ec93"
       }

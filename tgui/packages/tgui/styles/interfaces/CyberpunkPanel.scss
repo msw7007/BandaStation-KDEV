@@ -1812,13 +1812,73 @@ body:has(.StyleGuide) {
   }
 }
 
+.CorporateTrade {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.55rem;
+
+  &__balance,
+  &__field {
+    display: grid;
+    grid-template-columns: minmax(7rem, 0.65fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  &__balance,
+  &__form {
+    padding: 0.75rem;
+    border: 1px solid rgba(24, 216, 255, 0.35);
+    background: rgba(3, 13, 19, 0.9);
+  }
+
+  &__balance {
+    grid-template-columns: 1fr auto;
+    color: var(--cy-cyan);
+  }
+
+  &__forms {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 0.75rem;
+    align-items: start;
+  }
+
+  &__form {
+    display: grid;
+    align-content: start;
+    gap: 0.7rem;
+    min-width: 0;
+
+    p {
+      margin: 0;
+      color: #afc5cc;
+    }
+
+    input {
+      width: 100%;
+      min-width: 0;
+      padding: 0.35rem 0.45rem;
+      border: 1px solid rgba(24, 216, 255, 0.45);
+      background: #071820;
+      color: #e0f8ff;
+    }
+
+    .StyleGuide__cutButton {
+      width: 100%;
+      text-align: center;
+    }
+  }
+}
+
 .SkillInterface {
   &.CharacterSetup .CharacterSetup__topbar {
     grid-template-columns: minmax(18rem, 0.8fr) minmax(32rem, 1.4fr);
     grid-template-areas:
       "brand actions"
       "metrics metrics"
-      "general-xp general-xp";
+      "general-xp general-xp"
+      "allocation allocation";
     align-items: start;
     gap: 0.45rem 0.75rem;
     padding-bottom: 0.65rem;
@@ -1828,11 +1888,32 @@ body:has(.StyleGuide) {
     grid-area: brand;
   }
 
-  .CharacterSetup__topActions {
+  &__topActions {
     grid-area: actions;
-    align-items: start;
-    flex-wrap: wrap;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.45rem;
     min-width: 0;
+
+    .Button {
+      min-width: 0;
+      margin: 0;
+      padding-inline: 0.65rem;
+      white-space: nowrap;
+    }
+  }
+
+  &__allocationActions {
+    grid-area: allocation;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--cy-cyan);
+
+    span {
+      margin-right: auto;
+    }
   }
 
   .CharacterSetup__content {
@@ -2204,6 +2285,10 @@ body:has(.StyleGuide) {
       font-size: 0.72rem;
       line-height: 1.1;
     }
+  }
+
+  .SkillTree--weapon.compact .SkillTree__xp {
+    display: grid;
   }
 
   .SkillTree__xpTrack,

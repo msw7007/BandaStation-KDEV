@@ -58,6 +58,8 @@
 #define HUD_MOB_COMBO "mob_combo"
 #define HUD_MOB_RESIST "mob_resist"
 #define HUD_MOB_REST "mob_rest"
+#define HUD_MOB_CP13_JUMP "cp13_jump"
+#define HUD_MOB_CP13_STEALTH "cp13_stealth"
 #define HUD_MOB_SLEEP "mob_sleep"
 #define HUD_MOB_AREA_CREATOR "mob_area_creator"
 #define HUD_MOB_SWAPHAND_1 "mob_swaphand1"

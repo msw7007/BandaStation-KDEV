@@ -21,6 +21,29 @@
 	TEST_ASSERT(!condition.record_item(contract, contractor, replacement), "A forged tag must not authorize another item.")
 	TEST_ASSERT(condition.record_item(contract, contractor, original), "The original cargo must remain deliverable.")
 
+/datum/unit_test/cyberpunk_contract_cargo_cleanup/Run()
+	var/datum/cyberpunk_contract/contract = allocate(__IMPLIED_TYPE__)
+	contract.id = -1236
+	contract.contract_type = CYBERPUNK_CONTRACT_DELIVERY
+	contract.creator_character_key = "contract_cleanup_test_[REF(src)]"
+	var/datum/cyberpunk_contract_condition/delivery/delivery = allocate(__IMPLIED_TYPE__)
+	var/obj/item/delivery_cargo = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	delivery_cargo.cyberpunk_contract_id = contract.id
+	contract.track_delivery_item(delivery_cargo)
+	contract.completion_conditions += delivery
+
+	var/datum/cyberpunk_contract_condition/guard/guard = allocate(__IMPLIED_TYPE__)
+	var/obj/item/guarded_cargo = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	guarded_cargo.cyberpunk_contract_id = contract.id
+	guard.guard_kind = "cargo"
+	guard.protected_ref = REF(guarded_cargo)
+	contract.completion_conditions += guard
+
+	contract.clear_delivery_tracking()
+	TEST_ASSERT_EQUAL(length(contract.delivery_items), 0, "Closing the contract must stop tracking delivery cargo.")
+	TEST_ASSERT(!delivery_cargo.cyberpunk_contract_id, "Closing the contract must clear the delivery tag.")
+	TEST_ASSERT(!guarded_cargo.cyberpunk_contract_id, "Cleanup must reach the guarded item even when a delivery condition comes first.")
+
 /datum/unit_test/cyberpunk_contract_missing_recipient/Run()
 	var/mob/living/carbon/human/consistent/creator = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
 	var/datum/cyberpunk_contract/contract = allocate(__IMPLIED_TYPE__)
@@ -116,3 +139,45 @@
 	TEST_ASSERT_EQUAL(restored.get_cyberpunk_component_wear(upgrade), 21, "The upgraded part must retain its wear.")
 	TEST_ASSERT_EQUAL(restored.cyberpunk_machine_wear, 21, "The overall machine state must reflect the restored wear.")
 	TEST_ASSERT_EQUAL(restored.speed, upgrade.tier, "The restored part tier must affect processing speed.")
+
+/datum/unit_test/cyberpunk_weapon_progression/Run()
+	var/mob/living/carbon/human/shooter = allocate(/mob/living/carbon/human/consistent, run_loc_floor_bottom_left)
+	var/mob/living/carbon/human/target = allocate(/mob/living/carbon/human/consistent, run_loc_floor_top_right)
+	shooter.mind_initialize()
+	var/datum/mind/player = shooter.mind
+	var/obj/item/gun/gun = allocate(/obj/item/gun/ballistic/rifle/cyberpunk/marksman)
+	var/weapon_skill = SKILL_PRECISE_RANGED
+	TEST_ASSERT_EQUAL(gun.get_cyberpunk_weapon_skill(), weapon_skill, "The marksman rifle must train the precise ranged category.")
+	var/obj/projectile/bullet/projectile = allocate(/obj/projectile/bullet)
+	projectile.firer = shooter
+	projectile.fired_from = gun
+	projectile.starting = get_turf(shooter)
+	projectile.damage = 30
+	target.apply_projectile_effects(projectile, BODY_ZONE_CHEST, 0)
+	TEST_ASSERT(player.pending_skill_experience[weapon_skill] > 0, "A damaging hit must award experience in the gun's category.")
+
+	var/initial_weapon_points = player.weapon_skill_points
+	player.pending_skill_experience[weapon_skill] = ATTRIBUTE_LEVEL_POINT_EXPERIENCE
+	TEST_ASSERT(!player.edit_cyberpunk_allocation("adjust_skill_level", weapon_skill, null, 1), "Pending experience must require rest.")
+	player.convert_rest_experience()
+	TEST_ASSERT(player.edit_cyberpunk_allocation("adjust_skill_level", weapon_skill, null, 1), "Converted experience must unlock the combat point purchase.")
+	var/datum/mind/draft = player.get_cyberpunk_allocation_view()
+	TEST_ASSERT_EQUAL(draft.weapon_skill_points, initial_weapon_points - 1, "The draft must spend one combat point.")
+	TEST_ASSERT_EQUAL(player.weapon_skill_points, initial_weapon_points, "The live point balance must stay intact until confirmation.")
+	TEST_ASSERT(player.confirm_cyberpunk_allocation(), "The unlocked draft should confirm.")
+	TEST_ASSERT_EQUAL(player.weapon_skill_points, initial_weapon_points - 1, "Confirmation must debit the live combat point pool.")
+	TEST_ASSERT_EQUAL(player.get_character_skill_level(weapon_skill), 1, "Confirmation must advance the weapon skill.")
+	TEST_ASSERT(!player.edit_cyberpunk_allocation("adjust_skill_level", weapon_skill, null, -1), "A confirmed rank cannot be refunded.")
+
+/datum/unit_test/cyberpunk_emote_overlay/Run()
+	var/mob/living/carbon/human/human = allocate(/mob/living/carbon/human/consistent, run_loc_floor_bottom_left)
+	var/obj/item/bodypart/head = human.get_bodypart(BODY_ZONE_HEAD)
+	var/datum/bodypart_overlay/simple/emote/cry/tears = human.give_emote_overlay(/datum/bodypart_overlay/simple/emote/cry)
+	TEST_ASSERT_NOTNULL(tears, "Giving an emote overlay must return an instance so it can be deleted later.")
+	TEST_ASSERT(tears in head.bodypart_overlays, "The instance must be attached to the head.")
+	TEST_ASSERT(head.generate_icon_key(), "A face with tears must have a valid icon cache key.")
+	var/datum/bodypart_overlay/duplicate_tears = human.give_emote_overlay(/datum/bodypart_overlay/simple/emote/cry)
+	TEST_ASSERT_NULL(duplicate_tears, "A repeated emote must not attach a duplicate.")
+	qdel(tears)
+	TEST_ASSERT(!(locate(/datum/bodypart_overlay/simple/emote/cry) in head.bodypart_overlays), "Expiring tears must remove the overlay from the head.")
+	TEST_ASSERT(head.generate_icon_key(), "The cache key must still render after the overlay expires.")

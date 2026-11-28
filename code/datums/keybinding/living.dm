@@ -190,6 +190,20 @@
 	user_mob.try_jump_forward()
 	return TRUE
 
+/datum/keybinding/living/cyberpunk_exit_car
+	hotkey_keys = list("AltE")
+	name = "cyberpunk_exit_car"
+	full_name = "Выйти из машины"
+	description = "Выйти из машины с места водителя или пассажира."
+	keybind_signal = "keybinding_living_cyberpunk_exit_car_down"
+
+/datum/keybinding/living/cyberpunk_exit_car/down(client/user, turf/target, mousepos_x, mousepos_y)
+	. = ..()
+	if(.)
+		return
+	var/obj/vehicle/sealed/car/cyberpunk/car = user.mob?.loc
+	return istype(car) && car.cyberpunk_use_exit_action(user.mob)
+
 /datum/keybinding/living/toggle_move_intent
 	hotkey_keys = list("Shift") // BANDASTATION EDIT
 	name = "toggle_move_intent"

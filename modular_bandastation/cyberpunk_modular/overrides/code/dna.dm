@@ -387,7 +387,11 @@
 	log_mob_tag("TAG: [tag] SPECIES: [key_name(src)] \[[mrace]\]")
 
 /mob/living/carbon/human/set_species(datum/species/mrace, icon_update = TRUE, pref_load = FALSE, replace_missing = TRUE)
+	var/old_sprite_width = dna?.species?.cyberpunk_sprite_width || 1
+	var/old_sprite_height = dna?.species?.cyberpunk_sprite_height || 1
 	..()
+	if(dna.species.cyberpunk_sprite_width != old_sprite_width || dna.species.cyberpunk_sprite_height != old_sprite_height)
+		apply_preference_sprite_scale()
 	if(icon_update)
 		update_body(is_creating = TRUE)
 		update_appearance(UPDATE_OVERLAYS)// no lizard with human hulk overlay please.

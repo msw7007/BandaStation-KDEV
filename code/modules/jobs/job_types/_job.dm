@@ -208,7 +208,7 @@
 
 	player_client?.prefs?.apply_character_role_setup_to_human(spawned_human, src)
 	var/list/configured_quirks = player_client?.prefs?.all_quirks
-	var/card_only = player_client?.prefs?.cyberpunk_starts_without_neural_interface() || ("No Neural Interface" in configured_quirks)
+	var/card_only = ("No Neural Interface" in configured_quirks)
 	if(card_only)
 		spawned_human.cyberpunk_remove_starting_neural_interface()
 	apply_cyberpunk_role_grants(spawned_human, card_only)

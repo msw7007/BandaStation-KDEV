@@ -16,7 +16,11 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen/map_view)
 
 /atom/movable/screen/map_view/Destroy()
 	for(var/datum/weakref/client_ref in viewers_to_huds)
-		hide_from_client(client_ref.resolve())
+		var/client/viewer = client_ref.resolve()
+		if(viewer)
+			hide_from_client(viewer)
+		else
+			remove_viewer_hud(client_ref)
 
 	return ..()
 
@@ -47,31 +51,38 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen/map_view)
 
 /atom/movable/screen/map_view/proc/display_on_ui_visible(datum/tgui_window/window, client/show_to)
 	SIGNAL_HANDLER
-	display_to_client(show_to)
 	UnregisterSignal(window, COMSIG_TGUI_WINDOW_VISIBLE)
+	display_to_client(show_to)
 
 /atom/movable/screen/map_view/proc/display_to_client(client/show_to)
+	var/datum/hud/viewing_hud = show_to?.mob?.hud_used
+	if(QDELETED(viewing_hud) || QDELETED(show_to))
+		return
+
 	show_to.register_map_obj(src)
-	// We need to add planesmasters to the popup, otherwise
-	// blending fucks up massively. Any planesmaster on the main screen does
-	// NOT apply to map popups. If there's ever a way to make planesmasters
-	// omnipresent, then this wouldn't be needed.
-	// We lazy load this because there's no point creating all these if none's gonna see em
-
-	// Store this info in a client -> hud pattern, so ghosts closing the window nukes the right group
 	var/datum/weakref/client_ref = WEAKREF(show_to)
+	var/datum/weakref/previous_hud_ref = viewers_to_huds[client_ref]
+	if(previous_hud_ref?.resolve() != viewing_hud)
+		if(previous_hud_ref)
+			remove_viewer_hud(client_ref)
+		viewers_to_huds[client_ref] = WEAKREF(viewing_hud)
+		RegisterSignal(show_to, COMSIG_QDELETING, PROC_REF(on_viewer_deleting), override = TRUE)
 
-	var/datum/weakref/hud_ref = viewers_to_huds[client_ref]
-	var/datum/hud/our_hud = hud_ref?.resolve()
-	if(our_hud)
-		return our_hud.get_plane_group(PLANE_GROUP_POPUP_WINDOW(src))
+	return get_or_create_popup_planes(viewing_hud)
 
-	// Generate a new plane group for this case
-	var/datum/plane_master_group/popup/pop_planes = new(PLANE_GROUP_POPUP_WINDOW(src), assigned_map)
-	viewers_to_huds[client_ref] = WEAKREF(show_to.mob.hud_used)
-	pop_planes.attach_to(show_to.mob.hud_used)
-
+/// A popup can be displayed again while its HUD already owns the planes.
+/atom/movable/screen/map_view/proc/get_or_create_popup_planes(datum/hud/viewing_hud)
+	var/group_key = PLANE_GROUP_POPUP_WINDOW(src)
+	var/datum/plane_master_group/popup/pop_planes = viewing_hud.get_plane_group(group_key)
+	if(!QDELETED(pop_planes))
+		return pop_planes
+	pop_planes = new(group_key, assigned_map)
+	pop_planes.attach_to(viewing_hud)
 	return pop_planes
+
+/atom/movable/screen/map_view/proc/on_viewer_deleting(client/viewer)
+	SIGNAL_HANDLER
+	hide_from_client(viewer)
 
 /atom/movable/screen/map_view/proc/hide_from(mob/hide_from)
 	hide_from_client(hide_from?.canon_client)
@@ -80,12 +91,15 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen/map_view)
 	if(!hide_from)
 		return
 	hide_from.clear_map(assigned_map)
+	UnregisterSignal(hide_from, COMSIG_QDELETING)
+	// The deletion signal fires after the client has been marked as deleted.
+	remove_viewer_hud(hide_from.weak_reference)
 
-	var/datum/weakref/client_ref = WEAKREF(hide_from)
-	// Make sure we clear the *right* hud
+/atom/movable/screen/map_view/proc/remove_viewer_hud(datum/weakref/client_ref)
+	if(!client_ref)
+		return
 	var/datum/weakref/hud_ref = viewers_to_huds[client_ref]
 	viewers_to_huds -= client_ref
-
 	var/datum/hud/clear_from = hud_ref?.resolve()
 	if(!clear_from)
 		return

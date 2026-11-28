@@ -389,6 +389,11 @@
 		return
 	if(user.stat >= UNCONSCIOUS)
 		return
+	if(cyberpunk_uses_city_comms())
+		var/list/modifiers = params2list(params)
+		if(LAZYACCESS(modifiers, LEFT_CLICK) && !LAZYACCESS(modifiers, RIGHT_CLICK))
+			INVOKE_ASYNC(user, TYPE_PROC_REF(/mob, open_cyberpunk_skill_interface))
+			return
 	print_mood(user)
 
 /// Prints the users mood, sanity, and moodies to chat

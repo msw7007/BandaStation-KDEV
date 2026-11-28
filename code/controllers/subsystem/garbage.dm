@@ -44,6 +44,10 @@ SUBSYSTEM_DEF(garbage)
 	var/list/fail_counts
 
 	var/list/items = list() // Holds our qdel_item statistics datums
+	/// Deadline and counters for the Cyberpunk maps' GC diagnostic batch.
+	var/cyberpunk_report_until = 0
+	var/cyberpunk_reported_failures = 0
+	var/cyberpunk_suppressed_failures = 0
 
 	//Queue
 	var/list/queues
@@ -80,6 +84,7 @@ SUBSYSTEM_DEF(garbage)
 	return ..()
 
 /datum/controller/subsystem/garbage/Shutdown()
+	flush_cyberpunk_failure_reports()
 	//Adds the del() log to the qdel log file
 	var/list/del_log = list()
 
@@ -115,6 +120,8 @@ SUBSYSTEM_DEF(garbage)
 	log_qdel("", del_log)
 
 /datum/controller/subsystem/garbage/fire()
+	if (cyberpunk_report_until && world.time >= cyberpunk_report_until)
+		flush_cyberpunk_failure_reports()
 	//the fact that this resets its processing each fire (rather then resume where it left off) is intentional.
 	var/queue = GC_QUEUE_FILTER
 
@@ -145,12 +152,35 @@ SUBSYSTEM_DEF(garbage)
 			fail_counts[i] = 0
 
 
+/// Keep a sample of failures in the live log. The qdel log still records totals for every type.
+/datum/controller/subsystem/garbage/proc/should_report_cyberpunk_failure()
+	if (!cyberpunk_report_until)
+		cyberpunk_report_until = world.time + 10 SECONDS
+
+	if (cyberpunk_reported_failures >= 8)
+		cyberpunk_suppressed_failures++
+		return FALSE
+
+	cyberpunk_reported_failures++
+	return TRUE
+
+/datum/controller/subsystem/garbage/proc/flush_cyberpunk_failure_reports()
+	if (cyberpunk_suppressed_failures)
+		log_world("## TESTING: GC: [cyberpunk_suppressed_failures] additional failures in this batch. See the qdel log for totals by type.")
+	cyberpunk_report_until = 0
+	cyberpunk_reported_failures = 0
+	cyberpunk_suppressed_failures = 0
+
 /datum/controller/subsystem/garbage/proc/HandleQueue(level = GC_QUEUE_FILTER)
 	if (level == GC_QUEUE_FILTER)
 		delslasttick = 0
 		gcedlasttick = 0
 	var/cut_off_time = world.time - collection_timeout[level] //ignore entries newer then this
 	var/list/queue = queues[level]
+	var/limit_failure_reports = FALSE
+	#if !defined(UNIT_TESTS) && !defined(CIBUILDING) && !defined(REFERENCE_TRACKING)
+	limit_failure_reports = level == GC_QUEUE_CHECK && cyberpunk_uses_city_comms()
+	#endif
 	var/static/lastlevel
 	var/static/count = 0
 	if (count) //runtime last run before we could do this.
@@ -219,21 +249,20 @@ SUBSYSTEM_DEF(garbage)
 				var/type = D.type
 				var/datum/qdel_item/I = items[type]
 
-				var/message = "## TESTING: GC: -- [text_ref(D)] | [type] was unable to be GC'd --"
-				message = "[message] (ref count of [refcount(D)])"
-				log_world(message)
+				if (!limit_failure_reports || should_report_cyberpunk_failure())
+					log_world("## TESTING: GC: -- [text_ref(D)] | [type] was unable to be GC'd -- (ref count of [refcount(D)])")
+
+					#ifdef TESTING
+					for (var/client/admin as anything in GLOB.admins)
+						if (!check_rights_for(admin, R_ADMIN))
+							continue
+						to_chat(admin, "## TESTING: GC: -- [ADMIN_VV(D)] | [type] was unable to be GC'd --")
+					#endif
 
 				var/detail = D.dump_harddel_info()
 				if(detail)
 					LAZYADD(I.extra_details, detail)
 
-				#ifdef TESTING
-				for(var/c in GLOB.admins) //Using testing() here would fill the logs with ADMIN_VV garbage
-					var/client/admin = c
-					if(!check_rights_for(admin, R_ADMIN))
-						continue
-					to_chat(admin, "## TESTING: GC: -- [ADMIN_VV(D)] | [type] was unable to be GC'd --")
-				#endif
 				I.failures++
 
 				if (I.qdel_flags & QDEL_ITEM_SUSPENDED_FOR_LAG)

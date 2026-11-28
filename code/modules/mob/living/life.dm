@@ -89,45 +89,6 @@
 		if(istype(human_hud))
 			human_hud.cp13_update_vitals()
 
-/mob/living/get_status_tab_items()
-	. = ..()
-	. += ""
-	. += "Body State"
-	. += "Stamina: [round(stamina, 0.1)]/[round(max_stamina, 0.1)]"
-	. += "Energy Pool: [round(energy_pool, 0.1)]/[round(max_energy_pool, 0.1)]"
-	. += "Satiation: [round(satiety, 0.1)]/[MAX_SATIETY]"
-	. += "Hydration: [round(hydration, 0.1)]/[MAX_SATIETY]"
-	. += "Tireness: [round(tireness, 0.1)]/[MAX_SATIETY]"
-	. += "Chromity Overheat: [round(chromity_overheat, 0.1)]/[round(get_effective_chromity(), 0.1)]"
-	. += "Chromity Floor: [round(get_chromity_overheat_floor(), 0.1)]"
-	if(iscarbon(src))
-		var/mob/living/carbon/carbon_source = src
-		if(carbon_source.dna)
-			. += "Humanoidity: [round(carbon_source.dna.get_effective_humanoidity(), 0.1)]/[HUMANOIDITY_DEFAULT]"
-	. += "Style: [round(style, 0.1)]/15"
-	. += "Mood: [round(mood, 0.1)]/20"
-	if(length(cyberpunk_status_effects))
-		. += "Cyberpunk Status"
-		for(var/effect_id in cyberpunk_status_effects)
-			var/datum/cyberpunk_status_effect/effect = cyberpunk_status_effects[effect_id]
-			if(!effect)
-				continue
-			var/time_left = effect.expires_at ? max(0, round((effect.expires_at - world.time) / 10, 0.1)) : 0
-			. += "[effect.name]: [effect.effect_kind][time_left ? " ([time_left]s)" : ""]"
-	. += "Corp Align: [corp_align || "None"]"
-	. += "Memory Holder: [length(memory_holder)] entries"
-	if(mind)
-		. += ""
-		. += "Character Attributes"
-		for(var/attribute_id in ATTRIBUTE_ALL)
-			var/datum/attribute/attribute = mind.get_attribute(attribute_id)
-			if(attribute)
-				var/effective_value = get_attribute_value(attribute_id)
-				. += "[attribute.name]: [attribute.value]/[ATTRIBUTE_MAXIMUM] effective [effective_value]/[ATTRIBUTE_EFFECTIVE_MAXIMUM][effective_value >= ATTRIBUTE_SUPER_THRESHOLD ? " (Giga)" : ""]"
-		. += "Unconverted General XP: [round(mind.unconverted_general_experience, 0.1)]/[ATTRIBUTE_LEVEL_POINT_EXPERIENCE]"
-		. += "Level Points: [mind.level_points]"
-		. += "Skill Points: [mind.skill_points]"
-
 /mob/living/proc/drain_needs(seconds_per_tick)
 	var/survival_drain_multiplier = get_cyberpunk_survival_need_drain_multiplier()
 	if(!HAS_TRAIT(src, TRAIT_NOHUNGER))

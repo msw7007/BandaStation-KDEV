@@ -66,3 +66,15 @@
 		if(!give_round(new load_type(src)))
 			break
 	update_appearance()
+
+/obj/item/ammo_box/magazine/internal/cylinder/cyberpunk
+	start_empty = TRUE
+
+/obj/item/ammo_box/magazine/internal/cylinder/cyberpunk/Initialize(mapload)
+	. = ..()
+	// Rotation and loading both index the cylinder's slots, including empty ones.
+	stored_ammo.len = max_ammo
+
+/obj/item/ammo_box/magazine/internal/cylinder/cyberpunk/a50ae
+	ammo_type = /obj/item/ammo_casing/a50ae
+	caliber = CALIBER_50AE

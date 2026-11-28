@@ -17,15 +17,20 @@
 	var/last_fire = 0
 
 /obj/item/gun/ballistic/revolver/process_fire(atom/target, mob/living/user, message, params, zone_override, bonus_spread)
+	if(!chambered || QDELETED(magazine))
+		if(fire_cd)
+			return NONE
+		shoot_with_empty_chamber(user)
+		return user?.combat_mode ? ITEM_INTERACT_SKIP_TO_ATTACK : NONE
 	. = ..()
 	if(.)
 		last_fire = world.time
 
 /obj/item/gun/ballistic/revolver/chamber_round(spin_cylinder = TRUE, replace_new_round)
-	if(!magazine) //if it mag was qdel'd somehow.
-		CRASH("revolver tried to chamber a round without a magazine!")
 	if(chambered)
-		UnregisterSignal(chambered, COMSIG_MOVABLE_MOVED)
+		clear_chambered()
+	if(QDELETED(magazine) || !length(magazine.stored_ammo))
+		return
 	if (spin_cylinder)
 		chambered = magazine.get_round()
 	else
@@ -45,6 +50,8 @@
 	return CLICK_ACTION_SUCCESS
 
 /obj/item/gun/ballistic/revolver/fire_sounds()
+	if(!magazine?.max_ammo)
+		return ..()
 	var/frequency_to_use = sin((90/magazine?.max_ammo) * get_ammo(TRUE, FALSE)) // fucking REVOLVERS
 	var/click_frequency_to_use = 1 - frequency_to_use * 0.75
 	var/play_click = sqrt(magazine?.max_ammo) > get_ammo(TRUE, FALSE)
@@ -77,7 +84,7 @@
 
 /obj/item/gun/ballistic/revolver/proc/do_spin()
 	var/obj/item/ammo_box/magazine/internal/cylinder/C = magazine
-	. = istype(C)
+	. = istype(C) && !QDELETED(C) && length(C.stored_ammo) > 0
 	if(.)
 		C.spin()
 		chamber_round(spin_cylinder = FALSE)
@@ -219,6 +226,20 @@
 /obj/item/gun/ballistic/revolver/cyberpunk/Initialize(mapload)
 	. = ..()
 	setup_cyberpunk_weapon("ballistic", list("core" = 1, "barrel" = 1, "action" = 1, "receiver" = 1, "trigger" = 1, "sight" = 1, "underbarrel" = 1), list("core" = 1, "barrel" = 1, "action" = 1, "receiver" = 1, "trigger" = 1), FALSE, cyberpunk_weapon_material)
+
+/obj/item/gun/ballistic/revolver/cyberpunk/recalculate_cyberpunk_weapon_stats()
+	. = ..()
+	var/cylinder_type = ispath(accepted_magazine_type, /obj/item/ammo_box/magazine/internal/cylinder/cyberpunk) ? accepted_magazine_type : null
+	if(!QDELETED(magazine) && magazine.type == cylinder_type)
+		return
+	if(chambered)
+		clear_chambered()
+	if(!QDELETED(magazine))
+		unload_ammo(forced = TRUE)
+	QDEL_NULL(magazine)
+	if(cylinder_type)
+		magazine = new cylinder_type(src)
+	update_appearance()
 
 /obj/item/gun/ballistic/revolver/cyberpunk/polymer
 	name = "polymer modular revolver frame"

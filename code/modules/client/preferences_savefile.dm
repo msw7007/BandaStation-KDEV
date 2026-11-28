@@ -414,7 +414,8 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 
 	all_quirks = SSquirks.filter_invalid_quirks(SANITIZE_LIST(all_quirks))
 	validate_quirks()
-	apply_character_setup_to_mind(parent?.mob?.mind)
+	if(isnewplayer(parent?.mob))
+		apply_character_setup_to_mind(parent.mob.mind)
 
 	return TRUE
 
@@ -422,7 +423,8 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 	SHOULD_NOT_SLEEP(TRUE)
 	if(!path)
 		return FALSE
-	sync_character_setup_from_mind(parent?.mob?.mind)
+	if(isnewplayer(parent?.mob))
+		sync_character_setup_from_mind(parent.mob.mind)
 	var/tree_key = "character[default_slot]"
 	if(!(tree_key in savefile.get_entry()))
 		savefile.set_entry(tree_key, list())
@@ -553,6 +555,7 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 /datum/preferences/proc/apply_character_setup_to_mind(datum/mind/target_mind)
 	if(!target_mind)
 		return FALSE
+	target_mind.clear_cyberpunk_allocation()
 
 	for(var/attribute_id in ATTRIBUTE_ALL)
 		target_mind.set_attribute_value(attribute_id, character_setup_attributes[attribute_id] || ATTRIBUTE_DEFAULT)

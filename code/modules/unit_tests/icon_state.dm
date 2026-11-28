@@ -43,3 +43,18 @@
 
 		TEST_FAIL("Missing icon_state for [obj_path] in '[icon]'.\n\ticon_state = \"[icon_state]\"[match_message]")
 
+/// The base and appendage states must all come from the hairstyle's effective DMI.
+/datum/unit_test/hairstyle_icon_states/Run()
+	for(var/style_name in SSaccessories.hairstyles_list)
+		var/datum/sprite_accessory/hair/style = SSaccessories.hairstyles_list[style_name]
+		if(!style?.icon_state || style.icon_state == SPRITE_ACCESSORY_NONE || istype(style, /datum/sprite_accessory/hair/cyberpunk_custom))
+			continue
+
+		if(!icon_exists(style.icon, style.icon_state))
+			TEST_FAIL("[style.type] has no base state [style.icon_state] in [style.icon].")
+		for(var/appendage in style.hair_appendages_inner)
+			if(!icon_exists(style.icon, appendage))
+				TEST_FAIL("[style.type] has no inner appendage [appendage] in [style.icon].")
+		for(var/appendage in style.hair_appendages_outer)
+			if(!icon_exists(style.icon, appendage))
+				TEST_FAIL("[style.type] has no outer appendage [appendage] in [style.icon].")

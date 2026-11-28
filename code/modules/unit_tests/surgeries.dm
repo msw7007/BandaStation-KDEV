@@ -28,6 +28,13 @@
 	TEST_ASSERT(!patient.has_trauma_type(), "Patient kept their brain trauma after brain surgery")
 	TEST_ASSERT(patient.get_organ_loss(ORGAN_SLOT_BRAIN) < 20, "Patient did not heal their brain damage after brain surgery")
 
+	patient.set_organ_loss(ORGAN_SLOT_BRAIN, 40)
+	var/brute_loss_before = patient.get_brute_loss()
+	UNLINT(surgery.failure(patient.get_organ_slot(ORGAN_SLOT_BRAIN), user, hemostat, list()))
+
+	TEST_ASSERT(patient.get_organ_loss(ORGAN_SLOT_BRAIN) < 40, "An ordinary brain surgery complication should still heal some brain damage.")
+	TEST_ASSERT_EQUAL(patient.get_brute_loss(), brute_loss_before, "Reduced brain healing should not also damage the head.")
+
 /datum/unit_test/head_transplant/Run()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human/consistent)
 

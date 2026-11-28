@@ -7447,6 +7447,38 @@
 /turf/open/floor/asphalt,
 /area/space)
 
+"ach" = (
+/obj/machinery/rnd/server/benn,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+"aci" = (
+/obj/machinery/rnd/server/starlight,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight)
+"acj" = (
+/obj/machinery/rnd/server/ryaznov,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov)
+
+"acm" = (
+/obj/machinery/mecha_part_fabricator/benn{
+	drop_direction = 4
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+"acn" = (
+/obj/machinery/mecha_part_fabricator/starlight{
+	drop_direction = 1
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight)
+"acq" = (
+/obj/machinery/mecha_part_fabricator/ryaznov{
+	drop_direction = 1
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov)
+
 (1,1,1) = {"
 aaa
 aaa
@@ -322214,7 +322246,7 @@ abR
 aca
 asi
 asj
-abZ
+acm
 abZ
 abZ
 ask
@@ -324125,7 +324157,7 @@ abZ
 abZ
 abZ
 abZ
-abZ
+ach
 abR
 acc
 acc
@@ -358899,7 +358931,7 @@ afG
 afG
 aff
 aub
-afl
+aci
 afl
 afl
 afk
@@ -361128,7 +361160,7 @@ afl
 afl
 afl
 afl
-afl
+acn
 aff
 afG
 afG
@@ -401415,7 +401447,7 @@ akd
 akd
 akd
 ajX
-akb
+acj
 akb
 akb
 ajX
@@ -403007,7 +403039,7 @@ akd
 ajX
 akb
 akb
-akb
+acq
 ajX
 akd
 akd

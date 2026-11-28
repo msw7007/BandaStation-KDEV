@@ -22,9 +22,9 @@ import { ItemCard } from '../components/ItemCard';
 import { LoadoutSlotGrid } from '../components/LoadoutSlotGrid';
 import {
   flattenLoadoutCatalog,
+  getCharacterPreviewScale,
   getDisplayName,
   getPreferenceValue,
-  numberValue,
   setPreference,
 } from '../helpers';
 
@@ -380,6 +380,8 @@ function StoreTile(props: StoreTileProps) {
 export function EquipmentTab() {
   const { act, data } = useBackend<LoadoutManagerData>();
   const serverData = useServerPrefs();
+  const { previewScale, previewScaleX, previewScaleY } =
+    getCharacterPreviewScale(data, serverData);
   const [mode, setMode] = useState<EquipmentMode>('loadout');
   const [selectedPath, setSelectedPath] = useState<typePath | null>(null);
   const [modifyItemDimmer, setModifyItemDimmer] = useState<LoadoutItem | null>(
@@ -731,15 +733,16 @@ export function EquipmentTab() {
                   height="170px"
                   id={data.character_preview_view}
                   imageBase64={data.character_preview_icon}
-                  scale={numberValue(data, 'sprite_size', 1)}
-                  scaleX={numberValue(data, 'sprite_width', 1)}
-                  scaleY={numberValue(data, 'sprite_height', 1)}
+                  scale={previewScale}
+                  scaleX={previewScaleX}
+                  scaleY={previewScaleY}
                   transparent
                   width="180px"
                 />
               </div>
               <div className="CharacterSetup__equipmentSlotGridWrap">
                 <LoadoutSlotGrid
+                  items={data.character_preview_equipment}
                   selectedSlot={selectedSlot || undefined}
                   onSelect={(slot) => setSelectedSlot(selectedSlot === slot ? null : slot)}
                 />

@@ -1,5 +1,8 @@
 // CYBERPUNK MODULARITY - moved out of code/game/objects/items.dm for architecture clarity.
 
+/datum/design/donkflechette
+	cyberpunk_technology_corporation_id = CYBERPUNK_CORP_STARLIGHT
+
 /datum/design/cyberpunk_weapon
 	name = "Cyberpunk Modular Weapon"
 	desc = "A Cyberpunk 13 modular weapon frame."

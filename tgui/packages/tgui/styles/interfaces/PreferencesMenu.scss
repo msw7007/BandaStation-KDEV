@@ -1539,6 +1539,9 @@ $department_map: (
 
   &__speciesModal {
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 3rem);
     color: var(--cy-text);
     background-color: var(--cy-panel);
     border: 1px solid var(--cy-danger-border);
@@ -1550,44 +1553,31 @@ $department_map: (
     align-items: center;
     gap: 1rem;
     color: var(--cy-red);
-    padding: 0.65rem;
+    padding: 0.65rem 1rem;
+    font-size: 1.2rem;
     border-bottom: 1px solid var(--cy-danger-border);
   }
 
   &__speciesModalBody {
     display: grid;
-    grid-template-columns: minmax(24rem, 1.25fr) minmax(20rem, 0.75fr);
-    align-items: stretch;
-    gap: 0.75rem;
-    padding: 0.75rem;
+    grid-template-rows: fit-content(38%) minmax(0, 1fr);
+    flex: 1;
+    min-height: 0;
+    gap: 1rem;
+    padding: 1rem;
   }
 
   &__speciesList {
     display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    align-content: start;
     gap: 0.45rem;
-    height: min(30rem, calc(100vh - 13rem));
-    max-height: 30rem;
+    min-height: 0;
     overflow-y: auto;
   }
 
   &__speciesOption {
-    display: grid;
-    gap: 0.25rem;
-    color: var(--cy-text);
-    text-align: left;
     padding: 0.55rem;
-    background-color: rgba(5, 8, 13, 0.72);
-    border: 1px solid rgba(120, 144, 154, 0.26);
-
-    b {
-      color: var(--cy-cyan);
-    }
-
-    span {
-      color: var(--cy-muted);
-      max-height: 2.4rem;
-      overflow: hidden;
-    }
 
     &.selected,
     &:hover {
@@ -1598,38 +1588,44 @@ $department_map: (
 
   &__speciesDetails {
     display: grid;
-    gap: 0.5rem;
-    align-content: start;
-    min-height: min(30rem, calc(100vh - 13rem));
-    padding: 0.65rem;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    min-height: 0;
     border: 1px solid var(--cy-border);
     background-color: rgba(24, 216, 255, 0.05);
+  }
 
-    .ByondUi {
-      background-color: transparent !important;
-      image-rendering: pixelated;
-      mix-blend-mode: screen;
+  &__speciesPortrait {
+    min-height: 0;
+    padding: 1rem;
+    background: radial-gradient(ellipse at 50% 64%, #153640, #081117 75%);
+    border-right: 1px solid var(--cy-border);
+
+    .CharacterPreview--image img {
+      width: 82%;
+      height: 82%;
     }
+  }
+
+  &__speciesBackground {
+    padding: 1.25rem;
+    overflow-y: auto;
+    font-size: 1.12rem;
+    line-height: 1.5;
 
     h3 {
       color: var(--cy-cyan);
-      margin: 0;
+      margin: 0 0 0.8rem;
+      font-size: 1.5rem;
     }
 
     p {
-      margin: 0;
+      margin: 0 0 0.75rem;
       color: #b7cdd6;
     }
+  }
 
-    b {
-      display: block;
-      color: var(--cy-red);
-      margin-bottom: 0.2rem;
-    }
-
-    span {
-      color: var(--cy-muted);
-    }
+  &__speciesBackground &__speciesTrait {
+    color: var(--cy-cyan);
   }
 
   &__traitsLayout {
@@ -3484,7 +3480,7 @@ $department_map: (
 
   &__row--top {
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    padding: 0 10rem;
+    padding: 0 7%;
   }
 
   &__middle {
@@ -3512,18 +3508,36 @@ $department_map: (
   }
 
   &__row--bottom {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     margin-top: 0.85rem;
   }
 
   &__row--underwear {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    padding: 0 12rem;
+    padding: 0 12%;
   }
 
   &--paperdoll .SlotButton {
-    height: 3.35rem;
-    min-height: 3.35rem;
+    height: 4rem;
+    min-height: 4rem;
+    min-width: 0;
+  }
+
+  &--paperdoll .SlotButton--occupied {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    padding: 0 0.45rem;
+    color: var(--cy-text);
+
+    > span {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      text-align: left;
+      line-height: 1.15;
+    }
   }
 }
 
@@ -4018,7 +4032,6 @@ $department_map: (
   .TraitCard,
   .ItemCard,
   &__antag,
-  &__speciesChoice,
   &__personalityRow,
   &__bodyModRow,
   .SkillTree__weaponControl {
@@ -4033,7 +4046,6 @@ $department_map: (
   .TraitCard.selected,
   .ItemCard.selected,
   &__antag.selected,
-  &__speciesChoice.selected,
   &__personalityRow.selected,
   &__bodyModRow.selected {
     border-color: var(--cy-cyan);
@@ -4054,29 +4066,18 @@ $department_map: (
     border-color: rgba(66, 215, 125, 0.75);
   }
 
-  &__speciesChoice {
-    display: grid;
-    gap: 0.28rem;
-    padding: 0.42rem;
+  &__speciesList &__speciesOption {
+    width: 100%;
+    min-height: 2.6rem;
+    text-align: center;
+    font-size: 1.05rem;
+    font-weight: 700;
   }
 
-  &__speciesChoice.selected .CharacterSetup__speciesOption {
+  &__speciesList &__speciesOption.selected {
     border-color: var(--cy-cyan);
     background: rgba(20, 198, 238, 0.22);
     color: #fff;
-  }
-
-  &__speciesOption {
-    width: 100%;
-    justify-content: flex-start;
-    text-align: left;
-
-    > b {
-      display: block;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
   }
 
   &__speciesDescription {

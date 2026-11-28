@@ -28,6 +28,10 @@
 
 /obj/machinery/rnd/post_machine_initialize()
 	. = ..()
+	if(!stored_research)
+		stored_research = get_cyberpunk_corporate_research_web(src)
+	if(istype(stored_research, /datum/techweb/cyberpunk_corporate) && istype(circuit))
+		circuit.build_path = type
 	if(!CONFIG_GET(flag/no_default_techweb_link) && !stored_research)
 		CONNECT_TO_RND_SERVER_ROUNDSTART(stored_research, src)
 	if(stored_research)
@@ -93,6 +97,9 @@
 	return TRUE
 
 /obj/machinery/rnd/proc/can_connect_cyberpunk_techweb(datum/techweb/new_techweb)
+	var/datum/techweb/cyberpunk_corporate/corporate_web = get_cyberpunk_corporate_research_web(src)
+	if(corporate_web || istype(new_techweb, /datum/techweb/cyberpunk_corporate))
+		return new_techweb == corporate_web
 	var/device_manufacturer = cyberpunk_normalize_manufacturer_id(get_cyberspace_manufacturer(src))
 	if(!device_manufacturer || device_manufacturer == "none")
 		return TRUE

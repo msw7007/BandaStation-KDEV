@@ -18,7 +18,7 @@
 
 /datum/preference/choiced/scarred_eye/apply_to_human(mob/living/carbon/human/target, value)
 	var/obj/item/organ/eyes/eyes = target.get_organ_slot(ORGAN_SLOT_EYES)
-	if (isnull(eyes))
+	if (!istype(eyes))
 		return
 
 	eyes.fix_scar(RIGHT_EYE_SCAR)

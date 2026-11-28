@@ -89,7 +89,8 @@
 
 /obj/vehicle/sealed/car/relaymove(mob/living/user, direction)
 	if(is_driver(user) && canmove && (!key_type || istype(inserted_key, key_type)))
-		vehicle_move(direction)
+		if(!cyberpunk_overmap_try_map_edge(user, direction))
+			vehicle_move(direction)
 	return TRUE
 
 /obj/vehicle/sealed/car/vehicle_move(direction)
@@ -1812,6 +1813,8 @@
 
 /obj/vehicle/ridden/cyberpunk/Bump(atom/bumped)
 	. = ..()
+	if(!cyberpunk_resolves_impact())
+		return
 	var/mob/living/driver = get_primary_driver()
 	var/impact_speed = get_cyberpunk_impact_speed(driver)
 	eject_occupants_from_hard_crash(impact_speed)
@@ -1838,6 +1841,9 @@
 	if(impact_speed >= 5)
 		part?.take_damage(impact * 0.35)
 	visible_message(span_warning("[src] slams into [bumped]!"))
+
+/obj/vehicle/ridden/cyberpunk/proc/cyberpunk_resolves_impact()
+	return TRUE
 
 /obj/vehicle/ridden/cyberpunk/avi
 	name = "Starlight AVI courier"
@@ -1867,6 +1873,10 @@
 	var/avi_route_pending = FALSE
 	var/avi_route_generation = 0
 	var/avi_route_climb_attempted = FALSE
+	/// The origin of the last unsuccessful search for a vertical route.
+	var/turf/avi_failed_z_route_origin
+	COOLDOWN_DECLARE(avi_z_route_retry)
+	COOLDOWN_DECLARE(avi_blocked_route_retry)
 
 /obj/vehicle/ridden/cyberpunk/avi/Destroy(force)
 	STOP_PROCESSING(SSobj, src)
@@ -1878,6 +1888,7 @@
 	avi_route_destination = null
 	avi_route_cruise = null
 	avi_route_leg = null
+	avi_failed_z_route_origin = null
 	for(var/atom/movable/cargo as anything in avi_cargo)
 		if(cargo.loc == src)
 			cargo.forceMove(get_turf(src))
@@ -1984,6 +1995,8 @@
 		avi_route_rejected = null
 		avi_route_leg = null
 		avi_route_pending = FALSE
+		avi_failed_z_route_origin = null
+		COOLDOWN_RESET(src, avi_blocked_route_retry)
 	if(current == avi_route_cruise)
 		avi_route_cruise = null
 		avi_route_edge = null
@@ -2000,9 +2013,13 @@
 			else
 				avi_route_path = null
 				avi_route_leg = null
+				COOLDOWN_START(src, avi_blocked_route_retry, 1 SECONDS)
 		else
 			avi_route_path = null
 			avi_route_leg = null
+			COOLDOWN_START(src, avi_blocked_route_retry, 1 SECONDS)
+		return TRUE
+	if(!COOLDOWN_FINISHED(src, avi_blocked_route_retry))
 		return TRUE
 	if(avi_route_edge && current == avi_route_leg)
 		var/turf/exit = avi_route_edge["exit"]
@@ -2014,13 +2031,18 @@
 		return TRUE
 	avi_route_leg = path_target
 	if(current.z != path_target.z)
+		if(current == avi_failed_z_route_origin && !COOLDOWN_FINISHED(src, avi_z_route_retry))
+			return TRUE
 		var/list/edges = list()
 		cyberpunk_service_flight_edges(src, current, edges)
 		cyberpunk_service_flight_edges(src, path_target, edges)
 		avi_route_edge = cyberpunk_service_z_next_edge(current, path_target, edges, avi_route_rejected)
 		if(!avi_route_edge)
-			// A failed route is not arrival; the existing timeout safely unloads at the current position.
+			// Give the passage time to reopen before scanning both ends again.
+			avi_failed_z_route_origin = current
+			COOLDOWN_START(src, avi_z_route_retry, 5 SECONDS)
 			return TRUE
+		avi_failed_z_route_origin = null
 		avi_route_leg = avi_route_edge["entry"]
 		if(current == avi_route_leg)
 			return TRUE
@@ -2031,6 +2053,8 @@
 	return TRUE
 
 /obj/vehicle/ridden/cyberpunk/avi/proc/advance_avi_route(turf/target)
+	if(throwing)
+		return TRUE
 	var/turf/before = get_turf(src)
 	var/advanced = cyberpunk_avi_step_towards(target)
 	if(advanced && get_turf(src) != before && spend_starlight_extra_route_step())
@@ -2042,6 +2066,8 @@
 		return
 	avi_route_pending = FALSE
 	avi_route_path = path
+	if(!length(path))
+		COOLDOWN_START(src, avi_blocked_route_retry, 1 SECONDS)
 	if(!length(path) && avi_route_edge)
 		LAZYSET(avi_route_rejected, cyberpunk_service_z_edge_key(avi_route_edge), TRUE)
 		avi_route_edge = null
@@ -3234,10 +3260,39 @@
 	cyberpunk_exposed_passengers = null
 	return ..()
 
+/obj/vehicle/sealed/car/cyberpunk/after_add_occupant(mob/M)
+	. = ..()
+	M.throw_alert("cyberpunk_car_exit", /atom/movable/screen/alert/cyberpunk_car_exit, no_anim = TRUE)
+
 /obj/vehicle/sealed/car/cyberpunk/after_remove_occupant(mob/M)
 	. = ..()
+	M.clear_alert("cyberpunk_car_exit")
 	LAZYREMOVE(cyberpunk_exposed_passengers, M)
 	cy_reset_occupant_camera(M)
+
+/// Use the seat's regular exit action from the HUD or a hotkey.
+/obj/vehicle/sealed/car/cyberpunk/proc/cyberpunk_use_exit_action(mob/passenger)
+	if(!passenger || passenger.loc != src)
+		return FALSE
+	var/datum/action/vehicle/sealed/climb_out/exit_action = LAZYACCESSASSOC(occupant_actions, passenger, /datum/action/vehicle/sealed/climb_out)
+	if(!exit_action)
+		return FALSE
+	exit_action.Trigger(passenger)
+	return TRUE
+
+/atom/movable/screen/alert/cyberpunk_car_exit
+	name = "Выйти из машины"
+	desc = "Нажмите, чтобы выйти из машины. Хоткей по умолчанию — Alt+E."
+	icon = 'icons/mob/actions/actions_vehicle.dmi'
+	icon_state = "car_eject"
+	clickable_glow = TRUE
+	click_master = FALSE
+
+/atom/movable/screen/alert/cyberpunk_car_exit/Click(location, control, params)
+	if(!..())
+		return FALSE
+	var/obj/vehicle/sealed/car/cyberpunk/car = owner.loc
+	return istype(car) && car.cyberpunk_use_exit_action(owner)
 
 /obj/vehicle/sealed/car/cyberpunk/Moved(atom/old_loc, movement_dir, forced, list/old_locs, momentum_change = TRUE)
 	. = ..()
@@ -3247,6 +3302,10 @@
 
 /obj/vehicle/sealed/car/cyberpunk/relaymove(mob/living/user, direction)
 	if(!is_driver(user) || !canmove)
+		return TRUE
+	if(cyberpunk_overmap_try_map_edge(user, direction, 2))
+		clear_control_vector()
+		cy_set_velocity_from_dir(dir, 0)
 		return TRUE
 	if(fuel <= 0)
 		if(COOLDOWN_FINISHED(src, enginesound_cooldown))
@@ -3452,7 +3511,8 @@
 
 	var/old_px = cy_world_px
 	var/old_py = cy_world_py
-	var/atom/collided = cy_move_pixels(cy_velocity_x * seconds_per_tick, cy_velocity_y * seconds_per_tick, target_rotation)
+	var/parking_maneuver = current_speed <= parking_speed_threshold && !drift_active
+	var/atom/collided = cy_move_pixels(cy_velocity_x * seconds_per_tick, cy_velocity_y * seconds_per_tick, target_rotation, parking_maneuver)
 	var/move_x = cy_world_px - old_px
 	var/move_y = cy_world_py - old_py
 
@@ -3462,7 +3522,7 @@
 		handle_vehicle_movement_visuals()
 	cy_apply_world_pixel_position()
 	if(collided)
-		cy_on_pixel_collision(collided, cy_velocity_to_dir())
+		cy_on_pixel_collision(collided, cy_velocity_to_dir(), pre_input_speed)
 
 /obj/vehicle/sealed/car/cyberpunk/proc/handle_vehicle_movement_visuals()
 	if(current_speed < 16 || world.time < last_skid_time + 4)
@@ -3687,8 +3747,13 @@
 		return
 	animate(occupant.client, pixel_x = 0, pixel_y = 0, time = 1, flags = ANIMATION_END_NOW)
 
-/// Sweep both translation and rotation. A blocked step retains the last safe pose.
-/obj/vehicle/sealed/car/cyberpunk/proc/cy_move_pixels(move_x, move_y, target_rotation)
+/// Sweep both translation and rotation. At parking speed, keep a clear part of a blocked maneuver.
+/obj/vehicle/sealed/car/cyberpunk/proc/cy_move_pixels(move_x, move_y, target_rotation, parking_maneuver = FALSE)
+	var/move_direction = (move_x > 0 ? EAST : move_x < 0 ? WEST : NONE) | (move_y > 0 ? NORTH : move_y < 0 ? SOUTH : NONE)
+	if(move_direction && cyberpunk_overmap_try_map_edge(get_primary_driver(), move_direction, 2))
+		clear_control_vector()
+		cy_set_velocity_from_dir(dir, 0)
+		return null
 	var/start_px = cy_world_px
 	var/start_py = cy_world_py
 	var/start_rotation = cy_visual_current_rotation
@@ -3705,6 +3770,17 @@
 		var/next_rotation = SIMPLIFY_DEGREES(start_rotation + rotation_delta * fraction)
 		var/atom/collided = cy_find_pixel_collision(next_px, next_py, next_rotation, obstacles)
 		if(collided)
+			if(parking_maneuver && abs(rotation_delta) > 0.01)
+				var/atom/translation_blocker = cy_find_pixel_collision(next_px, next_py, cy_visual_current_rotation, obstacles)
+				if(!translation_blocker && (next_px != cy_world_px || next_py != cy_world_py))
+					// Back out with the existing heading if the turning bumper catches a corner.
+					cy_world_px = next_px
+					cy_world_py = next_py
+					cy_align_steering_to_body()
+					return null
+				if(!cy_find_pixel_collision(cy_world_px, cy_world_py, next_rotation, obstacles))
+					cy_visual_current_rotation = next_rotation
+				return translation_blocker || collided
 			return collided
 		cy_world_px = next_px
 		cy_world_py = next_py
@@ -3783,9 +3859,20 @@
 		return FALSE
 	return TRUE
 
-/obj/vehicle/sealed/car/cyberpunk/proc/cy_on_pixel_collision(atom/collided, direction)
+/// A blocked sweep can leave the requested heading ahead of the actual chassis.
+/obj/vehicle/sealed/car/cyberpunk/proc/cy_align_steering_to_body()
+	var/heading = dir2angle(cy_visual_fixed_dir) + cy_visual_current_rotation
+	cy_forward_x = sin(heading)
+	cy_forward_y = cos(heading)
+
+/obj/vehicle/sealed/car/cyberpunk/proc/cy_on_pixel_collision(atom/collided, direction, pre_input_speed)
 	var/speed = cy_get_speed()
-	if(speed < 1)
+	if(speed <= parking_speed_threshold)
+		cy_align_steering_to_body()
+	// Acceleration from rest into a solid obstacle is not a fresh crash.
+	if(speed < 1 || (pre_input_speed < cy_crash_damage_threshold && speed <= parking_speed_threshold && !isliving(collided)))
+		cy_set_velocity_from_dir(NONE, 0)
+		current_speed = 0
 		return
 	current_speed = speed
 	handle_vehicle_collision(collided, direction, speed)
@@ -3807,6 +3894,18 @@
 		return Fail("The sweep endpoint should be clear for the tunnelling regression", __FILE__, __LINE__)
 	if(car.cy_move_pixels(0, 100, 0) != obstacle || car.cy_world_py > start_py + 1)
 		return Fail("Fast movement must stop at the first obstacle and return that exact object", __FILE__, __LINE__)
+	car.cy_world_py = start_py + 1
+	if(car.cy_find_pixel_collision(start_px, start_py + 0.75, 5, list(obstacle)) != obstacle)
+		return Fail("The retreat test must have a blocked turn at the bumper", __FILE__, __LINE__)
+	if(car.cy_move_pixels(0, -0.25, 5, TRUE) || car.cy_world_py >= start_py + 1 || car.cy_visual_current_rotation != 0)
+		return Fail("A car near a wall must be able to back out with its current heading", __FILE__, __LINE__)
+	car.cy_forward_x = 1
+	car.cy_forward_y = 0
+	car.cy_set_velocity_from_dir(NORTH, 8)
+	car.cy_on_pixel_collision(obstacle, NORTH, 0)
+	if(car.cy_get_speed() || car.cy_forward_x || car.cy_forward_y != 1)
+		return Fail("Parking contact must stop the car and restore the chassis heading", __FILE__, __LINE__)
+	car.cy_world_py = start_py
 	obstacle.forceMove(locate(start.x - 1, start.y, start.z))
 	if(car.cy_find_pixel_collision(start_px, start_py, 0, list(obstacle)))
 		return Fail("An obstacle beside the upright body must not block clear space", __FILE__, __LINE__)

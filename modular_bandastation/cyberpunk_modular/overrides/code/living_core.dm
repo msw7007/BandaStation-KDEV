@@ -490,7 +490,7 @@
 	return max(0, 2 SECONDS - (get_attribute_value(ATTRIBUTE_DEXTERITY) * 0.2 SECONDS))
 
 /mob/living/proc/can_cyberpunk_grab_succeed(mob/living/target, upgrade = FALSE)
-	if(!istype(target))
+	if(!istype(target) || !target.combat_mode)
 		return TRUE
 	var/grabber_power = get_cyberpunk_grab_power(target, upgrade)
 	var/target_resistance = target.get_cyberpunk_grab_resistance(src)
@@ -1071,7 +1071,7 @@
 	var/turf/cyberpunk_vendor_home_turf
 	var/cyberpunk_vendor_last_restock_day = 0
 	var/cyberpunk_ambient_phrase_key = "bystander"
-	var/cyberpunk_ambient_speech_interval = 10 SECONDS
+	var/cyberpunk_ambient_speech_interval = 1 MINUTES
 	var/cyberpunk_next_ambient_speech = 0
 	var/cyberpunk_corporation_id
 
@@ -1102,11 +1102,19 @@
 /mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_has_active_threat()
 	return ai_controller?.blackboard_key_exists(BB_CP_THREAT_TARGET)
 
-/mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_say_ambient_phrase()
+/// Click responses use ordinary speech. Unprompted chatter is shown only above the NPC.
+/mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_say_ambient_phrase(list/mob/living/listeners)
+	if(world.time < cyberpunk_next_ambient_speech)
+		return FALSE
 	var/message = pick_list(CYBERPUNK_NPC_AMBIENT_FILE, cyberpunk_ambient_phrase_key)
 	if(!message)
 		return FALSE
-	say(message, forced = "city ambient")
+	if(isnull(listeners))
+		say(message, forced = "city ambient")
+	else
+		var/datum/language/language = get_selected_language()
+		for(var/mob/living/listener as anything in listeners)
+			listener.create_chat_message(src, language, message)
 	cyberpunk_next_ambient_speech = world.time + cyberpunk_ambient_speech_interval
 	return TRUE
 
@@ -1125,35 +1133,37 @@
 		return TRUE
 	return cyberpunk_say_ambient_phrase()
 
-/mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_can_ambient_speak(list/active_players)
-	if(cyberpunk_stationary_npc || stat != CONSCIOUS || client || !ai_controller)
-		return FALSE
-	if(cyberpunk_has_active_threat())
-		return FALSE
-	if(ai_controller.blackboard[BB_CP_PHANTOM_STATE] != CP_AI_PHANTOM_INACTIVE)
-		return FALSE
-	if(!length(active_players))
-		return FALSE
-	var/turf/current_turf = get_turf(src)
-	if(!current_turf)
-		return FALSE
-	for(var/mob/living/listener as anything in active_players)
-		if(listener.z != current_turf.z || get_dist(listener, src) > 7)
-			continue
-		if(can_see(listener, src, 7))
-			return TRUE
-	return FALSE
-
-/mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_try_ambient_speech(list/active_players)
+/mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_try_ambient_speech(list/active_players, list/listener_cooldowns)
 	if(world.time < cyberpunk_next_ambient_speech)
-		return FALSE
+		return 0
+	if(cyberpunk_stationary_npc || stat != CONSCIOUS || client || !ai_controller)
+		return 0
+	if(cyberpunk_has_active_threat())
+		return 0
+	if(ai_controller.blackboard[BB_CP_PHANTOM_STATE] != CP_AI_PHANTOM_INACTIVE)
+		return 0
 	if(!cyberpunk_next_ambient_speech)
 		cyberpunk_next_ambient_speech = world.time + rand(0, cyberpunk_ambient_speech_interval)
-		return FALSE
-	cyberpunk_next_ambient_speech = world.time + cyberpunk_ambient_speech_interval
-	if(!cyberpunk_can_ambient_speak(active_players))
-		return FALSE
-	return cyberpunk_say_ambient_phrase()
+		return 0
+	var/turf/current_turf = get_turf(src)
+	if(!current_turf)
+		return 0
+	var/list/mob/living/listeners = list()
+	for(var/mob/living/listener as anything in active_players)
+		if(!listener.ckey || world.time < listener_cooldowns[listener.ckey])
+			continue
+		if(listener.z != current_turf.z || get_dist(listener, src) > 7)
+			continue
+		if(listener.is_blind() || HAS_TRAIT(listener, TRAIT_DEAF) || !can_see(listener, src, 7))
+			continue
+		if(listener.client?.prefs?.read_preference(/datum/preference/toggle/enable_runechat))
+			listeners += listener
+	if(!length(listeners) || !cyberpunk_say_ambient_phrase(listeners))
+		return 0
+	var/next_listener_speech = world.time + 1 MINUTES
+	for(var/mob/living/listener as anything in listeners)
+		listener_cooldowns[listener.ckey] = next_listener_speech
+	return length(listeners)
 
 /mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_setup_city_npc_profile()
 	var/list/dialog = list(
@@ -1966,7 +1976,7 @@
 			pixels += "[pixel_index]:[copytext(color, 1, 8)]"
 	return pixels.Join(";")
 
-/proc/cyberpunk_bake_directional_pixel_icon(list/directions, icon/base_icon, target_icon_state = CYBERPUNK_CUSTOM_HAIR_ICON_STATE)
+/proc/cyberpunk_bake_directional_pixel_icon(list/directions, base_icon, target_icon_state = CYBERPUNK_CUSTOM_HAIR_ICON_STATE, base_icon_state = target_icon_state, replace_base = FALSE)
 	RETURN_TYPE(/icon)
 	if(!islist(directions) && !base_icon)
 		return null
@@ -1980,12 +1990,12 @@
 	)
 	for(var/key in direction_map)
 		var/icon/direction_icon = icon('icons/effects/effects.dmi', "nothing")
-		if(base_icon)
-			var/icon/base_direction_icon = icon(base_icon, target_icon_state, direction_map[key], 1)
+		var/icon/layer_icon = cyberpunk_bake_sparse_pixel_layer(islist(directions) ? directions[key] : null)
+		if(base_icon && !(replace_base && layer_icon))
+			var/icon/base_direction_icon = icon(base_icon, base_icon_state, direction_map[key], 1)
 			if(base_direction_icon)
 				direction_icon.Blend(base_direction_icon, ICON_OVERLAY)
 				has_content = TRUE
-		var/icon/layer_icon = cyberpunk_bake_sparse_pixel_layer(islist(directions) ? directions[key] : null)
 		if(layer_icon)
 			direction_icon.Blend(layer_icon, ICON_OVERLAY)
 			has_content = TRUE
@@ -2128,6 +2138,8 @@
 		if(!istype(clothing))
 			continue
 		var/icon/item_preview_icon = icon(clothing.icon, clothing.icon_state, frame = 1)
+		var/worn_file = clothing.cyberpunk_get_design_worn_file()
+		var/worn_state = clothing.worn_icon_state || clothing.icon_state
 		var/list/worn_previews = list()
 		var/list/worn_payloads = list()
 		var/static/list/direction_map = list(
@@ -2137,11 +2149,7 @@
 			"west" = WEST,
 		)
 		for(var/key in direction_map)
-			var/icon/worn_preview_icon
-			if(clothing.worn_icon && clothing.worn_icon_state)
-				worn_preview_icon = icon(clothing.worn_icon, clothing.worn_icon_state, direction_map[key], 1)
-			else
-				worn_preview_icon = icon(item_preview_icon, "", direction_map[key], 1)
+			var/icon/worn_preview_icon = icon(worn_file, worn_state, direction_map[key], 1)
 			worn_previews[key] = icon2base64(worn_preview_icon)
 			worn_payloads[key] = cyberpunk_icon_to_sparse_pixel_payload(worn_preview_icon)
 		items += list(list(
@@ -2152,7 +2160,7 @@
 			"modular" = clothing.cyberpunk_is_modular_clothing(),
 			"greyscaleColors" = clothing.greyscale_colors || "",
 			"iconState" = clothing.cyberpunk_base_icon_state || clothing.icon_state || "",
-			"wornIconState" = clothing.cyberpunk_base_worn_icon_state || clothing.worn_icon_state || "",
+			"wornIconState" = clothing.cyberpunk_base_worn_icon_state || worn_state || "",
 			"itemPreview" = icon2base64(item_preview_icon),
 			"wornPreviews" = worn_previews,
 			"itemPayload" = cyberpunk_icon_to_sparse_pixel_payload(item_preview_icon),
@@ -2170,7 +2178,7 @@
 	design["name"] = copytext_char(trim("[params["name"] || clothing.name]"), 1, MAX_NAME_LEN)
 	design["kind"] = "clothing"
 	design["icon_state"] = copytext_char(trim("[params["iconState"] || clothing.icon_state]"), 1, 96)
-	design["worn_icon_state"] = copytext_char(trim("[params["wornIconState"] || clothing.worn_icon_state]"), 1, 96)
+	design["worn_icon_state"] = copytext_char(trim("[params["wornIconState"] || design["worn_icon_state"]]"), 1, 96)
 	design["greyscale_colors"] = copytext_char(trim("[params["greyscaleColors"] || clothing.greyscale_colors || ""]"), 1, 256)
 	design["item_icon"] = copytext_char("[params["itemIcon"] || ""]", 1, CYBERPUNK_STYLE_DESIGNER_MAX_PAYLOAD)
 	design["directions"] = cyberpunk_style_designer_directions_from_params(params)

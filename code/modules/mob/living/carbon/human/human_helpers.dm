@@ -126,10 +126,13 @@
 	return english_list(appearance_descriptors)
 
 /mob/living/carbon/human/proc/apply_preference_sprite_scale()
-	var/scale_x = preference_sprite_size * preference_sprite_width
-	var/scale_y = preference_sprite_size * preference_sprite_height
+	var/scale_x = preference_sprite_size * preference_sprite_width * (dna?.species?.cyberpunk_sprite_width || 1)
+	var/scale_y = preference_sprite_size * preference_sprite_height * (dna?.species?.cyberpunk_sprite_height || 1)
 	var/matrix/new_transform = matrix()
-	new_transform.Scale(scale_x, scale_y)
+	new_transform.Scale(scale_x * current_size, scale_y * current_size)
+	new_transform.Translate(0, get_transform_translation_size(scale_y * current_size))
+	if(rotate_on_lying && lying_prev)
+		new_transform.Turn(lying_prev)
 	transform = new_transform
 
 /**

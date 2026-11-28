@@ -216,6 +216,9 @@ GLOBAL_LIST_INIT(blacklisted_automated_baseturfs, typecacheof(list(
 	for(var/mob/living/target in new_turf.contents)
 		target.refresh_gravity()
 
+	if(SScyberpunk_round?.cyberpunk_daylight_mask_ready && SScyberpunk_round.cyberpunk_daylight_enabled && !(new_turf.turf_flags & RESERVATION_TURF))
+		SScyberpunk_round.refresh_cyberpunk_daylight_column(new_turf)
+
 	return new_turf
 
 /turf/open/ChangeTurf(path, list/new_baseturfs, flags) //Resist the temptation to make this default to keeping air.

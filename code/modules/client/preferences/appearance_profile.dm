@@ -4,7 +4,6 @@
 #define BODY_SHAPE_SOFT "soft"
 #define BODY_SHAPE_ANGULAR "angular"
 #define CORP_ALIGN_NONE "none"
-#define CORP_ALIGN_WITHOUT_NEURAL_INTERFACE "no_neural_interface"
 #define CORP_ALIGN_BENN "benn"
 #define CORP_ALIGN_RYAZNOV "ryaznov"
 #define CORP_ALIGN_STARLIGHT "starlight"
@@ -492,10 +491,10 @@
 	should_update_preview = FALSE
 
 /datum/preference/color/voice_color/create_default_value()
-	return "c8c8c8"
+	return /mob/living/carbon/human::voice_color
 
 /datum/preference/color/voice_color/apply_to_human(mob/living/carbon/human/target, value)
-	target.voice_color = "#[value]"
+	target.voice_color = target.normalize_voice_color(value)
 
 /datum/preference/choiced/corp_align
 	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
@@ -505,21 +504,18 @@
 	should_update_preview = FALSE
 
 /datum/preference/choiced/corp_align/init_possible_values()
-	return assoc_to_keys(neural_interface_preferences())
+	return assoc_to_keys(cyberpunk_player_neural_interface_choices())
 
 /datum/preference/choiced/corp_align/create_default_value()
 	return CORP_ALIGN_NONE
 
 /datum/preference/choiced/corp_align/compile_constant_data()
 	var/list/data = ..()
-	data[CHOICED_PREFERENCE_DISPLAY_NAMES] = neural_interface_preferences()
+	data[CHOICED_PREFERENCE_DISPLAY_NAMES] = cyberpunk_player_neural_interface_choices()
 	return data
 
-/datum/preference/choiced/corp_align/proc/neural_interface_preferences()
-	return list(CORP_ALIGN_WITHOUT_NEURAL_INTERFACE = "Нет") + cyberpunk_player_neural_interface_choices()
-
 /datum/preference/choiced/corp_align/apply_to_human(mob/living/carbon/human/target, value)
-	if(value == CORP_ALIGN_WITHOUT_NEURAL_INTERFACE || target.has_quirk(/datum/quirk/no_neural_interface))
+	if(target.has_quirk(/datum/quirk/no_neural_interface))
 		target.cyberpunk_remove_starting_neural_interface()
 		return
 	if(cyberpunk_is_restricted_player_neural_interface(value))
@@ -529,9 +525,6 @@
 	if(istype(neural_interface))
 		neural_interface.corp_manufacturer = value == CORP_ALIGN_NONE ? initial(neural_interface.corp_manufacturer) : value
 		neural_interface.refresh_ice_model()
-
-/datum/preferences/proc/cyberpunk_starts_without_neural_interface()
-	return read_preference(/datum/preference/choiced/corp_align) == CORP_ALIGN_WITHOUT_NEURAL_INTERFACE
 
 /mob/living/carbon/human/proc/cyberpunk_remove_starting_neural_interface()
 	var/obj/item/organ/cyberimp/brain/neural_interface/neural_interface = get_neural_interface()
@@ -626,7 +619,6 @@
 #undef BODY_SHAPE_SOFT
 #undef BODY_SHAPE_ANGULAR
 #undef CORP_ALIGN_NONE
-#undef CORP_ALIGN_WITHOUT_NEURAL_INTERFACE
 #undef CORP_ALIGN_BENN
 #undef CORP_ALIGN_RYAZNOV
 #undef CORP_ALIGN_STARLIGHT

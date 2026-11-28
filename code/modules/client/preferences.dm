@@ -68,6 +68,8 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 
 	/// A preview of the current character
 	var/atom/movable/screen/map_view/char_preview/character_preview_view
+	/// TGUI registers an open window only after sending its assets and initial payload.
+	var/opening_preferences_ui = FALSE
 	/// Temporary loadout list used only by the setup paperdoll preview.
 	var/list/loadout_preview_override
 
@@ -152,21 +154,31 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	save_character() //let's save this new random character so it doesn't keep generating new ones.
 
 /datum/preferences/ui_interact(mob/user, datum/tgui/ui)
-	// There used to be code here that readded the preview view if you "rejoined"
-	// I'm making the assumption that ui close will be called whenever a user logs out, or loses a window
-	// If this isn't the case, kill me and restore the code, thanks
-
 	// We need IconForge and the assets to be ready before allowing the menu to open
-	if(SSearly_assets.initialized != INITIALIZATION_INNEW_REGULAR)
+	if(SSearly_assets.initialized != INITIALIZATION_INNEW_REGULAR || opening_preferences_ui || !user?.client || user.client != parent)
 		return
 
-	ui = SStgui.try_update_ui(user, src, ui)
-	if(!ui)
-		character_preview_view = create_character_preview_view(user)
-		ui = new(user, src, "PreferencesMenu")
-		ui.set_autoupdate(FALSE)
-		ui.open()
-		character_preview_view.display_to(user, ui.window)
+	opening_preferences_ui = TRUE
+	ui ||= SStgui.get_open_ui(user, src)
+	if(!QDELETED(ui) && !ui.closing)
+		ui = SStgui.try_update_ui(user, src, ui)
+		if(!QDELETED(ui) && !ui.closing)
+			opening_preferences_ui = FALSE
+			return
+	var/atom/movable/screen/map_view/char_preview/preview = create_character_preview_view(user)
+	ui = new(user, src, "PreferencesMenu")
+	ui.set_autoupdate(FALSE)
+	var/opened = ui.open()
+	if(!opened || QDELETED(ui) || ui.closing)
+		if(!QDELETED(ui) && !ui.closing)
+			ui.close()
+		if(character_preview_view == preview)
+			QDEL_NULL(character_preview_view)
+		opening_preferences_ui = FALSE
+		return
+	opening_preferences_ui = FALSE
+	if(!QDELETED(preview) && user?.client && user.client == parent)
+		preview.display_to(user, ui.window)
 
 /datum/preferences/ui_state(mob/user)
 	return GLOB.always_state
@@ -191,6 +203,7 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 		data += preference_middleware.get_ui_data(user)
 
 	data["character_preview_icon"] = character_preview_view?.preview_icon_base64
+	data["character_preview_equipment"] = character_preview_view?.preview_equipment
 
 	return data
 
@@ -199,7 +212,7 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 
 	data["character_profiles"] = create_character_profiles()
 
-	data["character_preview_view"] = character_preview_view.assigned_map
+	data["character_preview_view"] = character_preview_view?.assigned_map || ""
 	data["overflow_role"] = SSjob.get_job_type(SSjob.overflow_role).title
 	data["window"] = current_window
 
@@ -240,13 +253,16 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 			remove_current_slot()
 			return TRUE
 		if ("rotate")
+			var/atom/movable/screen/map_view/char_preview/preview = character_preview_view
+			if(QDELETED(preview))
+				return FALSE
 			var/rotation_value = params["rotation"]
 			if(!isnum(rotation_value))
 				rotation_value = text2num(rotation_value)
 			if(!rotation_value)
 				rotation_value = -90
-			character_preview_view.setDir(turn(character_preview_view.dir, rotation_value))
-			character_preview_view.update_preview_icon()
+			preview.setDir(turn(preview.dir, rotation_value))
+			preview.update_preview_icon()
 			return TRUE
 		if ("set_preference")
 			var/requested_preference_key = params["preference"]
@@ -266,6 +282,8 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 
 			if (istype(requested_preference, /datum/preference/name))
 				tainted_character_profiles = TRUE
+			if (requested_preference.type == /datum/preference/name/real_name && read_preference(/datum/preference/choiced/random_name) != RANDOM_DISABLED)
+				update_preference(GLOB.preference_entries[/datum/preference/choiced/random_name], RANDOM_DISABLED)
 			for(var/datum/preference_middleware/preference_middleware as anything in middleware)
 				preference_middleware.post_set_preference(ui.user, requested_preference_key, value)
 			return TRUE
@@ -317,6 +335,11 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 /datum/preferences/ui_close(mob/user)
 	save_character()
 	save_preferences()
+	if(opening_preferences_ui)
+		return
+	for(var/datum/tgui/ui as anything in open_uis)
+		if(!QDELETED(ui) && !ui.closing)
+			return
 	QDEL_NULL(character_preview_view)
 
 /datum/preferences/Topic(href, list/href_list)
@@ -331,13 +354,15 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 		return TRUE
 
 /datum/preferences/proc/create_character_preview_view(mob/user)
-	character_preview_view = new(null, null, src)
-	character_preview_view.generate_view("character_preview_[REF(character_preview_view)]")
+	if(!QDELETED(character_preview_view))
+		return character_preview_view
+	var/atom/movable/screen/map_view/char_preview/preview = new(null, null, src)
+	character_preview_view = preview
+	preview.generate_view("character_preview_[REF(preview)]")
 	if(isnull(loadout_preview_override))
 		loadout_preview_override = list()
-	character_preview_view.update_body()
-
-	return character_preview_view
+	preview.update_body()
+	return preview
 
 /datum/preferences/proc/compile_character_preferences(mob/user)
 	var/list/preferences = list()
@@ -390,6 +415,8 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	var/datum/job/preview_job_override
 	/// Base64 flat icon used by TGUI when the native BYOND map preview would overlap controls.
 	var/preview_icon_base64
+	/// Item names and icons in the mannequin's equipment slots.
+	var/list/preview_equipment
 
 /atom/movable/screen/map_view/char_preview/Initialize(mapload, datum/hud/hud_owner, datum/preferences/preferences)
 	. = ..()
@@ -397,8 +424,17 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 
 /atom/movable/screen/map_view/char_preview/Destroy()
 	QDEL_NULL(body)
-	preferences?.character_preview_view = null
+	if(preferences?.character_preview_view == src)
+		preferences.character_preview_view = null
 	preferences = null
+	return ..()
+
+/atom/movable/screen/map_view/char_preview/display_on_ui_visible(datum/tgui_window/window, client/show_to)
+	SIGNAL_HANDLER
+	var/datum/tgui/ui = window.locked_by
+	if(QDELETED(ui) || ui.closing || ui.src_object != preferences || preferences?.parent != show_to || preferences?.character_preview_view != src)
+		UnregisterSignal(window, COMSIG_TGUI_WINDOW_VISIBLE)
+		return
 	return ..()
 
 /// Updates the currently displayed body
@@ -410,11 +446,58 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 
 	appearance = preferences.render_new_preview_appearance(body, show_job_clothes, preview_job_override)
 	update_preview_icon()
+	update_preview_equipment()
 
 /// Updates the generated icon payload for TGUI DOM previews.
 /atom/movable/screen/map_view/char_preview/proc/update_preview_icon()
 	var/icon/flat_preview = getFlatIcon(src, no_anim = TRUE)
 	preview_icon_base64 = icon2base64(flat_preview)
+
+/atom/movable/screen/map_view/char_preview/proc/update_preview_equipment()
+	var/static/list/equipment_slots = list(
+		"glasses" = ITEM_SLOT_EYES,
+		"head" = ITEM_SLOT_HEAD,
+		"ears" = ITEM_SLOT_EARS,
+		"mask" = ITEM_SLOT_MASK,
+		"neck" = ITEM_SLOT_NECK,
+		"shoulder_l" = ITEM_SLOT_SHOULDER_LEFT,
+		"shoulder_r" = ITEM_SLOT_SHOULDER_RIGHT,
+		"pocket_l" = ITEM_SLOT_LPOCKET,
+		"pocket_r" = ITEM_SLOT_RPOCKET,
+		"suit" = ITEM_SLOT_OCLOTHING,
+		"uniform" = ITEM_SLOT_ICLOTHING,
+		"belt" = ITEM_SLOT_BELT,
+		"pants" = ITEM_SLOT_PANTS,
+		"gloves" = ITEM_SLOT_GLOVES,
+		"shoes" = ITEM_SLOT_FEET,
+		"bag" = ITEM_SLOT_BACK,
+		"undershirt" = ITEM_SLOT_UNDERSHIRT,
+		"underwear" = ITEM_SLOT_UNDERWEAR,
+		"tights" = ITEM_SLOT_TIGHTS,
+	)
+	var/list/worn_items = list(
+		"hand_l" = body.get_item_for_held_index(LEFT_HANDS),
+		"hand_r" = body.get_item_for_held_index(RIGHT_HANDS),
+	)
+	for(var/slot in equipment_slots)
+		worn_items[slot] = body.get_item_by_slot(equipment_slots[slot])
+	worn_items["neck"] ||= body.get_item_by_slot(ITEM_SLOT_ID)
+	worn_items["suit"] ||= body.get_item_by_slot(ITEM_SLOT_CHEST)
+	worn_items["gloves"] ||= body.get_item_by_slot(ITEM_SLOT_FINGER) || body.get_item_by_slot(ITEM_SLOT_BRACERS)
+
+	preview_equipment = list()
+	for(var/slot in worn_items)
+		var/obj/item/item = worn_items[slot]
+		if(QDELETED(item))
+			continue
+		var/list/item_data = list("name" = item.name)
+		if(item.icon)
+			if(isfile(item.icon) && length("[item.icon]"))
+				item_data["icon"] = item.icon
+				item_data["icon_state"] = item.icon_state || ""
+			else
+				item_data["image"] = icon2base64(icon(item.icon, item.icon_state, SOUTH, frame = 1))
+		preview_equipment[slot] = item_data
 
 /atom/movable/screen/map_view/char_preview/proc/create_body()
 	QDEL_NULL(body)

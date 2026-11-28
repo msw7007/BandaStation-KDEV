@@ -105,10 +105,31 @@
 		records += list(key.to_ui_data())
 	return records
 
+/obj/item/cyberdemon_disk/proc/is_blank_cyberpunk_research_disk()
+	return !length(data_payloads) && !stored_net_data && !length(stored_cryptokeys)
+
+/obj/item/cyberdemon_disk/proc/get_cyberpunk_research_disk_ui()
+	return list(
+		"name" = name,
+		"blank" = is_blank_cyberpunk_research_disk(),
+		"technologyKeys" = get_cyberpunk_technology_keys_ui(),
+	)
+
+/obj/item/cyberdemon_disk/proc/import_cyberpunk_technology_key(datum/cyberpunk_corporation/corporation, key_code, mob/living/user, atom/device)
+	for(var/datum/cyberpunk_technology_key/key as anything in get_cyberpunk_technology_keys())
+		if(key.key_code != key_code)
+			continue
+		if(corporation.apply_technology_key(key, "[user?.real_name || device.name] disk upload"))
+			to_chat(user, span_notice("[device] принимает ключ технологии «[key.technology_name]»."))
+			return TRUE
+		break
+	to_chat(user, span_warning("[device] отклоняет выбранный ключ."))
+	return FALSE
+
 /datum/cyberpunk_corporation/proc/get_unlocked_technology_records()
 	var/list/records = list()
 	for(var/list/technology as anything in get_cyberpunk_technology_nodes_ui())
-		if(!technology["unlocked"])
+		if(technology["standard"] || !owns_technology(technology["id"]))
 			continue
 		records += list(list(
 			"id" = technology["id"],
@@ -121,7 +142,7 @@
 /datum/cyberpunk_corporation/proc/create_technology_key(technology_id, mob/user)
 	technology_id = resolve_cyberpunk_corporate_technology_id(technology_id)
 	var/list/technology = get_technology(technology_id)
-	if(!technology || !has_technology(technology_id))
+	if(!technology || technology["standard"] || !owns_technology(technology_id))
 		return null
 	var/datum/cyberpunk_technology_key/key = new(src, technology, user)
 	add_history("[user?.real_name || user?.name || "network"] exported technology key: [technology["name"]]")
@@ -131,6 +152,12 @@
 	source_corporation_id = SScyberpunk_corporations.cyberpunk_normalize_corporation_id(source_corporation_id)
 	return "[source_corporation_id]:[technology_id]"
 
+/datum/cyberpunk_corporation/proc/clear_foreign_technology_progress(technology_id)
+	for(var/progress_key in stolen_technology_progress.Copy())
+		var/separator = findtext(progress_key, ":")
+		if(separator && copytext(progress_key, separator + 1) == technology_id)
+			stolen_technology_progress -= progress_key
+
 /datum/cyberpunk_corporation/proc/add_foreign_technology_progress(source_corporation_id, technology_id, progress, source = "foreign technology scan")
 	source_corporation_id = SScyberpunk_corporations.cyberpunk_normalize_corporation_id(source_corporation_id)
 	technology_id = resolve_cyberpunk_corporate_technology_id(technology_id)
@@ -138,7 +165,7 @@
 		return FALSE
 	var/datum/cyberpunk_corporation/source_corporation = SScyberpunk_corporations.get_cyberpunk_corporation(source_corporation_id)
 	var/list/technology = source_corporation?.get_technology(technology_id)
-	if(!technology || !source_corporation.has_technology(technology_id))
+	if(!technology || technology["standard"] || !source_corporation.owns_technology(technology_id) || owns_technology(technology_id))
 		return FALSE
 	if(stolen_technologies[technology_id])
 		return TRUE
@@ -148,9 +175,10 @@
 	add_history("[source]: [source_corporation.name] [technology["name"]] progress [stolen_technology_progress[progress_key]]%")
 	if(stolen_technology_progress[progress_key] >= 100)
 		stolen_technologies[technology_id] = source_corporation_id
-		stolen_technology_progress -= progress_key
+		clear_foreign_technology_progress(technology_id)
+		technology_discount_points -= technology_id
 		add_history("copied foreign technology: [technology["name"]] from [source_corporation.name]")
-		SScyberpunk_corporations.refresh_cyberpunk_corporate_fabricators(id)
+		research_web?.sync_research()
 		return TRUE
 	return FALSE
 
@@ -158,26 +186,31 @@
 	if(!key?.is_valid())
 		return FALSE
 	var/source_id = SScyberpunk_corporations.cyberpunk_normalize_corporation_id(key.source_corporation_id)
-	key.technology_id = resolve_cyberpunk_corporate_technology_id(key.technology_id)
+	var/technology_id = resolve_cyberpunk_corporate_technology_id(key.technology_id)
 	var/datum/cyberpunk_corporation/source_corporation = SScyberpunk_corporations.get_cyberpunk_corporation(source_id)
-	if(!source_corporation?.has_technology(key.technology_id))
+	if(!source_corporation?.owns_technology(technology_id))
 		return FALSE
 	if(source_id == id)
-		unlocked_technologies[key.technology_id] = TRUE
-		add_history("[source]: restored own technology key [key.technology_name]")
-		SScyberpunk_corporations.refresh_cyberpunk_corporate_fabricators(id)
 		return TRUE
-	return add_foreign_technology_progress(source_id, key.technology_id, 100, source)
+	return add_foreign_technology_progress(source_id, technology_id, 100, source)
 
 /datum/cyberpunk_corporation/proc/invest_research_into_foreign_technology(source_corporation_id, technology_id, points)
+	source_corporation_id = SScyberpunk_corporations.cyberpunk_normalize_corporation_id(source_corporation_id)
+	technology_id = resolve_cyberpunk_corporate_technology_id(technology_id)
+	var/progress_key = get_foreign_progress_key(source_corporation_id, technology_id)
+	var/existing_progress = stolen_technology_progress[progress_key]
+	if(!existing_progress || has_technology(technology_id))
+		return FALSE
+	var/datum/cyberpunk_corporation/source_corporation = SScyberpunk_corporations.get_cyberpunk_corporation(source_corporation_id)
+	if(!source_corporation?.owns_technology(technology_id))
+		return FALSE
 	points = max(0, round(points))
 	if(points < CYBERPUNK_CORP_RESEARCH_TO_FOREIGN_PROGRESS_COST || research_points < points)
 		return FALSE
-	var/progress = FLOOR(points / CYBERPUNK_CORP_RESEARCH_TO_FOREIGN_PROGRESS_COST, 1)
-	if(progress <= 0)
-		return FALSE
+	var/progress = min(100 - existing_progress, FLOOR(points / CYBERPUNK_CORP_RESEARCH_TO_FOREIGN_PROGRESS_COST, 1))
 	research_points -= progress * CYBERPUNK_CORP_RESEARCH_TO_FOREIGN_PROGRESS_COST
-	return add_foreign_technology_progress(source_corporation_id, technology_id, progress, "research assimilation")
+	add_foreign_technology_progress(source_corporation_id, technology_id, progress, "research assimilation")
+	return TRUE
 
 /datum/cyberpunk_corporation/proc/get_stolen_technologies_ui()
 	var/list/stolen_records = list()
@@ -216,7 +249,7 @@
 	amount = max(1, round(amount))
 	for(var/list/technology as anything in victim.get_cyberpunk_technology_nodes_ui())
 		var/technology_id = technology["id"]
-		if(victim.has_technology(technology_id) && !stolen_technologies[technology_id])
+		if(!technology["standard"] && victim.owns_technology(technology_id) && !has_technology(technology_id))
 			return add_foreign_technology_progress(victim.id, technology_id, amount, source)
 	return FALSE
 
@@ -230,9 +263,11 @@
 	var/datum/cyberpunk_corporation/source_corporation = get_cyberpunk_corporation(source_corporation_id)
 	if(!source_corporation)
 		return FALSE
-	for(var/list/technology as anything in source_corporation.get_cyberpunk_technology_nodes_ui())
-		var/technology_id = technology["id"]
-		if(!source_corporation.has_technology(technology_id) || target_corporation.stolen_technologies[technology_id])
+	for(var/datum/design/design as anything in SSresearch.item_to_design[source_item.type])
+		var/technology_id = design.get_cyberpunk_required_technology_id()
+		if(design.get_cyberpunk_design_source(technology_id, source_corporation_id) != source_corporation_id)
+			continue
+		if(!source_corporation.owns_technology(technology_id) || target_corporation.has_technology(technology_id))
 			continue
 		var/progress = prob(CYBERPUNK_CORP_REVERSE_BREAKTHROUGH_CHANCE) ? 100 : CYBERPUNK_CORP_REVERSE_PROGRESS
 		if(target_corporation.has_edict("ryaznov_blueprint_archive"))
@@ -275,7 +310,72 @@
 			break
 
 /datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_corporation_by_techweb(datum/techweb/techweb)
-	return get_cyberpunk_corporation(cyberpunk_corporation_id_from_manufacturer(techweb?.organization))
+	var/datum/techweb/cyberpunk_corporate/corporate_web = techweb
+	return istype(corporate_web) ? corporate_web.corporation : null
+
+/proc/cyberpunk_technology_download_time(mob/living/user, datum/cyberpunk_corporation/corporation)
+	var/hacking_level = user?.get_cyber_hacking_skill() || 0
+	var/duration = max(CYBERPUNK_CORP_TECH_KEY_DOWNLOAD_MIN_TIME, CYBERPUNK_CORP_TECH_KEY_DOWNLOAD_TIME - (hacking_level * CYBERPUNK_CORP_TECH_KEY_HACKING_STEP))
+	return corporation.has_edict("benn_dna_storage") ? round(duration * 1.25) : duration
+
+/obj/machinery/computer/rdconsole/proc/insert_cyberpunk_research_disk(mob/living/user, obj/item/cyberdemon_disk/disk)
+	if(corporate_data_disk)
+		balloon_alert(user, "диск уже вставлен")
+		return ITEM_INTERACT_BLOCKING
+	if(!user.transferItemToLoc(disk, src))
+		return ITEM_INTERACT_BLOCKING
+	corporate_data_disk = disk
+	to_chat(user, span_notice("Вы вставляете [disk] в консоль R&D."))
+	SStgui.update_uis(src)
+	return ITEM_INTERACT_SUCCESS
+
+/obj/machinery/computer/rdconsole/click_alt(mob/user)
+	if(isliving(user) && user.Adjacent(src) && eject_cyberpunk_research_disk(user))
+		return CLICK_ACTION_SUCCESS
+	return ..()
+
+/obj/machinery/computer/rdconsole/Exited(atom/movable/gone, direction)
+	. = ..()
+	if(gone != corporate_data_disk)
+		return
+	corporate_data_disk = null
+	if(corporate_disk_write)
+		deltimer(corporate_disk_write)
+		corporate_disk_write = null
+	SStgui.update_uis(src)
+
+/obj/machinery/computer/rdconsole/proc/eject_cyberpunk_research_disk(mob/living/user)
+	var/obj/item/cyberdemon_disk/disk = corporate_data_disk
+	if(!disk)
+		return FALSE
+	disk.forceMove(drop_location())
+	user.put_in_hands(disk)
+	return TRUE
+
+/obj/machinery/computer/rdconsole/proc/download_cyberpunk_research_disk(mob/living/user, datum/cyberpunk_corporation/corporation, technology_id)
+	if(!istype(user) || !user.Adjacent(src) || !is_operational || corporate_disk_write)
+		return FALSE
+	var/list/technology = corporation.get_technology(technology_id)
+	if(!technology || technology["standard"] || !corporation.owns_technology(technology_id))
+		return FALSE
+	var/obj/item/cyberdemon_disk/disk = corporate_data_disk
+	if(!disk?.is_blank_cyberpunk_research_disk())
+		to_chat(user, span_warning("Для записи ключа вставьте пустой диск данных."))
+		return FALSE
+	corporate_disk_write = addtimer(CALLBACK(src, PROC_REF(finish_cyberpunk_research_disk), WEAKREF(user), corporation, technology["id"]), cyberpunk_technology_download_time(user, corporation), TIMER_STOPPABLE)
+	to_chat(user, span_notice("Консоль начала запись ключа «[technology["name"]]»."))
+	return TRUE
+
+/obj/machinery/computer/rdconsole/proc/finish_cyberpunk_research_disk(datum/weakref/user_ref, datum/cyberpunk_corporation/corporation, technology_id)
+	corporate_disk_write = null
+	var/mob/living/user = user_ref.resolve()
+	if(is_operational && corporation == SScyberpunk_corporations.get_cyberpunk_corporation_by_techweb(stored_research) && corporate_data_disk?.is_blank_cyberpunk_research_disk())
+		var/datum/cyberpunk_technology_key/key = corporation.create_technology_key(technology_id, user)
+		corporate_data_disk.store_cyberpunk_technology_key(key, user)
+		qdel(key)
+	else if(user)
+		to_chat(user, span_warning("Запись ключа прервана."))
+	SStgui.update_uis(src)
 
 /obj/machinery/rnd/server
 	var/obj/item/cyberdemon_disk/inserted_corporate_data_disk
@@ -326,10 +426,6 @@
 /obj/machinery/rnd/server/proc/get_cyberpunk_corporation()
 	return SScyberpunk_corporations.get_cyberpunk_corporation(SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(get_cyberspace_manufacturer(src)))
 
-/obj/machinery/rnd/server/proc/get_corporate_technology_download_time(mob/living/user)
-	var/hacking_level = user?.get_cyber_hacking_skill() || 0
-	return max(CYBERPUNK_CORP_TECH_KEY_DOWNLOAD_MIN_TIME, CYBERPUNK_CORP_TECH_KEY_DOWNLOAD_TIME - (hacking_level * CYBERPUNK_CORP_TECH_KEY_HACKING_STEP))
-
 /obj/machinery/rnd/server/proc/download_corporate_technology_key(mob/living/user, technology_id, to_disk = FALSE)
 	if(corporate_technology_download_busy)
 		to_chat(user, span_warning("[src] is already transferring a research node."))
@@ -339,15 +435,13 @@
 		to_chat(user, span_warning("[src] has no corporate archive bound."))
 		return FALSE
 	var/list/technology = corporation.get_technology(technology_id)
-	if(!technology || !corporation.has_technology(technology_id))
+	if(!technology || technology["standard"] || !corporation.owns_technology(technology_id))
 		to_chat(user, span_warning("Archive node is locked or missing."))
 		return FALSE
 	if(to_disk && !inserted_corporate_data_disk)
 		to_chat(user, span_warning("[src] needs an inserted data disk for this transfer."))
 		return FALSE
-	var/download_time = get_corporate_technology_download_time(user)
-	if(corporation.has_edict("benn_dna_storage"))
-		download_time = round(download_time * 1.25)
+	var/download_time = cyberpunk_technology_download_time(user, corporation)
 	to_chat(user, span_notice("You start downloading one research node: [technology["name"]]."))
 	corporate_technology_download_busy = TRUE
 	if(to_disk)
@@ -388,14 +482,7 @@
 	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_corporation()
 	if(!corporation || !inserted_corporate_data_disk)
 		return FALSE
-	for(var/datum/cyberpunk_technology_key/key as anything in inserted_corporate_data_disk.get_cyberpunk_technology_keys())
-		if(key.key_code != key_code)
-			continue
-		if(corporation.apply_technology_key(key, "[user?.real_name || user?.name || "server"] disk upload"))
-			to_chat(user, span_notice("[src] accepts [key.technology_name] technology key."))
-			return TRUE
-	to_chat(user, span_warning("[src] rejects the selected technology key."))
-	return FALSE
+	return inserted_corporate_data_disk.import_cyberpunk_technology_key(corporation, key_code, user, src)
 
 /obj/machinery/rnd/server/ui_state(mob/user)
 	return GLOB.default_state
@@ -445,6 +532,8 @@
 			INVOKE_ASYNC(src, PROC_REF(download_corporate_technology_key), user, params["technology_id"], TRUE)
 			return TRUE
 		if("upload_disk_key")
+			if(length(cyberpunk_crypto_keys) && !has_cyberpunk_crypto_access(user))
+				return FALSE
 			return upload_corporate_technology_key(user, params["key_code"])
 		if("eject_disk")
 			return eject_corporate_data_disk(user)

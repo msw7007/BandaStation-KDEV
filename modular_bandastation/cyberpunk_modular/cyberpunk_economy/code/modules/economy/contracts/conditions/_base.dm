@@ -136,6 +136,10 @@
 /datum/cyberpunk_contract_condition/proc/on_timeout(datum/cyberpunk_contract/contract)
 	return FALSE
 
+/datum/cyberpunk_contract_condition/dungeon
+	id = CYBERPUNK_CONTRACT_DUNGEON
+	name = "Тайник подземелья"
+	description = "Откройте финальный тайник в подземелье, указанном в контракте."
 
 /datum/cyberpunk_contract_condition/proc/get_item_amount(obj/item/item)
 	if(isstack(item))

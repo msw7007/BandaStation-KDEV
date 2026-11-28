@@ -35,14 +35,17 @@ ADMIN_VERB(call_shuttle, R_ADMIN, "Call Shuttle", "Force a shuttle call with add
 		return
 
 	var/confirm = tgui_alert(user, "You sure?", "Confirm", list("Yes", "Yes (No Recall)", "No"))
+	if(!confirm || confirm == "No" || EMERGENCY_AT_LEAST_DOCKED)
+		return
+	if(!SSshuttle.emergency?.get_station_dock())
+		to_chat(user, span_warning("На карте нет доступного порта эвакуации."))
+		return
 	switch(confirm)
-		if(null, "No")
-			return
 		if("Yes (No Recall)")
 			SSshuttle.admin_emergency_no_recall = TRUE
-			SSshuttle.emergency.mode = SHUTTLE_IDLE
 
-	SSshuttle.emergency.request()
+	if(!SSshuttle.emergency.request())
+		return
 	BLACKBOX_LOG_ADMIN_VERB("Call Shuttle")
 	log_admin("[key_name(user)] admin-called the emergency shuttle.")
 	message_admins(span_adminnotice("[key_name_admin(user)] admin-called the emergency shuttle[confirm == "Yes (No Recall)" ? " (non-recallable)" : ""]."))

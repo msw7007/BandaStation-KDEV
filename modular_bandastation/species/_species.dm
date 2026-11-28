@@ -9,6 +9,9 @@
 	var/cyberpunk_chromity_bonus = 0
 	var/cyberpunk_genetic_stress = 1
 	var/cyberpunk_brute_multiplier = 1
+	/// Species silhouette multipliers, combined with the character's appearance sliders.
+	var/cyberpunk_sprite_width = 1
+	var/cyberpunk_sprite_height = 1
 	var/list/cyberpunk_species_actions
 	var/list/datum/action/cyberpunk_granted_species_actions
 
@@ -55,20 +58,22 @@
 	cyberpunk_species_family = "Людоподобные"
 	cyberpunk_species_trait = "Получает меньше физического урона. Пиво восстанавливает объём крови."
 	cyberpunk_brute_multiplier = 0.85
+	cyberpunk_sprite_width = 1.08
+	cyberpunk_sprite_height = 0.84
 	exotic_bloodtype = "Пиво"
 	inherent_traits = list(TRAIT_USES_SKINTONES)
 
-/datum/species/cp13_dwarf/on_species_gain(mob/living/carbon/human/new_dwarf, datum/species/old_species, pref_load, regenerate_icons, replace_missing)
-	. = ..()
-	new_dwarf.update_mob_height()
+/datum/species/cp13_dwarf/get_species_description()
+	return "Низкорослые крепкие гуманоиды. Лучше переносят физические травмы, а пиво восстанавливает им объём крови."
 
-/datum/species/cp13_dwarf/update_species_heights(mob/living/carbon/human/holder)
-	return min(..() || holder.base_mob_height, HUMAN_HEIGHT_SHORT)
+/datum/species/cp13_dwarf/get_species_lore()
+	return list("В ремонтных мастерских Брайт Сити дварфы держат запас пива сразу в двух местах: за барной стойкой и рядом с аптечкой.")
 
 /datum/species/vox
 	name = "Вокс-кобольд"
 	id = "vox"
 	cyberpunk_species_family = "Крылатые"
+	cyberpunk_sprite_height = 0.86
 	cyberpunk_species_trait = "Ест металл и пролезает в узкие сервисные проёмы."
 	cyberpunk_species_actions = list(/datum/action/cooldown/cp13_metal_meal)
 	inherent_traits = list(TRAIT_MUTANT_COLORS)
@@ -83,13 +88,15 @@
 		BODY_ZONE_R_LEG = /obj/item/bodypart/leg/right/vox,
 	)
 
+/datum/species/vox/get_species_description()
+	return "Невысокие крылатые гуманоиды с клювом и способностью есть металл."
+
+/datum/species/vox/get_species_lore()
+	return list("Воксы-кобольды охотно берутся за работы в тесных сервисных шахтах. На складах после их смены часто недосчитываются обрезков металла.")
+
 /datum/species/vox/on_species_gain(mob/living/carbon/human/new_vox, datum/species/old_species, pref_load, regenerate_icons, replace_missing)
 	. = ..()
 	new_vox.mob_size = MOB_SIZE_SMALL
-	new_vox.update_mob_height()
-
-/datum/species/vox/update_species_heights(mob/living/carbon/human/holder)
-	return min(..() || holder.base_mob_height, HUMAN_HEIGHT_SHORT)
 
 /datum/species/vox/on_species_loss(mob/living/carbon/human/former_vox, datum/species/new_species, pref_load)
 	former_vox.mob_size = initial(former_vox.mob_size)
@@ -110,6 +117,12 @@
 		BODY_ZONE_L_LEG = /obj/item/bodypart/leg/left/resomi,
 		BODY_ZONE_R_LEG = /obj/item/bodypart/leg/right/resomi,
 	)
+
+/datum/species/resomi/get_species_description()
+	return "Лёгкие пернатые гуманоиды с острым слухом."
+
+/datum/species/resomi/get_species_lore()
+	return list("Городские резоми привыкли ориентироваться по звукам в тесной застройке. По шагам за стеной опытный резоми может понять, что рядом кто-то недавно проходил.")
 
 /datum/species/resomi/on_species_gain(mob/living/carbon/human/new_resomi, datum/species/old_species, pref_load, regenerate_icons, replace_missing)
 	. = ..()
@@ -136,30 +149,45 @@
 		BODY_ZONE_R_LEG = /obj/item/bodypart/leg/right/cp13_axian,
 	)
 
+/datum/species/cp13_axian/get_species_description()
+	return "Водные гуманоиды с акульими чертами. Чувствуют недавнее движение в воде и могут быстро рвануть вплавь."
+
+/datum/species/cp13_axian/get_species_lore()
+	return list("В порту Брайт Сити аксиан часто зовут обследовать затопленные тоннели и искать то, что унесло от причала.")
+
 /datum/species/cp13_goblin
 	name = "Гоблин"
 	id = "cp13_goblin"
 	cyberpunk_species_family = "Зеленокожие"
+	cyberpunk_sprite_width = 0.88
+	cyberpunk_sprite_height = 0.79
 	cyberpunk_species_trait = "Собирает простую временную деталь из железа и подручного предмета."
 	cyberpunk_species_actions = list(/datum/action/cooldown/cp13_make_part)
 	inherent_traits = list(TRAIT_MUTANT_COLORS, TRAIT_FIXED_MUTANT_COLORS)
 	fixed_mut_color = "#78964f"
 
-/datum/species/cp13_goblin/on_species_gain(mob/living/carbon/human/new_goblin, datum/species/old_species, pref_load, regenerate_icons, replace_missing)
-	. = ..()
-	new_goblin.update_mob_height()
+/datum/species/cp13_goblin/get_species_description()
+	return "Мелкие зеленокожие гуманоиды. Умеют собрать временную деталь из листа железа и подручного предмета."
 
-/datum/species/cp13_goblin/update_species_heights(mob/living/carbon/human/holder)
-	return min(..() || holder.base_mob_height, HUMAN_HEIGHT_SHORT)
+/datum/species/cp13_goblin/get_species_lore()
+	return list("На окраинах Брайт Сити гоблинские мастерские берутся за технику, на которую давно перестали выпускать запчасти. Вопрос лишь в том, сколько продержится ремонт.")
 
 /datum/species/cp13_orc
 	name = "Орк"
 	id = "cp13_orc"
 	cyberpunk_species_family = "Зеленокожие"
+	cyberpunk_sprite_width = 1.16
+	cyberpunk_sprite_height = 1.04
 	cyberpunk_species_trait = "Пустыми руками может выполнить некоторые операции ломом и кувалдой."
 	cyberpunk_species_actions = list(/datum/action/cooldown/cp13_orc_pry, /datum/action/cooldown/cp13_orc_break)
 	inherent_traits = list(TRAIT_MUTANT_COLORS, TRAIT_FIXED_MUTANT_COLORS)
 	fixed_mut_color = "#57734f"
+
+/datum/species/cp13_orc/get_species_description()
+	return "Широкоплечие зеленокожие гуманоиды. Часть работ ломом и кувалдой выполняют голыми руками."
+
+/datum/species/cp13_orc/get_species_lore()
+	return list("Городские ремонтные бригады зовут орков, когда надо разобрать завал или открыть заклинившую переборку.")
 
 /datum/species/ipc
 	parent_type = /datum/species/android

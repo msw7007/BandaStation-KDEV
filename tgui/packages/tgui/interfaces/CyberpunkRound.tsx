@@ -321,9 +321,8 @@ type Data = {
   dynamic_pressure: number;
   next_pulse: number;
   next_execute: number;
-  daylight_sources: number;
-  daylight_power: number;
-  daylight_range: number;
+  daylight_tiles: number;
+  daylight_alpha: number;
   daylight_color: string;
   snapshot_summary: SnapshotSummary;
   snapshot?: Snapshot;
@@ -650,8 +649,7 @@ const SnapshotTab = ({ snapshot, data }: { snapshot: Snapshot; data: Data }) => 
                 {snapshot.cyber_nodes || 0} total
               </LabeledList.Item>
               <LabeledList.Item label="Daylight">
-                sources {data.daylight_sources || 0}, range{' '}
-                {data.daylight_range || 0}, power {data.daylight_power || 0},{' '}
+                tiles {data.daylight_tiles || 0}, alpha {data.daylight_alpha || 0},{' '}
                 color {data.daylight_color || '-'}
               </LabeledList.Item>
             </LabeledList>

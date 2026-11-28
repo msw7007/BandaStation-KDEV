@@ -564,6 +564,8 @@ SUBSYSTEM_DEF(cyberpunk_city_ai)
 	var/list/traffic_vehicles = list()
 	var/city_vendors_enabled = TRUE
 	var/list/vendor_home_points = list()
+	/// Player ckeys that recently had a visible NPC speak.
+	var/list/ambient_speech_cooldowns = list()
 
 /mob/living/carbon/human/cyberpunk_npc
 	/// Staff hired to cover a vacancy, independent of the ambient population.
@@ -1077,11 +1079,29 @@ SUBSYSTEM_DEF(cyberpunk_city_ai)
 	return best_node
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/process_ambient_speech(list/active_players)
-	for(var/mob/living/candidate as anything in GLOB.mob_living_list)
-		if(!istype(candidate, /mob/living/carbon/human/cyberpunk_npc))
-			continue
-		var/mob/living/carbon/human/cyberpunk_npc/npc = candidate
-		npc.cyberpunk_try_ambient_speech(active_players)
+	for(var/listener_key in ambient_speech_cooldowns)
+		if(world.time >= ambient_speech_cooldowns[listener_key])
+			ambient_speech_cooldowns -= listener_key
+
+	var/available_listeners = 0
+	for(var/mob/living/player as anything in active_players)
+		if(player.ckey && !ambient_speech_cooldowns[player.ckey])
+			available_listeners++
+	if(!available_listeners)
+		return
+
+	var/list/ready_npcs = list()
+	for(var/mob/living/carbon/human/cyberpunk_npc/npc in GLOB.mob_living_list)
+		if(world.time >= npc.cyberpunk_next_ambient_speech)
+			ready_npcs += npc
+	sortTim(ready_npcs, GLOBAL_PROC_REF(cmp_cyberpunk_ambient_speech_ready))
+	for(var/mob/living/carbon/human/cyberpunk_npc/npc as anything in ready_npcs)
+		available_listeners -= npc.cyberpunk_try_ambient_speech(active_players, ambient_speech_cooldowns)
+		if(available_listeners <= 0)
+			return
+
+/proc/cmp_cyberpunk_ambient_speech_ready(mob/living/carbon/human/cyberpunk_npc/left, mob/living/carbon/human/cyberpunk_npc/right)
+	return left.cyberpunk_next_ambient_speech - right.cyberpunk_next_ambient_speech
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/can_roam(mob/living/carbon/human/cyberpunk_npc/npc)
 	if(!npc || QDELETED(npc) || npc.cyberpunk_stationary_npc || npc.client || npc.stat != CONSCIOUS)

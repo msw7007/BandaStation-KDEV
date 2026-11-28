@@ -30,7 +30,7 @@
 		if (preferences.should_randomize(preference))
 			preferences.write_preference(preference, preference.create_random_value(preferences))
 
-	preferences.character_preview_view.update_body()
+	preferences.character_preview_view?.update_body()
 
 	return TRUE
 

@@ -3261,8 +3261,8 @@
 /turf/open/floor/iron/dark,
 /area/cyberpunk/city/corporate/ryaznov)
 "hJ" = (
-/obj/machinery/mecha_part_fabricator{
-	drop_direction = 4
+/obj/machinery/mecha_part_fabricator/ryaznov{
+	drop_direction = 2
 	},
 /obj/structure/cable,
 /turf/open/floor/iron/dark,
@@ -4524,7 +4524,7 @@
 /area/cyberpunk/city/business)
 
 "js" = (
-/obj/structure/cyberpunk_overmap_gate/city,
+/obj/effect/landmark/cyberpunk_overmap_city_arrival,
 /turf/open/floor/asphalt,
 /area/cyberpunk/city/road)
 "jt" = (
@@ -4538,6 +4538,21 @@
 /obj/vehicle/sealed/car/cyberpunk/cargo_truck,
 /turf/open/floor/asphalt,
 /area/cyberpunk/city/road)
+
+"jv" = (
+/obj/machinery/mecha_part_fabricator/benn{
+	drop_direction = 1
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn)
+"jw" = (
+/obj/machinery/mecha_part_fabricator/starlight{
+	drop_direction = 1
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight)
 
 (1,1,1) = {"
 aa
@@ -10021,7 +10036,7 @@ iK
 lx
 fB
 fB
-fB
+jv
 eE
 gi
 gi
@@ -10036,7 +10051,7 @@ dM
 hZ
 WW
 dS
-dS
+jw
 dM
 gi
 gi

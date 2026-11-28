@@ -1,4 +1,105 @@
 /datum/mind/var/list/cyberdemon_skill_modifiers = list()
+/datum/mind/var/list/cyberpunk_allocation_edits
+/datum/mind/var/datum/mind/cyberpunk_allocation_preview/cyberpunk_allocation_preview
+
+/// Detached copy for applying the normal skill and attribute rules before changing the live mind.
+/datum/mind/cyberpunk_allocation_preview/New(datum/mind/source)
+	init_character_attributes()
+	for(var/attribute_id in ATTRIBUTE_ALL)
+		set_attribute_value(attribute_id, source.get_attribute_base_value(attribute_id))
+	character_skill_levels = source.character_skill_levels.Copy()
+	for(var/skill in source.character_skill_perks)
+		var/list/ranks = source.character_skill_perks[skill]
+		character_skill_perks[skill] = ranks?.Copy() || list()
+	pending_skill_experience = source.pending_skill_experience
+	converted_skill_experience = source.converted_skill_experience
+	level_points = source.level_points
+	skill_points = source.skill_points
+	professional_skill_points = source.professional_skill_points
+	weapon_skill_points = source.weapon_skill_points
+
+/datum/mind/cyberpunk_allocation_preview/proc/apply_edit(list/edit)
+	var/target = edit[2]
+	switch(edit[1])
+		if("adjust_attribute")
+			return spend_level_point_on_attribute(target)
+		if("convert_level_points")
+			return convert_level_points_to_skill_points()
+		if("adjust_perk")
+			var/datum/skill/skill = GetSkillRef(target)
+			if(!skill?.uses_perks())
+				return FALSE
+			return adjust_character_perk_rank(target, edit[3], 1, FALSE, !skill.requires_sequential_perks, TRUE)
+		if("adjust_skill_level")
+			var/datum/skill/skill = GetSkillRef(target)
+			if(skill?.skill_kind != CHARACTER_SKILL_KIND_WEAPON || get_character_skill_level(target) >= skill.max_character_level)
+				return FALSE
+			return adjust_character_skill_level(target, 1, FALSE, TRUE)
+	return FALSE
+
+/datum/mind/proc/build_cyberpunk_allocation_preview(list/edits)
+	var/datum/mind/cyberpunk_allocation_preview/preview = new(src)
+	for(var/list/edit as anything in edits)
+		if(!preview.apply_edit(edit))
+			qdel(preview)
+			return null
+	return preview
+
+/datum/mind/proc/get_cyberpunk_allocation_view()
+	if(!cyberpunk_allocation_preview && length(cyberpunk_allocation_edits))
+		cyberpunk_allocation_preview = build_cyberpunk_allocation_preview(cyberpunk_allocation_edits)
+	return cyberpunk_allocation_preview || src
+
+/datum/mind/proc/edit_cyberpunk_allocation(action, target, perk_index, delta)
+	if(delta != 1 && delta != -1)
+		return FALSE
+	if(delta < 0 && !length(cyberpunk_allocation_edits))
+		return FALSE
+	var/list/edits = cyberpunk_allocation_edits?.Copy() || list()
+	if(delta > 0)
+		edits += list(list(action, target, perk_index))
+	else
+		var/matching_index = 0
+		for(var/index in length(edits) to 1 step -1)
+			var/list/edit = edits[index]
+			if(edit[1] == action && edit[2] == target && edit[3] == perk_index)
+				matching_index = index
+				break
+		if(!matching_index)
+			return FALSE
+		edits.Cut(matching_index, matching_index + 1)
+	if(!length(edits))
+		clear_cyberpunk_allocation()
+		return TRUE
+	var/datum/mind/cyberpunk_allocation_preview/preview = build_cyberpunk_allocation_preview(edits)
+	if(!preview)
+		return FALSE
+	QDEL_NULL(cyberpunk_allocation_preview)
+	cyberpunk_allocation_preview = preview
+	cyberpunk_allocation_edits = edits
+	return TRUE
+
+/datum/mind/proc/clear_cyberpunk_allocation()
+	cyberpunk_allocation_edits = null
+	QDEL_NULL(cyberpunk_allocation_preview)
+
+/datum/mind/proc/confirm_cyberpunk_allocation()
+	if(!length(cyberpunk_allocation_edits))
+		return FALSE
+	var/datum/mind/cyberpunk_allocation_preview/preview = build_cyberpunk_allocation_preview(cyberpunk_allocation_edits)
+	if(!preview)
+		return FALSE
+	for(var/attribute_id in ATTRIBUTE_ALL)
+		set_attribute_value(attribute_id, preview.get_attribute_base_value(attribute_id))
+	character_skill_levels = preview.character_skill_levels
+	character_skill_perks = preview.character_skill_perks
+	level_points = preview.level_points
+	skill_points = preview.skill_points
+	professional_skill_points = preview.professional_skill_points
+	weapon_skill_points = preview.weapon_skill_points
+	qdel(preview)
+	clear_cyberpunk_allocation()
+	return TRUE
 
 /datum/mind/proc/get_cyberdemon_skill_modifier(skill)
 	var/total_modifier = 0
@@ -143,10 +244,10 @@
 	var/datum/skill/skill_datum = get_character_skill_datum(skill)
 	if(!skill_datum || !skill_datum.is_character_skill())
 		return FALSE
-	var/current_points = get_character_skill_spent_points(skill)
-	var/target_points = current_points + point_delta
-	var/unlocked_points = FLOOR((converted_skill_experience[skill] || 0) / ATTRIBUTE_LEVEL_POINT_EXPERIENCE, 1)
-	return target_points <= unlocked_points
+	return (converted_skill_experience[skill] || 0) >= get_character_skill_experience_goal(skill, point_delta)
+
+/datum/mind/proc/get_character_skill_experience_goal(skill, point_delta = 1)
+	return (get_character_skill_spent_points(skill) + point_delta) * ATTRIBUTE_LEVEL_POINT_EXPERIENCE
 
 /datum/mind/proc/pay_character_skill_points(skill, point_delta, free = FALSE)
 	point_delta = normalize_character_skill_number(point_delta)

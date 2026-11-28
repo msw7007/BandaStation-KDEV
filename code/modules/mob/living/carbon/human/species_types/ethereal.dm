@@ -1,5 +1,7 @@
 /datum/species/ethereal
 	name = "Эльф-эфириал"
+	cyberpunk_sprite_width = 0.87
+	cyberpunk_sprite_height = 1.10
 	id = SPECIES_ETHEREAL
 	meat = /obj/item/food/meat/slab/human/mutant/ethereal
 	mutantlungs = /obj/item/organ/lungs/ethereal

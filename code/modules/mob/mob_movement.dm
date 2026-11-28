@@ -51,9 +51,9 @@
 	next_move_dir_sub = NONE
 	var/old_move_delay = move_delay
 	move_delay = world.time + world.tick_lag //this is here because Move() can now be called mutiple times per tick
-	if(!direct || !new_loc)
+	if(!direct || !mob?.loc)
 		return FALSE
-	if(!mob?.loc)
+	if(!new_loc && !cyberpunk_overmap_at_map_edge(get_turf(mob), direct, istype(mob.loc, /obj/vehicle/sealed/car/cyberpunk) ? 2 : 0))
 		return FALSE
 	if(HAS_TRAIT(mob, TRAIT_NO_TRANSFORM))
 		return FALSE //This is sorta the goto stop mobs from moving trait
@@ -99,6 +99,9 @@
 		return FALSE
 
 	if(SEND_SIGNAL(mob, COMSIG_MOB_CLIENT_PRE_MOVE, args) & COMSIG_MOB_CLIENT_BLOCK_PRE_MOVE)
+		return FALSE
+
+	if(cyberpunk_overmap_try_map_edge(L, direct) || !new_loc)
 		return FALSE
 
 	//We are now going to move

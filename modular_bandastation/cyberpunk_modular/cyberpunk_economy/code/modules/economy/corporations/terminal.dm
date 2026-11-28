@@ -293,14 +293,14 @@
 	var/list/imports = list()
 	for(var/key in catalog)
 		var/obj/item/product = catalog[key]
-		imports += list(list("key" = key, "name" = initial(product.name), "price" = cyberpunk_external_trade_price(product)))
+		imports += list(list("key" = key, "name" = declent_ru_initial(initial(product.name), NOMINATIVE, initial(product.name)), "price" = cyberpunk_external_trade_price(product)))
 	var/obj/item/held = user.get_active_held_item()
 	var/list/export
 	if(held && (catalog[lowertext(initial(held.name))] == held.type) && !(held.item_flags & ABSTRACT) && !(held.flags_1 & HOLOGRAM_1))
 		var/obj/item/stack/stack = held
 		if(!istype(stack) || !stack.is_cyborg)
-			export = list("key" = REF(held), "name" = held.name, "price" = cyberpunk_external_export_price(held.type), "amount" = istype(stack) ? stack.get_amount() : 1)
-	return list("imports" = imports, "heldExport" = export)
+			export = list("key" = REF(held), "name" = held.declent_ru(), "price" = cyberpunk_external_export_price(held.type), "amount" = istype(stack) ? stack.get_amount() : 1)
+	return list("imports" = imports, "heldExport" = export, "hasDropSpace" = !!get_external_import_drop_turf())
 
 /obj/machinery/computer/corporate_terminal/proc/get_external_import_drop_turf()
 	RETURN_TYPE(/turf)
@@ -372,7 +372,8 @@
 		to_chat(customer, sold ? span_notice("Товар отправлен за город. Деньги зачислены на твой счёт.") : span_warning("Продажа не прошла. Проверь счёт, котировку и товар в руке."))
 		return TRUE
 	if(!get_external_import_drop_turf())
-		return FALSE
+		to_chat(customer, span_warning("Освободи место рядом с терминалом, чтобы принять ящик."))
+		return TRUE
 	var/datum/bank_account/payer = customer.get_bank_account()
 	var/list/catalog = cyberpunk_external_trade_catalog()
 	var/item_key = params["item"]
@@ -1848,6 +1849,7 @@
 		"Корпоративные эдикты",
 		"Запросить пополнение автомата",
 		"Создать износ автомата Рязнова",
+		"Опубликовать контракт на подземелье",
 	))
 	if(!can_run_test(user))
 		return TRUE
@@ -1860,6 +1862,13 @@
 			test_vending_task(user, repair = FALSE)
 		if("Создать износ автомата Рязнова")
 			test_vending_task(user, repair = TRUE)
+		if("Опубликовать контракт на подземелье")
+			var/datum/cyberpunk_corporation/starlight = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_STARLIGHT)
+			var/datum/cyberpunk_contract/contract = starlight?.create_corporate_contract(CYBERPUNK_CONTRACT_DUNGEON)
+			if(contract)
+				to_chat(user, span_notice("Экспедиция №[contract.id] опубликована. Вход готовится в районе [contract.target_text]. Контракт можно принять в приложении «Контракты»."))
+			else
+				to_chat(user, span_warning("Не удалось опубликовать экспедицию. Проверьте бюджет Старлайта и наличие свободной точки входа."))
 	return TRUE
 
 /obj/machinery/computer/cyberpunk_logistics_test/proc/show_routes(mob/living/user)

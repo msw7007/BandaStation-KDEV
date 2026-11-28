@@ -46,6 +46,22 @@ export function numberValue(
   return typeof value === 'number' ? value : fallback;
 }
 
+export function getCharacterPreviewScale(
+  data: PreferencesMenuData,
+  serverData: ServerData | undefined,
+) {
+  const species = serverData?.species?.[
+    String(data.character_preferences.misc.species ?? '')
+  ];
+  return {
+    previewScale: numberValue(data, 'sprite_size', 1),
+    previewScaleX:
+      numberValue(data, 'sprite_width', 1) * (species?.sprite_width ?? 1),
+    previewScaleY:
+      numberValue(data, 'sprite_height', 1) * (species?.sprite_height ?? 1),
+  };
+}
+
 export function getServerPreference(
   serverData: ServerData | undefined,
   preference: string,

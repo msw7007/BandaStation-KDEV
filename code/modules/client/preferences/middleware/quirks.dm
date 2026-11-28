@@ -1,7 +1,5 @@
 /// Middleware to handle quirks
 /datum/preference_middleware/quirks
-	var/tainted = FALSE
-
 	action_delegations = list(
 		"give_quirk" = PROC_REF(give_quirk),
 		"remove_quirk" = PROC_REF(remove_quirk),
@@ -30,7 +28,6 @@
 /datum/preference_middleware/quirks/post_set_preference(mob/user, preference, value)
 	if(preference != "species")
 		return
-	tainted = TRUE
 	preferences.validate_quirks()
 
 /datum/preference_middleware/quirks/proc/get_species_compatibility()
@@ -41,27 +38,14 @@
 			species_blacklist += quirk_type::name
 	return species_blacklist
 
-/datum/preference_middleware/quirks/get_ui_static_data(mob/user)
-	if (preferences.current_window != PREFERENCE_TAB_CHARACTER_PREFERENCES)
-		return list()
-
-	var/list/data = list()
-
-	data["selected_quirks"] = get_selected_quirks()
-	data["default_quirk_balance"] = SSquirks.default_quirk_points
-	data["species_disallowed_quirks"] = get_species_compatibility()
-
-	return data
-
 /datum/preference_middleware/quirks/get_ui_data(mob/user)
-	var/list/data = list()
-
-	if (tainted)
-		tainted = FALSE
-		data["selected_quirks"] = get_selected_quirks()
-		data["species_disallowed_quirks"] = get_species_compatibility()
-
-	return data
+	if(preferences.current_window != PREFERENCE_TAB_CHARACTER_PREFERENCES)
+		return list()
+	return list(
+		"selected_quirks" = get_selected_quirks(),
+		"default_quirk_balance" = SSquirks.default_quirk_points,
+		"species_disallowed_quirks" = get_species_compatibility(),
+	)
 
 /datum/preference_middleware/quirks/get_constant_data()
 	var/list/quirk_info = list()
@@ -94,45 +78,39 @@
 		"points_enabled" = SSquirks.points_enabled,
 	)
 
-/datum/preference_middleware/quirks/on_new_character(mob/user)
-	tainted = TRUE
-
 /datum/preference_middleware/quirks/proc/give_quirk(list/params, mob/user)
 	var/quirk_name = params["quirk"]
+	if(!istext(quirk_name))
+		return TRUE
+	var/datum/quirk/quirk_type = SSquirks.quirks[quirk_name]
+	var/datum/quirk/quirk_prototype = SSquirks.quirk_prototypes[quirk_type]
+	if(!quirk_prototype || !quirk_prototype.is_species_appropriate(preferences.read_preference(/datum/preference/choiced/species)))
+		return TRUE
 
 	preferences.validate_quirks()
+	if(quirk_name in preferences.all_quirks)
+		return TRUE
 	var/list/new_quirks = preferences.all_quirks | quirk_name
-	if (SSquirks.filter_invalid_quirks(new_quirks) != new_quirks)
-		// If the client is sending an invalid give_quirk, that means that
-		// something went wrong with the client prediction, so we should
-		// catch it back up to speed.
-		preferences.update_static_data(user, always_instant = TRUE)
+	if(SSquirks.filter_invalid_quirks(new_quirks) != new_quirks)
 		return TRUE
 
 	preferences.all_quirks = new_quirks
-	preferences.character_preview_view?.update_body()
-	preferences.update_static_data(user, always_instant = TRUE)
-
+	if(initial(quirk_type.quirk_flags) & QUIRK_CHANGES_APPEARANCE)
+		preferences.character_preview_view?.update_body()
 	return TRUE
 
 /datum/preference_middleware/quirks/proc/remove_quirk(list/params, mob/user)
 	var/quirk_name = params["quirk"]
-
+	if(!(quirk_name in preferences.all_quirks))
+		return TRUE
 	var/list/new_quirks = preferences.all_quirks - quirk_name
-	if ( \
-		!(quirk_name in preferences.all_quirks) \
-		|| SSquirks.filter_invalid_quirks(new_quirks) != new_quirks \
-	)
-		// If the client is sending an invalid remove_quirk, that means that
-		// something went wrong with the client prediction, so we should
-		// catch it back up to speed.
-		preferences.update_static_data(user, always_instant = TRUE)
+	if(SSquirks.filter_invalid_quirks(new_quirks) != new_quirks)
 		return TRUE
 
+	var/datum/quirk/quirk_type = SSquirks.quirks[quirk_name]
 	preferences.all_quirks = new_quirks
-	preferences.character_preview_view?.update_body()
-	preferences.update_static_data(user, always_instant = TRUE)
-
+	if(quirk_type && (initial(quirk_type.quirk_flags) & QUIRK_CHANGES_APPEARANCE))
+		preferences.character_preview_view?.update_body()
 	return TRUE
 
 /datum/preference_middleware/quirks/proc/get_selected_quirks()

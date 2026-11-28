@@ -182,7 +182,14 @@
 			tgt_color = colorize_string("[target]")
 
 	// Approximate text height
-	var/complete_text = "<span style='color: [tgt_color]'><span class='center [extra_classes.Join(" ")]'>[owner.apply_message_emphasis(text)]</span></span>"
+	var/text_classes = "center [extra_classes.Join(" ")]"
+	var/formatted_text = owner.apply_message_emphasis(text)
+	var/complete_text
+	if(!is_emote_message && ishuman(target))
+		var/outline_style = is_color_dark(tgt_color, 45) ? " -dm-text-outline: 1px #e8edf2;" : ""
+		complete_text = "<span class='[text_classes]' style='color: [tgt_color];[outline_style]'>[formatted_text]</span>"
+	else
+		complete_text = "<span style='color: [tgt_color]'><span class='[text_classes]'>[formatted_text]</span></span>"
 
 	var/mheight
 	WXH_TO_HEIGHT(owned_by.MeasureText(complete_text, null, CHAT_MESSAGE_WIDTH), mheight)

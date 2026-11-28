@@ -31,6 +31,10 @@ Nothing else in the console has ID requirements.
 	var/obj/item/disk/tech_disk/t_disk
 	/// The stored design disk, if present
 	var/obj/item/disk/design_disk/d_disk
+	/// The physical disk used to transfer corporate technology keys.
+	var/obj/item/cyberdemon_disk/corporate_data_disk
+	/// Timer for the current corporate transfer.
+	var/corporate_disk_write
 	/// Determines if the console is locked, and consequently if actions can be performed with it
 	var/locked = TRUE // BANDASTATION EDIT = var/locked = FALSE
 	/// Used for compressing data sent to the UI via static_data as payload size is of concern
@@ -55,12 +59,18 @@ Nothing else in the console has ID requirements.
 
 /obj/machinery/computer/rdconsole/post_machine_initialize()
 	. = ..()
+	if(!stored_research)
+		stored_research = get_cyberpunk_corporate_research_web(src)
+	if(istype(stored_research, /datum/techweb/cyberpunk_corporate) && istype(circuit))
+		circuit.build_path = type
 	if(!CONFIG_GET(flag/no_default_techweb_link) && !stored_research)
 		CONNECT_TO_RND_SERVER_ROUNDSTART(stored_research, src)
 	if(stored_research)
 		stored_research.consoles_accessing += src
 
 /obj/machinery/computer/rdconsole/Destroy()
+	if(corporate_data_disk)
+		corporate_data_disk.forceMove(drop_location())
 	if(stored_research)
 		stored_research.consoles_accessing -= src
 		stored_research = null
@@ -73,8 +83,13 @@ Nothing else in the console has ID requirements.
 	return ..()
 
 /obj/machinery/computer/rdconsole/item_interaction(mob/living/user, obj/item/tool, list/modifiers)
+	if(istype(tool, /obj/item/cyberdemon_disk) && istype(stored_research, /datum/techweb/cyberpunk_corporate))
+		return insert_cyberpunk_research_disk(user, tool)
 	if(!istype(tool, /obj/item/disk))
 		return NONE
+	if(istype(stored_research, /datum/techweb/cyberpunk_corporate))
+		to_chat(user, span_notice("Для корпоративных ключей нужен диск данных."))
+		return ITEM_INTERACT_BLOCKING
 
 	if(istype(tool, /obj/item/disk/tech_disk))
 		if(t_disk)
@@ -113,10 +128,16 @@ Nothing else in the console has ID requirements.
 			var/web_organization = new_techweb?.organization || "unknown"
 			say("Corporate cryptokey mismatch: [get_cyberspace_manufacturer(src)] console cannot mount [web_organization] techweb.")
 			return TRUE
+		if(stored_research)
+			stored_research.consoles_accessing -= src
 		stored_research = new_techweb
+		stored_research.consoles_accessing |= src
 	return TRUE
 
 /obj/machinery/computer/rdconsole/proc/can_connect_cyberpunk_techweb(datum/techweb/new_techweb)
+	var/datum/techweb/cyberpunk_corporate/corporate_web = get_cyberpunk_corporate_research_web(src)
+	if(corporate_web || istype(new_techweb, /datum/techweb/cyberpunk_corporate))
+		return new_techweb == corporate_web
 	var/device_manufacturer = cyberpunk_normalize_manufacturer_id(get_cyberspace_manufacturer(src))
 	if(!device_manufacturer || device_manufacturer == "none")
 		return TRUE
@@ -216,10 +237,16 @@ Nothing else in the console has ID requirements.
 	return TRUE
 
 /obj/machinery/computer/rdconsole/ui_interact(mob/user, datum/tgui/ui = null)
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation_by_techweb(stored_research)
+	var/mob/living/researcher = user
+	if(corporation && !isAdminGhostAI(user) && (!istype(researcher) || !researcher.has_cyberpunk_crypto_access(corporation.get_basic_access_id())))
+		to_chat(user, span_warning("Нужен ключ доступа к R&D этой корпорации."))
+		return
 	. = ..()
 	ui = SStgui.try_update_ui(user, src, ui)
 	if (!ui)
-		ui = new(user, src, "Techweb", name)
+		var/interface = corporation ? "CyberpunkCorporateResearch" : "Techweb"
+		ui = new(user, src, interface, name)
 		ui.open()
 
 /obj/machinery/computer/rdconsole/ui_assets(mob/user)
@@ -230,6 +257,18 @@ Nothing else in the console has ID requirements.
 
 // heavy data from this proc should be moved to static data when possible
 /obj/machinery/computer/rdconsole/ui_data(mob/user)
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation_by_techweb(stored_research)
+	if(corporation)
+		return list("corporation" = list(
+			"id" = corporation.id,
+			"name" = corporation.name,
+			"canManage" = corporation.can_operate_research_console(user),
+			"researchPoints" = corporation.research_points,
+			"technologies" = corporation.get_cyberpunk_technology_nodes_ui(),
+			"foreignTechBonus" = round(corporation.get_foreign_technology_bonus() * 100),
+			"stolenTechnologies" = corporation.get_stolen_technologies_ui(),
+			"stolenProgress" = corporation.get_stolen_progress_ui(),
+		), "disk" = corporate_data_disk ? corporate_data_disk.get_cyberpunk_research_disk_ui() : null, "writingDisk" = !!corporate_disk_write)
 	var/list/data = list()
 
 	var/obj/item/circuitboard/computer/rdconsole/board = circuit
@@ -305,6 +344,8 @@ Nothing else in the console has ID requirements.
 	return id_cache[id]
 
 /obj/machinery/computer/rdconsole/ui_static_data(mob/user)
+	if(istype(stored_research, /datum/techweb/cyberpunk_corporate))
+		return list()
 	. = list(
 		"static_data" = list(),
 		"point_types_abbreviations" = SSresearch.point_types,
@@ -397,6 +438,25 @@ Nothing else in the console has ID requirements.
 		return
 
 	add_fingerprint(usr)
+
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation_by_techweb(stored_research)
+	if(corporation)
+		if(action == "eject_corporate_disk" && isliving(ui.user) && ui.user.Adjacent(src))
+			return eject_cyberpunk_research_disk(ui.user)
+		if(!corporation.can_operate_research_console(ui.user))
+			return FALSE
+		switch(action)
+			if("download_corporate_disk")
+				return download_cyberpunk_research_disk(ui.user, corporation, params["technology_id"])
+			if("import_corporate_disk")
+				if(!is_operational || !ui.user.Adjacent(src))
+					return FALSE
+				return corporate_data_disk?.import_cyberpunk_technology_key(corporation, params["key_code"], ui.user, src)
+			if("unlock_technology")
+				return corporation.unlock_technology(params["technology_id"])
+			if("invest_foreign_tech")
+				return corporation.invest_research_into_foreign_technology(params["source"], params["technology_id"], params["points"])
+		return FALSE
 
 	var/obj/item/circuitboard/computer/rdconsole/board = circuit
 

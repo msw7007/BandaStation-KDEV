@@ -41,6 +41,7 @@
 
 	/// Reference to the techweb.
 	var/datum/techweb/stored_research
+	var/corp_manufacturer = "independent"
 
 	/// Whether the Exofab links to the ore silo on init. Special derelict or maintanance variants should set this to FALSE.
 	var/link_on_init = TRUE
@@ -70,12 +71,19 @@
 
 /obj/machinery/mecha_part_fabricator/post_machine_initialize()
 	. = ..()
+	if(!stored_research)
+		stored_research = get_cyberpunk_corporate_research_web(src)
+	if(istype(stored_research, /datum/techweb/cyberpunk_corporate) && istype(circuit))
+		circuit.build_path = type
 	if(!CONFIG_GET(flag/no_default_techweb_link) && !stored_research)
 		CONNECT_TO_RND_SERVER_ROUNDSTART(stored_research, src)
 	if(stored_research)
 		on_connected_techweb()
 
 /obj/machinery/mecha_part_fabricator/proc/connect_techweb(datum/techweb/new_techweb)
+	var/datum/techweb/cyberpunk_corporate/corporate_web = get_cyberpunk_corporate_research_web(src)
+	if((corporate_web || istype(new_techweb, /datum/techweb/cyberpunk_corporate)) && new_techweb != corporate_web)
+		return
 	if(stored_research)
 		UnregisterSignal(stored_research, list(COMSIG_TECHWEB_ADD_DESIGN, COMSIG_TECHWEB_REMOVE_DESIGN))
 	stored_research = new_techweb
@@ -94,6 +102,18 @@
 	if(!QDELETED(tool.buffer) && istype(tool.buffer, /datum/techweb))
 		connect_techweb(tool.buffer)
 	return TRUE
+
+/obj/machinery/mecha_part_fabricator/benn
+	name = "Benn exosuit fabricator"
+	corp_manufacturer = "Benn"
+
+/obj/machinery/mecha_part_fabricator/ryaznov
+	name = "Ryaznov exosuit fabricator"
+	corp_manufacturer = "Ryaznov"
+
+/obj/machinery/mecha_part_fabricator/starlight
+	name = "Starlight exosuit fabricator"
+	corp_manufacturer = "Starlight"
 
 /obj/machinery/mecha_part_fabricator/proc/on_techweb_update()
 	SIGNAL_HANDLER
@@ -284,6 +304,8 @@
  */
 /obj/machinery/mecha_part_fabricator/proc/dispense_built_part(datum/design/dispensed_design)
 	var/obj/item/built_part = dispensed_design.create_result(src)
+	if(istype(stored_research, /datum/techweb/cyberpunk_corporate))
+		built_part.set_cyberpunk_manufacturer(corp_manufacturer)
 	SSblackbox.record_feedback("nested tally", "lathe_printed_items", 1, list("[type]", "[built_part.type]"))
 
 	being_built = null

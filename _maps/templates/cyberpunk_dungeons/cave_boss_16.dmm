@@ -1,6 +1,6 @@
 //MAP CONVERTED BY dmm2tgm.py THIS HEADER COMMENT PREVENTS RECONVERSION, DO NOT REMOVE
 "w" = (
-/turf/closed/wall/rust,
+/turf/closed/wall/rust/cyberpunk_dungeon,
 /area/cyberpunk/city/underground)
 "f" = (
 /turf/open/floor/iron/dark,

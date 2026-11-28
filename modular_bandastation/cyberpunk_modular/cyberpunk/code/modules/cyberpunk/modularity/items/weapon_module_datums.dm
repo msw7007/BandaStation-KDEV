@@ -542,7 +542,7 @@
 	module_slot = "action"
 	allowed_weapon_forms = list("revolver")
 	weight_delta = 1
-	gun_magazine_type = /obj/item/ammo_box/magazine/internal/cylinder
+	gun_magazine_type = /obj/item/ammo_box/magazine/internal/cylinder/cyberpunk/a50ae
 	gun_ammo_type = /obj/item/ammo_casing/a50ae
 	gun_caliber = CALIBER_50AE
 	gun_fire_delay_multiplier = 1.25
@@ -561,7 +561,7 @@
 	name = ".357 revolver cylinder"
 	module_slot = "action"
 	allowed_weapon_forms = list("revolver")
-	gun_magazine_type = /obj/item/ammo_box/magazine/internal/cylinder
+	gun_magazine_type = /obj/item/ammo_box/magazine/internal/cylinder/cyberpunk
 	gun_ammo_type = /obj/item/ammo_casing/c357
 	gun_caliber = CALIBER_357
 	gun_projectile_damage_multiplier_delta = 0.05

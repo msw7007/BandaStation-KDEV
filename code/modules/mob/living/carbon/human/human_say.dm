@@ -53,7 +53,19 @@
 /mob/living/carbon/human/get_message_chat_color()
 	if(is_incognito())
 		return "#808080"
-	return voice_color || ..()
+	return normalize_voice_color(voice_color)
+
+/// Give chat and runechat a valid RGB color, including for bodies with an older voice color.
+/mob/living/carbon/human/proc/normalize_voice_color(color)
+	if(istext(color) && findtext(color, GLOB.is_color))
+		return color
+
+	// Older character setup code added a second hash to the applied color.
+	if(istext(color) && copytext(color, 1, 3) == "##")
+		color = copytext(color, 2)
+	var/default_color = initial(voice_color)
+	color = sanitize_hexcolor(color, default = default_color)
+	return findtext(color, GLOB.is_color) ? color : default_color
 
 /mob/living/carbon/human/binarycheck()
 	if(stat >= SOFT_CRIT)

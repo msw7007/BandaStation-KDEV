@@ -160,6 +160,10 @@ GLOBAL_LIST_INIT(freqtospan, list(
 	//This proc uses [] because it is faster than continually appending strings. Thanks BYOND.
 	//Basic span
 	var/freq_color = get_radio_color(radio_freq, radio_freq_color)
+	var/speaker_chat_color = speaker.get_message_chat_color()
+	var/speaker_chat_style = speaker_chat_color ? " style='color: [speaker_chat_color];'" : ""
+	// The radio channel label retains its channel color while the voice uses the speaker's color.
+	var/uses_character_color = !message_mods[MODE_CUSTOM_SAY_ERASE_INPUT] && (ishuman(speaker) || ishuman(speaker.GetSource()))
 	var/chat_action_color = "#18d8ff"
 	var/spanpart1 = "<span class='[radio_freq ? get_radio_span(radio_freq) : "game say"]' [freq_color ? "style='color:[freq_color];'" : "style='color: [chat_action_color];'"]>"
 	//Start name span.
@@ -168,8 +172,6 @@ GLOBAL_LIST_INIT(freqtospan, list(
 	var/freqpart = radio_freq ? "\[[get_radio_name(radio_freq, radio_freq_name)]\] " : ""
 	//Speaker name
 	var/namepart = message_mods[MODE_SPEAKER_NAME_OVERRIDE] || speaker.get_message_voice(visible_name)
-	var/speaker_chat_color = speaker.get_message_chat_color()
-	var/speaker_chat_style = speaker_chat_color ? " style='color: [speaker_chat_color];'" : ""
 
 	//End name span.
 	var/endspanpart = "</span>"
@@ -183,7 +185,7 @@ GLOBAL_LIST_INIT(freqtospan, list(
 
 	// The actual message part.
 	var/messagepart = speaker.generate_messagepart(raw_message, spans, message_mods, speaker_chat_color)
-	messagepart = " <span class='message'>[messagepart]</span></span>"
+	messagepart = " <span class='message'[uses_character_color ? speaker_chat_style : ""]>[messagepart]</span></span>"
 
 	return "[spanpart1][spanpart2][freqpart][languageicon][compose_track_href(speaker, namepart)]["<span[speaker_chat_style]>[namepart]</span>"][compose_job(speaker, message_language, raw_message, radio_freq)][endspanpart][messagepart]" // BANDASTATION Addition: span with color
 
@@ -425,6 +427,11 @@ INITIALIZE_IMMEDIATE(/atom/movable/virtualspeaker)
 
 /atom/movable/virtualspeaker/GetSource()
 	return source
+
+/atom/movable/virtualspeaker/get_message_chat_color()
+	if(ishuman(source) && !radio?.anonymize)
+		return source.get_message_chat_color()
+	return ..()
 
 /atom/movable/virtualspeaker/GetRadio()
 	return radio

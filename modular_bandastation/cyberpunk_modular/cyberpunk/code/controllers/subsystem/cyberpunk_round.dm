@@ -144,34 +144,23 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	var/cyberpunk_storyteller_dynamic_rules_enabled = TRUE
 	/// Whether round phases project daylight onto open-sky turfs.
 	var/cyberpunk_daylight_enabled = TRUE
-	/// Fallback/debug mode: apply daylight to whole outdoor areas instead of open-sky turfs.
-	var/cyberpunk_daylight_area_lighting_enabled = FALSE
-	/// Sparse daylight source spacing. One light source per N turfs.
-	var/cyberpunk_daylight_stride = 4
-	/// Last daylight phase applied to the world.
-	var/cyberpunk_daylight_last_phase
-	/// Last smooth daylight update bucket.
+	/// Last lighting update bucket.
 	var/cyberpunk_daylight_last_bucket = -1
-	/// Last smooth daylight power pushed into open-sky sources.
-	var/cyberpunk_daylight_current_power = 0
-	/// Last smooth daylight range pushed into open-sky sources.
-	var/cyberpunk_daylight_current_range = 0
-	/// Last smooth daylight color pushed into open-sky sources.
+	/// City-clock minute to preview, or null to follow the clock.
+	var/cyberpunk_daylight_test_minute
+	var/cyberpunk_daylight_building = FALSE
+	var/cyberpunk_daylight_mask_ready = FALSE
 	var/cyberpunk_daylight_current_color = "#ffffff"
-	/// Last smooth daylight area alpha pushed into outdoor city areas.
 	var/cyberpunk_daylight_current_alpha = 0
-	/// World time before which daylight source generation should not run after round start.
+	/// Delay mask construction until the initial round startup finishes.
 	var/cyberpunk_daylight_defer_until = 0
-	/// Outdoor city areas affected by area daylight.
+	/// Original ambient light of areas transitioned to the daylight mask.
 	var/list/cyberpunk_daylight_areas = list()
-	/// Sparse daylight source objects keyed by turf coordinate.
-	var/list/cyberpunk_daylight_sources = list()
-	/// Daylight strength per phase.
-	var/list/cyberpunk_daylight_power_by_phase = list("night" = 0.08, "morning" = 0.45, "day" = 0.85, "evening" = 0.35)
-	/// Daylight radius per phase.
-	var/list/cyberpunk_daylight_range_by_phase = list("night" = 1, "morning" = 3, "day" = 4, "evening" = 3)
-	/// Base-lighting alpha per phase for city outdoor areas.
-	var/list/cyberpunk_daylight_alpha_by_phase = list("night" = 35, "morning" = 150, "day" = 255, "evening" = 130)
+	/// Each exposed turf holds the shared appearance for its lighting plane.
+	var/list/cyberpunk_daylight_tiles = list()
+	var/list/cyberpunk_daylight_overlays = list()
+	var/list/cyberpunk_daylight_render_sources = list()
+	var/list/cyberpunk_daylight_alpha_by_phase = list("night" = 175, "morning" = 170, "day" = 245, "evening" = 130)
 	/// Daylight color per phase.
 	var/list/cyberpunk_daylight_color_by_phase = list("night" = "#1a2540", "morning" = "#ffd08a", "day" = "#fff6d6", "evening" = "#e07a55")
 	//CYBERPUNK BUILD - rebuild and delete before release
@@ -237,15 +226,16 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	cyberpunk_round_real_day = SScyberpunk_round.cyberpunk_round_real_day
 	cyberpunk_round_real_duration = SScyberpunk_round.cyberpunk_round_real_duration
 	cyberpunk_daylight_enabled = SScyberpunk_round.cyberpunk_daylight_enabled
-	cyberpunk_daylight_last_phase = null
 	cyberpunk_daylight_last_bucket = -1
-	cyberpunk_daylight_current_power = SScyberpunk_round.cyberpunk_daylight_current_power
-	cyberpunk_daylight_current_range = SScyberpunk_round.cyberpunk_daylight_current_range
+	cyberpunk_daylight_test_minute = SScyberpunk_round.cyberpunk_daylight_test_minute
 	cyberpunk_daylight_current_color = SScyberpunk_round.cyberpunk_daylight_current_color
 	cyberpunk_daylight_current_alpha = SScyberpunk_round.cyberpunk_daylight_current_alpha
 	cyberpunk_daylight_defer_until = SScyberpunk_round.cyberpunk_daylight_defer_until
-	cyberpunk_daylight_areas = list()
-	cyberpunk_daylight_sources = list()
+	cyberpunk_daylight_areas = SScyberpunk_round.cyberpunk_daylight_areas
+	cyberpunk_daylight_tiles = SScyberpunk_round.cyberpunk_daylight_tiles
+	cyberpunk_daylight_overlays = SScyberpunk_round.cyberpunk_daylight_overlays
+	cyberpunk_daylight_render_sources = SScyberpunk_round.cyberpunk_daylight_render_sources
+	cyberpunk_daylight_mask_ready = SScyberpunk_round.cyberpunk_daylight_mask_ready
 
 /datum/controller/subsystem/cyberpunk_round/fire(resumed = 0)
 	process_cyberpunk_round()
@@ -304,7 +294,8 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	cyberpunk_round_summary_recorded = FALSE
 	cyberpunk_round_last_summary = list()
 	cyberpunk_daylight_defer_until = world.time + 90 SECONDS
-	cyberpunk_daylight_last_phase = null
+	cyberpunk_daylight_test_minute = null
+	cyberpunk_daylight_last_bucket = -1
 	ensure_cyberpunk_storyteller_config()
 	cyberpunk_storyteller_rebuild_round_plan()
 	record_cyberpunk_round_event("round_clock_started", "city", "city", 0, "Cyberpunk round clock started.", "completed")
@@ -334,7 +325,6 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	cyberpunk_round_real_duration = cyberpunk_round_real_day * (7 + (cyberpunk_round_extensions_used * cyberpunk_round_extension_days))
 	cyberpunk_storyteller_curve = cyberpunk_storyteller_build_curve()
 	cyberpunk_storyteller_rebuild_round_plan()
-	cyberpunk_daylight_last_phase = null
 	cyberpunk_daylight_last_bucket = -1
 	update_cyberpunk_round_clock()
 	update_cyberpunk_daylight()
@@ -996,6 +986,8 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	if(!length(snapshot))
 		snapshot = build_cyberpunk_round_snapshot()
 	cyberpunk_round_consider_catastrophic_evac(snapshot)
+	if(SSautomatic_transfer?.shift_ends_at)
+		return
 	if(cyberpunk_round_elapsed() < cyberpunk_round_real_duration)
 		return
 	if(cyberpunk_round_end_state == "active")
@@ -1050,10 +1042,11 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	var/can_evac = SSshuttle.canEvac()
 	if(can_evac != TRUE)
 		return
+	if(!SSshuttle.call_evac_shuttle("City systems report catastrophic failure: pressure has exceeded survivable limits.", null))
+		return
 	cyberpunk_round_catastrophic_evac_requested = TRUE
 	cyberpunk_round_end_state = "evacuation"
 	record_cyberpunk_round_summary("catastrophic_evac", snapshot)
-	SSshuttle.call_evac_shuttle("City systems report catastrophic failure: pressure has exceeded survivable limits.", null)
 	record_cyberpunk_round_event("catastrophic_evac", "endround", "city", cyberpunk_round_chaos, "Catastrophic city pressure requested evacuation shuttle.", "executed")
 
 /datum/controller/subsystem/cyberpunk_round/proc/update_cyberpunk_round_clock()
@@ -1114,67 +1107,116 @@ SUBSYSTEM_DEF(cyberpunk_round)
 		previous_point = point
 	return previous_point
 
-/datum/controller/subsystem/cyberpunk_round/proc/update_cyberpunk_daylight()
-	if(!cyberpunk_daylight_enabled)
-		clear_cyberpunk_daylight()
-		return
-	var/daylight_bucket = FLOOR(cyberpunk_round_ingame_minutes / 15, 1)
-	if(cyberpunk_daylight_last_phase == cyberpunk_round_phase && cyberpunk_daylight_last_bucket == daylight_bucket && (cyberpunk_daylight_area_lighting_enabled || length(cyberpunk_daylight_sources)))
-		return
-	if(cyberpunk_daylight_area_lighting_enabled)
-		apply_cyberpunk_daylight_area_lighting()
-		if(length(cyberpunk_daylight_sources))
-			clear_cyberpunk_daylight_sources()
-	else
-		clear_cyberpunk_daylight_area_lighting()
-		ensure_cyberpunk_daylight_sources()
-		apply_cyberpunk_daylight_sources()
-	cyberpunk_daylight_last_phase = cyberpunk_round_phase
-	cyberpunk_daylight_last_bucket = daylight_bucket
+/datum/controller/subsystem/cyberpunk_round/proc/is_cyberpunk_daylight_map()
+	var/map_name = SSmapping?.current_map?.map_name
+	return map_name == "Cyberpunk Test" || map_name == "Bright City"
 
-/datum/controller/subsystem/cyberpunk_round/proc/ensure_cyberpunk_daylight_areas()
-	if(length(cyberpunk_daylight_areas))
+/datum/controller/subsystem/cyberpunk_round/proc/can_test_cyberpunk_daylight(client/tester)
+	if(!tester)
+		return FALSE
+	var/map_name = SSmapping?.current_map?.map_name
+	return map_name == "Cyberpunk Test" || (map_name == "Bright City" && check_rights_for(tester, R_ADMIN))
+
+/datum/controller/subsystem/cyberpunk_round/proc/get_cyberpunk_daylight_render_target(plane_offset)
+	return "*cp13_daylight_[plane_offset]"
+
+/datum/controller/subsystem/cyberpunk_round/proc/get_cyberpunk_daylight_render_source(plane_offset)
+	var/index = plane_offset + 1
+	if(length(cyberpunk_daylight_render_sources) < index)
+		cyberpunk_daylight_render_sources.len = index
+	var/obj/starlight_appearance/glow = cyberpunk_daylight_render_sources[index]
+	if(!glow)
+		glow = new()
+		SET_PLANE_W_SCALAR(glow, LIGHTING_PLANE, plane_offset)
+		glow.render_target = get_cyberpunk_daylight_render_target(plane_offset)
+		glow.color = cyberpunk_daylight_current_color
+		glow.alpha = cyberpunk_daylight_current_alpha
+		cyberpunk_daylight_render_sources[index] = glow
+	return glow
+
+/datum/controller/subsystem/cyberpunk_round/proc/update_cyberpunk_daylight()
+	if(!cyberpunk_daylight_enabled || !is_cyberpunk_daylight_map() || cyberpunk_daylight_building)
 		return
-	for(var/area/city_area as anything in GLOB.areas)
-		if(!cyberpunk_area_uses_daylight(city_area))
-			continue
-		cyberpunk_daylight_areas += city_area
+	var/minute_of_day = isnull(cyberpunk_daylight_test_minute) ? cyberpunk_round_ingame_minutes : cyberpunk_daylight_test_minute
+	var/daylight_bucket = FLOOR(minute_of_day / 15, 1)
+	if(cyberpunk_daylight_last_bucket == daylight_bucket && cyberpunk_daylight_mask_ready)
+		return
+	if(!cyberpunk_daylight_mask_ready)
+		cyberpunk_daylight_building = TRUE
+		for(var/area/cyberpunk/city_area in GLOB.areas)
+			if(!cyberpunk_area_uses_daylight(city_area))
+				continue
+			for(var/list/zlevel_turfs as anything in city_area.get_zlevel_turf_lists())
+				for(var/turf/candidate as anything in zlevel_turfs)
+					refresh_cyberpunk_daylight_tile(candidate, city_area)
+					CHECK_TICK
+		cyberpunk_daylight_building = FALSE
+		cyberpunk_daylight_mask_ready = TRUE
+		// A tester may have switched the preview while the scan yielded.
+		minute_of_day = isnull(cyberpunk_daylight_test_minute) ? cyberpunk_round_ingame_minutes : cyberpunk_daylight_test_minute
+		daylight_bucket = FLOOR(minute_of_day / 15, 1)
+
+	var/list/daylight_values = cyberpunk_daylight_current_values(minute_of_day)
+	cyberpunk_daylight_current_color = daylight_values["color"]
+	cyberpunk_daylight_current_alpha = daylight_values["alpha"]
+	for(var/obj/starlight_appearance/glow as anything in cyberpunk_daylight_render_sources)
+		if(isnull(cyberpunk_daylight_test_minute) && cyberpunk_daylight_last_bucket >= 0)
+			animate(glow, color = cyberpunk_daylight_current_color, alpha = cyberpunk_daylight_current_alpha, time = 10 SECONDS)
+		else
+			animate(glow)
+			glow.color = cyberpunk_daylight_current_color
+			glow.alpha = cyberpunk_daylight_current_alpha
+	cyberpunk_daylight_last_bucket = daylight_bucket
 
 /datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_area_uses_daylight(area/city_area)
 	if(QDELETED(city_area) || !istype(city_area, /area/cyberpunk))
 		return FALSE
 	return city_area.outdoors || HAS_TRAIT(city_area, TRAIT_OUTDOOR_AIR)
 
-/datum/controller/subsystem/cyberpunk_round/proc/ensure_cyberpunk_daylight_sources()
-	if(length(cyberpunk_daylight_sources))
+/datum/controller/subsystem/cyberpunk_round/proc/refresh_cyberpunk_daylight_tile(turf/target, area/city_area)
+	var/mutable_appearance/old_mask = cyberpunk_daylight_tiles[target]
+	if(old_mask)
+		target.cut_overlay(old_mask)
+		cyberpunk_daylight_tiles -= target
+	if(!isopenturf(target) || is_space_or_openspace(target) || (target.turf_flags & RESERVATION_TURF))
 		return
-	var/stride = max(cyberpunk_daylight_stride, 1)
-	for(var/turf/source_turf as anything in world)
-		CHECK_TICK
-		if(!isopenturf(source_turf))
-			continue
-		if(!cyberpunk_area_uses_daylight(get_area(source_turf)))
-			continue
-		if(is_space_or_openspace(source_turf))
-			continue
-		if((source_turf.x % stride) || (source_turf.y % stride))
-			continue
-		if(!cyberpunk_turf_has_open_sky(source_turf))
-			continue
-		var/key = "[source_turf.x],[source_turf.y],[source_turf.z]"
-		cyberpunk_daylight_sources[key] = new /obj/effect/cyberpunk_daylight_source(source_turf)
+	if(!cyberpunk_turf_has_open_sky(target))
+		return
+	if(!cyberpunk_daylight_areas[city_area])
+		cyberpunk_daylight_areas[city_area] = list(city_area.base_lighting_color, city_area.base_lighting_alpha)
+		if(city_area.base_lighting_alpha)
+			city_area.set_base_lighting(new_alpha = 0)
+
+	var/offset = GET_TURF_PLANE_OFFSET(target)
+	var/index = offset + 1
+	if(length(cyberpunk_daylight_overlays) < index)
+		cyberpunk_daylight_overlays.len = index
+	var/mutable_appearance/mask = cyberpunk_daylight_overlays[index]
+	if(!mask)
+		mask = new()
+		SET_PLANE_W_SCALAR(mask, LIGHTING_PLANE, offset)
+		mask.layer = LIGHTING_PRIMARY_LAYER
+		mask.blend_mode = BLEND_ADD
+		mask.render_source = get_cyberpunk_daylight_render_target(offset)
+		cyberpunk_daylight_overlays[index] = mask
+	target.add_overlay(mask)
+	cyberpunk_daylight_tiles[target] = mask
+
+/// Reevaluate only the changed column, including any outdoor floors under the new roof.
+/datum/controller/subsystem/cyberpunk_round/proc/refresh_cyberpunk_daylight_column(turf/changed)
+	var/turf/target = changed
+	while(target)
+		var/area/city_area = get_area(target)
+		if(cyberpunk_area_uses_daylight(city_area))
+			refresh_cyberpunk_daylight_tile(target, city_area)
+		target = GET_TURF_BELOW(target)
 
 /datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_turf_has_open_sky(turf/source_turf)
-	if(!source_turf)
-		return FALSE
-	var/turf/check_turf = source_turf
-	for(var/step in 1 to 64)
-		var/turf/above = GET_TURF_ABOVE(check_turf)
-		if(!above)
-			return TRUE
-		if(!is_space_or_openspace(above))
+	var/turf/above = GET_TURF_ABOVE(source_turf)
+	while(above)
+		if(!is_space_or_openspace(above) && !istype(above, /turf/open/floor/glass))
 			return FALSE
-		check_turf = above
+		above = GET_TURF_ABOVE(above)
 	return TRUE
 
 /datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_daylight_anchor_for_minute(target_minute)
@@ -1195,100 +1237,34 @@ SUBSYSTEM_DEF(cyberpunk_round)
 		return list("minute" = 1080, "phase" = "evening")
 	return list("minute" = 1440, "phase" = "night")
 
-/datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_daylight_value_for_phase(phase_id, list/source_values)
-	return source_values[phase_id] || source_values["day"] || 0
-
-/datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_daylight_current_values()
-	var/list/current_anchor = cyberpunk_daylight_anchor_for_minute(cyberpunk_round_ingame_minutes)
-	var/list/next_anchor = cyberpunk_daylight_next_anchor_for_minute(cyberpunk_round_ingame_minutes)
-	var/current_minute = current_anchor["minute"] || 0
-	var/next_minute = next_anchor["minute"] || current_minute
-	var/progress = next_minute > current_minute ? clamp((cyberpunk_round_ingame_minutes - current_minute) / (next_minute - current_minute), 0, 1) : 0
+/datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_daylight_current_values(minute_of_day)
+	var/list/current_anchor = cyberpunk_daylight_anchor_for_minute(minute_of_day)
+	var/list/next_anchor = cyberpunk_daylight_next_anchor_for_minute(minute_of_day)
+	var/progress = (minute_of_day - current_anchor["minute"]) / (next_anchor["minute"] - current_anchor["minute"])
 	var/current_phase = current_anchor["phase"]
 	var/next_phase = next_anchor["phase"]
-	var/current_power = cyberpunk_daylight_value_for_phase(current_phase, cyberpunk_daylight_power_by_phase)
-	var/next_power = cyberpunk_daylight_value_for_phase(next_phase, cyberpunk_daylight_power_by_phase)
-	var/current_range = cyberpunk_daylight_value_for_phase(current_phase, cyberpunk_daylight_range_by_phase)
-	var/next_range = cyberpunk_daylight_value_for_phase(next_phase, cyberpunk_daylight_range_by_phase)
-	var/current_color = cyberpunk_daylight_color_by_phase[current_phase] || "#ffffff"
-	var/next_color = cyberpunk_daylight_color_by_phase[next_phase] || current_color
 	return list(
-		"power" = round(LERP(current_power, next_power, progress), 0.01),
-		"range" = round(LERP(current_range, next_range, progress), 0.1),
-		"alpha" = round(LERP(cyberpunk_daylight_value_for_phase(current_phase, cyberpunk_daylight_alpha_by_phase), cyberpunk_daylight_value_for_phase(next_phase, cyberpunk_daylight_alpha_by_phase), progress), 1),
-		"color" = BlendRGB(current_color, next_color, progress),
+		"alpha" = round(LERP(cyberpunk_daylight_alpha_by_phase[current_phase], cyberpunk_daylight_alpha_by_phase[next_phase], progress)),
+		"color" = BlendRGB(cyberpunk_daylight_color_by_phase[current_phase], cyberpunk_daylight_color_by_phase[next_phase], progress),
 	)
 
-/datum/controller/subsystem/cyberpunk_round/proc/apply_cyberpunk_daylight_area_lighting()
-	var/list/daylight_values = cyberpunk_daylight_current_values()
-	var/light_alpha = daylight_values["alpha"] || 0
-	var/light_color = daylight_values["color"] || "#ffffff"
-	cyberpunk_daylight_current_alpha = light_alpha
-	cyberpunk_daylight_current_color = light_color
-	ensure_cyberpunk_daylight_areas()
-	var/list/deleted_areas = list()
-	for(var/area/city_area as anything in cyberpunk_daylight_areas)
-		CHECK_TICK
-		if(QDELETED(city_area))
-			deleted_areas += city_area
-			continue
-		if(!cyberpunk_area_uses_daylight(city_area))
-			city_area.set_base_lighting(initial(city_area.base_lighting_color), initial(city_area.base_lighting_alpha))
-			deleted_areas += city_area
-			continue
-		city_area.set_base_lighting(light_color, light_alpha)
-	for(var/area/deleted_area as anything in deleted_areas)
-		cyberpunk_daylight_areas -= deleted_area
-
-/datum/controller/subsystem/cyberpunk_round/proc/clear_cyberpunk_daylight_area_lighting()
-	if(!length(cyberpunk_daylight_areas))
-		return
-	for(var/area/city_area as anything in cyberpunk_daylight_areas)
-		CHECK_TICK
-		if(QDELETED(city_area))
-			continue
-		city_area.set_base_lighting(initial(city_area.base_lighting_color), initial(city_area.base_lighting_alpha))
-	cyberpunk_daylight_areas = list()
-
-/datum/controller/subsystem/cyberpunk_round/proc/apply_cyberpunk_daylight_sources()
-	var/list/daylight_values = cyberpunk_daylight_current_values()
-	var/light_range = daylight_values["range"] || 0
-	var/light_power = daylight_values["power"] || 0
-	var/light_color = daylight_values["color"] || "#ffffff"
-	cyberpunk_daylight_current_range = light_range
-	cyberpunk_daylight_current_power = light_power
-	cyberpunk_daylight_current_color = light_color
-	var/list/deleted_sources = list()
-	for(var/source_key in cyberpunk_daylight_sources)
-		CHECK_TICK
-		var/obj/effect/cyberpunk_daylight_source/daylight_source = cyberpunk_daylight_sources[source_key]
-		if(QDELETED(daylight_source))
-			deleted_sources += source_key
-			continue
-		daylight_source.set_light(light_range, light_power, light_color)
-	for(var/source_key in deleted_sources)
-		cyberpunk_daylight_sources -= source_key
-
-/datum/controller/subsystem/cyberpunk_round/proc/clear_cyberpunk_daylight_sources()
-	for(var/source_key in cyberpunk_daylight_sources)
-		CHECK_TICK
-		var/obj/effect/cyberpunk_daylight_source/daylight_source = cyberpunk_daylight_sources[source_key]
-		qdel(daylight_source)
-	cyberpunk_daylight_sources = list()
-
 /datum/controller/subsystem/cyberpunk_round/proc/clear_cyberpunk_daylight()
-	clear_cyberpunk_daylight_sources()
-	for(var/area/city_area as anything in cyberpunk_daylight_areas)
+	for(var/turf/tile as anything in cyberpunk_daylight_tiles)
+		tile.cut_overlay(cyberpunk_daylight_tiles[tile])
 		CHECK_TICK
+	cyberpunk_daylight_tiles.Cut()
+	for(var/area/city_area as anything in cyberpunk_daylight_areas)
 		if(QDELETED(city_area))
 			continue
-		city_area.set_base_lighting(initial(city_area.base_lighting_color), initial(city_area.base_lighting_alpha))
-	cyberpunk_daylight_areas = list()
-	cyberpunk_daylight_last_phase = null
+		var/list/old_lighting = cyberpunk_daylight_areas[city_area]
+		city_area.set_base_lighting(old_lighting[1], old_lighting[2])
+	cyberpunk_daylight_areas.Cut()
+	cyberpunk_daylight_mask_ready = FALSE
 	cyberpunk_daylight_last_bucket = -1
-	cyberpunk_daylight_current_power = 0
-	cyberpunk_daylight_current_range = 0
 	cyberpunk_daylight_current_alpha = 0
+	for(var/obj/starlight_appearance/glow as anything in cyberpunk_daylight_render_sources)
+		animate(glow)
+		glow.alpha = 0
 
 /datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_round_clock_text()
 	var/hour = FLOOR(cyberpunk_round_ingame_minutes / 60, 1)
@@ -1640,7 +1616,7 @@ SUBSYSTEM_DEF(cyberpunk_round)
 		"history_size" = length(cyberpunk_round_event_history),
 		"daylight_phase" = cyberpunk_round_phase,
 		"daylight_areas" = length(cyberpunk_daylight_areas),
-		"daylight_sources" = length(cyberpunk_daylight_sources),
+		"daylight_tiles" = length(cyberpunk_daylight_tiles),
 	)
 
 /datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_round_get_infrastructure_metrics()
@@ -2914,10 +2890,8 @@ SUBSYSTEM_DEF(cyberpunk_round)
 		"next_pulse" = max((cyberpunk_round_last_storyteller_at + cyberpunk_round_storyteller_interval) - world.time, 0),
 		"next_execute" = max((cyberpunk_storyteller_last_executed_at + min_gap) - world.time, 0),
 		"daylight_areas" = length(cyberpunk_daylight_areas),
-		"daylight_sources" = length(cyberpunk_daylight_sources),
+		"daylight_tiles" = length(cyberpunk_daylight_tiles),
 		"daylight_alpha" = cyberpunk_daylight_current_alpha,
-		"daylight_power" = cyberpunk_daylight_current_power,
-		"daylight_range" = cyberpunk_daylight_current_range,
 		"daylight_color" = cyberpunk_daylight_current_color,
 		"snapshot_summary" = list(
 			"living_players" = cyberpunk_round_last_snapshot["living_players"] || 0,
@@ -3030,11 +3004,12 @@ SUBSYSTEM_DEF(cyberpunk_round)
 				return TRUE
 			return FALSE
 		if("toggle_daylight")
+			if(cyberpunk_daylight_building)
+				return FALSE
 			cyberpunk_daylight_enabled = !cyberpunk_daylight_enabled
 			if(!cyberpunk_daylight_enabled)
 				clear_cyberpunk_daylight()
 			else
-				cyberpunk_daylight_last_phase = null
 				cyberpunk_daylight_last_bucket = -1
 				update_cyberpunk_daylight()
 			return TRUE
@@ -3093,9 +3068,16 @@ ADMIN_VERB(cyberpunk_round_control, R_ADMIN, "Cyberpunk Round Control", "Open th
 		return
 	SScyberpunk_round.ui_interact(src)
 
-/obj/effect/cyberpunk_daylight_source
-	name = "daylight"
-	icon = null
-	invisibility = INVISIBILITY_ABSTRACT
-	anchored = TRUE
-	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+/mob/living/proc/cyberpunk_test_street_light()
+	set name = "Освещение улиц (тест)"
+	set category = "IC"
+	if(!SScyberpunk_round?.can_test_cyberpunk_daylight(client) || !SSticker?.IsRoundInProgress())
+		return
+	var/static/list/modes = list("По городским часам" = null, "Полдень" = 720, "Полночь" = 0)
+	var/choice = tgui_input_list(src, "Этот режим меняет свет для всех на карте.", "Освещение улиц", modes)
+	if(!choice || !SScyberpunk_round?.can_test_cyberpunk_daylight(client) || !SSticker?.IsRoundInProgress())
+		return
+	SScyberpunk_round.cyberpunk_daylight_test_minute = modes[choice]
+	SScyberpunk_round.cyberpunk_daylight_last_bucket = -1
+	SScyberpunk_round.update_cyberpunk_daylight()
+	to_chat(src, span_notice("Освещение улиц: [choice]."))

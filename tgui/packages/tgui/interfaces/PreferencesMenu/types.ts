@@ -49,6 +49,8 @@ export type Species = {
   name: string;
   family?: string;
   city_trait?: string;
+  sprite_width?: number;
+  sprite_height?: number;
   desc: string;
   lore: string[];
   icon: string;
@@ -279,6 +281,7 @@ export type CharacterSetupSkill = {
 };
 
 export type CharacterSetupRuntimeSkill = {
+  reached_attribute_limit?: number | null;
   level: number;
   spent_points: number;
   bonus_points?: number;
@@ -361,8 +364,16 @@ export type CharacterSetupRuntimeData = {
   };
 };
 
+export type PreviewEquipmentItem = {
+  name: string;
+  icon?: string;
+  icon_state?: string;
+  image?: string;
+};
+
 export type PreferencesMenuData = {
   character_preview_icon?: string;
+  character_preview_equipment?: Record<string, PreviewEquipmentItem>;
   character_preview_view: string;
   character_profiles: (string | null)[];
 

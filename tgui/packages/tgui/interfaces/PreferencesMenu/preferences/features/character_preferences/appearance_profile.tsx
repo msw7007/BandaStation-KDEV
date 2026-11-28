@@ -73,6 +73,6 @@ export const voice_noun: FeatureChoiced = {
 };
 
 export const voice_color: Feature<string> = {
-  name: 'Voice color',
+  name: 'Цвет речи',
   component: FeatureColorInput,
 };

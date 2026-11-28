@@ -54,6 +54,22 @@ class HudAssetTests(unittest.TestCase):
         self.assertEqual(np.where(mask[7:13])[1].min(), 7)
         self.assertEqual(np.where(mask[7:13])[1].max(), 8)
 
+    def test_floor_frame_cuts_face_outward(self):
+        states = {state.name: state.get_frame() for state in Dmi.from_file(OUTPUT / "frames_16x32.dmi").states}
+        split_alpha = np.asarray(states["split"].getchannel("A"))
+        self.assertGreater(np.count_nonzero(split_alpha[:5, -1] == 0), 0)
+        self.assertGreater(np.count_nonzero(split_alpha[-5:, -1] == 0), 0)
+        self.assertTrue(np.all(split_alpha[:, 0] > 0))
+        self.assertTrue(np.all(split_alpha[15:17, :] > 0))
+
+    def test_status_frames_share_the_movement_button_corner_shape(self):
+        states = {state.name: state.get_frame() for state in Dmi.from_file(OUTPUT / "frames_24x32.dmi").states}
+        buff = np.asarray(states["buff"].getchannel("A")) > 0
+        debuff = np.asarray(states["debuff"].getchannel("A")) > 0
+        np.testing.assert_array_equal(buff, debuff)
+        self.assertEqual((bool(buff[0, 0]), bool(buff[0, -1])), (False, True))
+        self.assertEqual((bool(buff[-1, 0]), bool(buff[-1, -1])), (True, False))
+
     def test_no_detached_single_pixel_glyphs(self):
         dmi = Dmi.from_file(OUTPUT / "glyphs_16x16.dmi")
         for state in dmi.states:

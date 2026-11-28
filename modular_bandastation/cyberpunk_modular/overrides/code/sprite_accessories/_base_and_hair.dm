@@ -24,11 +24,10 @@
 // please make sure they're sorted alphabetically and, where needed, categorized
 // try to capitalize the names please~
 // try to spell
-// you do not need to define _s or _l sub-states, game automatically does this for you
+// Styles with BandaStation sprites get their icon state and appendages from customization/code/sprite_accessories/hair.dm.
 
 /datum/sprite_accessory/hair/afro
 	name = "Afro"
-	icon_state = "hair_afro"
 
 /datum/sprite_accessory/hair/afro2
 	name = "Afro 2"
@@ -36,7 +35,6 @@
 
 /datum/sprite_accessory/hair/afro_large
 	name = "Afro (Large)"
-	icon_state = "hair_bigafro"
 	natural_spawn = FALSE
 
 /datum/sprite_accessory/hair/afro_huge
@@ -80,20 +78,16 @@
 
 /datum/sprite_accessory/hair/bedheadlong
 	name = "Long Bedhead"
-	icon_state = "hair_long_bedhead"
 
 /datum/sprite_accessory/hair/bedheadlong2
 	name = "Long Bedhead 2"
-	icon_state = "hair_long_bedheadv2"
 
 /datum/sprite_accessory/hair/bedheadfloorlength
 	name = "Floorlength Bedhead"
-	icon_state = "hair_floorlength_bedhead"
 	natural_spawn = FALSE
 
 /datum/sprite_accessory/hair/bedheadfloorlength2
 	name = "Floorlength Bedhead 2"
-	icon_state = "hair_floorlength_bedheadv2"
 	natural_spawn = FALSE
 
 /datum/sprite_accessory/hair/badlycut
@@ -114,7 +108,6 @@
 
 /datum/sprite_accessory/hair/bob2
 	name = "Bob Hair 2"
-	icon_state = "hair_bob2"
 
 /datum/sprite_accessory/hair/bob3
 	name = "Bob Hair 3"
@@ -126,7 +119,6 @@
 
 /datum/sprite_accessory/hair/bobcurl
 	name = "Bobcurl"
-	icon_state = "hair_bobcurl"
 
 /datum/sprite_accessory/hair/boddicker
 	name = "Boddicker"
@@ -134,7 +126,6 @@
 
 /datum/sprite_accessory/hair/bowlcut
 	name = "Bowlcut"
-	icon_state = "hair_bowlcut"
 
 /datum/sprite_accessory/hair/bowlcut2
 	name = "Bowlcut 2"
@@ -142,9 +133,6 @@
 
 /datum/sprite_accessory/hair/braid
 	name = "Braid (Floorlength)"
-	icon_state = "hair_braid"
-	hair_appendages_inner = list("hair_braid_a1" = HAIR_APPENDAGE_REAR)
-	hair_appendages_outer = list("hair_braid_a1o" = HAIR_APPENDAGE_REAR)
 
 /datum/sprite_accessory/hair/braided
 	name = "Braided"
@@ -158,9 +146,6 @@
 
 /datum/sprite_accessory/hair/not_floorlength_braid
 	name = "Braid (High)"
-	icon_state = "hair_braid2"
-	hair_appendages_inner = list("hair_braid2_a1" = HAIR_APPENDAGE_REAR)
-	hair_appendages_outer = list("hair_braid2_a1o" = HAIR_APPENDAGE_REAR)
 
 /datum/sprite_accessory/hair/lowbraid
 	name = "Braid (Low)"
@@ -174,9 +159,6 @@
 
 /datum/sprite_accessory/hair/braidtail
 	name = "Braided Tail"
-	icon_state = "hair_braidtail"
-	hair_appendages_inner = list("hair_braidtail_a1" = HAIR_APPENDAGE_HANGING_FRONT)
-	hair_appendages_outer = list("hair_braidtail_a1o" = HAIR_APPENDAGE_HANGING_FRONT)
 
 /datum/sprite_accessory/hair/bun
 	name = "Bun Head"
@@ -190,7 +172,6 @@
 
 /datum/sprite_accessory/hair/bun3
 	name = "Bun Head 3"
-	icon_state = "hair_bun3"
 
 /datum/sprite_accessory/hair/largebun
 	name = "Bun (Large)"
@@ -208,7 +189,6 @@
 
 /datum/sprite_accessory/hair/business
 	name = "Business Hair"
-	icon_state = "hair_business"
 
 /datum/sprite_accessory/hair/business2
 	name = "Business Hair 2"
@@ -240,7 +220,6 @@
 
 /datum/sprite_accessory/hair/coffeehouse
 	name = "Coffee House"
-	icon_state = "hair_coffeehouse"
 
 /datum/sprite_accessory/hair/combover
 	name = "Combover"
@@ -282,7 +261,6 @@
 
 /datum/sprite_accessory/hair/dandpompadour
 	name = "Dandy Pompadour"
-	icon_state = "hair_dandypompadour"
 
 /datum/sprite_accessory/hair/devillock
 	name = "Devil Lock"
@@ -312,11 +290,9 @@
 
 /datum/sprite_accessory/hair/emo
 	name = "Emo"
-	icon_state = "hair_emo"
 
 /datum/sprite_accessory/hair/emofrine
 	name = "Emo Fringe"
-	icon_state = "hair_emofringe"
 
 /datum/sprite_accessory/hair/nofade
 	name = "Fade (None)"
@@ -340,7 +316,6 @@
 
 /datum/sprite_accessory/hair/feather
 	name = "Feather"
-	icon_state = "hair_feather"
 
 /datum/sprite_accessory/hair/father
 	name = "Father"
@@ -369,7 +344,6 @@
 
 /datum/sprite_accessory/hair/gentle
 	name = "Gentle"
-	icon_state = "hair_gentle"
 
 /datum/sprite_accessory/hair/halfbang
 	name = "Half-banged Hair"
@@ -381,7 +355,6 @@
 
 /datum/sprite_accessory/hair/halfshaved
 	name = "Half-shaved"
-	icon_state = "hair_halfshaved"
 
 /datum/sprite_accessory/hair/hedgehog
 	name = "Hedgehog Hair"
@@ -389,7 +362,6 @@
 
 /datum/sprite_accessory/hair/himecut
 	name = "Hime Cut"
-	icon_state = "hair_himecut"
 
 /datum/sprite_accessory/hair/himecut2
 	name = "Hime Cut 2"
@@ -397,11 +369,9 @@
 
 /datum/sprite_accessory/hair/shorthime
 	name = "Hime Cut (Short)"
-	icon_state = "hair_shorthime"
 
 /datum/sprite_accessory/hair/himeup
 	name = "Hime Updo"
-	icon_state = "hair_himeup"
 
 /datum/sprite_accessory/hair/hitop
 	name = "Hitop"
@@ -430,13 +400,9 @@
 
 /datum/sprite_accessory/hair/long
 	name = "Long Hair 1"
-	icon_state = "hair_long"
-	hair_appendages_inner = list("hair_long_a1" = HAIR_APPENDAGE_HANGING_REAR)
 
 /datum/sprite_accessory/hair/long2
 	name = "Long Hair 2"
-	icon_state = "hair_long2"
-	hair_appendages_inner = list("hair_long2_a1" = HAIR_APPENDAGE_HANGING_REAR)
 
 /datum/sprite_accessory/hair/long3
 	name = "Long Hair 3"
@@ -445,11 +411,9 @@
 
 /datum/sprite_accessory/hair/long_over_eye
 	name = "Long Over Eye"
-	icon_state = "hair_longovereye"
 
 /datum/sprite_accessory/hair/longbangs
 	name = "Long Bangs"
-	icon_state = "hair_lbangs"
 
 /datum/sprite_accessory/hair/longemo
 	name = "Long Emo"
@@ -457,7 +421,6 @@
 
 /datum/sprite_accessory/hair/longfringe
 	name = "Long Fringe"
-	icon_state = "hair_longfringe"
 
 /datum/sprite_accessory/hair/sidepartlongalt
 	name = "Long Side Part"
@@ -499,12 +462,10 @@
 
 /datum/sprite_accessory/hair/unshavenmohawk
 	name = "Mohawk (Unshaven)"
-	icon_state = "hair_unshaven_mohawk"
 	natural_spawn = FALSE
 
 /datum/sprite_accessory/hair/mulder
 	name = "Mulder"
-	icon_state = "hair_mulder"
 
 /datum/sprite_accessory/hair/odango
 	name = "Odango"
@@ -517,11 +478,9 @@
 
 /datum/sprite_accessory/hair/oneshoulder
 	name = "One Shoulder"
-	icon_state = "hair_oneshoulder"
 
 /datum/sprite_accessory/hair/over_eye
 	name = "Over Eye"
-	icon_state = "hair_shortovereye"
 
 /datum/sprite_accessory/hair/hair_overeyetwo
 	name = "Over Eye 2"
@@ -529,11 +488,9 @@
 
 /datum/sprite_accessory/hair/oxton
 	name = "Oxton"
-	icon_state = "hair_oxton"
 
 /datum/sprite_accessory/hair/parted
 	name = "Parted"
-	icon_state = "hair_parted"
 
 /datum/sprite_accessory/hair/partedside
 	name = "Parted (Side)"
@@ -605,9 +562,6 @@
 
 /datum/sprite_accessory/hair/highponytail
 	name = "Ponytail (High)"
-	icon_state = "hair_highponytail"
-	hair_appendages_inner = list("hair_highponytail_a1" = HAIR_APPENDAGE_REAR)
-	hair_appendages_outer = list("hair_highponytail_a1o" = HAIR_APPENDAGE_REAR)
 
 /datum/sprite_accessory/hair/stail
 	name = "Ponytail (Short)"
@@ -617,9 +571,6 @@
 
 /datum/sprite_accessory/hair/longponytail
 	name = "Ponytail (Long)"
-	icon_state = "hair_longstraightponytail"
-	hair_appendages_inner = list("hair_longstraightponytail_a1" = HAIR_APPENDAGE_REAR)
-	hair_appendages_outer = list("hair_longstraightponytail_a1o" = HAIR_APPENDAGE_REAR)
 
 /datum/sprite_accessory/hair/countryponytail
 	name = "Ponytail (Country)"
@@ -647,15 +598,9 @@
 
 /datum/sprite_accessory/hair/sidetail4
 	name = "Ponytail (Side) 4"
-	icon_state = "hair_sidetail4"
-	hair_appendages_inner = list("hair_sidetail4_a1" = HAIR_APPENDAGE_HANGING_FRONT)
-	hair_appendages_outer = list("hair_sidetail4_a1o" = HAIR_APPENDAGE_HANGING_FRONT)
 
 /datum/sprite_accessory/hair/spikyponytail
 	name = "Ponytail (Spiky)"
-	icon_state = "hair_spikyponytail"
-	hair_appendages_inner = list("hair_spikyponytail_a1" = HAIR_APPENDAGE_REAR)
-	hair_appendages_outer = list("hair_spikyponytail_a1o" = HAIR_APPENDAGE_REAR)
 
 /datum/sprite_accessory/hair/poofy
 	name = "Poofy"
@@ -667,7 +612,6 @@
 
 /datum/sprite_accessory/hair/ronin
 	name = "Ronin"
-	icon_state = "hair_ronin"
 
 /datum/sprite_accessory/hair/shaved
 	name = "Shaved"
@@ -691,7 +635,6 @@
 
 /datum/sprite_accessory/hair/shorthair2
 	name = "Short Hair 2"
-	icon_state = "hair_shorthair2"
 
 /datum/sprite_accessory/hair/shorthair3
 	name = "Short Hair 3"
@@ -711,11 +654,9 @@
 
 /datum/sprite_accessory/hair/shorthair7
 	name = "Short Hair 7"
-	icon_state = "hair_shorthairg"
 
 /datum/sprite_accessory/hair/shorthaireighties
 	name = "Short Hair 80s"
-	icon_state = "hair_80s"
 
 /datum/sprite_accessory/hair/rosa
 	name = "Short Hair Rosa"
@@ -727,7 +668,6 @@
 
 /datum/sprite_accessory/hair/sidecut
 	name = "Sidecut"
-	icon_state = "hair_sidecut"
 
 /datum/sprite_accessory/hair/skinhead
 	name = "Skinhead"
@@ -789,7 +729,6 @@
 
 /datum/sprite_accessory/hair/twintails
 	name = "Twintails"
-	icon_state = "hair_twintail"
 
 /datum/sprite_accessory/hair/undercut
 	name = "Undercut"
@@ -818,29 +757,21 @@
 
 /datum/sprite_accessory/hair/longest
 	name = "Very Long Hair 2"
-	icon_state = "hair_longest"
 
 /datum/sprite_accessory/hair/longest2
 	name = "Very Long Over Eye"
-	icon_state = "hair_longest2"
 
 /datum/sprite_accessory/hair/veryshortovereye
 	name = "Very Short Over Eye"
-	icon_state = "hair_veryshortovereyealternate"
 
 /datum/sprite_accessory/hair/longestalt
 	name = "Very Long with Fringe"
-	icon_state = "hair_vlongfringe"
 
 /datum/sprite_accessory/hair/volaju
 	name = "Volaju"
-	icon_state = "hair_volaju"
 
 /datum/sprite_accessory/hair/wisp
 	name = "Wisp"
-	icon_state = "hair_wisp"
-	hair_appendages_inner = list("hair_wisp_a1" = HAIR_APPENDAGE_REAR)
-	hair_appendages_outer = list("hair_wisp_a1o" = HAIR_APPENDAGE_REAR)
 
 /datum/sprite_accessory/hair/ziegler
 	name = "Ziegler"

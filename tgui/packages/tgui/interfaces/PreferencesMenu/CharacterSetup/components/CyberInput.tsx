@@ -38,18 +38,30 @@ type CyberInputProps = {
   disabled?: boolean;
   placeholder?: string;
   onChange?: (value: string) => void;
+  commitOnBlur?: boolean;
 };
 
 export function CyberInput(props: CyberInputProps) {
-  const { disabled, hint, icon, label, onChange, placeholder, value } = props;
+  const { commitOnBlur, disabled, hint, icon, label, onChange, placeholder } =
+    props;
+  const value = String(props.value ?? '');
   return (
     <FieldShell disabled={disabled} hint={hint} icon={icon} label={label}>
       <Input
         fluid
         disabled={disabled}
         placeholder={placeholder}
-        value={String(value ?? '')}
-        onChange={onChange}
+        value={value}
+        onChange={commitOnBlur ? undefined : onChange}
+        onBlur={
+          commitOnBlur
+            ? (draft) => {
+                if (draft !== value) {
+                  onChange?.(draft);
+                }
+              }
+            : undefined
+        }
       />
     </FieldShell>
   );

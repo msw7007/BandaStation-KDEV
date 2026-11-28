@@ -88,7 +88,7 @@
 		return CONTEXTUAL_SCREENTIP_SET
 
 /obj/machinery/rnd/production/connect_techweb(datum/techweb/new_techweb)
-	if(stored_research)
+	if(stored_research && can_connect_cyberpunk_techweb(new_techweb))
 		UnregisterSignal(stored_research, list(COMSIG_TECHWEB_ADD_DESIGN, COMSIG_TECHWEB_REMOVE_DESIGN))
 	return ..()
 
@@ -275,7 +275,7 @@
 			"cost" = cost,
 			"id" = design.id,
 			"cyberpunkRequiredTechnology" = design.get_cyberpunk_required_technology_id(),
-			"cyberpunkTechnologyCorporation" = design.get_cyberpunk_technology_corporation_id(),
+			"cyberpunkTechnologyCorporation" = design.get_cyberpunk_design_source(design.get_cyberpunk_required_technology_id()),
 			"cyberpunkRequiredTechnologyName" = design.get_cyberpunk_required_technology_name(),
 			"categories" = design.category,
 			"icon" = "[icon_size == size32x32 ? "" : "[icon_size] "][design.id]"

@@ -13,8 +13,10 @@
 
 	/// Linked operating table, if any
 	var/obj/structure/table/optable/table
-	/// List if surgery typepaths available on this computer
+	/// Operations installed locally, including protocols provided by surgery disks.
 	var/list/advanced_surgeries = list()
+	/// Operations from the linked techweb, indexed by design ID.
+	var/list/researched_surgeries = list()
 	/// Techweb linked to this operating computer
 	var/datum/techweb/linked_techweb
 	/// Currently selected body zone for surgery
@@ -32,16 +34,10 @@
 
 /obj/machinery/computer/operating/post_machine_initialize()
 	. = ..()
-	if(!CONFIG_GET(flag/no_default_techweb_link) && !linked_techweb)
-		CONNECT_TO_RND_SERVER_ROUNDSTART(linked_techweb, src)
-
-	if(linked_techweb)
-		RegisterSignal(linked_techweb, COMSIG_TECHWEB_ADD_DESIGN, PROC_REF(on_techweb_research))
-		RegisterSignal(linked_techweb, COMSIG_TECHWEB_REMOVE_DESIGN, PROC_REF(on_techweb_unresearch))
-		RegisterSignal(linked_techweb, COMSIG_TECHWEB_EXPERIMENT_COMPLETED, PROC_REF(update_static_data_batched))
-
-		for(var/datum/design/surgery/design in linked_techweb.get_researched_design_datums())
-			advanced_surgeries |= design.surgery
+	var/datum/techweb/default_techweb = get_cyberpunk_corporate_research_web(src, cyberpunk_corporate_area_id(src)) || linked_techweb
+	if(!CONFIG_GET(flag/no_default_techweb_link) && !default_techweb)
+		CONNECT_TO_RND_SERVER_ROUNDSTART(default_techweb, src)
+	connect_research_techweb(default_techweb)
 
 	var/list/operating_signals = list(
 		COMSIG_OPERATING_COMPUTER_AUTOPSY_COMPLETE = TYPE_PROC_REF(/datum/component/experiment_handler, try_run_autopsy_experiment),
@@ -64,8 +60,33 @@
 
 /obj/machinery/computer/operating/multitool_act(mob/living/user, obj/item/multitool/tool)
 	if(!QDELETED(tool.buffer) && istype(tool.buffer, /datum/techweb))
-		linked_techweb = tool.buffer
+		var/datum/techweb/new_techweb = tool.buffer
+		var/datum/techweb/cyberpunk_corporate/corporate_web = get_cyberpunk_corporate_research_web(src, cyberpunk_corporate_area_id(src))
+		if((corporate_web || istype(new_techweb, /datum/techweb/cyberpunk_corporate)) && new_techweb != corporate_web)
+			balloon_alert(user, "чужая сеть R&D")
+			return TRUE
+		if(new_techweb != linked_techweb)
+			connect_research_techweb(new_techweb)
 	return TRUE
+
+/obj/machinery/computer/operating/proc/connect_research_techweb(datum/techweb/new_techweb)
+	if(linked_techweb)
+		UnregisterSignal(linked_techweb, list(COMSIG_TECHWEB_ADD_DESIGN, COMSIG_TECHWEB_REMOVE_DESIGN, COMSIG_TECHWEB_EXPERIMENT_COMPLETED))
+	linked_techweb = new_techweb
+	researched_surgeries.Cut()
+	if(linked_techweb)
+		RegisterSignal(linked_techweb, COMSIG_TECHWEB_ADD_DESIGN, PROC_REF(on_techweb_research))
+		RegisterSignal(linked_techweb, COMSIG_TECHWEB_REMOVE_DESIGN, PROC_REF(on_techweb_unresearch))
+		RegisterSignal(linked_techweb, COMSIG_TECHWEB_EXPERIMENT_COMPLETED, PROC_REF(update_static_data_batched))
+		for(var/datum/design/surgery/design in linked_techweb.get_researched_design_datums())
+			researched_surgeries[design.id] = design.surgery
+	update_static_data_for_all_viewers()
+
+/obj/machinery/computer/operating/proc/get_advanced_surgeries()
+	var/list/operations = advanced_surgeries.Copy()
+	for(var/design_id in researched_surgeries)
+		operations |= researched_surgeries[design_id]
+	return operations
 
 /obj/machinery/computer/operating/item_interaction(mob/living/user, obj/item/tool, list/modifiers)
 	if(istype(tool, /obj/item/disk/surgery))
@@ -217,7 +238,7 @@
 			if(istype(experiment, /datum/experiment/autopsy))
 				data["experiments"] += list(experiment.to_ui_data())
 
-	var/list/operations = GLOB.operations.get_instances_from(GLOB.operations.get_public_operation_typepaths())
+	var/list/operations = GLOB.operations.get_instances_from(GLOB.operations.unlocked | get_advanced_surgeries())
 	var/any_recommended = FALSE
 	for(var/datum/surgery_operation/operation as anything in operations)
 		var/recommend = FALSE
@@ -268,7 +289,7 @@
 	if(!istype(design))
 		return
 
-	advanced_surgeries |= design.surgery
+	researched_surgeries[design.id] = design.surgery
 	update_static_data_batched()
 
 /obj/machinery/computer/operating/proc/on_techweb_unresearch(datum/source, datum/design/surgery/design)
@@ -277,7 +298,7 @@
 	if(!istype(design))
 		return
 
-	advanced_surgeries -= design.surgery
+	researched_surgeries -= design.id
 	update_static_data_batched()
 
 /// Updates static data for all viewers after a miniscule delay (to batch multiple updates together)

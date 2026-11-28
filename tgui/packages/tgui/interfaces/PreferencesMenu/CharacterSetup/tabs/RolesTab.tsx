@@ -21,7 +21,7 @@ import { CyberPanel, CyberSectionHeader } from '../components/CyberPanel';
 import { RoleCard } from '../components/RoleCard';
 import { RoleGearPreview } from '../components/RoleGearPreview';
 import { SkillTree } from '../components/SkillTree';
-import { attributeOrder, numberValue } from '../helpers';
+import { attributeOrder, getCharacterPreviewScale } from '../helpers';
 
 const requireAntag = require.context(
   '../../antagonists/antagonists',
@@ -250,6 +250,7 @@ function RoleSetupPanel(props: RoleSetupPanelProps) {
               <SkillTree
                 className="SkillTree--physical"
                 compact
+                attributes={attributeDefs}
                 runtimeSkills={setup.skills}
                 skills={rolePhysicalSkills}
                 onAdjustPerk={adjustPerk}
@@ -265,6 +266,7 @@ function RoleSetupPanel(props: RoleSetupPanelProps) {
           <SkillTree
             className="SkillTree--professional"
             compact
+            attributes={attributeDefs}
             runtimeSkills={setup.skills}
             skills={serverData?.character_setup?.professional_skills || []}
             onAdjustPerk={adjustPerk}
@@ -314,16 +316,15 @@ export function RolesTab() {
     setSetupMode(false);
   }
 
-  function previewRole(jobId: string) {
-    setSelectedRole(jobId);
-    act('set_role_preview_job', {
-      job: jobId,
-    });
-  }
-
   useEffect(() => {
     setSelectedAntags(new Set(data.selected_antags));
   }, [data.selected_antags]);
+
+  useEffect(() => {
+    if (visibleRole) {
+      act('set_role_preview_job', { job: visibleRole });
+    }
+  }, [act, visibleRole]);
 
   useEffect(() => {
     return () => {
@@ -356,15 +357,15 @@ export function RolesTab() {
               key={jobId}
               id={jobId}
               job={job}
-              selected={selectedRole === jobId}
+              selected={visibleRole === jobId}
               priority={data.job_preferences[jobId]}
               setupActive={setupMode && visibleRole === jobId}
               onSelect={() => {
-                previewRole(jobId);
+                setSelectedRole(jobId);
                 setSetupMode(false);
               }}
               onSetup={() => {
-                previewRole(jobId);
+                setSelectedRole(jobId);
                 setSetupMode(setupMode && visibleRole === jobId ? false : true);
               }}
               onPriority={(priority) =>
@@ -385,10 +386,8 @@ export function RolesTab() {
         {!setupMode && (
           <RoleGearPreview
             previewImage={data.character_preview_icon}
-            previewId={selectedRole ? data.character_preview_view : undefined}
-            previewScale={numberValue(data, 'sprite_size', 1)}
-            previewScaleX={numberValue(data, 'sprite_width', 1)}
-            previewScaleY={numberValue(data, 'sprite_height', 1)}
+            previewId={data.character_preview_view}
+            {...getCharacterPreviewScale(data, serverData)}
             roleId={visibleRole}
             job={jobs[visibleRole]}
           />

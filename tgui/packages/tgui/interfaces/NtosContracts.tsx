@@ -174,6 +174,9 @@ const eliminationModes: [string, string][] = [
 ];
 
 function contractTypeLabel(type: string) {
+  if (type === 'dungeon') {
+    return 'Экспедиция в подземелье';
+  }
   return contractTypes.find(([value]) => value === type)?.[1] || type || '-';
 }
 

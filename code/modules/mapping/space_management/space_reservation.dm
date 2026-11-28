@@ -30,6 +30,8 @@
 
 	/// Do we override baseturfs with turf_type?
 	var/turf_type_is_baseturf = TRUE
+	/// Initialize the interior under the tick budget after both it and the cordon have been claimed.
+	var/incremental_turf_initialization = FALSE
 
 	///Distance away from the cordon where we can put a "sort-cordon" and run some extra code (see make_repel). 0 makes nothing happen
 	var/pre_cordon_distance = 0
@@ -185,13 +187,13 @@
 		break
 	if(!passing || !istype(BL) || !istype(TR))
 		return FALSE
-	for(var/i in final)
-		var/turf/T = i
-		reserved_turfs |= T
-		SSmapping.unused_turfs["[T.z]"] -= T
+	reserved_turfs += final
+	SSmapping.unused_turfs["[zlevel]"] -= final
+	for(var/turf/T as anything in final)
 		SSmapping.used_turfs[T] = src
 		T.turf_flags = (T.turf_flags | RESERVATION_TURF) & ~UNUSED_RESERVATION_TURF
-		T.empty(turf_type, turf_type_is_baseturf ? turf_type : null)
+		if(!incremental_turf_initialization)
+			T.empty(turf_type, turf_type_is_baseturf ? turf_type : null)
 
 	bottom_left_turfs += BL
 	top_right_turfs += TR
@@ -210,6 +212,12 @@
 		return FALSE
 
 	generate_cordon()
+	if(incremental_turf_initialization)
+		for(var/turf/interior as anything in reserved_turfs)
+			CHECK_TICK
+			if(QDELETED(src))
+				return FALSE
+			interior.empty(turf_type, turf_type_is_baseturf ? turf_type : null)
 	return TRUE
 
 /// Calculates the effective bounds information for the given turf. Returns a list of the information, or null if not applicable.

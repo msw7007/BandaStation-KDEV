@@ -118,7 +118,7 @@
 	base_icon_state = "rocketlauncher"
 	projectile_damage_multiplier = 1
 	projectile_wound_bonus = 0
-	spawnwithmagazine = FALSE
+	spawn_magazine_type = /obj/item/ammo_box/magazine/internal/rocketlauncher/empty
 	cyberpunk_manufacturer = "Starlight"
 
 /obj/item/gun/ballistic/rocketlauncher/cyberpunk/Initialize(mapload)
@@ -147,12 +147,6 @@
 		alongside the words \"Front Toward Enemy\" are printed on the tube. \
 		This one has been fitted with a special backblast diverter to prevent 'friendly' fire 'accidents' during use."
 	backblast = FALSE
-
-/obj/item/gun/ballistic/rocketlauncher/try_fire_gun(atom/target, mob/living/user, params)
-	. = ..()
-	if(!.)
-		return
-	magazine.get_round() //Hack to clear the mag after it's fired
 
 /obj/item/gun/ballistic/rocketlauncher/attack_self_tk(mob/user)
 	return //too difficult to remove the rocket with TK

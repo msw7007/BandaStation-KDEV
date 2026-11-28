@@ -6,6 +6,9 @@
 	/// Technology node that must be owned or stolen by the fabricator corporation.
 	var/cyberpunk_required_technology_id
 
+/datum/design/posisphere
+	cyberpunk_technology_corporation_id = CYBERPUNK_CORP_RYAZNOV
+
 /datum/design/cyberpunk_machine_module
 	name = "Ryaznov Machine Module"
 	desc = "A Ryaznov-certified maintenance module for Cyberpunk 13 machinery."

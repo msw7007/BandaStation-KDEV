@@ -96,11 +96,13 @@
 	opened_at = world.time
 	window.acquire_lock(src)
 	if(!window.is_ready())
-		window.initialize(
+		if(!window.initialize(
 			strict_mode = TRUE,
-			assets = list(
-				get_asset_datum(/datum/asset/simple/tgui),
-			))
+			assets = list(get_asset_datum(/datum/asset/simple/tgui)),
+		))
+			window.release_lock()
+			window = null
+			return FALSE
 	else
 		window.send_message("ping")
 	send_assets()

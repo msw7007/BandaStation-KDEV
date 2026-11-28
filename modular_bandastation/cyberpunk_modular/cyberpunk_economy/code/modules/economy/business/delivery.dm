@@ -72,6 +72,9 @@
 	balloon_alert(user, "грузовой автопилот")
 	return TRUE
 
+/obj/vehicle/ridden/cyberpunk/avi/warehouse/cyberpunk_resolves_impact()
+	return !avi_state || !!get_primary_driver()
+
 /obj/vehicle/ridden/cyberpunk/avi/warehouse/wrench_act_secondary(mob/living/user, obj/item/tool)
 	balloon_alert(user, "сервисная панель заперта")
 	return ITEM_INTERACT_BLOCKING

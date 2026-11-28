@@ -661,6 +661,11 @@
 	if(organ.damage > 0)
 		to_chat(surgeon, span_notice("Часть повреждений ещё предстоит залечить."))
 
+/datum/surgery_operation/organ/repair/brain/apply_surgery_failure_damage(atom/movable/operating_on, mob/living/surgeon, tool, list/operation_args)
+	// An ordinary complication reduces this cycle's healing in on_failure().
+	if(operation_args[OPERATION_FORCE_FAIL])
+		return ..()
+
 /datum/surgery_operation/organ/repair/brain/on_failure(obj/item/organ/brain/organ, mob/living/surgeon, obj/item/tool, list/operation_args)
 	if(!operation_args[OPERATION_FORCE_FAIL])
 		organ.apply_organ_damage(-get_brain_healing_amount(organ, surgeon) * 0.5)

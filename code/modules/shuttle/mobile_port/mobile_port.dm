@@ -411,15 +411,17 @@
 	QDEL_LIST(ripples)
 
 /obj/docking_port/mobile/proc/ripple_area(obj/docking_port/stationary/S1)
+	var/list/ripple_turfs = list()
+	if(QDELETED(S1) || !S1.z)
+		return ripple_turfs
 	var/list/L0 = return_ordered_turfs(x, y, z, dir)
 	var/list/L1 = return_ordered_turfs(S1.x, S1.y, S1.z, S1.dir)
 
-	var/list/ripple_turfs = list()
 	var/stop = min(L0.len, L1.len)
 	for(var/i in 1 to stop)
 		var/turf/T0 = L0[i]
 		var/turf/T1 = L1[i]
-		if(!istype(T0.loc, area_type) || istype(T0.loc, /area/shuttle/transit))
+		if(!T0 || !T1 || !istype(T0.loc, area_type) || istype(T0.loc, /area/shuttle/transit))
 			continue  // not part of the shuttle
 		ripple_turfs += T1
 
@@ -449,28 +451,24 @@
 	// If we can't dock or we don't have a transit slot, wait for 20 ds,
 	// then try again
 	switch(mode)
-		if(SHUTTLE_CALL, SHUTTLE_PREARRIVAL)
-			if(prearrivalTime && mode != SHUTTLE_PREARRIVAL)
+		if(SHUTTLE_CALL, SHUTTLE_PREARRIVAL, SHUTTLE_RECALL)
+			var/recalling = mode == SHUTTLE_RECALL
+			if(prearrivalTime && mode == SHUTTLE_CALL)
 				mode = SHUTTLE_PREARRIVAL
 				setTimer(prearrivalTime)
 				return
-			var/error = initiate_docking(destination, preferred_direction)
-			if(error && error & (DOCKING_NULL_DESTINATION | DOCKING_NULL_SOURCE))
-				var/msg = "A mobile dock in transit exited initiate_docking() with an error. This is most likely a mapping problem: Error: [error],  ([src]) ([previous][ADMIN_JMP(previous)] -> [destination][ADMIN_JMP(destination)])"
+			var/obj/docking_port/stationary/target_dock = recalling ? previous : destination
+			var/error = initiate_docking(target_dock, recalling ? NONE : preferred_direction)
+			if(error & (DOCKING_NULL_DESTINATION | DOCKING_NULL_SOURCE))
+				var/msg = "Shuttle [src] could not dock at [target_dock || "a missing port"] (error [error]). [ADMIN_JMP(src)]"
 				WARNING(msg)
 				message_admins(msg)
-				mode = SHUTTLE_IDLE
-				return
 			else if(error)
 				setTimer(20)
 				return
-			if(rechargeTime)
+			else if(rechargeTime && !recalling)
 				mode = SHUTTLE_RECHARGING
 				setTimer(rechargeTime)
-				return
-		if(SHUTTLE_RECALL)
-			if(initiate_docking(previous) != DOCKING_SUCCESS)
-				setTimer(20)
 				return
 		if(SHUTTLE_IGNITING)
 			if(check_transit_zone() != TRANSIT_READY)
@@ -491,7 +489,7 @@
 		if((mode == SHUTTLE_CALL) || (mode == SHUTTLE_RECALL))
 			var/tl = timeLeft(1)
 			if(tl <= SHUTTLE_RIPPLE_TIME)
-				create_ripples(destination, tl)
+				create_ripples(mode == SHUTTLE_RECALL ? previous : destination, tl)
 
 	var/obj/docking_port/stationary/S0 = get_docked()
 	if(istype(S0, /obj/docking_port/stationary/transit) && timeLeft(1) <= PARALLAX_LOOP_TIME)

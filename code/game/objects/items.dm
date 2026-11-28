@@ -902,7 +902,7 @@
 	if(!manufacturer_id)
 		return 0
 	var/best_strength = 0
-	for(var/obj/item/equipped as anything in get_equipped_items(INCLUDE_ACCESSORIES|INCLUDE_ABSTRACT))
+	for(var/obj/item/equipped in get_equipped_items(INCLUDE_ACCESSORIES|INCLUDE_ABSTRACT))
 		best_strength = max(best_strength, equipped.get_cyberpunk_base_effect_strength(src, manufacturer_id))
 	return best_strength
 

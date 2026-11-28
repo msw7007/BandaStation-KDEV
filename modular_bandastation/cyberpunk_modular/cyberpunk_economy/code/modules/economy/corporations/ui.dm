@@ -29,6 +29,7 @@
 		"accountName" = user_account?.account_holder,
 		"accountBalance" = user_account?.account_balance || 0,
 		"corporations" = corporations,
+		"dungeonContracts" = SSmapping.current_map?.map_name == "Cyberpunk Test",
 		"selected" = selected_corporation?.to_ui_data(include_hidden || selected_corporation.can_manage(user) || selected_corporation.can_vote_council(user), user, source_terminal),
 	)
 

@@ -266,3 +266,22 @@
 
 #undef NORMAL_HEARING_RANGE
 #undef WHISPER_HEARING_RANGE
+
+/datum/unit_test/cyberpunk_speech_color/Run()
+	var/mob/living/carbon/human/consistent/speaker = allocate(__IMPLIED_TYPE__)
+	var/datum/preference/color/voice_color/preference = GLOB.preference_entries[/datum/preference/color/voice_color]
+	var/selected_color = "#17324a"
+
+	TEST_ASSERT(preference.is_valid(preference.create_default_value()), "The default voice color must also use the canonical hex format.")
+	preference.apply_to_human(speaker, preference.deserialize("17324a"))
+	TEST_ASSERT_EQUAL(speaker.voice_color, selected_color, "Applying a deserialized voice color must not add a second hash.")
+	TEST_ASSERT_EQUAL(speaker.get_message_chat_color(), selected_color, "Runechat must use the selected voice color.")
+	TEST_ASSERT(is_color_dark(speaker.get_message_chat_color(), 45), "The selected dark color must be valid for the runechat outline check.")
+
+	var/song = speaker.compose_message(speaker, /datum/language/common, "Singing", null, null, null, list(SPAN_SINGING), list(MODE_SING = TRUE))
+	TEST_ASSERT(findtext(song, "color: [selected_color];"), "Singing in chat must use the same color as runechat.")
+
+	speaker.voice_color = "##17324a"
+	TEST_ASSERT_EQUAL(speaker.get_message_chat_color(), selected_color, "A legacy double hash must preserve the chosen color.")
+	speaker.voice_color = "oops"
+	TEST_ASSERT_EQUAL(speaker.get_message_chat_color(), preference.create_default_value(), "Malformed colors must fall back to valid hex.")

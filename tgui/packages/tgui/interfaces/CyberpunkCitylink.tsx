@@ -23,14 +23,6 @@ type Data = {
 export function CyberpunkCitylink() {
   const { act, data } = useBackend<Data>();
   const [key, setKey] = useState('');
-  const [message, setMessage] = useState('');
-  const send = () => {
-    if (!message.trim()) {
-      return;
-    }
-    act('send', { message });
-    setMessage('');
-  };
 
   return (
     <Window width={540} height={455}>
@@ -70,7 +62,11 @@ export function CyberpunkCitylink() {
             title={data.peer}
             buttons={
               <Button icon="phone-slash" onClick={() => act('hangup')}>
-                Завершить
+                {data.ringing
+                  ? data.incoming
+                    ? 'Отклонить'
+                    : 'Отменить'
+                  : 'Завершить'}
               </Button>
             }
           >
@@ -83,25 +79,10 @@ export function CyberpunkCitylink() {
                 <Box>Ожидание ответа…</Box>
               )
             ) : (
-              <Stack>
-                <Stack.Item grow>
-                  <Input
-                    fluid
-                    maxLength={256}
-                    placeholder="Реплика в личный канал"
-                    value={message}
-                    onChange={setMessage}
-                    onEnter={send}
-                  />
-                </Stack.Item>
-                <Button
-                  icon="paper-plane"
-                  disabled={!message.trim()}
-                  onClick={send}
-                >
-                  Отправить
-                </Button>
-              </Stack>
+              <Box>
+                Связь установлена. Говорите как обычно. Голограмму услышат
+                рядом с собеседником.
+              </Box>
             )}
           </Section>
         )}

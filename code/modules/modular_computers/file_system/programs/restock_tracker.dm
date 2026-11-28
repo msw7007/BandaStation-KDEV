@@ -199,11 +199,8 @@
 /datum/cyberpunk_skill_interface_verb_ui/ui_interact(mob/user, datum/tgui/ui)
 	ui = SStgui.try_update_ui(user, src, ui)
 	if(!ui)
-		if(user.client?.prefs && !user.client.prefs.character_preview_view)
-			user.client.prefs.create_character_preview_view(user)
 		ui = new(user, src, "CyberpunkSkillInterface", "Skill Interface")
 		ui.open()
-		user.client?.prefs?.character_preview_view?.display_to(user, ui.window)
 
 /datum/cyberpunk_skill_interface_verb_ui/ui_data(mob/user)
 	return cyberpunk_skill_interface_ui_data(user, diagnostic_access)
@@ -413,7 +410,7 @@
 	var/obj/item/organ/cyberimp/brain/neural_interface/neural_interface = living_user?.get_neural_interface()
 	var/has_neural = living_user?.has_neural_implant() || FALSE
 	var/access_granted = has_neural || diagnostic_access
-	user_mind?.recalculate_character_skill_point_pools()
+	var/datum/mind/allocation = user_mind?.get_cyberpunk_allocation_view()
 
 	var/obj/item/card/id/access_card = living_user?.get_cyberpunk_access_card()
 	var/obj/item/crypto_write_target = living_user?.get_active_held_item() || access_card
@@ -426,35 +423,36 @@
 	data["memoryKeys"] = length(living_user?.cyberpunk_crypto_memory)
 	data["canWriteCryptoKey"] = !!(has_neural && length(living_user?.cyberpunk_crypto_memory) && crypto_write_target)
 	data["cryptoKeyTarget"] = crypto_write_target?.name
-	data["levelPoints"] = user_mind?.level_points || 0
-	data["skillPoints"] = user_mind?.skill_points || 0
-	data["professionalSkillPoints"] = user_mind?.professional_skill_points || 0
-	data["weaponSkillPoints"] = user_mind?.weapon_skill_points || 0
+	data["levelPoints"] = allocation?.level_points || 0
+	data["skillPoints"] = allocation?.skill_points || 0
+	data["professionalSkillPoints"] = allocation?.professional_skill_points || 0
+	data["weaponSkillPoints"] = allocation?.weapon_skill_points || 0
+	data["hasAllocationDraft"] = !!length(user_mind?.cyberpunk_allocation_edits)
 	data["unconvertedExperience"] = user_mind?.unconverted_general_experience || 0
 	data["generalExperienceMax"] = ATTRIBUTE_LEVEL_POINT_EXPERIENCE
-	data["attributes"] = cyberpunk_skill_interface_build_attributes(user_mind)
-	data["skills"] = cyberpunk_skill_interface_build_skills(user_mind, access_granted)
+	data["attributes"] = cyberpunk_skill_interface_build_attributes(allocation, user_mind, access_granted)
+	data["skills"] = cyberpunk_skill_interface_build_skills(allocation, user_mind, access_granted)
 	data["skillchips"] = cyberpunk_skill_interface_build_skillchips(living_user)
 	data["implantMetrics"] = cyberpunk_skill_interface_build_implant_metrics(living_user, user_mind)
 	data["implants"] = cyberpunk_skill_interface_build_implants(living_user)
-	data["characterPreviewView"] = user?.client?.prefs?.character_preview_view?.assigned_map
 	return data
 
-/proc/cyberpunk_skill_interface_build_attributes(datum/mind/user_mind)
+/proc/cyberpunk_skill_interface_build_attributes(datum/mind/user_mind, datum/mind/confirmed, can_edit)
 	var/list/attributes = list()
 	for(var/attribute_id in ATTRIBUTE_ALL)
 		attributes[attribute_id] = list(
-			"value" = user_mind?.get_attribute_value(attribute_id) || ATTRIBUTE_DEFAULT,
-			"min" = ATTRIBUTE_MINIMUM,
+			"value" = user_mind?.get_attribute_base_value(attribute_id) || ATTRIBUTE_DEFAULT,
+			"min" = confirmed?.get_attribute_base_value(attribute_id) || ATTRIBUTE_DEFAULT,
+			"effective_value" = confirmed?.get_attribute_value(attribute_id) || ATTRIBUTE_DEFAULT,
 			"max" = ATTRIBUTE_MAXIMUM,
 			"effective_max" = ATTRIBUTE_EFFECTIVE_MAXIMUM,
 			"super_threshold" = ATTRIBUTE_SUPER_THRESHOLD,
-			"editable" = TRUE,
+			"editable" = can_edit && !!confirmed,
 			"disabled_reason" = null,
 		)
 	return attributes
 
-/proc/cyberpunk_skill_interface_build_skills(datum/mind/user_mind, can_edit = FALSE)
+/proc/cyberpunk_skill_interface_build_skills(datum/mind/user_mind, datum/mind/confirmed, can_edit)
 	var/list/skills = list()
 	for(var/skill_type in GLOB.skill_types)
 		var/datum/skill/skill_path = skill_type
@@ -471,7 +469,7 @@
 				var/perk_rank = user_mind?.get_character_perk_rank(skill_type, perk_index) || 0
 				var/independent_perk = !skill_datum.requires_sequential_perks
 				var/can_increase = can_edit && (user_mind?.can_set_character_perk_rank(skill_type, perk_index, perk_rank + 1, FALSE, independent_perk, TRUE) || FALSE)
-				var/can_decrease = can_edit && (user_mind?.can_set_character_perk_rank(skill_type, perk_index, perk_rank - 1, FALSE, independent_perk) || FALSE)
+				var/can_decrease = can_edit && perk_rank > (confirmed?.get_character_perk_rank(skill_type, perk_index) || 0) && user_mind.can_set_character_perk_rank(skill_type, perk_index, perk_rank - 1, FALSE, independent_perk)
 				perks += list(perk?.get_static_data() || list(
 					"index" = perk_index,
 					"name" = "Perk",
@@ -485,6 +483,24 @@
 					"can_decrease" = can_decrease,
 				)
 		var/level = user_mind?.get_character_skill_level(skill_type) || CHARACTER_SKILL_LEVEL_NONE
+		var/is_weapon_skill = skill_datum.skill_kind == CHARACTER_SKILL_KIND_WEAPON
+		var/converted_experience = user_mind?.converted_skill_experience[skill_type] || 0
+		var/pending_experience = user_mind?.pending_skill_experience[skill_type] || 0
+		var/experience_goal = is_weapon_skill ? (user_mind?.get_character_skill_experience_goal(skill_type) || ATTRIBUTE_LEVEL_POINT_EXPERIENCE) : ATTRIBUTE_LEVEL_POINT_EXPERIENCE
+		var/can_pay_points = user_mind?.can_pay_character_skill_points(skill_type, 1)
+		var/can_pay_experience = user_mind?.can_pay_character_skill_experience(skill_type, 1)
+		var/can_increase_level = can_edit && can_pay_points && can_pay_experience && level < skill_datum.max_character_level
+		var/can_decrease_level = can_edit && is_weapon_skill && level > (confirmed?.get_character_skill_level(skill_type) || CHARACTER_SKILL_LEVEL_NONE)
+		var/disabled_reason = can_edit ? null : "Требуется нейроинтерфейс или диагностический доступ."
+		if(can_edit && is_weapon_skill && !can_increase_level)
+			if(level >= skill_datum.max_character_level)
+				disabled_reason = "Достигнут максимальный уровень."
+			else if(!can_pay_experience && converted_experience + pending_experience >= experience_goal)
+				disabled_reason = "Опыт набран. Поспите в комфортных условиях, чтобы его усвоить."
+			else if(!can_pay_experience)
+				disabled_reason = "До следующего уровня нужно ещё [ceil(experience_goal - converted_experience - pending_experience)] опыта этого навыка."
+			else if(!can_pay_points)
+				disabled_reason = "Нужно одно очко боя или одно общее очко навыка."
 		var/list/entry = list(
 			"id" = "[skill_type]",
 			"name" = skill_datum.name,
@@ -504,16 +520,16 @@
 			"giga_perk_desc" = skill_datum.giga_perk_desc,
 			"spentPoints" = user_mind?.get_character_skill_spent_points(skill_type) || 0,
 			"spent_points" = user_mind?.get_character_skill_spent_points(skill_type) || 0,
-			"convertedExperience" = user_mind?.converted_skill_experience[skill_type] || 0,
-			"pendingExperience" = user_mind?.pending_skill_experience[skill_type] || 0,
-			"experienceGoal" = ATTRIBUTE_LEVEL_POINT_EXPERIENCE,
+			"convertedExperience" = converted_experience,
+			"pendingExperience" = pending_experience,
+			"experienceGoal" = experience_goal,
 			"perks" = perks,
-			"canIncrease" = can_edit && user_mind?.can_pay_character_skill_points(skill_type, 1) && user_mind?.can_pay_character_skill_experience(skill_type, 1) && level < skill_datum.max_character_level,
-			"canDecrease" = can_edit && level > CHARACTER_SKILL_LEVEL_NONE,
-			"can_increase" = can_edit && user_mind?.can_pay_character_skill_points(skill_type, 1) && user_mind?.can_pay_character_skill_experience(skill_type, 1) && level < skill_datum.max_character_level,
-			"can_decrease" = can_edit && level > CHARACTER_SKILL_LEVEL_NONE,
+			"canIncrease" = can_increase_level,
+			"canDecrease" = can_decrease_level,
+			"can_increase" = can_increase_level,
+			"can_decrease" = can_decrease_level,
 			"editable" = can_edit && !!user_mind,
-			"disabled_reason" = can_edit ? null : "Neural interface or diagnostic access required.",
+			"disabled_reason" = disabled_reason,
 			"runtime_perks" = runtime_perks,
 			"weaponDamageBonus" = skill_datum.weapon_damage_bonus_per_level,
 			"weaponCooldownReduction" = skill_datum.weapon_cooldown_reduction_per_level,
@@ -677,8 +693,7 @@
 			var/datum/skill/skill_datum = GetSkillRef(skill_type)
 			if(!skill_datum || !skill_datum.uses_perks())
 				return FALSE
-			var/independent_perk = !skill_datum.requires_sequential_perks
-			return user_mind.adjust_character_perk_rank(skill_type, perk_index, delta, FALSE, independent_perk, TRUE)
+			return user_mind.edit_cyberpunk_allocation(action, skill_type, perk_index, delta)
 		if("adjust_skill_level")
 			if(!user_mind)
 				return FALSE
@@ -692,7 +707,7 @@
 			var/datum/skill/skill_datum = GetSkillRef(skill_type)
 			if(!skill_datum || skill_datum.skill_kind != CHARACTER_SKILL_KIND_WEAPON)
 				return FALSE
-			return user_mind.adjust_character_skill_level(skill_type, delta, FALSE, TRUE)
+			return user_mind.edit_cyberpunk_allocation(action, skill_type, null, delta)
 		if("adjust_attribute")
 			if(!user_mind)
 				return FALSE
@@ -701,24 +716,21 @@
 				return FALSE
 			var/raw_delta = params["delta"]
 			var/delta = round(text2num("[raw_delta]") || 0)
-			if(!delta)
-				return FALSE
-			if(delta > 0)
-				return user_mind.spend_level_point_on_attribute(attribute_id)
-			var/current_value = user_mind.get_attribute_base_value(attribute_id)
-			if(current_value <= ATTRIBUTE_MINIMUM)
-				return FALSE
-			if(user_mind.get_attribute_physical_perk_points(attribute_id) > current_value - 1)
-				return FALSE
-			user_mind.adjust_attribute_value(attribute_id, -1)
-			user_mind.level_points++
-			return TRUE
+			return user_mind.edit_cyberpunk_allocation(action, attribute_id, null, delta)
 		if("convert_level_points")
 			if(!user_mind)
 				return FALSE
-			var/raw_amount = params["amount"]
-			var/amount = round(text2num("[raw_amount]") || 1)
-			return user_mind.convert_level_points_to_skill_points(amount)
+			return user_mind.edit_cyberpunk_allocation(action, null, null, 1)
+		if("confirm_allocation")
+			if(!user_mind?.confirm_cyberpunk_allocation())
+				to_chat(user, span_warning("Распределение не подтверждено. Проверь оставшиеся очки, опыт и порядок перков."))
+				return FALSE
+			return TRUE
+		if("reset_allocation")
+			if(!user_mind)
+				return FALSE
+			user_mind.clear_cyberpunk_allocation()
+			return TRUE
 	return FALSE
 
 /proc/cyberpunk_pc_app_entry(id, name, category, status, description, icon = "window-maximize", native_program = null)

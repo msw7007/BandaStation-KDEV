@@ -158,6 +158,8 @@
 	var/list/veil_reward_keys = list()
 	/// Whether the user-facing skill interface is currently enabled.
 	var/skill_interface_enabled = TRUE
+	/// The MODlink endpoint, created on the first accepted Citylink call.
+	var/datum/mod_link/citylink_modlink
 
 /obj/item/organ/cyberimp/brain/neural_interface/Initialize(mapload)
 	. = ..()
@@ -167,6 +169,7 @@
 	refresh_ice_model()
 
 /obj/item/organ/cyberimp/brain/neural_interface/Destroy()
+	QDEL_NULL(citylink_modlink)
 	QDEL_NULL(neural_ice)
 	veil_reward_keys = null
 	return ..()
@@ -198,6 +201,8 @@
 	RegisterSignal(receiver, COMSIG_ATOM_EXAMINE, PROC_REF(citylink_examine))
 
 /obj/item/organ/cyberimp/brain/neural_interface/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
+	citylink_modlink?.end_call()
+	organ_owner?.mind?.end_citylink_ringing()
 	. = ..()
 	if(organ_owner)
 		UnregisterSignal(organ_owner, COMSIG_ATOM_EXAMINE)

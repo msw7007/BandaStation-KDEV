@@ -297,6 +297,8 @@ GLOBAL_LIST_INIT(strippable_human_items, create_strippable_list(list(
 	var/obj/item/item = get_item(source)
 	if (isnull(item))
 		return FALSE
+	if(is_cyberpunk_theft_exempt(item))
+		return ..()
 
 	to_chat(user, span_notice("Вы пытаетесь опустошить [pocket_side] карман [source.declent_ru(GENITIVE)]."))
 

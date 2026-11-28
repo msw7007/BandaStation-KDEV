@@ -320,11 +320,13 @@ SUBSYSTEM_DEF(research)
  * Goes through all techwebs and goes through their servers to find ones on a valid z-level
  * Returns the full list of all techweb servers.
  */
-/datum/controller/subsystem/research/proc/get_available_servers(turf/location)
+/datum/controller/subsystem/research/proc/get_available_servers(turf/location, include_corporate = TRUE)
 	var/list/local_servers = list()
 	if(!location)
 		return local_servers
 	for (var/datum/techweb/individual_techweb as anything in techwebs)
+		if(!include_corporate && istype(individual_techweb, /datum/techweb/cyberpunk_corporate))
+			continue
 		var/list/servers = find_valid_servers(location, individual_techweb)
 		if(length(servers))
 			local_servers += servers
