@@ -96,6 +96,7 @@
 // Cyberpunk city task types.
 #define CP_AI_TASK_IDLE "idle"
 #define CP_AI_TASK_PATROL "patrol"
+#define CP_AI_TASK_CITY_SCHEDULE "city_schedule"
 #define CP_AI_TASK_WORK "work"
 #define CP_AI_TASK_DELIVERY "delivery"
 #define CP_AI_TASK_CONTRACT "contract"

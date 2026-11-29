@@ -639,6 +639,8 @@ multiple modular subtrees with behaviors
 /datum/ai_controller/proc/cyberpunk_city_adjacent(atom/target)
 	var/turf/start = cyberpunk_city_turf()
 	var/turf/destination = get_turf(target)
+	if(blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_CITY_SCHEDULE && target == blackboard[BB_CP_ROUTE_TARGET])
+		return start && start == destination
 	return start && destination && start.z == destination.z && get_dist(start, destination) <= 1
 
 /datum/ai_controller/proc/cyberpunk_has_city_cargo()
@@ -1084,7 +1086,7 @@ multiple modular subtrees with behaviors
 		cyberpunk_fail_city_task("route target disappeared")
 		return
 	var/turf/leg_target = target_turf
-	var/min_distance = 1
+	var/min_distance = blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_CITY_SCHEDULE ? 0 : 1
 	clear_blackboard_key(BB_CP_PHANTOM_Z_EDGE)
 	if(current_turf.z != target_turf.z)
 		var/list/edges = cyberpunk_city_z_edges(current_turf, target_turf)

@@ -34,6 +34,10 @@
 	if(user != target)
 		var/reverse_message = "was [what_done] by [ssource][postfix]"
 		target.log_message(reverse_message, LOG_VICTIM, color="orange", log_globally=FALSE)
+		var/mob/living/carbon/human/cyberpunk_npc/vendor/vendor = target
+		if(istype(vendor) && (what_done in list("punched", "grapple punched", "kicked", "attacked", "shot", "successfully handcuffed")))
+			var/mob/living/suspect = user
+			vendor.cyb_report_vendor_incident(what_done, istype(suspect) ? suspect : null)
 
 /**
  * log_wound() is for when someone is *attacked* and suffers a wound. Note that this only captures wounds from damage, so smites/forced wounds aren't logged, as well as demotions like cuts scabbing over

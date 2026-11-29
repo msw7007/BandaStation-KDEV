@@ -382,14 +382,19 @@
  * Called when a mob is grabbing another mob.
  */
 /mob/living/proc/grab(mob/living/target)
+	cyberpunk_contested_grab_target = null
 	if(!istype(target))
 		return GRAB_SKIP
 	if(SEND_SIGNAL(src, COMSIG_LIVING_GRAB, target) & (COMPONENT_CANCEL_ATTACK_CHAIN|COMPONENT_SKIP_ATTACK))
 		return FALSE
 	if(target.check_block(src, 0, "захват [declent_ru(GENITIVE)]", UNARMED_ATTACK, 0, BRUTE, null, TRUE))
-		return FALSE
-	target.grabbedby(src)
-	return GRAB_SUCCESS
+		return GRAB_FAILURE
+	if(target == src)
+		target.grabbedby(src)
+		return GRAB_SUCCESS
+	if(target.grabbedby(src))
+		return GRAB_SUCCESS
+	return try_cyberpunk_grapple_contact(target) ? GRAB_SUCCESS : GRAB_FAILURE
 
 /**
  * Called when this mob is grabbed by another mob.
@@ -399,8 +404,7 @@
 		return FALSE
 
 	if(!user.pulling || user.pulling != src)
-		user.start_pulling(src, supress_message = supress_message)
-		return
+		return user.start_pulling(src, supress_message = supress_message)
 
 	if(!(status_flags & CANPUSH) || HAS_TRAIT(src, TRAIT_PUSHIMMUNE))
 		to_chat(user, span_warning("Нельзя схватить [declent_ru(ACCUSATIVE)] ещё агрессивнее!"))
@@ -410,13 +414,16 @@
 		to_chat(user, span_warning("Вы не хотите рисковать причинить боль [declent_ru(DATIVE)]!"))
 		return FALSE
 
-	grippedby(user)
+	. = grippedby(user)
 	update_incapacitated()
 
 //proc to upgrade a simple pull into a more aggressive grab.
 /mob/living/proc/grippedby(mob/living/user, instant = FALSE)
 	if(user.grab_state >= user.max_grab)
 		return
+	if(user.grab_state == GRAB_AGGRESSIVE && !user.get_cyberpunk_free_grab_hand())
+		to_chat(user, span_warning("Для усиления захвата нужна свободная рука."))
+		return FALSE
 	user.changeNext_move(CLICK_CD_GRABBING)
 	var/sound_to_play = 'sound/items/weapons/thudswoosh.ogg'
 	if(ishuman(user))
@@ -441,6 +448,9 @@
 	if(!do_after(user, grab_upgrade_time, src))
 		return FALSE
 	if(!user.pulling || user.pulling != src || user.grab_state != old_grab_state)
+		return FALSE
+	if(old_grab_state == GRAB_AGGRESSIVE && !user.get_cyberpunk_free_grab_hand())
+		to_chat(user, span_warning("Для усиления захвата нужна свободная рука."))
 		return FALSE
 	user.spend_stamina(user.get_cyberpunk_grab_stamina_cost(), "attack", TRUE)
 	if(user.get_cyberpunk_grab_durability_ratio() <= 0.25)

@@ -600,6 +600,22 @@
 
 ///Wrapper around walk_to()
 /datum/move_loop/has_target/dist_bound/move_to
+	var/turf/checked_next_step
+	var/turf/checked_origin
+	var/turf/checked_target
+
+/datum/move_loop/has_target/dist_bound/move_to/process()
+	checked_next_step = null
+	checked_origin = null
+	checked_target = null
+	return ..()
+
+/// The avoidance callback and movement share the same step within one processing pass.
+/datum/move_loop/has_target/dist_bound/move_to/proc/get_safe_step()
+	checked_origin = get_turf(moving)
+	checked_target = get_turf(target)
+	checked_next_step = get_step_to(moving, target)
+	return checked_next_step
 
 /datum/move_loop/has_target/dist_bound/move_to/check_dist()
 	return (get_dist(moving, target) > distance) //If you get too close, stop moving closer
@@ -609,7 +625,9 @@
 	if(!.)
 		return
 	var/atom/old_loc = moving.loc
-	var/turf/next = get_step_to(moving, target)
+	var/turf/next = checked_next_step
+	if(!next || checked_origin != get_turf(moving) || checked_target != get_turf(target))
+		next = get_step_to(moving, target)
 	moving.Move(next, get_dir(moving, next), FALSE, !(flags & MOVEMENT_LOOP_NO_DIR_UPDATE))
 	return old_loc != moving?.loc ? MOVELOOP_SUCCESS : MOVELOOP_FAILURE
 

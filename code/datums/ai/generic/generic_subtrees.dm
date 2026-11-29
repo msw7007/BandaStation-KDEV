@@ -335,8 +335,10 @@
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_fail_task, "target missing")
 			else if(target_turf && target_route_pawn_turf && target_turf.z != target_route_pawn_turf.z && controller.cyberpunk_prepare_z_transition(CP_AI_TASK_ROUTE_TO_TARGET))
 				return SUBTREE_RETURN_FINISH_PLANNING
-			else if(get_dist(controller.pawn, target) <= 1)
+			else if(controller.cyberpunk_city_adjacent(target))
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_set_task_state, controller.blackboard[BB_CP_CARGO] ? CP_AI_TASK_DROPOFF : CP_AI_TASK_WORKING)
+			else if(controller.blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_CITY_SCHEDULE)
+				controller.queue_behavior(/datum/ai_behavior/travel_towards, BB_CP_ROUTE_TARGET)
 			else if(cyberpunk_city_find_climb_obstacle(controller.pawn, target))
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_climb_obstacle, controller.blackboard[BB_CP_CARGO_RECEIVER] ? BB_CP_CARGO_RECEIVER : BB_CP_ROUTE_TARGET)
 			else

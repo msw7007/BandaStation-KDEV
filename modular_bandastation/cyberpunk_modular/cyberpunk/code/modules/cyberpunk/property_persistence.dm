@@ -79,8 +79,10 @@
 				"max_amount" = record.max_amount,
 				"warehouse_items" = record.cyberpunk_warehouse_items?.Copy(),
 			))
+	var/obj/item/gun/gun = thing
 	var/list/entry = list(
 		"type" = "[thing.type]",
+		"cyberpunk_weapon_serial" = istype(gun) ? gun.cyberpunk_weapon_serial : null,
 		"name" = thing.name,
 		"desc" = thing.desc,
 		"x" = base_turf.x - center.x,
@@ -258,6 +260,9 @@
 			var/volume = max(0, reagent_entry["volume"] || 0)
 			if(ispath(reagent_path, /datum/reagent) && volume)
 				restored_atom.reagents.add_reagent(reagent_path, volume)
+	var/obj/item/gun/restored_gun = restored_atom
+	if(istype(restored_gun) && istext(entry["cyberpunk_weapon_serial"]))
+		restored_gun.cyberpunk_weapon_serial = entry["cyberpunk_weapon_serial"]
 	var/obj/item/clothing/clothing = restored_atom
 	if(istype(clothing) && islist(entry["clothing_design"]))
 		clothing.cyberpunk_apply_design(entry["clothing_design"])

@@ -7478,6 +7478,49 @@
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/ryaznov)
+"acr" = (
+/obj/effect/landmark/cyberpunk_npc_trader/food{
+	dir = 8
+	},
+/turf/open/floor/wood,
+/area/cyberpunk/city/corporate/starlight)
+"acx" = (
+/obj/effect/landmark/cyberpunk_city_point/work,
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/corporate/starlight)
+"acy" = (
+/obj/effect/landmark/cyberpunk_city_point/rest,
+/turf/open/floor/wood,
+/area/cyberpunk/city/corporate/starlight)
+"acB" = (
+/obj/effect/landmark/cyberpunk_npc_trader_home,
+/turf/open/floor/wood,
+/area/cyberpunk/city/corporate/starlight)
+"acD" = (
+/obj/effect/landmark/cyberpunk_npc_trader_home,
+/turf/open/floor/wood,
+/area/cyberpunk/city/corporate/starlight)
+"acE" = (
+/obj/effect/landmark/cyberpunk_city_point/police,
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/corporate/starlight)
+"acF" = (
+/obj/effect/landmark/cyberpunk_city_point/incident,
+/obj/machinery/light/floor,
+/turf/open/floor/wood,
+/area/cyberpunk/city/corporate/starlight)
+"acH" = (
+/obj/machinery/computer/security/cyberpunk_council_emergency,
+/turf/open/floor/iron,
+/area/cyberpunk/city/government)
+"acK" = (
+/obj/effect/landmark/cyberpunk_city_point/event_cache,
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/corporate/starlight)
+"acL" = (
+/obj/effect/landmark/cyberpunk_city_point/event_cache,
+/turf/open/floor/wood,
+/area/cyberpunk/city/corporate/starlight)
 
 (1,1,1) = {"
 aaa
@@ -272410,7 +272453,7 @@ afG
 afG
 afG
 afG
-afG
+acK
 afG
 afG
 afG
@@ -272729,7 +272772,7 @@ afG
 afG
 afG
 afG
-afG
+acE
 afG
 afG
 afG
@@ -273045,7 +273088,7 @@ afG
 afG
 afG
 afG
-afG
+acx
 afG
 afG
 aqg
@@ -273998,7 +274041,7 @@ afh
 afh
 afh
 afh
-afh
+acr
 afh
 afh
 afh
@@ -274317,9 +274360,9 @@ afh
 afh
 afh
 afh
+acy
 afh
-afh
-afh
+acD
 afh
 afh
 afh
@@ -274633,9 +274676,9 @@ aff
 afh
 afh
 afh
+acB
 afh
-afh
-afi
+acF
 afh
 afh
 afh
@@ -274952,7 +274995,7 @@ afh
 afh
 afh
 afh
-afh
+acL
 afh
 afh
 afh
@@ -316443,7 +316486,7 @@ abU
 abU
 arW
 abO
-abT
+acH
 abT
 abT
 abT

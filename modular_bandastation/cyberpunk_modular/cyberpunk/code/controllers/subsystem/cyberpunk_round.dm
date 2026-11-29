@@ -309,6 +309,13 @@ SUBSYSTEM_DEF(cyberpunk_round)
 		if(!islist(active_event))
 			continue
 		var/expires_at = active_event["expires_at"]
+		if(active_event["action"] in list("district_grid_fault", "corporate_cache"))
+			var/event_status = cyberpunk_storyteller_update_district_event(active_event)
+			if(event_status == "active")
+				remaining_events += list(active_event)
+			else
+				record_cyberpunk_round_event(active_event["name"], active_event["action"], active_event["district"], cyberpunk_round_chaos, active_event["result"], event_status, null)
+			continue
 		if(expires_at && world.time >= expires_at)
 			active_event["status"] = "completed"
 			var/atom/poi_marker = active_event["poi_marker"]
@@ -369,6 +376,7 @@ SUBSYSTEM_DEF(cyberpunk_round)
 		)
 	if(!length(cyberpunk_storyteller_native_packages))
 		cyberpunk_storyteller_native_packages = list(
+			build_cyberpunk_storyteller_native_package("corporate_cache", "Корпоративный тайник", "corporate_cache", 34, list("city", "corporate"), 3, 0, null, "district", "temporary", 12 MINUTES),
 			build_cyberpunk_storyteller_native_package("npc_patrol", "District NPC Patrol Order", "npc_group_order", 35, list("city", "security"), 5, 15 MINUTES, null, "district", "temporary", 12 MINUTES),
 			build_cyberpunk_storyteller_native_package("npc_emergency_response", "District Emergency Response", "npc_emergency_response", 45, list("city", "security", "escalation"), 9, 20 MINUTES, null, "district", "temporary", 12 MINUTES),
 			build_cyberpunk_storyteller_native_package("npc_repair_crew", "District Repair Crew", "npc_repair_order", 40, list("city", "recovery", "economy"), -3, 0, null, "district", "temporary", 15 MINUTES),
@@ -1935,6 +1943,10 @@ SUBSYSTEM_DEF(cyberpunk_round)
 		cyberpunk_storyteller_add_package_candidates(candidates, "late_round_pressure", "escalation", "dynamic_heavy", "Escalation day reached; queue a heavier city, corporate, network, or criminal hook.", 85, "escalation", "city", target_district)
 	else
 		cyberpunk_storyteller_add_package_candidates(candidates, "city_maintenance", "city", "event", "Main flow pulse; keep light city prompts available.", 30, "city", "city", target_district)
+		if(is_cyberpunk_daylight_map())
+			var/list/cache_package = cyberpunk_storyteller_find_package("corporate_cache")
+			if(cache_package)
+				candidates += list(build_cyberpunk_storyteller_candidate("corporate_cache", "corporate", "native", "Two unobserved local points for the lockbox and its pass.", 30, "corporate", "city", target_district, null, null, cache_package))
 	if(cyberpunk_storyteller_event_request_pressure > 0)
 		cyberpunk_storyteller_add_package_candidates(candidates, "random_event_request", "system_event", "event", "SSevents requested a random event. Storyteller will release a concrete event package.", 45 + cyberpunk_storyteller_event_request_pressure * 8, "city", "city", target_district)
 	if(cyberpunk_storyteller_dynamic_request_pressure > 0)
@@ -2043,6 +2055,13 @@ SUBSYSTEM_DEF(cyberpunk_round)
 			if(!cyberpunk_storyteller_random_events_enabled || isnull(SSevents))
 				result["reason"] = "SSevents backend disabled"
 				return result
+			if(package["id"] == "grid_check" && is_cyberpunk_daylight_map())
+				if(!cyberpunk_storyteller_find_relay(candidate?["district"]))
+					result["reason"] = "no eligible district relay"
+					return result
+				result["ready"] = TRUE
+				result["reason"] = "ready"
+				return result
 			var/event_name = package["event_name"]
 			var/datum/round_event_control/event_control = SSevents.events_by_name[event_name]
 			if(!event_control)
@@ -2069,6 +2088,9 @@ SUBSYSTEM_DEF(cyberpunk_round)
 		if("native")
 			if(!package["action"])
 				result["reason"] = "missing native CP13 action"
+				return result
+			if(package["action"] == "corporate_cache" && (!is_cyberpunk_daylight_map() || length(cyberpunk_storyteller_cache_points()) < 2))
+				result["reason"] = "requires two unobserved cache points"
 				return result
 		else
 			result["reason"] = "unknown package kind"
@@ -2416,11 +2438,12 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	if(package)
 		switch(package["kind"])
 			if("event")
-				var/datum/round_event_control/event_control = SSevents.events_by_name[package["event_name"]]
-				if(event_control)
-					var/event_result = SSevents.TriggerEvent(event_control)
-					success = (event_result == EVENT_READY || isnull(event_result))
-					cyberpunk_storyteller_event_request_pressure = max(cyberpunk_storyteller_event_request_pressure - 1, 0)
+				if(package["id"] == "grid_check" && is_cyberpunk_daylight_map())
+					success = cyberpunk_storyteller_start_district_fault(candidate["district"])
+					if(success)
+						cyberpunk_storyteller_event_request_pressure = max(cyberpunk_storyteller_event_request_pressure - 1, 0)
+				else
+					success = cyberpunk_storyteller_execute_station_event(package)
 			if("dynamic")
 				var/ruleset_path = package["ruleset_path"]
 				if(ispath(ruleset_path, /datum/dynamic_ruleset/midround))
@@ -2439,6 +2462,125 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	record_cyberpunk_round_event(candidate["name"], candidate["type"], candidate["district"] || "city", cyberpunk_round_chaos, candidate["details"], status, candidate)
 	return success
 
+/datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_storyteller_execute_station_event(list/package)
+	var/datum/round_event_control/event_control = SSevents.events_by_name[package["event_name"]]
+	if(!event_control)
+		return FALSE
+	var/event_result = SSevents.TriggerEvent(event_control)
+	cyberpunk_storyteller_event_request_pressure = max(cyberpunk_storyteller_event_request_pressure - 1, 0)
+	return event_result == EVENT_READY || isnull(event_result)
+
+/datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_storyteller_find_relay(district)
+	var/obj/machinery/cyberpunk_district_relay/fallback
+	for(var/obj/machinery/cyberpunk_district_relay/relay in SScyberpunk_city_ai.city_grid_relays)
+		if(relay.event_fault || relay.get_integrity() != relay.max_integrity)
+			continue
+		var/relay_district = SScyberpunk_city_ai.cyberpunk_relay_district(relay)
+		for(var/mob/living/carbon/human/cyberpunk_npc/vendor/vendor in SScyberpunk_city_ai.city_scheduled_npcs)
+			if(SScyberpunk_city_ai.cyberpunk_relay_district(vendor.cyberpunk_work_point) != relay_district)
+				continue
+			if(relay_district == district)
+				return relay
+			if(!fallback)
+				fallback = relay
+			break
+	return fallback
+
+/datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_storyteller_start_district_fault(district)
+	var/obj/machinery/cyberpunk_district_relay/relay = cyberpunk_storyteller_find_relay(district)
+	if(!relay)
+		return FALSE
+	relay.event_fault = TRUE
+	relay.take_damage(50, BRUTE, MELEE)
+	district = "[SScyberpunk_city_ai.cyberpunk_relay_district(relay)]"
+	cyberpunk_round_active_events += list(list(
+		"id" = "grid_[world.time]",
+		"action" = "district_grid_fault",
+		"name" = "Районный сбой питания",
+		"district" = district,
+		"expires_at" = world.time + 12 MINUTES,
+		"status" = "active",
+		"relay" = WEAKREF(relay),
+	))
+	var/area/relay_area = get_area(relay)
+	priority_announce("Сбой питания у [relay_area?.name]. Торговые точки района временно закрыты.", "Городская сеть")
+	return TRUE
+
+/datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_storyteller_cache_points()
+	var/list/eligible = list()
+	for(var/obj/effect/landmark/cyberpunk_city_point/point in SScyberpunk_city_ai.city_points["cache"])
+		var/turf/location = get_turf(point)
+		if(!cyberpunk_turf_is_clear_for_city_spawn(location) || SScameras?.is_visible_by_cameras(location))
+			continue
+		var/observed = FALSE
+		for(var/mob/viewer in GLOB.player_list)
+			var/turf/viewer_location = get_turf(viewer)
+			if(viewer.client && viewer_location?.z == location.z && (can_see(viewer, location, 12) || (isobserver(viewer) && get_dist(viewer, location) <= 12)))
+				observed = TRUE
+				break
+		if(!observed)
+			eligible |= location
+	return eligible
+
+/datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_storyteller_spawn_cache(list/native_event)
+	for(var/list/event as anything in cyberpunk_round_active_events)
+		if(event["action"] == "corporate_cache")
+			return FALSE
+	var/list/points = cyberpunk_storyteller_cache_points()
+	if(length(points) < 2)
+		return FALSE
+	var/turf/stash_turf = pick_n_take(points)
+	var/turf/key_turf = pick(points)
+	var/obj/structure/closet/crate/cyberpunk_story_cache/stash = new(stash_turf)
+	new /obj/item/storage/toolbox/mechanical(stash)
+	var/obj/item/cyberpunk_cache_token/token = new(key_turf)
+	token.cache_ref = WEAKREF(stash)
+	var/area/stash_area = get_area(stash_turf)
+	token.desc = "Пропуск к тайнику у [stash_area?.name]."
+	native_event["district"] = "[SScyberpunk_city_ai.cyberpunk_relay_district(stash_turf)]"
+	native_event["cache"] = WEAKREF(stash)
+	native_event["token"] = WEAKREF(token)
+	native_event["token_turf"] = key_turf
+	cyberpunk_round_active_events += list(native_event)
+	var/area/key_area = get_area(key_turf)
+	priority_announce("Потерян пропуск от корпоративного тайника. Последний сигнал у [key_area?.name].", "Городская сеть")
+	return TRUE
+
+/datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_storyteller_update_district_event(list/event)
+	var/expired = world.time >= event["expires_at"]
+	if(event["action"] == "district_grid_fault")
+		var/datum/weakref/relay_reference = event["relay"]
+		var/obj/machinery/cyberpunk_district_relay/relay = relay_reference?.resolve()
+		if(relay && relay.get_integrity() >= relay.max_integrity)
+			relay.event_fault = FALSE
+			event["result"] = "Питание восстановлено после ремонта."
+			return "completed"
+		if(!relay || expired)
+			// A timeout closes the story. The actual outage stays while the relay is damaged.
+			event["result"] = relay ? "Срок ремонта истёк." : "Реле уничтожено."
+			return "cancelled"
+		if(!event["dispatched"] && world.time >= event["next_dispatch"])
+			event["next_dispatch"] = world.time + 15 SECONDS
+			if(cyberpunk_request_ai_repair(relay))
+				event["dispatched"] = TRUE
+				record_cyberpunk_round_event(event["name"], event["action"], event["district"], cyberpunk_round_chaos, "Бригаде выдано задание.", "dispatched", null)
+		return "active"
+	var/datum/weakref/cache_reference = event["cache"]
+	var/obj/structure/closet/crate/cyberpunk_story_cache/stash = cache_reference?.resolve()
+	if(stash && stash.claimed)
+		event["result"] = "Пропуск использован."
+		return "completed"
+	if(expired || !stash)
+		var/datum/weakref/token_reference = event["token"]
+		var/obj/item/cyberpunk_cache_token/token = token_reference?.resolve()
+		if(token && token.loc == event["token_turf"])
+			qdel(token)
+		if(stash && stash.locked)
+			qdel(stash)
+		event["result"] = "Тайник больше недоступен."
+		return "cancelled"
+	return "active"
+
 /datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_storyteller_execute_native_package(list/candidate, list/package)
 	if(!candidate || !package)
 		return FALSE
@@ -2455,6 +2597,8 @@ SUBSYSTEM_DEF(cyberpunk_round)
 		"status" = "active",
 	)
 	switch(action)
+		if("corporate_cache")
+			return cyberpunk_storyteller_spawn_cache(native_event)
 		if("npc_group_order")
 			var/turf/patrol_turf = cyberpunk_round_turf_for_district(district) || cyberpunk_random_turf_in_area_type(/area/cyberpunk/city/district)
 			if(!patrol_turf)

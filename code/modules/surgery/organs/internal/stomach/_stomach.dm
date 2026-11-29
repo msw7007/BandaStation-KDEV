@@ -150,7 +150,7 @@
 		to_chat(body, span_warning("Your stomach reels in pain as you're incapable of holding down all that food!"))
 
 /obj/item/organ/stomach/proc/handle_hunger(mob/living/carbon/human/human, seconds_per_tick)
-	if(HAS_TRAIT(human, TRAIT_NOHUNGER))
+	if(human.cyberpunk_uses_city_schedule() || HAS_TRAIT(human, TRAIT_NOHUNGER))
 		return //hunger is for BABIES
 
 	//The fucking TRAIT_FAT mutation is the dumbest shit ever. It makes the code so difficult to work with

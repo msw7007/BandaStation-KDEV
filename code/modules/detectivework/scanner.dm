@@ -169,6 +169,17 @@
 
 			log_entry.add_data_entry(DETSCAN_CATEGORY_ACCESS, list("[region]" = english_list(access_names)))
 
+	var/obj/item/ammo_casing/casing = scanned_atom
+	if(istype(casing) && casing.cyberpunk_weapon_serial)
+		var/list/evidence = list("Серийный номер оружия" = casing.cyberpunk_weapon_serial)
+		var/mob/living/investigator = user
+		if(istype(investigator) && investigator.has_cyberpunk_crypto_access("city:police"))
+			var/datum/cyberpunk_vendor_case/incident = SScyberpunk_city_ai.match_cyberpunk_casing_to_case(casing)
+			if(incident)
+				evidence["Дело"] = incident.id
+				incident.evidence |= "[casing.cyberpunk_weapon_serial] · [casing.name]"
+		log_entry.add_data_entry(DETSCAN_CATEGORY_NOTES, evidence)
+
 	// sends it off to be modified by the items
 	SEND_SIGNAL(scanned_atom, COMSIG_DETECTIVE_SCANNED, user, log_entry)
 

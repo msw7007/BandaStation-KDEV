@@ -4553,6 +4553,42 @@
 /obj/structure/cable,
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/starlight)
+"jx" = (
+/obj/effect/landmark/cyberpunk_city_point/work,
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"jy" = (
+/obj/effect/landmark/cyberpunk_npc_trader_home,
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"jz" = (
+/obj/effect/landmark/cyberpunk_city_point/rest,
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"jA" = (
+/obj/effect/landmark/cyberpunk_city_point/incident,
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"jB" = (
+/obj/effect/landmark/cyberpunk_npc_trader/food,
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"jC" = (
+/obj/effect/landmark/cyberpunk_npc_trader_home,
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"jD" = (
+/obj/effect/landmark/cyberpunk_city_point/event_cache,
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"jE" = (
+/obj/effect/landmark/cyberpunk_city_point/event_cache,
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"jF" = (
+/obj/effect/landmark/cyberpunk_city_point/police,
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
 
 (1,1,1) = {"
 aa
@@ -4799,8 +4835,8 @@ ab
 ab
 ab
 ab
-ab
-ab
+jy
+jx
 ab
 ab
 ab
@@ -4840,9 +4876,9 @@ gF
 gE
 aD
 ax
+jF
 ab
-ab
-ab
+jE
 ac
 ag
 ac
@@ -4883,8 +4919,8 @@ gE
 aE
 ax
 ab
-ab
-ab
+jz
+jA
 ac
 ah
 ac
@@ -4924,9 +4960,9 @@ gF
 gE
 aF
 ax
+jC
 ab
-ab
-ab
+jB
 ac
 ai
 ac
@@ -4967,7 +5003,7 @@ av
 ab
 ab
 ab
-ab
+jD
 av
 ab
 ab

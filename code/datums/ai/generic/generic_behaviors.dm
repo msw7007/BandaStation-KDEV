@@ -500,6 +500,9 @@
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
 	if(phantom_body)
 		phantom_body.forceMove(cyberpunk_city_turf())
+	if(blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_CITY_SCHEDULE)
+		cyberpunk_complete_city_task("arrived at scheduled activity")
+		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
 	if(!blackboard[BB_CP_CITY_WORK_STARTED])
 		set_blackboard_key(BB_CP_CITY_WORK_STARTED, TRUE)
 		set_blackboard_key(BB_CP_CITY_TASK_FINISH_AT, world.time + (blackboard[BB_CP_CITY_TASK_DURATION] || (30 SECONDS)))

@@ -47,6 +47,16 @@ type Data = {
   cityVendorsEnabled: BooleanLike;
   vendorCount: number;
   openVendors: number;
+  idleLifeExperiment: BooleanLike;
+  idleLifeDeferrals: number;
+  idleLifeBatches: number;
+  vendorCases: {
+    id: string;
+    status: string;
+    lastSeen: string | null;
+    suspect: string | null;
+    evidence: string[];
+  }[];
   safeZone: BooleanLike;
   userLocation: string;
 };
@@ -71,6 +81,10 @@ export const CyberpunkCityAI = () => {
     cityVendorsEnabled,
     vendorCount = 0,
     openVendors = 0,
+    idleLifeExperiment,
+    idleLifeDeferrals = 0,
+    idleLifeBatches = 0,
+    vendorCases = [],
     safeZone,
     userLocation,
   } = data;
@@ -123,6 +137,10 @@ export const CyberpunkCityAI = () => {
                 <LabeledList.Item label="Vendors">
                   {openVendors} open / {vendorCount} total
                 </LabeledList.Item>
+                <LabeledList.Item label="NPC Life">
+                  {idleLifeExperiment ? 'On' : 'Off'} / {idleLifeDeferrals}{' '}
+                  deferred / {idleLifeBatches} batches
+                </LabeledList.Item>
               </LabeledList>
             </Stack.Item>
             <Stack.Item>
@@ -135,6 +153,29 @@ export const CyberpunkCityAI = () => {
             </Stack.Item>
           </Stack>
         </Section>
+
+        {!!vendorCases.length && (
+          <Section title="Городские дела">
+            <Table>
+              <Table.Row header>
+                <Table.Cell>Дело</Table.Cell>
+                <Table.Cell>Статус</Table.Cell>
+                <Table.Cell>Последнее наблюдение</Table.Cell>
+                <Table.Cell>Приметы</Table.Cell>
+                <Table.Cell>Улики</Table.Cell>
+              </Table.Row>
+              {vendorCases.map((incident) => (
+                <Table.Row key={incident.id}>
+                  <Table.Cell>{incident.id}</Table.Cell>
+                  <Table.Cell>{incident.status}</Table.Cell>
+                  <Table.Cell>{incident.lastSeen || '—'}</Table.Cell>
+                  <Table.Cell>{incident.suspect || 'Неизвестны'}</Table.Cell>
+                  <Table.Cell>{incident.evidence.join(', ') || '—'}</Table.Cell>
+                </Table.Row>
+              ))}
+            </Table>
+          </Section>
+        )}
 
         <Section title="Orders">
           <Stack wrap>
@@ -177,7 +218,7 @@ export const CyberpunkCityAI = () => {
               <Table.Cell>Type</Table.Cell>
             </Table.Row>
             {ai.map((entry) => (
-              <Table.Row key={entry.ref} selected={selected === entry.ref}>
+              <Table.Row key={entry.ref}>
                 <Table.Cell collapsing>
                   <Button
                     compact

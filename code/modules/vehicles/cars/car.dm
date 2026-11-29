@@ -3084,6 +3084,8 @@
 	var/cy_forward_x = 0
 	var/cy_forward_y = 1
 	var/control_x = 0
+	var/relative_control = FALSE
+	var/relative_control_direction = NONE
 	var/control_y = 0
 	var/directed_x = 0
 	var/directed_y = 0
@@ -3264,6 +3266,12 @@
 	. = ..()
 	M.throw_alert("cyberpunk_car_exit", /atom/movable/screen/alert/cyberpunk_car_exit, no_anim = TRUE)
 
+/obj/vehicle/sealed/car/cyberpunk/remove_occupant(mob/M)
+	if(M && is_driver(M))
+		cy_reset_driver_input()
+		relative_control = FALSE
+	return ..()
+
 /obj/vehicle/sealed/car/cyberpunk/after_remove_occupant(mob/M)
 	. = ..()
 	M.clear_alert("cyberpunk_car_exit")
@@ -3303,7 +3311,11 @@
 /obj/vehicle/sealed/car/cyberpunk/relaymove(mob/living/user, direction)
 	if(!is_driver(user) || !canmove)
 		return TRUE
-	if(cyberpunk_overmap_try_map_edge(user, direction, 2))
+	var/uses_relative_control = user.client?.prefs?.read_preference(/datum/preference/choiced/cyberpunk_car_controls) == "Газ и руль (W/S + A/D)"
+	if(relative_control != uses_relative_control)
+		cy_reset_driver_input()
+		relative_control = uses_relative_control
+	if(!relative_control && cyberpunk_overmap_try_map_edge(user, direction, 2))
 		clear_control_vector()
 		cy_set_velocity_from_dir(dir, 0)
 		return TRUE
@@ -3318,7 +3330,10 @@
 	else
 		cy_throttle_grip_charge *= 0.5
 	last_control_direction = direction
-	set_control_from_dir(direction)
+	if(relative_control)
+		relative_control_direction = direction
+	else
+		set_control_from_dir(direction)
 	last_input_time = world.time
 	return TRUE
 
@@ -3338,6 +3353,28 @@
 /obj/vehicle/sealed/car/cyberpunk/proc/clear_control_vector()
 	control_x = 0
 	control_y = 0
+	relative_control_direction = NONE
+
+/obj/vehicle/sealed/car/cyberpunk/proc/cy_reset_driver_input()
+	clear_control_vector()
+	last_control_direction = NONE
+	last_input_time = 0
+	cy_accel_x = 0
+	cy_accel_y = 0
+	cy_throttle_grip_charge = 0
+
+/obj/vehicle/sealed/car/cyberpunk/proc/cy_apply_relative_controls(maneuver, seconds_per_tick, speed)
+	var/throttle = !!(relative_control_direction & NORTH) - !!(relative_control_direction & SOUTH)
+	var/steering = !!(relative_control_direction & EAST) - !!(relative_control_direction & WEST)
+	if(steering && speed > 0.05)
+		var/reversing = vector_dot(cy_velocity_x, cy_velocity_y, cy_forward_x, cy_forward_y) < 0
+		var/turn_angle = steering * maneuver * seconds_per_tick * 20 * (reversing ? -1 : 1)
+		var/forward_x = cy_forward_x
+		cy_forward_x = forward_x * cos(turn_angle) + cy_forward_y * sin(turn_angle)
+		cy_forward_y = cy_forward_y * cos(turn_angle) - forward_x * sin(turn_angle)
+		update_visual_dir()
+	control_x = cy_forward_x * throttle
+	control_y = cy_forward_y * throttle
 
 /obj/vehicle/sealed/car/cyberpunk/process(seconds_per_tick)
 	if(!seconds_per_tick)
@@ -3351,6 +3388,8 @@
 		clear_control_vector()
 
 	var/mob/living/driver = get_primary_driver()
+	if(!driver)
+		cy_reset_driver_input()
 	var/speed_multiplier = driver?.get_cyberpunk_driving_speed_multiplier() || 1
 	var/reaction_multiplier = driver?.get_cyberpunk_driving_reaction_multiplier() || 1
 	var/maneuver_multiplier = driver?.get_cyberpunk_driving_maneuver_multiplier() || 1
@@ -3375,6 +3414,8 @@
 	acceleration *= low_speed_acceleration_factor
 	maneuver *= low_speed_maneuver_factor
 	brake *= 1 + (1 - parking_factor) * parking_brake_bonus
+	if(relative_control)
+		cy_apply_relative_controls(maneuver, seconds_per_tick, pre_input_speed)
 
 	var/has_input = abs(control_x) + abs(control_y) > 0.01
 	var/input_velocity_alignment = 1
@@ -3384,7 +3425,7 @@
 		if(pre_input_speed > 0.05)
 			input_velocity_alignment = vector_dot(control_x, control_y, cy_velocity_x / pre_input_speed, cy_velocity_y / pre_input_speed)
 	var/reverse_request = has_input && input_forward_alignment < -0.35
-	var/opposite_brake_request = reverse_request && input_velocity_alignment < -0.25 && pre_input_speed > 2
+	var/opposite_brake_request = (reverse_request || relative_control) && has_input && input_velocity_alignment < -0.25 && pre_input_speed > cy_reverse_speed_threshold
 	if(reverse_request && pre_input_speed <= cy_reverse_speed_threshold)
 		cy_reverse_drive = TRUE
 	else if(!reverse_request)
@@ -3427,7 +3468,7 @@
 	else
 		var/current_brake_speed = cy_get_speed()
 		if(current_brake_speed > 0)
-			var/brake_delta = min(current_brake_speed, brake * seconds_per_tick)
+			var/brake_delta = min(current_brake_speed, brake * seconds_per_tick * (relative_control ? 0.2 : 1))
 			var/brake_scale = max(0, (current_brake_speed - brake_delta) / current_brake_speed)
 			cy_velocity_x *= brake_scale
 			cy_velocity_y *= brake_scale
@@ -3465,6 +3506,9 @@
 			var/speed_loss = clamp(accel_slip * (drift_active ? 0.08 : 0.32) * seconds_per_tick, 0, 0.55)
 			cy_velocity_x *= (1 - speed_loss)
 			cy_velocity_y *= (1 - speed_loss)
+		else if(relative_control && (relative_control_direction & (EAST | WEST)))
+			var/travel_sign = vector_dot(vel_x, vel_y, cy_forward_x, cy_forward_y) < 0 ? -1 : 1
+			cy_approach_velocity_direction(travel_sign * cy_forward_x, travel_sign * cy_forward_y, traction * seconds_per_tick * 0.15)
 	else
 		drift_active = FALSE
 		cy_drift_amount = 0

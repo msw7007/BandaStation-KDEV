@@ -1,3 +1,19 @@
+/obj/item/ammo_casing
+	var/cyberpunk_weapon_serial
+	var/turf/cyberpunk_shot_turf
+	var/cyberpunk_shot_time
+
+/obj/item/gun
+	/// Belongs to the assembled base gun and survives replacing any module.
+	var/cyberpunk_weapon_serial
+
+/obj/item/gun/proc/get_cyberpunk_weapon_serial()
+	var/static/next_weapon_serial = 0
+	if(!cyberpunk_weapon_serial)
+		next_weapon_serial++
+		cyberpunk_weapon_serial = "CP-[GLOB.round_id || world.realtime]-[next_weapon_serial]"
+	return cyberpunk_weapon_serial
+
 /obj/item/ammo_casing/proc/fire_casing(atom/target, mob/living/user, params, distro, quiet, zone_override, spread, atom/fired_from)
 	distro += variance
 	var/targloc = get_turf(target)
@@ -31,6 +47,10 @@
 			firer.safe_throw_at(throwtarget, 1, 2)
 	update_appearance()
 	shot_timestamp = world.time
+	var/obj/item/gun/gun = fired_from
+	cyberpunk_weapon_serial = istype(gun) ? gun.get_cyberpunk_weapon_serial() : null
+	cyberpunk_shot_turf = cyberpunk_weapon_serial ? get_turf(fired_from) : null
+	cyberpunk_shot_time = world.time
 	SEND_SIGNAL(src, COMSIG_FIRE_CASING, target, user, fired_from, randomspread, spread, zone_override, params, distro, thrown_proj)
 
 	return TRUE

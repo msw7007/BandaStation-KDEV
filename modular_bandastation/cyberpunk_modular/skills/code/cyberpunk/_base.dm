@@ -1241,7 +1241,48 @@
 			return zone == BODY_ZONE_PRECISE_NECK && normalize_cyberpunk_grab_zone(cyberpunk_grab_zone) == BODY_ZONE_PRECISE_NECK && grab_state >= GRAB_TWOHANDED && has_cyberpunk_unlock(SKILL_GRAPPLING, 2)
 	return FALSE
 
+/mob/living
+	/// Shared window on the defender, including attempts from other attackers.
+	var/cyberpunk_grab_protected_until = 0
+	var/datum/weakref/cyberpunk_grapple_contact_from
+
+/mob/living/var/datum/weakref/cyberpunk_contested_grab_target
+
+/mob/living/proc/try_cyberpunk_grapple_contact(mob/living/target)
+	if(!combat_mode || !target.combat_mode || target == src || target.anchored || target.pulledby || !isturf(loc) || !Adjacent(target))
+		return FALSE
+	if(!has_cyberpunk_unlock(SKILL_PRECISE_UNARMED, 2) || !get_cyberpunk_free_grab_hand() || world.time < target.cyberpunk_grab_protected_until)
+		return FALSE
+	// Only a failed strength contest can turn into a fleeting contact.
+	if(cyberpunk_contested_grab_target?.resolve() != target || world.time > cyberpunk_grab_next_attempt)
+		return FALSE
+	cyberpunk_contested_grab_target = null
+	target.cyberpunk_grapple_contact_from = WEAKREF(src)
+	target.cyberpunk_grab_protected_until = world.time + 2 SECONDS
+	to_chat(src, span_notice("Вы на миг перехватываете руку [target.declent_ru(GENITIVE)]. ЛКМ по цели — короткий удар."))
+	to_chat(target, span_warning("[capitalize(declent_ru(NOMINATIVE))] перехватывает вашу руку. Вы можете отойти или сопротивляться."))
+	return TRUE
+
+/mob/living/proc/try_cyberpunk_contact_strike(mob/living/target, list/modifiers)
+	if(LAZYACCESS(modifiers, RIGHT_CLICK) || LAZYACCESS(modifiers, MIDDLE_CLICK) || LAZYACCESS(modifiers, CTRL_CLICK))
+		return FALSE
+	if(target?.cyberpunk_grapple_contact_from?.resolve() != src || world.time >= target.cyberpunk_grab_protected_until)
+		return FALSE
+	target.cyberpunk_grapple_contact_from = null
+	target.cyberpunk_grab_protected_until = world.time + 1.5 SECONDS
+	if(!combat_mode || !Adjacent(target) || !get_cyberpunk_free_grab_hand())
+		return TRUE
+	changeNext_move(CLICK_CD_MELEE)
+	if(target.check_block(src, 0, "короткий удар", UNARMED_ATTACK, 0, BRUTE) || !roll_cyberpunk_grapple_action_success(target, 60))
+		to_chat(src, span_warning("Короткий удар не прошёл."))
+		return TRUE
+	target.apply_damage(6, STAMINA, BODY_ZONE_CHEST)
+	log_combat(src, target, "struck from a brief grapple contact")
+	return TRUE
+
 /mob/living/proc/try_cyberpunk_grapple_attack(mob/living/target, list/modifiers)
+	if(try_cyberpunk_contact_strike(target, modifiers))
+		return TRUE
 	if(LAZYACCESS(modifiers, RIGHT_CLICK) && target != pulling && isliving(pulling))
 		var/mob/living/pulled_target = pulling
 		return perform_cyberpunk_double_headbutt(pulled_target, target)

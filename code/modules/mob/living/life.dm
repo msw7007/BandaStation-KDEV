@@ -78,9 +78,12 @@
 	recover_stamina(seconds_per_tick)
 	recover_energy_pool(seconds_per_tick)
 	recover_tireness(seconds_per_tick)
-	process_equipment_style(seconds_per_tick)
+	var/social_seconds = cyberpunk_city_social_step(seconds_per_tick)
+	if(social_seconds > 0)
+		process_equipment_style(social_seconds)
 	process_chromity_overheat(seconds_per_tick)
-	process_mood_state(seconds_per_tick)
+	if(social_seconds > 0)
+		process_mood_state(social_seconds)
 	process_cyberpunk_status_effects(seconds_per_tick)
 	process_cyberpsychosis(seconds_per_tick)
 	apply_body_state_effects()
@@ -90,6 +93,12 @@
 			human_hud.cp13_update_vitals()
 
 /mob/living/proc/drain_needs(seconds_per_tick)
+	if(cyberpunk_uses_city_schedule())
+		satiation_drain_accumulator = 0
+		hydration_drain_accumulator = 0
+		tireness_drain_accumulator = 0
+		sleep_deprivation_energy_drain_accumulator = 0
+		return
 	var/survival_drain_multiplier = get_cyberpunk_survival_need_drain_multiplier()
 	if(!HAS_TRAIT(src, TRAIT_NOHUNGER))
 		satiation_drain_accumulator += seconds_per_tick * survival_drain_multiplier
@@ -1846,42 +1855,48 @@
 	return "steady"
 
 /mob/living/proc/has_hunger()
-	if(HAS_TRAIT(src, TRAIT_NOHUNGER))
+	if(cyberpunk_uses_city_schedule() || HAS_TRAIT(src, TRAIT_NOHUNGER))
 		return FALSE
 	return satiety < 200
 
 /mob/living/proc/has_overeating()
-	if(HAS_TRAIT(src, TRAIT_NOHUNGER))
+	if(cyberpunk_uses_city_schedule() || HAS_TRAIT(src, TRAIT_NOHUNGER))
 		return FALSE
 	return satiety > 450
 
 /mob/living/proc/has_strong_hunger()
-	if(HAS_TRAIT(src, TRAIT_NOHUNGER))
+	if(cyberpunk_uses_city_schedule() || HAS_TRAIT(src, TRAIT_NOHUNGER))
 		return FALSE
 	return satiety < 130
 
 /mob/living/proc/has_starvation_exhaustion()
-	if(HAS_TRAIT(src, TRAIT_NOHUNGER))
+	if(cyberpunk_uses_city_schedule() || HAS_TRAIT(src, TRAIT_NOHUNGER))
 		return FALSE
 	return satiety < 80
 
 /mob/living/proc/has_thirst()
-	return hydration < 180
+	return !cyberpunk_uses_city_schedule() && hydration < 180
 
 /mob/living/proc/has_overdrinking()
-	return hydration > 450
+	return !cyberpunk_uses_city_schedule() && hydration > 450
 
 /mob/living/proc/has_strong_thirst()
-	return hydration < 100
+	return !cyberpunk_uses_city_schedule() && hydration < 100
 
 /mob/living/proc/has_dehydration()
-	return hydration < 20
+	return !cyberpunk_uses_city_schedule() && hydration < 20
 
 /mob/living/proc/has_sleepiness()
-	return tireness < 200
+	return !cyberpunk_uses_city_schedule() && tireness < 200
 
 /mob/living/proc/has_sleep_deprivation()
-	return tireness < 50
+	return !cyberpunk_uses_city_schedule() && tireness < 50
+
+/mob/living/proc/cyberpunk_uses_city_schedule()
+	return FALSE
+
+/mob/living/proc/cyberpunk_city_social_step(seconds_per_tick)
+	return seconds_per_tick
 
 /mob/living/proc/trigger_hysteria()
 	last_control_loss = world.time

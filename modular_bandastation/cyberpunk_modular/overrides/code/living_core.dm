@@ -532,8 +532,13 @@
 		return FALSE
 	if(!Adjacent(target) || QDELETED(target) || stat > SOFT_CRIT)
 		return FALSE
+	if(!get_cyberpunk_free_grab_hand())
+		to_chat(src, span_warning("Нужна свободная рука для захвата."))
+		return FALSE
 	spend_stamina(get_cyberpunk_grab_stamina_cost(), "attack", TRUE)
 	if(!can_cyberpunk_grab_succeed(target, upgrade))
+		if(!upgrade)
+			cyberpunk_contested_grab_target = WEAKREF(target)
 		return fail_cyberpunk_grab_attempt(target, upgrade)
 	return TRUE
 
@@ -547,19 +552,22 @@
 	return hold_item
 
 /mob/living/proc/equip_cyberpunk_grab_hold_item(mob/living/target, power_hold = FALSE)
+	var/hand_index = get_cyberpunk_free_grab_hand()
+	if(!hand_index)
+		return null
 	var/obj/item/cyberpunk_grab_hold/hold_item = create_cyberpunk_grab_hold_item(target, power_hold)
-	var/equipped = FALSE
-	if(power_hold)
-		if(get_active_held_item())
-			qdel(hold_item)
-			return null
-		equipped = put_in_active_hand(hold_item, forced = TRUE)
-	else
-		equipped = put_in_active_hand(hold_item, forced = TRUE)
-	if(!equipped)
+	if(!put_in_hand(hold_item, hand_index))
 		qdel(hold_item)
 		return null
 	return hold_item
+
+/mob/living/proc/get_cyberpunk_free_grab_hand()
+	if(has_hand_for_held_index(active_hand_index) && !get_active_held_item())
+		return active_hand_index
+	for(var/hand_index in get_empty_held_indexes())
+		if(has_hand_for_held_index(hand_index))
+			return hand_index
+	return null
 
 /mob/living/proc/update_cyberpunk_grab_hold_items()
 	var/mob/living/grabbed = pulling
@@ -601,6 +609,12 @@
 		return FALSE
 	if(isliving(AM))
 		var/mob/living/living_target = AM
+		if(!get_cyberpunk_free_grab_hand())
+			to_chat(src, span_warning("Нужна свободная рука для захвата."))
+			return FALSE
+		if(combat_mode && living_target.combat_mode && world.time < living_target.cyberpunk_grab_protected_until)
+			to_chat(src, span_warning("Цель только что вырвалась из захвата."))
+			return FALSE
 		if(!cyberpunk_grab_action_delay(living_target))
 			return FALSE
 
@@ -683,7 +697,8 @@
 			apply_cyberpunk_grab_zone_effects(L)
 
 		set_pull_offsets(M, state)
-		update_cyberpunk_grab_hold_items()
+		if(!update_cyberpunk_grab_hold_items())
+			return FALSE
 		reset_cyberpunk_grab_durability()
 		return TRUE
 
@@ -757,6 +772,9 @@
 /mob/living/stop_pulling()
 	if(ismob(pulling))
 		reset_pull_offsets(pulling)
+	var/mob/living/target = pulling
+	if(istype(target) && combat_mode && target.combat_mode)
+		target.cyberpunk_grab_protected_until = world.time + 1.5 SECONDS
 	..()
 	update_pull_movespeed()
 	update_pull_hud_icon()
@@ -1084,6 +1102,7 @@
 		for(var/access_id in cyberpunk_corporation_role_accesses(cyberpunk_corporation_id, "specialist"))
 			add_cyberpunk_crypto_key(create_cyberpunk_crypto_access_key(access_id))
 	if(istype(src, /mob/living/carbon/human/cyberpunk_npc/security))
+		new /obj/item/restraints/handcuffs(src)
 		add_cyberpunk_crypto_key(create_cyberpunk_crypto_access_key("city:police"))
 		add_cyberpunk_crypto_key(create_cyberpunk_crypto_access_key("corp:heads"))
 	if(cyberpunk_stationary_npc)
@@ -1091,6 +1110,10 @@
 		QDEL_NULL(ai_controller)
 	cyberpunk_setup_city_npc_profile()
 	update_body()
+
+/mob/living/carbon/human/cyberpunk_npc/Destroy()
+	QDEL_NULL(cyberpunk_city_meal_account)
+	return ..()
 
 /mob/living/carbon/human/cyberpunk_npc/attack_hand(mob/user, list/modifiers)
 	var/mob/living/living_user = user
@@ -1239,26 +1262,26 @@
 	cyberpunk_ambient_phrase_key = "vendor"
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/cyberpunk_vendor_is_open()
-	return cyberpunk_vendor_active && !stat && !QDELETED(src)
+	return cyberpunk_vendor_active && !stat && !QDELETED(src) && isturf(loc) && !pulledby && !buckled && !HAS_TRAIT(src, TRAIT_RESTRAINED) && loc == cyberpunk_vendor_stall_turf && !ai_controller?.blackboard_key_exists(BB_CP_THREAT_TARGET) && !SScyberpunk_city_ai.cyberpunk_district_outage(cyberpunk_work_point)
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/cyberpunk_set_vendor_open(open)
 	cyberpunk_vendor_active = !!open
 	return TRUE
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/attack_hand(mob/user, list/modifiers)
+	var/mob/living/living_user = user
+	if(!istype(living_user) || living_user.combat_mode || LAZYACCESS(modifiers, RIGHT_CLICK) || LAZYACCESS(modifiers, CTRL_CLICK))
+		return ..()
 	if(!cyberpunk_vendor_is_open())
 		to_chat(user, span_notice("[src] is closed right now."))
 		return TRUE
-	var/mob/living/living_user = user
-	if(istype(living_user) && !living_user.combat_mode && !LAZYACCESS(modifiers, RIGHT_CLICK))
-		return cyberpunk_open_npc_dialog(living_user)
-	return ..()
+	return cyberpunk_open_npc_dialog(living_user)
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/food
 	real_name = "food vendor"
 	name = "food vendor"
 	cyberpunk_vendor_profile = "food vendor"
-	cyberpunk_vendor_categories = list("food")
+	cyberpunk_vendor_categories = list("food", "water")
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/water
 	real_name = "water vendor"
@@ -1382,11 +1405,12 @@
 	cyberpunk_ambient_phrase_key = "security"
 
 /obj/effect/landmark/cyberpunk_npc_trader
+	parent_type = /obj/effect/landmark/cyberpunk_city_point
+	purpose = "counter"
 	name = "cyberpunk npc trader"
 	icon_state = "generic_event"
 	color = "#00d9ff"
 	var/trader_type = /mob/living/carbon/human/cyberpunk_npc/vendor
-	var/home_range = 18
 
 /obj/effect/landmark/cyberpunk_npc_trader/Initialize(mapload)
 	. = ..()
@@ -1399,9 +1423,9 @@
 	var/mob/living/carbon/human/cyberpunk_npc/trader = new trader_type(spawn_turf)
 	trader.setDir(dir)
 	trader.cyberpunk_vendor_stall_turf = spawn_turf
-	trader.cyberpunk_vendor_home_turf = SScyberpunk_city_ai?.nearest_vendor_home(src, home_range) || cyberpunk_random_turf_in_area_type(/area/cyberpunk/city/district, null, 0, INFINITY) || spawn_turf
+	trader.cyberpunk_work_point = src
+	trader.cyberpunk_register_city_schedule()
 	trader.cyberpunk_set_vendor_open(FALSE)
-	return INITIALIZE_HINT_QDEL
 
 /obj/effect/landmark/cyberpunk_npc_trader/food
 	name = "cyberpunk food trader"
@@ -1432,18 +1456,12 @@
 	trader_type = /mob/living/carbon/human/cyberpunk_npc/vendor/supplies
 
 /obj/effect/landmark/cyberpunk_npc_trader_home
+	parent_type = /obj/effect/landmark/cyberpunk_city_point
+	purpose = "home"
 	name = "cyberpunk trader home"
 	icon_state = "generic_event"
 	color = "#8f8fff"
 	invisibility = INVISIBILITY_ABSTRACT
-
-/obj/effect/landmark/cyberpunk_npc_trader_home/Initialize(mapload)
-	. = ..()
-	SScyberpunk_city_ai?.vendor_home_points += src
-
-/obj/effect/landmark/cyberpunk_npc_trader_home/Destroy()
-	SScyberpunk_city_ai?.vendor_home_points -= src
-	return ..()
 
 /datum/cyberpunk_npc_profile
 	var/mob/living/owner
@@ -1509,8 +1527,14 @@
 /datum/cyberpunk_npc_profile/proc/trade_ui_data(mob/living/user)
 	var/list/data = base_ui_data(user)
 	var/list/items = list()
+	var/mob/living/carbon/human/cyberpunk_npc/vendor/vendor = owner
+	var/datum/cyberpunk_business/business = istype(vendor) ? vendor.cyb_get_stall_business() : null
 	for(var/datum/cyberpunk_npc_shop_item/item as anything in shop_items)
-		items += list(item.to_ui_data())
+		var/list/entry = item.to_ui_data()
+		if(business)
+			var/obj/item/product = item.item_path
+			entry["stock"] = business.get_sellable_stock_amount(initial(product.name), product)
+		items += list(entry)
 	data["items"] = items
 	data["sellable"] = get_sellable_items(user)
 	return data
@@ -1560,8 +1584,19 @@
 	var/datum/cyberpunk_npc_shop_item/item = get_shop_item(item_id)
 	if(!item)
 		return FALSE
-	var/result = item.buy(user, owner)
-	last_message = result
+	var/mob/living/carbon/human/cyberpunk_npc/vendor/vendor = owner
+	if(!istype(vendor) || !vendor.cyberpunk_work_point)
+		last_message = item.buy(user, owner)
+		return TRUE
+	if(!user.Adjacent(vendor))
+		return FALSE
+	var/datum/cyberpunk_business/business = vendor.cyb_get_stall_business()
+	var/obj/item/bought = item.buy_from_business(business, user.get_bank_account(), get_turf(user))
+	if(!bought)
+		last_message = "Нет товара или покупку не удалось оплатить."
+		return FALSE
+	user.put_in_hands(bought)
+	last_message = "Куплено: [bought.name] за [item.buy_price] кр."
 	return TRUE
 
 /datum/cyberpunk_npc_profile/proc/sell_item(mob/living/user, item_ref)
@@ -1580,8 +1615,29 @@
 	if(!account)
 		last_message = "No account found."
 		return FALSE
-	account.adjust_money(price, "NPC trade: [sold_item.name]")
-	qdel(sold_item)
+	var/mob/living/carbon/human/cyberpunk_npc/vendor/vendor = owner
+	if(istype(vendor) && vendor.cyberpunk_work_point)
+		if(!user.Adjacent(vendor) || (sold_item.item_flags & ABSTRACT))
+			return FALSE
+		var/datum/cyberpunk_business/business = vendor.cyb_get_stall_business()
+		var/datum/bank_account/cash_register = business?.get_account()
+		var/turf/location = get_turf(vendor)
+		if(!cash_register || cash_register == account || !cash_register.has_money(price) || !SSeconomy.is_cyberpunk_bank_online())
+			last_message = "В кассе недостаточно денег."
+			return FALSE
+		var/item_name = reject_bad_text(sold_item.name, max_length = 64, ascii_only = FALSE)
+		if(!item_name || !user.transferItemToLoc(sold_item, location))
+			return FALSE
+		var/list/entry = cyberpunk_persistent_capture_movable(sold_item, location, location, null)
+		if(!entry || !account.transfer_money(cash_register, price, "Скупка: [item_name]"))
+			user.put_in_hands(sold_item)
+			return FALSE
+		business.receive_stock(item_name, list("amount" = entry["stack_amount"] || 1, "items" = list(entry)))
+		qdel(sold_item)
+		business.add_history("Скупка: [item_name] за [price] кр.")
+	else
+		account.adjust_money(price, "NPC trade: [sold_item.name]")
+		qdel(sold_item)
 	last_message = "Sold for [price] credits."
 	return TRUE
 
@@ -1657,6 +1713,30 @@
 	if(stock > 0)
 		stock--
 	return "Bought [bought.name] for [buy_price] credits."
+
+/datum/cyberpunk_npc_shop_item/proc/buy_from_business(datum/cyberpunk_business/business, datum/bank_account/account, turf/destination)
+	var/datum/bank_account/cash_register = business?.get_account()
+	if(!cash_register || !account || cash_register == account || !destination || !account.has_money(buy_price) || !SSeconomy.is_cyberpunk_bank_online())
+		return null
+	var/obj/item/template = item_path
+	var/item_label = initial(template.name)
+	if(!business.get_sellable_stock_amount(item_label, item_path))
+		return null
+	var/list/packet = business.take_stock(item_label, 1, item_path)
+	if(!packet)
+		return null
+	var/list/lots = packet["items"]
+	var/obj/item/bought
+	if(length(lots))
+		bought = cyberpunk_persistent_restore_movable(lots[1], destination, null, destination, null)
+	else
+		bought = new item_path(destination)
+	if(QDELETED(bought) || !cash_register.transfer_money(account, buy_price, "Прилавок: [name]"))
+		qdel(bought)
+		business.receive_stock(item_label, packet)
+		return null
+	business.add_history("Прилавок: [name] за [buy_price] кр.")
+	return bought
 
 /datum/cyberpunk_npc_service
 	var/id = "service"
@@ -2994,6 +3074,11 @@
 	changeNext_move(CLICK_CD_RESIST)
 
 	SEND_SIGNAL(src, COMSIG_LIVING_RESIST, src)
+	if(cyberpunk_grapple_contact_from && world.time < cyberpunk_grab_protected_until)
+		cyberpunk_grapple_contact_from = null
+		cyberpunk_grab_protected_until = world.time + 1.5 SECONDS
+		to_chat(src, span_notice("Вы разрываете контакт."))
+		return
 	//resisting grabs (as if it helps anyone...)
 	if(!HAS_TRAIT(src, TRAIT_RESTRAINED) && pulledby)
 		log_combat(src, pulledby, "resisted grab")
