@@ -195,7 +195,12 @@
 #define DIRECT_OUTPUT(A, B) A << B
 #define DIRECT_INPUT(A, B) A >> B
 #define SEND_IMAGE(target, image) DIRECT_OUTPUT(target, image)
-#define SEND_SOUND(target, sound) DIRECT_OUTPUT(target, sound)
+#define SEND_SOUND(target, audio) \
+	if(length(GLOB.cyberpunk_credits_audio_clients)) { \
+		cyberpunk_credits_send_sound((target), (audio)); \
+	} else { \
+		DIRECT_OUTPUT((target), (audio)); \
+	}
 #define SEND_TEXT(target, text) DIRECT_OUTPUT(target, text)
 #define WRITE_FILE(file, text) DIRECT_OUTPUT(file, text)
 #define READ_FILE(file, text) DIRECT_INPUT(file, text)

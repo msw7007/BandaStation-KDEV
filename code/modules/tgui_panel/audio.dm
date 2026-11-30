@@ -20,7 +20,7 @@
  * optional extra_data list Optional settings.
  */
 /datum/tgui_panel/proc/play_music(url, extra_data)
-	if(!is_ready())
+	if(GLOB.cyberpunk_credits_audio_clients[client] || !is_ready())
 		return
 	if(!findtext(url, GLOB.is_http_protocol))
 		return
