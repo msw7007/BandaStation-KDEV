@@ -168,6 +168,8 @@
 	if(!can_hit_with_hand(target, caster))
 		return NONE
 
+	if(queue_hand_cast(source, target, caster))
+		return ITEM_INTERACT_BLOCKING
 	return do_hand_hit(source, target, caster)
 
 /**
@@ -182,7 +184,13 @@
 	if(!can_hit_with_hand(target, caster))
 		return NONE
 
+	if(queue_hand_cast(source, target, caster, secondary = TRUE))
+		return ITEM_INTERACT_BLOCKING
 	return do_secondary_hand_hit(source, target, caster)
+
+/// Lets touch spells that need a prompt or timed action own their interaction.
+/datum/action/cooldown/spell/touch/proc/queue_hand_cast(obj/item/melee/touch_attack/hand, atom/victim, mob/living/carbon/caster, secondary = FALSE)
+	return FALSE
 
 /// Checks if the passed victim can be cast on by the caster.
 /datum/action/cooldown/spell/touch/proc/can_hit_with_hand(atom/victim, mob/living/caster)
@@ -207,16 +215,21 @@
 /datum/action/cooldown/spell/touch/proc/do_hand_hit(obj/item/melee/touch_attack/hand, atom/victim, mob/living/carbon/caster)
 	SHOULD_NOT_OVERRIDE(TRUE) // Don't put effects here, put them in cast_on_hand_hit
 
+	if(!is_hand_hit_blocked(hand, victim, caster) && !cast_on_hand_hit(hand, victim, caster))
+		return NONE
+	return finish_hand_hit(hand, victim, caster)
+
+/datum/action/cooldown/spell/touch/proc/is_hand_hit_blocked(obj/item/melee/touch_attack/hand, atom/victim, mob/living/carbon/caster)
 	SEND_SIGNAL(src, COMSIG_SPELL_TOUCH_HAND_HIT, victim, caster, hand)
 
 	var/mob/mob_victim = victim
-	if(istype(mob_victim) && mob_victim.can_block_magic(antimagic_flags))
-		on_antimagic_triggered(hand, victim, caster)
+	if(!istype(mob_victim) || !mob_victim.can_block_magic(antimagic_flags))
+		return FALSE
+	on_antimagic_triggered(hand, victim, caster)
+	return TRUE
 
-	else if(!cast_on_hand_hit(hand, victim, caster))
-		return NONE
-
-	log_combat(caster, victim, "cast the touch spell [name] on", hand)
+/datum/action/cooldown/spell/touch/proc/finish_hand_hit(obj/item/melee/touch_attack/hand, atom/victim, mob/living/carbon/caster, secondary = FALSE)
+	log_combat(caster, victim, "cast the touch spell [name] on", hand, secondary ? "(secondary / alt cast)" : null)
 	INVOKE_ASYNC(src, PROC_REF(spell_feedback), caster)
 	caster.do_attack_animation(victim)
 	caster.changeNext_move(CLICK_CD_MELEE)
@@ -237,13 +250,7 @@
 	switch(secondary_result)
 		// Continue will remove the hand here and stop
 		if(SECONDARY_ATTACK_CONTINUE_CHAIN)
-			log_combat(caster, victim, "cast the touch spell [name] on", hand, "(secondary / alt cast)")
-			INVOKE_ASYNC(src, PROC_REF(spell_feedback), caster)
-			caster.do_attack_animation(victim)
-			caster.changeNext_move(CLICK_CD_MELEE)
-			victim.add_fingerprint(caster)
-			remove_hand(caster)
-			return ITEM_INTERACT_SUCCESS
+			return finish_hand_hit(hand, victim, caster, secondary = TRUE)
 
 		// Call normal will call the normal cast proc
 		if(SECONDARY_ATTACK_CALL_NORMAL)
@@ -307,7 +314,8 @@
 	if(!can_hit_with_hand(taker, offerer))
 		return
 
-	INVOKE_ASYNC(src, PROC_REF(do_hand_hit), source, taker, offerer)
+	if(!queue_hand_cast(source, taker, offerer))
+		INVOKE_ASYNC(src, PROC_REF(do_hand_hit), source, taker, offerer)
 	return COMPONENT_OFFER_INTERRUPT
 
 /**

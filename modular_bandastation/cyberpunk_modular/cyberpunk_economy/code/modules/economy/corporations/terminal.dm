@@ -271,19 +271,21 @@
 	if(action == "select")
 		return TRUE
 	if(action == "external_import" || action == "external_export")
-		var/mob/living/trader = ui.user
-		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
-		if(!can_access_external_trade(trader, corporation))
-			return FALSE
-		var/quantity = text2num("[params["quantity"]]")
-		var/price = text2num("[params["price"]]")
-		var/success = action == "external_import" ? order_external_import(corporation, params["item"], quantity, price, trader) : sell_external_export(corporation, trader, params["item"], quantity, price)
-		if(success)
-			to_chat(trader, span_notice(action == "external_import" ? "Заказ оплачен со счёта корпорации." : "Товар отправлен за город. Выручка зачислена корпорации."))
-		else
-			to_chat(trader, span_warning(action == "external_import" ? "Заказ не принят. Проверь котировку, бюджет и свободный пол рядом с терминалом." : "Продажа не прошла. Проверь котировку, количество и товар в активной руке."))
-		return TRUE
+		return handle_external_trade(action, params, ui.user)
 	return cyberpunk_corporations_ui_act(action, params, ui.user, src)
+
+/obj/machinery/computer/corporate_terminal/proc/handle_external_trade(action, list/params, mob/living/trader)
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+	if(!can_access_external_trade(trader, corporation))
+		return FALSE
+	var/quantity = text2num("[params["quantity"]]")
+	var/price = text2num("[params["price"]]")
+	var/success = action == "external_import" ? order_external_import(corporation, params["item"], quantity, price, trader) : sell_external_export(corporation, trader, params["item"], quantity, price)
+	if(success)
+		to_chat(trader, span_notice(action == "external_import" ? "Заказ оплачен со счёта корпорации." : "Товар отправлен за город. Выручка зачислена корпорации."))
+	else
+		to_chat(trader, span_warning(action == "external_import" ? "Заказ не принят. Проверь котировку, бюджет и свободный пол рядом с терминалом." : "Продажа не прошла. Проверь котировку, количество и товар в активной руке."))
+	return TRUE
 
 /obj/machinery/computer/corporate_terminal/proc/can_access_external_trade(mob/living/user, datum/cyberpunk_corporation/corporation)
 	return istype(user) && corporation && !corporation.hidden && corporation.can_manage(user, src) && is_operational && anchored && isturf(loc) && !is_area_virtual(get_area(src)) && user.can_perform_action(src, FORBID_TELEKINESIS_REACH)
@@ -361,7 +363,9 @@
 /obj/machinery/computer/corporate_terminal/external_market/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	if(!(action in list("external_import", "external_export")))
 		return FALSE
-	var/mob/living/customer = ui.user
+	return ..()
+
+/obj/machinery/computer/corporate_terminal/external_market/handle_external_trade(action, list/params, mob/living/customer)
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
 	if(!can_access_external_trade(customer, corporation))
 		return FALSE
@@ -1593,6 +1597,7 @@
 		"required" = council["requiredVotes"],
 		"pendingDirective" = council["pendingDirective"],
 		"directiveVotes" = council["directiveVotes"],
+		"requiredDirectiveVotes" = council["requiredDirectiveVotes"],
 		"lastDispatch" = islist(last_dispatch) ? last_dispatch["target"] : null,
 	)
 

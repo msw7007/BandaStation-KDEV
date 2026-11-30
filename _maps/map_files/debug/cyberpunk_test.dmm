@@ -25,7 +25,6 @@
 /area/cyberpunk/city/business/lot_01)
 "ah" = (
 /obj/effect/landmark/cyberpunk_npc_trader,
-/obj/effect/landmark/cyberpunk_npc_trader_home,
 /turf/open/floor/wood,
 /area/cyberpunk/city/business/lot_01)
 "ai" = (
@@ -42,7 +41,6 @@
 /area/cyberpunk/city/business/lot_02)
 "ak" = (
 /obj/effect/landmark/cyberpunk_npc_trader/clothing,
-/obj/effect/landmark/cyberpunk_npc_trader_home,
 /turf/open/floor/wood,
 /area/cyberpunk/city/business/lot_02)
 "al" = (
@@ -59,7 +57,6 @@
 /area/cyberpunk/city/business/lot_03)
 "an" = (
 /obj/effect/landmark/cyberpunk_npc_trader/designer,
-/obj/effect/landmark/cyberpunk_npc_trader_home,
 /turf/open/floor/wood,
 /area/cyberpunk/city/business/lot_03)
 "ao" = (
@@ -76,7 +73,6 @@
 /area/cyberpunk/city/business/lot_04)
 "aq" = (
 /obj/effect/landmark/cyberpunk_npc_trader/food,
-/obj/effect/landmark/cyberpunk_npc_trader_home,
 /turf/open/floor/wood,
 /area/cyberpunk/city/business/lot_04)
 "ar" = (
@@ -135,7 +131,6 @@
 /area/cyberpunk/city/business/lot_05)
 "aE" = (
 /obj/effect/landmark/cyberpunk_npc_trader/misc,
-/obj/effect/landmark/cyberpunk_npc_trader_home,
 /turf/open/floor/wood,
 /area/cyberpunk/city/business/lot_05)
 "aF" = (
@@ -152,7 +147,6 @@
 /area/cyberpunk/city/business/lot_06)
 "aH" = (
 /obj/effect/landmark/cyberpunk_npc_trader/stylist,
-/obj/effect/landmark/cyberpunk_npc_trader_home,
 /turf/open/floor/wood,
 /area/cyberpunk/city/business/lot_06)
 "aI" = (
@@ -173,7 +167,7 @@
 /area/cyberpunk/city/business)
 "aK" = (
 /obj/effect/landmark/start{
-	name = "Corporate Intern"
+	name = "City Worker"
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/business)
@@ -197,7 +191,6 @@
 /area/cyberpunk/city/business/lot_07)
 "aO" = (
 /obj/effect/landmark/cyberpunk_npc_trader/toys,
-/obj/effect/landmark/cyberpunk_npc_trader_home,
 /turf/open/floor/wood,
 /area/cyberpunk/city/business/lot_07)
 "aP" = (
@@ -214,7 +207,6 @@
 /area/cyberpunk/city/business/lot_08)
 "aR" = (
 /obj/effect/landmark/cyberpunk_npc_trader/supplies,
-/obj/effect/landmark/cyberpunk_npc_trader_home,
 /turf/open/floor/wood,
 /area/cyberpunk/city/business/lot_08)
 "aS" = (
@@ -2280,7 +2272,7 @@
 /area/cyberpunk/city/corporate/starlight)
 "eg" = (
 /obj/effect/landmark/start{
-	name = "Starlight Intern"
+	name = "Starlight Logistics Specialist"
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/starlight)
@@ -2562,13 +2554,13 @@
 /area/cyberpunk/city/public_service/clinic)
 "fn" = (
 /obj/effect/landmark/start{
-	name = "Benn Intern"
+	name = "Benn Ripper Specialist"
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/benn)
 "fo" = (
 /obj/effect/landmark/start{
-	name = "Ryaznov Intern"
+	name = "Ryaznov Engineering Specialist"
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/ryaznov)
@@ -4575,6 +4567,7 @@
 /area/cyberpunk/city/business)
 "jC" = (
 /obj/effect/landmark/cyberpunk_npc_trader_home,
+/obj/structure/bed,
 /turf/open/floor/iron,
 /area/cyberpunk/city/business)
 "jD" = (
@@ -4589,6 +4582,54 @@
 /obj/effect/landmark/cyberpunk_city_point/police,
 /turf/open/floor/iron,
 /area/cyberpunk/city/business)
+
+"ZQ" = (
+/obj/effect/landmark/cyberpunk_npc_trader_home,
+/obj/structure/bed,
+/turf/open/floor/wood,
+/area/cyberpunk/city/business/lot_01)
+"ZR" = (
+/obj/effect/landmark/cyberpunk_npc_trader_home,
+/obj/structure/bed,
+/turf/open/floor/wood,
+/area/cyberpunk/city/business/lot_02)
+"ZS" = (
+/obj/effect/landmark/cyberpunk_npc_trader_home,
+/obj/structure/bed,
+/turf/open/floor/wood,
+/area/cyberpunk/city/business/lot_03)
+"ZT" = (
+/obj/effect/landmark/cyberpunk_npc_trader_home,
+/obj/structure/bed,
+/turf/open/floor/wood,
+/area/cyberpunk/city/business/lot_04)
+"ZU" = (
+/obj/effect/landmark/cyberpunk_npc_trader_home,
+/obj/structure/bed,
+/turf/open/floor/wood,
+/area/cyberpunk/city/business/lot_05)
+"ZV" = (
+/obj/effect/landmark/cyberpunk_npc_trader_home,
+/obj/structure/bed,
+/turf/open/floor/wood,
+/area/cyberpunk/city/business/lot_06)
+"ZW" = (
+/obj/effect/landmark/cyberpunk_npc_trader_home,
+/obj/structure/bed,
+/turf/open/floor/wood,
+/area/cyberpunk/city/business/lot_07)
+"ZX" = (
+/obj/effect/landmark/cyberpunk_npc_trader_home,
+/obj/structure/bed,
+/turf/open/floor/wood,
+/area/cyberpunk/city/business/lot_08)
+"ZY" = (
+/obj/machinery/sleeper/bioscanner{
+	name = "СБС — биосканер Бэнь"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
 
 (1,1,1) = {"
 aa
@@ -4917,13 +4958,13 @@ aY
 gF
 gE
 aE
-ax
+ZU
 ab
 jz
 jA
 ac
 ah
-ac
+ZQ
 aa
 "}
 (9,1,1) = {"
@@ -5169,13 +5210,13 @@ aY
 ab
 ay
 aH
-ay
+ZV
 ab
 ab
 ab
 ad
 ak
-ad
+ZR
 aa
 "}
 (15,1,1) = {"
@@ -5715,13 +5756,13 @@ aY
 ab
 az
 aO
-az
+ZW
 el
 ab
 ab
 ae
 an
-ae
+ZS
 aa
 "}
 (28,1,1) = {"
@@ -5967,13 +6008,13 @@ aY
 ab
 aC
 aR
-aC
+ZX
 er
 ab
 ab
 af
 aq
-af
+ZT
 aa
 "}
 (34,1,1) = {"
@@ -6959,7 +7000,7 @@ fI
 eL
 eL
 eL
-eL
+ZY
 eL
 eL
 eL

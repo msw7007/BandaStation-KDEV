@@ -9,16 +9,11 @@ import {
   Category,
   CYBERPUNK_ANTAGONIST_KEYS,
 } from '../../antagonists/base';
-import {
-  JobPriority,
-  type Job,
-  type PreferencesMenuData,
-  type ServerData,
-} from '../../types';
+import type { Job, PreferencesMenuData, ServerData } from '../../types';
 import { useServerPrefs } from '../../useServerPrefs';
-import { CyberInput } from '../components/CyberInput';
+import { CyberInput, CyberPointControl } from '../components/CyberInput';
 import { CyberPanel, CyberSectionHeader } from '../components/CyberPanel';
-import { RoleCard } from '../components/RoleCard';
+import { RoleCard, roleDisplayName } from '../components/RoleCard';
 import { RoleGearPreview } from '../components/RoleGearPreview';
 import { SkillTree } from '../components/SkillTree';
 import { attributeOrder, getCharacterPreviewScale } from '../helpers';
@@ -111,7 +106,10 @@ function RoleSetupPanel(props: RoleSetupPanelProps) {
   const serverData = useServerPrefs();
   const { job, roleId } = props;
   const setup = roleId ? data.character_role_setups?.[roleId] : undefined;
+  const newcomer = roleId ? data.character_role_newcomers?.[roleId] : undefined;
   const [titleDraft, setTitleDraft] = useState('');
+  const [selectedAttribute, setSelectedAttribute] =
+    useState<(typeof attributeOrder)[number]>('strength');
 
   useEffect(() => {
     setTitleDraft(setup?.custom_title || '');
@@ -119,20 +117,14 @@ function RoleSetupPanel(props: RoleSetupPanelProps) {
 
   if (!roleId || !job || !setup) {
     return (
-      <div className="CharacterSetup__localNote">
-        Выберите роль слева, чтобы открыть настройку ее бонусов.
-      </div>
+      <div className="CharacterSetup__localNote">Загрузка настроек роли…</div>
     );
   }
 
-  const hasAttributePool = !!setup.attribute_points_max;
-  const hasProfessionalPool = !!setup.professional_skill_points_max;
-  const hasWeaponPool = !!setup.weapon_skill_points_max;
-  const hasAnyPool = hasAttributePool || hasProfessionalPool || hasWeaponPool;
   const attributeDefs = serverData?.character_setup?.attributes || {};
-  const rolePhysicalSkills = (serverData?.character_setup?.physical_skills || []).filter(
-    (skill) => !!setup.attributes[skill.attribute_id]?.bonus,
-  );
+  const rolePhysicalSkills = serverData?.character_setup?.physical_skills || [];
+  const adjustAttribute = (attribute: string, delta: number) =>
+    act('adjust_role_attribute', { job: roleId, attribute, delta });
 
   const adjustPerk = (skillId: string, perkIndex: number, delta: number) =>
     act('adjust_role_perk', {
@@ -159,16 +151,11 @@ function RoleSetupPanel(props: RoleSetupPanelProps) {
     <div className="CharacterSetup__roleSetup">
       <div className="CharacterSetup__roleSetupHeader">
         <div>
-          <b>{roleId}</b>
-          <span>
-            Бонус роли сохраняется отдельно и накладывается поверх биометрики
-            только при появлении за эту роль.
-          </span>
+          <b>{newcomer?.title || roleDisplayName(roleId)}</b>
+          <span>Распределение для этой роли</span>
         </div>
         <div className="CharacterSetup__roleSetupPools">
-          {!!setup.attribute_points_max && (
-            <span>Физ. перки: {setup.attribute_points}/{setup.attribute_points_max}</span>
-          )}
+          <span>Характеристики {setup.attribute_points}</span>
           {!!setup.professional_skill_points_max && (
             <span>
               Профа: {setup.professional_skill_points}/
@@ -177,10 +164,27 @@ function RoleSetupPanel(props: RoleSetupPanelProps) {
           )}
           {!!setup.weapon_skill_points_max && (
             <span>
-              Оружие: {setup.weapon_skill_points}/{setup.weapon_skill_points_max}
+              Оружие: {setup.weapon_skill_points}/
+              {setup.weapon_skill_points_max}
             </span>
           )}
         </div>
+      </div>
+
+      <div className="CharacterSetup__rolePresetActions">
+        {!!newcomer && (
+          <span>
+            {Math.floor(newcomer.minutes / 60)} ч {newcomer.minutes % 60} мин на
+            роли
+          </span>
+        )}
+        <Button
+          icon="rotate-left"
+          disabled={!setup.has_allocation}
+          onClick={() => act('reset_role_allocation', { job: roleId })}
+        >
+          По биометрике
+        </Button>
       </div>
 
       {setup.can_rename ? (
@@ -213,59 +217,60 @@ function RoleSetupPanel(props: RoleSetupPanelProps) {
         </div>
       ) : null}
 
-      {!hasAnyPool && (
-        <div className="CharacterSetup__localNote">
-          У этой роли пока нет распределяемых бонусных очков.
-        </div>
-      )}
-
-      {hasAttributePool && (
-        <>
-          <CyberSectionHeader>Характеристики</CyberSectionHeader>
-          <div className="CharacterSetup__roleAttributeGrid">
-            {attributeOrder
-              .filter((attributeId) => !!setup.attributes[attributeId]?.bonus)
-              .map((attributeId) => {
-              const attribute = attributeDefs[attributeId];
-              const runtime = setup.attributes[attributeId];
-              return (
-                <div
-                  key={attributeId}
-                  className="CharacterSetup__roleAttributeBonus"
-                >
-                  <div>
-                    <b>{attribute?.name || attributeId}</b>
-                    <span>
-                      База {runtime?.base_value ?? 5}, итог {runtime?.value ?? 5}
-                    </span>
-                  </div>
-                  <strong>+{runtime?.bonus || 0}</strong>
-                </div>
-              );
-            })}
-          </div>
-          {!!rolePhysicalSkills.length && (
-            <>
-              <CyberSectionHeader>Физические навыки роли</CyberSectionHeader>
-              <SkillTree
-                className="SkillTree--physical"
-                compact
-                attributes={attributeDefs}
-                runtimeSkills={setup.skills}
-                skills={rolePhysicalSkills}
-                onAdjustPerk={adjustPerk}
+      <CyberSectionHeader>Характеристики</CyberSectionHeader>
+      <div className="CharacterSetup__roleAttributes">
+        {attributeOrder.map((attributeId) => {
+          const attribute = attributeDefs[attributeId];
+          const runtime = setup.attributes[attributeId];
+          const selected = selectedAttribute === attributeId;
+          return (
+            <div
+              key={attributeId}
+              className={classes([
+                'CharacterSetup__attribute',
+                selected && 'active',
+              ])}
+            >
+              <CyberPointControl
+                label={attribute?.name || attributeId}
+                value={runtime?.value ?? 5}
+                selected={selected}
+                onSelect={() => setSelectedAttribute(attributeId)}
+                minusDisabled={!runtime?.can_decrease}
+                plusDisabled={!runtime?.can_increase}
+                onMinus={() => adjustAttribute(attributeId, -1)}
+                onPlus={() => adjustAttribute(attributeId, 1)}
               />
-            </>
-          )}
+            </div>
+          );
+        })}
+      </div>
+      {!!rolePhysicalSkills.length && (
+        <>
+          <CyberSectionHeader>
+            Развитие ·{' '}
+            {attributeDefs[selectedAttribute]?.name || selectedAttribute}
+          </CyberSectionHeader>
+          <SkillTree
+            className="SkillTree--physical"
+            compact
+            attributeId={selectedAttribute}
+            attributeEditLocation="в настройках роли"
+            attributes={attributeDefs}
+            runtimeSkills={setup.skills}
+            skills={rolePhysicalSkills}
+            onAdjustPerk={adjustPerk}
+          />
         </>
       )}
 
-      {hasProfessionalPool && (
+      {!!setup.professional_skill_points_max && (
         <>
           <CyberSectionHeader>Профессиональные навыки</CyberSectionHeader>
           <SkillTree
             className="SkillTree--professional"
             compact
+            attributeEditLocation="в настройках роли"
             attributes={attributeDefs}
             runtimeSkills={setup.skills}
             skills={serverData?.character_setup?.professional_skills || []}
@@ -274,7 +279,7 @@ function RoleSetupPanel(props: RoleSetupPanelProps) {
         </>
       )}
 
-      {hasWeaponPool && (
+      {!!setup.weapon_skill_points_max && (
         <>
           <CyberSectionHeader>Боевые / оружейные навыки</CyberSectionHeader>
           <SkillTree
@@ -303,7 +308,8 @@ export function RolesTab() {
   const [selectedAntags, setSelectedAntags] = useState(
     () => new Set(data.selected_antags),
   );
-  const visibleRole = selectedRole && jobs[selectedRole] ? selectedRole : fallbackRole;
+  const visibleRole =
+    selectedRole && jobs[selectedRole] ? selectedRole : fallbackRole;
   const antags = [
     ...(antagsByCategory.get(Category.Roundstart) || []),
     ...(antagsByCategory.get(Category.Midround) || []),
@@ -360,13 +366,18 @@ export function RolesTab() {
               selected={visibleRole === jobId}
               priority={data.job_preferences[jobId]}
               setupActive={setupMode && visibleRole === jobId}
+              newcomer={data.character_role_newcomers?.[jobId]}
+              displayName={data.character_role_newcomers?.[jobId]?.title}
+              onNewcomerChange={(active) =>
+                act('set_role_newcomer', { job: jobId, active: active ? 1 : 0 })
+              }
               onSelect={() => {
                 setSelectedRole(jobId);
                 setSetupMode(false);
               }}
               onSetup={() => {
                 setSelectedRole(jobId);
-                setSetupMode(setupMode && visibleRole === jobId ? false : true);
+                setSetupMode(!setupMode || visibleRole !== jobId);
               }}
               onPriority={(priority) =>
                 act('set_job_preference', {
@@ -381,7 +392,7 @@ export function RolesTab() {
 
       <CyberPanel
         className="CharacterSetup__centerPanel"
-        title="Превью выбранной роли"
+        title={setupMode ? 'Очки выбранной роли' : 'Превью выбранной роли'}
       >
         {!setupMode && (
           <RoleGearPreview
@@ -389,10 +400,13 @@ export function RolesTab() {
             previewId={data.character_preview_view}
             {...getCharacterPreviewScale(data, serverData)}
             roleId={visibleRole}
+            displayName={data.character_role_newcomers?.[visibleRole]?.title}
             job={jobs[visibleRole]}
           />
         )}
-        {setupMode && <RoleSetupPanel roleId={visibleRole} job={jobs[visibleRole]} />}
+        {setupMode && (
+          <RoleSetupPanel roleId={visibleRole} job={jobs[visibleRole]} />
+        )}
       </CyberPanel>
 
       <CyberPanel title="B. Антагонисты" scrollable>
@@ -443,8 +457,8 @@ export function RolesTab() {
           })}
         </div>
         <div className="CharacterSetup__localNote">
-          Эти настройки отражают готовность игрока. Итоговый выбор зависит от раунда,
-          правил сервера и storyteller/event logic.
+          Эти настройки отражают готовность игрока. Итоговый выбор зависит от
+          раунда, правил сервера и storyteller/event logic.
         </div>
       </CyberPanel>
     </div>

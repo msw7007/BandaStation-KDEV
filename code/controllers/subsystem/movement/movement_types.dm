@@ -611,11 +611,10 @@
 	return ..()
 
 /// The avoidance callback and movement share the same step within one processing pass.
-/datum/move_loop/has_target/dist_bound/move_to/proc/get_safe_step()
+/datum/move_loop/has_target/dist_bound/move_to/proc/prepare_checked_step()
 	checked_origin = get_turf(moving)
 	checked_target = get_turf(target)
 	checked_next_step = get_step_to(moving, target)
-	return checked_next_step
 
 /datum/move_loop/has_target/dist_bound/move_to/check_dist()
 	return (get_dist(moving, target) > distance) //If you get too close, stop moving closer
@@ -628,6 +627,8 @@
 	var/turf/next = checked_next_step
 	if(!next || checked_origin != get_turf(moving) || checked_target != get_turf(target))
 		next = get_step_to(moving, target)
+		if(checked_origin && !next?.can_cross_safely(moving))
+			return MOVELOOP_FAILURE
 	moving.Move(next, get_dir(moving, next), FALSE, !(flags & MOVEMENT_LOOP_NO_DIR_UPDATE))
 	return old_loc != moving?.loc ? MOVELOOP_SUCCESS : MOVELOOP_FAILURE
 

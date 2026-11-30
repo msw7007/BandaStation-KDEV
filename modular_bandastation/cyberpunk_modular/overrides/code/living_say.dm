@@ -155,14 +155,15 @@
 			message_mods[SAY_MOD_VERB] = say_mod(message, message_mods)
 
 	//No screams in space, unless you're next to someone.
-	var/turf/T = get_turf(src)
-	var/datum/gas_mixture/environment = lightweight_atmos_scan_gasmix(T)
-	var/pressure = (environment)? environment.return_pressure() : 0
-	if(pressure < SOUND_MINIMUM_PRESSURE && !HAS_TRAIT(src, TRAIT_SIGN_LANG))
-		message_range = 1
+	if(!is_projected_into_cyberspace())
+		var/turf/speech_turf = get_turf(src)
+		var/datum/gas_mixture/environment = lightweight_atmos_scan_gasmix(speech_turf)
+		var/pressure = environment ? environment.return_pressure() : 0
+		if(pressure < SOUND_MINIMUM_PRESSURE && !HAS_TRAIT(src, TRAIT_SIGN_LANG))
+			message_range = 1
 
-	if(pressure < ONE_ATMOSPHERE * (HAS_TRAIT(src, TRAIT_SPEECH_BOOSTER) ? 0.1 : 0.4)) //Thin air, let's italicise the message unless we have a loud low pressure speech trait and not in vacuum
-		spans |= SPAN_ITALICS
+		if(pressure < ONE_ATMOSPHERE * (HAS_TRAIT(src, TRAIT_SPEECH_BOOSTER) ? 0.1 : 0.4))
+			spans |= SPAN_ITALICS
 
 	send_speech(message, message_range, src, bubble_type, spans, language, message_mods, forced = forced, tts_message = tts_message, tts_filter = tts_filter)//roughly 58% of living/say()'s total cost
 	if(succumbed)
@@ -184,8 +185,9 @@
 	else
 		deaf_type = MSG_AUDIBLE
 
-	var/atom/movable/virtualspeaker/holopad_speaker = speaker
-	var/avoid_highlight = src == (istype(holopad_speaker) ? holopad_speaker.source : speaker)
+	var/avoid_highlight = src == (speaker.GetSource() || speaker)
+	var/network_speech = !radio_freq && istype(speaker, /mob/eye/cyberspace_avatar)
+	var/physical_speech_through_link = !radio_freq && !network_speech && istype(client?.eye, /mob/eye/cyberspace_avatar)
 
 	var/is_custom_emote = message_mods[MODE_CUSTOM_SAY_ERASE_INPUT]
 	var/understood = TRUE
@@ -197,7 +199,7 @@
 
 	var/speaker_is_signing = HAS_TRAIT(speaker, TRAIT_SIGN_LANG)
 	var/use_runechat = client?.prefs.read_preference(/datum/preference/toggle/enable_runechat)
-	if (stat == UNCONSCIOUS || stat == HARD_CRIT)
+	if(physical_speech_through_link || (!network_speech && (stat == UNCONSCIOUS || stat == HARD_CRIT)))
 		use_runechat = FALSE
 	else if (!ismob(speaker) && !client?.prefs.read_preference(/datum/preference/toggle/enable_runechat_non_mobs))
 		use_runechat = FALSE
@@ -206,7 +208,7 @@
 	var/speech_hearing_state = get_speech_hearing_state(speaker, message_range, !!message_mods[WHISPER_MODE], radio_freq)
 	if(!speech_hearing_state)
 		return FALSE
-	if(speech_hearing_state == SPEECH_HEARING_MUFFLED)
+	if(speech_hearing_state == SPEECH_HEARING_MUFFLED || physical_speech_through_link)
 		raw_message = stars(raw_message)
 	// if someone is whispering we make an extra type of message that is obfuscated for people out of range
 	// Less than or equal to 0 means normal hearing. More than 0 and less than or equal to eavesdrop_range means
@@ -256,18 +258,18 @@
 			deaf_type = MSG_AUDIBLE
 
 		// Create map text prior to modifying message for goonchat, sign lang edition
-		if (use_runechat && !is_blind())
+		if(use_runechat && (network_speech || !is_blind()))
 			if (is_custom_emote)
 				create_chat_message(speaker, null, message_mods[MODE_CUSTOM_SAY_EMOTE], spans, EMOTE_MESSAGE)
 			else
 				create_chat_message(speaker, message_language, raw_message, spans)
 
-		if(is_blind())
+		if(!network_speech && is_blind())
 			return FALSE
 
 		message = deaf_message
 
-		var/show_message_success = show_message(message, MSG_VISUAL, deaf_message, deaf_type, avoid_highlight)
+		var/show_message_success = show_message(message, network_speech ? null : MSG_VISUAL, deaf_message, deaf_type, avoid_highlight)
 		return understood && show_message_success
 
 	if(speaker != src)
@@ -279,7 +281,7 @@
 		deaf_type = MSG_AUDIBLE // Since you should be able to hear yourself without looking
 
 	// Create map text prior to modifying message for goonchat
-	if (use_runechat && !HAS_TRAIT(src, TRAIT_DEAF))
+	if(use_runechat && (network_speech || !HAS_TRAIT(src, TRAIT_DEAF)))
 		if (is_custom_emote)
 			create_chat_message(speaker, null, message_mods[MODE_CUSTOM_SAY_EMOTE], spans, EMOTE_MESSAGE)
 		else
@@ -290,11 +292,11 @@
 	message = compose_message(speaker, message_language, raw_message, radio_freq, radio_freq_name, radio_freq_color, spans, message_mods, can_identify_speaker)
 	if(!can_identify_speaker)
 		message = "[get_speech_direction_marker(speaker)] [message]"
-	var/show_message_success = show_message(message, MSG_AUDIBLE, deaf_message, deaf_type, avoid_highlight)
+	var/show_message_success = show_message(message, network_speech ? null : MSG_AUDIBLE, deaf_message, deaf_type, avoid_highlight)
 
 	// BANDASTATION ADDITION START - TTS
 	if(show_message_success && radio_freq != FREQ_ENTERTAINMENT && !message_mods["music_no_tts"])
-		var/message_to_tts = LAZYACCESS(message_mods, MODE_TTS_MESSAGE_OVERRIDE) || raw_message
+		var/message_to_tts = physical_speech_through_link ? raw_message : (LAZYACCESS(message_mods, MODE_TTS_MESSAGE_OVERRIDE) || raw_message)
 		speaker.cast_tts(
 			src,
 			message_to_tts,
@@ -306,10 +308,19 @@
 		)
 	// BANDASTATION ADDITION END - TTS
 
-	return understood && show_message_success
+	return understood && show_message_success && !physical_speech_through_link
 
 /mob/living/proc/get_speech_hearing_state(atom/movable/speaker, message_range, is_whisper, radio_freq)
-	if(radio_freq || speaker == src || message_range == INFINITY)
+	if(radio_freq || speaker == src)
+		return SPEECH_HEARING_CLEAR
+	if(istype(speaker, /mob/eye/cyberspace_avatar))
+		var/mob/eye/cyberspace_avatar/listener_avatar = cyberspace_session?.avatar
+		if(!cyberspace_session?.active || !listener_avatar || speaker.z != listener_avatar.z)
+			return SPEECH_HEARING_NONE
+		if(get_dist(speaker, listener_avatar) <= message_range)
+			return SPEECH_HEARING_CLEAR
+		return SPEECH_HEARING_NONE
+	if(message_range == INFINITY)
 		return SPEECH_HEARING_CLEAR
 	if(stealth_blocks_speech_wall_hearing(speaker))
 		return SPEECH_HEARING_NONE
@@ -354,7 +365,7 @@
 	return (speaker in view(view_range, src)) && in_code_fov(speaker, ignore_self = TRUE)
 
 /mob/living/proc/can_identify_speech_source(atom/movable/speaker, message_range, radio_freq)
-	if(radio_freq || speaker == src)
+	if(radio_freq || speaker == src || istype(speaker, /mob/eye/cyberspace_avatar))
 		return TRUE
 	return can_see_speech_source(speaker, message_range)
 
@@ -403,42 +414,53 @@
 	return istype(living_speaker) && living_speaker.stealth_muffles_sound()
 
 /mob/living/send_speech(message_raw, message_range = 6, obj/source = src, bubble_type = bubble_icon, list/spans, datum/language/message_language = null, list/message_mods = list(), forced = null, tts_message, list/tts_filter)
-	var/atom/movable/speech_source = get_cyberspace_speech_source()
-	if(source == src && speech_source)
+	var/atom/movable/speech_source = source == src ? get_cyberspace_speech_source() : src
+	if(source == src)
 		source = speech_source
+	var/network_speech = istype(speech_source, /mob/eye/cyberspace_avatar)
 	var/whisper_range = 0
 	var/is_speaker_whispering = FALSE
 	if(message_mods[WHISPER_MODE]) //If we're whispering
 		// Needed for good hearing trait. The actual filtering for whispers happens at the /mob/living/Hear proc
 		whisper_range = MESSAGE_RANGE - WHISPER_RANGE
 		is_speaker_whispering = TRUE
-	if(stealth_muffles_sound())
+	if(!network_speech && stealth_muffles_sound())
 		message_range = min(message_range, 1)
 		whisper_range = 0
 
-	var/hearing_candidate_range = max(message_range + whisper_range, HEARING_WALL_SPEECH_RANGE + LISTEN_HEARING_QUIRK_INTENT_BONUS)
-	var/list/in_view = get_hearers_in_view(hearing_candidate_range, source)
-	var/list/listening = get_hearers_in_range(hearing_candidate_range, source)
+	var/list/listening
+	if(network_speech)
+		listening = list()
+		for(var/mob/player_mob as anything in GLOB.player_list)
+			if(!isliving(player_mob) || QDELETED(player_mob))
+				continue
+			var/mob/living/listener = player_mob
+			if(listener.get_speech_hearing_state(speech_source, message_range, is_speaker_whispering, null) != SPEECH_HEARING_NONE)
+				listening += listener
+	else
+		var/hearing_candidate_range = max(message_range + whisper_range, HEARING_WALL_SPEECH_RANGE + LISTEN_HEARING_QUIRK_INTENT_BONUS)
+		var/list/in_view = get_hearers_in_view(hearing_candidate_range, source)
+		listening = get_hearers_in_range(hearing_candidate_range, source)
 
-	// Pre-process listeners to account for line-of-sight
-	for(var/atom/movable/listening_movable as anything in listening)
-		if((listening_movable in in_view) || HAS_TRAIT(listening_movable, TRAIT_XRAY_HEARING))
-			continue
-		var/mob/living/listening_living = listening_movable
-		if(istype(listening_living) && listening_living.can_hear_speech_through_wall(source, message_range, is_speaker_whispering))
-			continue
-		else
-			listening.Remove(listening_movable)
+		// Pre-process listeners to account for line-of-sight
+		for(var/atom/movable/listening_movable as anything in listening)
+			if((listening_movable in in_view) || HAS_TRAIT(listening_movable, TRAIT_XRAY_HEARING))
+				continue
+			var/mob/living/listening_living = listening_movable
+			if(istype(listening_living) && listening_living.can_hear_speech_through_wall(source, message_range, is_speaker_whispering))
+				continue
+			else
+				listening.Remove(listening_movable)
 
-	for(var/mob/living/other_z_listener as anything in GLOB.alive_mob_list)
-		if(other_z_listener.z == source.z || !other_z_listener.client)
-			continue
-		if(other_z_listener.get_speech_hearing_state(source, message_range, is_speaker_whispering, null) != SPEECH_HEARING_NONE)
-			listening |= other_z_listener
+		for(var/mob/living/other_z_listener as anything in GLOB.alive_mob_list)
+			if(other_z_listener.z == source.z || !other_z_listener.client)
+				continue
+			if(other_z_listener.get_speech_hearing_state(source, message_range, is_speaker_whispering, null) != SPEECH_HEARING_NONE)
+				listening |= other_z_listener
 
 	SEND_SIGNAL(src, COMSIG_LIVING_SEND_SPEECH, listening)
 
-	if(imaginary_group)
+	if(imaginary_group && !network_speech)
 		listening |= imaginary_group
 
 	if(client) //client is so that ghosts don't have to listen to mice

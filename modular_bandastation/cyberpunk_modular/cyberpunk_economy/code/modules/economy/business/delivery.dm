@@ -157,7 +157,7 @@
 		arrival_speaker.say("Поставка #[id] прибыла. [amount] × [item_label].")
 	var/turf/landing_turf = get_turf(arrival_point)
 	if(landing_turf && !source_business_id)
-		new /obj/effect/cyberpunk_business_delivery_marker(landing_turf, arriving = TRUE)
+		new /obj/effect/cyberpunk_business_delivery_marker(landing_turf, TRUE)
 	if(crate)
 		qdel(crate)
 	ai_courier_status = "доставлено"

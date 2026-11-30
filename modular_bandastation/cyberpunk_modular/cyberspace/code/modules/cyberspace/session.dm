@@ -26,7 +26,15 @@
 	user.set_invis_see(SEE_INVISIBLE_LIVING)
 	user.set_sight(SEE_TURFS|SEE_MOBS|SEE_OBJS)
 	user.lighting_cutoff = LIGHTING_CUTOFF_FULLBRIGHT
+	user.sync_lighting_plane_cutoff()
 	return TRUE
+
+/mob/eye/cyberspace_avatar/GetSource()
+	return body_ref?.resolve() || src
+
+/mob/eye/cyberspace_avatar/get_message_chat_color()
+	var/mob/living/body = body_ref?.resolve()
+	return body?.get_message_chat_color()
 
 /mob/eye/cyberspace_avatar/proc/assign_body(mob/living/new_body, datum/cyberspace_session/new_session)
 	if(!new_body)
@@ -216,9 +224,13 @@
 		engram_anchor_ref = WEAKREF(engram_anchor)
 
 /datum/cyberspace_session/Destroy(force)
-	if(body?.cyberspace_session == src)
-		body.cyberspace_session = null
+	active = FALSE
 	QDEL_NULL(avatar)
+	if(body?.cyberspace_session == src)
+		UnregisterSignal(body, COMSIG_MOB_RESET_PERSPECTIVE)
+		if(mode == CYBERSPACE_MODE_AVATAR)
+			REMOVE_TRAIT(body, TRAIT_FLOORED, REF(src))
+		body.cyberspace_session = null
 	layer = null
 	body = null
 	body_origin = null
@@ -255,12 +267,14 @@
 	avatar = new(entry_turf)
 	avatar_origin = entry_turf
 	add_connection_origin(entry_turf)
+	RegisterSignal(body, COMSIG_MOB_RESET_PERSPECTIVE, PROC_REF(refresh_body_view))
 	avatar.assign_body(body, src)
+	active = TRUE
 	next_passive_net_data = world.time + CYBERSPACE_PASSIVE_NET_DATA_INTERVAL
 	if(mode == CYBERSPACE_MODE_AVATAR)
 		relax_physical_body()
 	body.grant_cyberspace_return_action()
-	active = TRUE
+	layer.sync_imprints(force = TRUE)
 	if(mode == CYBERSPACE_MODE_ENGRAM)
 		to_chat(body, span_notice("Your engram unfolds into the cyberspace layer from [entry_source]."))
 	else if(entry_node)
@@ -306,8 +320,7 @@
 		if(istype(server) && !server.is_operational)
 			on_engram_anchor_destroyed(anchor, power_loss = TRUE)
 			return
-	if(mode == CYBERSPACE_MODE_AVATAR)
-		relax_physical_body(FALSE)
+	layer?.sync_imprints()
 	var/current_distance = get_nearest_safe_origin_distance(avatar)
 	handle_body_overheat_cooling()
 	handle_distance_strain(current_distance)
@@ -329,16 +342,27 @@
 	body.forceMove(target_turf)
 	return TRUE
 
-/datum/cyberspace_session/proc/relax_physical_body(announce = TRUE)
-	if(!body || body.stat != CONSCIOUS)
-		return FALSE
-	if(announce)
-		body.visible_message(
-			span_notice("[body]'s body relaxes and falls as their consciousness slips into the network."),
-			span_notice("Your body relaxes and falls as your consciousness slips into the network."),
-		)
-	body.Knockdown(CYBERSPACE_BODY_RELAX_KNOCKDOWN, ignore_canstun = TRUE)
-	return TRUE
+/datum/cyberspace_session/proc/relax_physical_body()
+	body.visible_message(
+		span_notice("[body]'s body goes limp as their consciousness slips into the network."),
+		span_notice("Your body goes limp as your consciousness slips into the network."),
+	)
+	ADD_TRAIT(body, TRAIT_FLOORED, REF(src))
+
+/datum/cyberspace_session/proc/refresh_body_view()
+	SIGNAL_HANDLER
+	body.update_damage_hud()
+	var/datum/status_effect/grouped/blindness/blindness = body.has_status_effect(/datum/status_effect/grouped/blindness)
+	blindness?.update_blindness()
+
+/datum/cyberspace_session/proc/end_sensory_tap(datum/weakref/target_ref)
+	if(!active || !body?.client || !avatar)
+		return
+	var/mob/living/tapped_body = target_ref.resolve()
+	if(tapped_body && body.client.eye != tapped_body)
+		return
+	body.reset_perspective(avatar)
+	body.update_sight()
 
 /datum/cyberspace_session/proc/get_safe_distance()
 	return mode == CYBERSPACE_MODE_ENGRAM ? CYBERSPACE_ENGRAM_SAFE_DISTANCE : CYBERSPACE_AVATAR_SAFE_DISTANCE

@@ -76,8 +76,10 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	var/cyberpunk_round_summary_recorded = FALSE
 	/// Whether the end credits browser/music sequence has already been started.
 	var/cyberpunk_round_end_credits_started = FALSE
-	/// Minimum reboot delay used by CP13 end credits.
-	var/cyberpunk_round_end_credits_duration = 3 MINUTES
+	/// Runtime of the bundled EndRound.ogg, rounded to the nearest decisecond.
+	var/cyberpunk_round_end_credits_duration = 2 MINUTES + 14.9 SECONDS
+	/// Credits for city actors whose bodies were removed during the shift.
+	var/list/cyberpunk_round_departed_extras = list()
 	/// Whether previous summary JSON has been loaded for start reports.
 	var/cyberpunk_round_previous_summary_loaded = FALSE
 	/// Last generated round summary.
@@ -188,6 +190,7 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	cyberpunk_round_summary_recorded = SScyberpunk_round.cyberpunk_round_summary_recorded
 	cyberpunk_round_end_credits_started = SScyberpunk_round.cyberpunk_round_end_credits_started
 	cyberpunk_round_end_credits_duration = SScyberpunk_round.cyberpunk_round_end_credits_duration
+	cyberpunk_round_departed_extras = SScyberpunk_round.cyberpunk_round_departed_extras
 	cyberpunk_round_previous_summary_loaded = SScyberpunk_round.cyberpunk_round_previous_summary_loaded
 	cyberpunk_round_last_summary = SScyberpunk_round.cyberpunk_round_last_summary
 	cyberpunk_round_previous_summary = SScyberpunk_round.cyberpunk_round_previous_summary
@@ -867,112 +870,575 @@ SUBSYSTEM_DEF(cyberpunk_round)
 		record_cyberpunk_round_event("round_summary", "endround", "city", cyberpunk_round_chaos, "Round summary recorded: [reason].", "completed")
 	return summary
 
-/datum/controller/subsystem/cyberpunk_round/proc/start_cyberpunk_end_credits(delay, round_end_music)
+/datum/controller/subsystem/cyberpunk_round/proc/start_cyberpunk_end_credits()
 	if(cyberpunk_round_end_credits_started)
-		return
+		return cyberpunk_round_end_credits_duration
 	cyberpunk_round_end_credits_started = TRUE
+
+	var/list/track = get_cyberpunk_end_credits_track()
+	cyberpunk_round_end_credits_duration = track["duration"]
 	var/list/snapshot = cyberpunk_round_last_snapshot
 	if(!length(snapshot))
 		snapshot = build_cyberpunk_round_snapshot()
 	record_cyberpunk_round_summary("end_credits", snapshot)
-	var/credits_duration = max(delay, cyberpunk_round_end_credits_duration)
-	var/credits_html = cyberpunk_round_end_credits_html(snapshot, credits_duration)
+	var/credits_html = render_cyberpunk_end_credits(snapshot, track)
 	for(var/client/viewer as anything in GLOB.clients)
-		if(!viewer)
-			continue
-		var/pref_volume = viewer.prefs?.read_preference(/datum/preference/numeric/volume/sound_lobby_volume) || 50
-		if(round_end_music && pref_volume > 0)
-			SEND_SOUND(viewer, sound(round_end_music, repeat = 0, wait = 0, volume = pref_volume, channel = CHANNEL_LOBBYMUSIC))
-		viewer << browse(credits_html, "window=cyberpunk_end_credits;size=900x700;can_close=1;can_resize=1")
-	record_cyberpunk_round_event("end_credits", "endround", "city", cyberpunk_round_chaos, "CP13 end credits started for [DisplayTimeText(credits_duration)].", "executed")
+		viewer.hide_cyberpunk_screen_credits()
+		viewer.clear_cyberpunk_credits_preview()
+		play_cyberpunk_end_credits(viewer, credits_html, track["sound"], "cyberpunk_end_credits")
+	record_cyberpunk_round_event("end_credits", "endround", "city", cyberpunk_round_chaos, "CP13 end credits started for [DisplayTimeText(cyberpunk_round_end_credits_duration)].", "executed")
+	return cyberpunk_round_end_credits_duration
 
-/datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_round_player_credit_name(mob/player_mob)
-	var/base_name = player_mob?.real_name || player_mob?.name || "Unknown"
-	var/datum/job/player_job = player_mob?.mind?.assigned_role
-	if(player_job?.title)
-		return "[html_encode(base_name)] - [html_encode(job_title_ru(player_job.title))]"
-	return html_encode(base_name)
-
-/datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_round_end_credits_html(list/snapshot, credits_duration)
-	var/list/deceased = list()
-	var/list/survivors = list()
-	for(var/client/player_client as anything in GLOB.clients)
-		var/mob/player_mob = player_client?.mob
-		if(!player_mob || isnewplayer(player_mob))
-			continue
-		var/credit_name = cyberpunk_round_player_credit_name(player_mob)
-		if(!credit_name)
-			continue
-		if(!isliving(player_mob) || player_mob.stat == DEAD)
-			deceased += credit_name
-		else
-			survivors += credit_name
-	sortTim(deceased, GLOBAL_PROC_REF(cmp_text_asc))
-	sortTim(survivors, GLOBAL_PROC_REF(cmp_text_asc))
-	if(!length(deceased))
-		deceased += "Никто не был внесен в мемориал."
-	if(!length(survivors))
-		survivors += "Город не подтвердил выживших."
-
-	var/executed_events = 0
-	var/blocked_events = 0
-	var/deferred_events = 0
-	var/completed_events = 0
-	for(var/list/event_record as anything in cyberpunk_round_event_history)
-		switch(event_record["status"])
-			if("executed")
-				executed_events++
-			if("blocked")
-				blocked_events++
-			if("deferred")
-				deferred_events++
-			if("completed")
-				completed_events++
-
-	var/list/stats = list(
-		"Индекс хаоса: [snapshot["chaos"] || cyberpunk_round_chaos] / план [snapshot["expected_chaos"] || cyberpunk_round_expected_chaos]",
-		"День и время: [html_encode(snapshot["clock"] || cyberpunk_round_clock_text())]",
-		"Живые: [snapshot["living_players"] || 0]",
-		"Погибшие: [snapshot["dead_players"] || 0]",
-		"В критическом состоянии: [snapshot["critical_players"] || 0]",
-		"Накопленный урон по игрокам: [snapshot["total_player_damage"] || 0]",
-		"Сломано машин: [snapshot["broken_machines"] || 0]",
-		"Обесточено машин: [snapshot["unpowered_machines"] || 0]",
-		"Повреждено объектов: [snapshot["damaged_objects"] || 0]",
-		"Закрыто контрактов: [snapshot["completed_contracts"] || 0]",
-		"Провалено контрактов: [snapshot["failed_contracts"] || 0]",
-		"Storyteller: выполнено [executed_events], завершено [completed_events], отложено [deferred_events], заблокировано [blocked_events]",
+/datum/controller/subsystem/cyberpunk_round/proc/get_cyberpunk_end_credits_track()
+	var/round_end_music = 'sound/music/cyberpunk/end_round.ogg'
+	var/track_duration = initial(cyberpunk_round_end_credits_duration)
+	var/track_credit = "EndRound"
+	var/track_path = "[global.config.directory]/cyberpunk_credits.ogg"
+	if(fexists(track_path))
+		var/configured_duration = SSsounds.get_sound_length(track_path)
+		// Leave room for all five sections and the closing sequence.
+		if(configured_duration >= 87 SECONDS)
+			round_end_music = track_path
+			track_duration = configured_duration
+			track_credit = null
+	// The last complete 15-second fragment before the finale's minimum length.
+	var/finale_at = FLOOR((track_duration - (12 SECONDS)) / (15 SECONDS), 1) * (15 SECONDS)
+	return list(
+		"duration" = track_duration,
+		"sound" = round_end_music,
+		"credit" = track_credit,
+		"finale_at" = finale_at,
+		"reboot_at" = get_cyberpunk_credits_reboot_delay(track_duration),
 	)
-	var/list/deceased_lines = list()
-	for(var/dead_name in deceased)
-		deceased_lines += "<li>[dead_name]</li>"
-	var/list/survivor_lines = list()
-	for(var/survivor_name in survivors)
-		survivor_lines += "<li>[survivor_name]</li>"
-	var/list/stat_lines = list()
-	for(var/stat_line in stats)
-		stat_lines += "<li>[html_encode(stat_line)]</li>"
 
-	var/animation_seconds = max(round(credits_duration / (1 SECONDS)), 60)
-	var/list/html = list()
-	html += "<!doctype html><html><head><meta charset='utf-8'><style>"
-	html += "html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030406;color:#e7e4d9;font-family:Verdana,Arial,sans-serif;}"
-	html += "body{background:radial-gradient(circle at 50% 15%,#1d2328 0,#08090b 45%,#000 100%);}"
-	html += ".shade{position:fixed;inset:0;background:linear-gradient(180deg,#000 0%,transparent 18%,transparent 82%,#000 100%);z-index:2;pointer-events:none;}"
-	html += ".credits{position:absolute;width:82%;left:9%;top:100%;text-align:center;animation:roll [animation_seconds]s linear forwards;}"
-	html += "@keyframes roll{from{transform:translateY(0);}to{transform:translateY(calc(-100% - 110vh));}}"
-	html += "h1{font-size:38px;font-weight:700;margin:0 0 40px;letter-spacing:0;color:#f2f0e6;}"
-	html += "h2{font-size:28px;font-weight:700;margin:80px 0 24px;color:#d9bd73;}"
-	html += "ul{list-style:none;margin:0;padding:0;}li{font-size:20px;line-height:1.55;margin:8px 0;color:#dedbd0;}"
-	html += ".small{font-size:16px;color:#a8a49a;margin-top:80px;}.city{color:#8fb6c7;}"
-	html += "</style></head><body><div class='shade'></div><main class='credits'>"
-	html += "<h1>Bright City<br><span class='city'>round credits</span></h1>"
-	html += "<h2>В память об:</h2><ul>[deceased_lines.Join()]</ul>"
-	html += "<h2>Выжившие:</h2><ul>[survivor_lines.Join()]</ul>"
-	html += "<h2>Итоги города:</h2><ul>[stat_lines.Join()]</ul>"
-	html += "<p class='small'>Перезагрузка мира через [DisplayTimeText(credits_duration)].</p>"
-	html += "</main></body></html>"
-	return html.Join()
+/datum/controller/subsystem/cyberpunk_round/proc/get_cyberpunk_credits_reboot_delay(track_duration)
+	return CEILING(track_duration, 1 SECONDS) + 5 SECONDS
+
+/proc/cyberpunk_credits_matrix_columns()
+	var/static/list/columns
+	if(columns)
+		return columns
+	columns = list()
+	var/static/alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ#$%&*+-/<>{}[]"
+	var/static/list/colors = list("#2d819d", "#57dafa", "#258cb5", "#a7f4ff")
+	for(var/column in 1 to 28)
+		var/list/glyphs = list()
+		for(var/row in 1 to 20)
+			var/symbol_index = (column * 37 + row * 19 + row * column * 7 + row * row) % length(alphabet) + 1
+			glyphs += copytext(alphabet, symbol_index, symbol_index + 1)
+		columns += list(list(
+			"glyphs" = glyphs,
+			"start" = ((column * 17) % 100) / 100 - 0.48,
+			"travel" = 0.24 + ((column * 3) % 11) / 100,
+			"color" = colors[column % length(colors) + 1],
+		))
+	return columns
+
+/datum/controller/subsystem/cyberpunk_round/proc/render_cyberpunk_end_credits(list/snapshot, list/track, preview = FALSE)
+	var/list/credits = build_cyberpunk_end_credits()
+	credits["duration"] = track["duration"] * 100
+	credits["finaleAt"] = track["finale_at"] * 100
+	credits["rebootAt"] = track["reboot_at"] * 100
+	credits["music"] = track["credit"]
+	credits["preview"] = preview
+	credits["matrix"] = cyberpunk_credits_matrix_columns()
+	var/logo = icon2base64(icon('modular_bandastation/title_screen/icons/cp13_title_logo.png'))
+	if(logo)
+		credits["logo"] = "data:image/png;base64,[logo]"
+	credits["summary"] = list(
+		"День и время · [snapshot["clock"] || cyberpunk_round_clock_text()]",
+		"Индекс хаоса · [snapshot["chaos"] || 0] / план [snapshot["expected_chaos"] || 0]",
+		"Выжившие · [snapshot["living_players"] || 0]",
+		"Погибшие · [snapshot["dead_players"] || 0]",
+		"В критическом состоянии · [snapshot["critical_players"] || 0]",
+		"Накопленный урон · [snapshot["total_player_damage"] || 0]",
+		"Сломанные машины · [snapshot["broken_machines"] || 0]",
+		"Обесточенные машины · [snapshot["unpowered_machines"] || 0]",
+		"Повреждённые объекты · [snapshot["damaged_objects"] || 0]",
+		"Закрытые контракты · [snapshot["completed_contracts"] || 0]",
+		"Проваленные контракты · [snapshot["failed_contracts"] || 0]",
+	)
+	return replacetext(file2text('html/cyberpunk_end_credits.html'), "CP13_CREDITS_PAYLOAD", html_encode(json_encode(credits)))
+
+/datum/controller/subsystem/cyberpunk_round/proc/play_cyberpunk_end_credits(client/viewer, credits_html, round_end_music, window_id)
+	viewer.play_cyberpunk_credits_music(round_end_music)
+	viewer << browse(credits_html, "window=[window_id];size=1000x640;can_close=1;can_resize=1")
+
+/client/proc/play_cyberpunk_credits_music(round_end_music)
+	var/pref_volume = prefs?.read_preference(/datum/preference/numeric/volume/sound_lobby_volume)
+	if(isnull(pref_volume))
+		pref_volume = 50
+	if(pref_volume > 0)
+		SEND_SOUND(src, sound(round_end_music, repeat = 0, wait = 0, volume = pref_volume, channel = CHANNEL_LOBBYMUSIC))
+
+/client/var/tmp/cyberpunk_credits_preview_open = FALSE
+
+/client/verb/clear_cyberpunk_credits_preview()
+	set name = ".clear-cyberpunk-credits-preview"
+	set hidden = TRUE
+	if(!cyberpunk_credits_preview_open)
+		return
+	cyberpunk_credits_preview_open = FALSE
+	SEND_SOUND(src, sound(null, channel = CHANNEL_LOBBYMUSIC))
+	src << browse(null, "window=cyberpunk_credits_preview")
+
+/datum/controller/subsystem/cyberpunk_round/proc/build_cyberpunk_end_credits(use_screen_icons = FALSE)
+	var/list/leads = list()
+	var/list/cast = list()
+	var/list/extras = cyberpunk_round_departed_extras.Copy()
+	var/list/directors = list()
+	var/list/audience = list()
+	var/list/lead_bodies = list()
+	var/list/cast_bodies = list()
+	var/list/extra_bodies = list()
+	var/list/actor_keys = list()
+	var/list/credited_bodies = list()
+
+	for(var/datum/mind/actor as anything in SSticker.minds)
+		if(QDELETED(actor) || !actor.key)
+			continue
+		var/mob/living/body = actor.current
+		if(QDELETED(body))
+			body = actor.original_character?.resolve()
+		var/actor_name = body?.real_name || actor.name
+		if(!actor_name || (body && (body in credited_bodies)))
+			continue
+		var/list/antag_roles = list()
+		for(var/datum/antagonist/antagonist as anything in actor.antag_datums)
+			if(antagonist.name)
+				antag_roles |= antagonist.name
+		var/datum/job/role = actor.assigned_role
+		var/job_name = body?.job || role?.title
+		var/role_name = length(antag_roles) ? antag_roles.Join(" / ") : (job_name ? job_title_ru(job_name) : "Житель Брайт-Сити")
+		var/is_lead = length(antag_roles) || istype(role, /datum/job/cyberpunk/government)
+		var/list/entries = is_lead ? leads : cast
+		entries += list(list("name" = actor_name, "role" = role_name))
+		actor_keys[ckey(actor.key)] = TRUE
+		if(body)
+			credited_bodies[body] = TRUE
+			var/list/bodies = is_lead ? lead_bodies : cast_bodies
+			bodies += body
+
+	for(var/mob/living/carbon/human/cyberpunk_npc/npc in GLOB.human_list)
+		if(QDELETED(npc) || credited_bodies[npc])
+			continue
+		var/list/credit = cyberpunk_extra_credit(npc)
+		if(credit)
+			extras += list(credit)
+			extra_bodies += npc
+
+	for(var/client/viewer as anything in GLOB.clients)
+		if(viewer.holder)
+			directors += list(list("name" = viewer.key))
+		else if(isobserver(viewer.mob) && !actor_keys[viewer.ckey] && !(viewer.ckey in GLOB.joined_player_list))
+			audience += list(list("name" = viewer.key))
+
+	return list("groups" = list(
+		list("title" = "Главные актёры", "entries" = leads, "portraits" = cyberpunk_credits_portraits(lead_bodies, use_screen_icons)),
+		list("title" = "Актёры", "entries" = cast, "portraits" = cyberpunk_credits_portraits(cast_bodies, use_screen_icons)),
+		list("title" = "Актёры второго плана", "entries" = extras, "portraits" = cyberpunk_credits_portraits(extra_bodies, use_screen_icons)),
+		list("title" = "Исполнительные директора", "entries" = directors),
+		list("title" = "Контрольная группа зрителей", "entries" = audience),
+	))
+
+/datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_extra_credit(mob/living/carbon/human/cyberpunk_npc/npc)
+	var/role_name
+	if(istype(npc, /mob/living/carbon/human/cyberpunk_npc/vendor))
+		role_name = "Продавец"
+	else if(istype(npc, /mob/living/carbon/human/cyberpunk_npc/corporate_specialist))
+		role_name = "Корпоративный специалист"
+	else if(istype(npc, /mob/living/carbon/human/cyberpunk_npc/security))
+		role_name = "Охранник"
+	else if(istype(npc, /mob/living/carbon/human/cyberpunk_npc/worker))
+		role_name = "Городской рабочий"
+	if(role_name)
+		return list("name" = npc.real_name || npc.name, "role" = role_name)
+
+/datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_credits_portraits(list/bodies, use_screen_icons)
+	var/list/portraits = list()
+	for(var/shot in 1 to min(length(bodies), 4))
+		var/mob/living/actor = pick_n_take(bodies)
+		var/image/actor_pose = image(actor.appearance)
+		actor_pose.dir = pick(SOUTH, EAST, WEST)
+		actor_pose.transform = matrix()
+		actor_pose.alpha = 255
+		var/icon/flat_pose = getFlatIcon(actor_pose, no_anim = TRUE)
+		if(use_screen_icons)
+			if(flat_pose)
+				portraits += flat_pose
+		else
+			var/encoded = icon2base64(flat_pose)
+			if(encoded)
+				portraits += "data:image/png;base64,[encoded]"
+	return portraits
+
+/client/var/tmp/datum/cyberpunk_screen_credits/cyberpunk_screen_credits
+
+/client/proc/hide_cyberpunk_screen_credits()
+	set name = "Скрыть титры 2"
+	set category = "IC"
+	QDEL_NULL(cyberpunk_screen_credits)
+
+/atom/movable/screen/cyberpunk_credits_overlay
+	icon = null
+	plane = SPLASHSCREEN_PLANE
+	layer = 3
+	appearance_flags = APPEARANCE_UI
+	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+	clear_with_screen = FALSE
+
+/datum/cyberpunk_screen_credits
+	var/static/fragment_duration = 15 SECONDS
+	var/datum/weakref/viewer_ref
+	var/start_at
+	var/reboot_at
+	var/finale_at
+	var/next_frame
+	var/list/scenes = list()
+	var/list/portraits = list()
+	var/list/elements = list()
+	var/scene_index = 0
+	var/frame_index = 0
+	var/pixel_width
+	var/pixel_height
+	var/columns
+	var/rows
+	var/atom/movable/screen/cyberpunk_credits_overlay/portrait
+	var/list/card_bounds
+	var/list/card_labels = list()
+	var/icon/last_portrait
+
+/datum/cyberpunk_screen_credits/proc/start(client/viewer, list/groups, list/track)
+	viewer_ref = WEAKREF(viewer)
+	reboot_at = track["reboot_at"]
+	finale_at = track["finale_at"]
+	start_at = world.time
+	plan_scenes(groups)
+	add_verb(viewer, /client/proc/hide_cyberpunk_screen_credits)
+	RegisterSignal(viewer, COMSIG_QDELETING, PROC_REF(on_disconnect))
+	RegisterSignals(viewer, list(COMSIG_VIEW_SET, COMSIG_CLIENT_MOB_LOGIN), PROC_REF(on_view_changed))
+	viewer.play_cyberpunk_credits_music(track["sound"])
+	advance()
+
+/datum/cyberpunk_screen_credits/Destroy()
+	var/client/viewer = viewer_ref?.resolve()
+	if(viewer)
+		UnregisterSignal(viewer, list(COMSIG_QDELETING, COMSIG_VIEW_SET, COMSIG_CLIENT_MOB_LOGIN))
+		viewer.screen -= elements
+		remove_verb(viewer, /client/proc/hide_cyberpunk_screen_credits)
+		SEND_SOUND(viewer, sound(null, channel = CHANNEL_LOBBYMUSIC))
+		if(viewer.cyberpunk_screen_credits == src)
+			viewer.cyberpunk_screen_credits = null
+	if(next_frame)
+		deltimer(next_frame)
+	QDEL_LIST(elements)
+	portrait = null
+	card_bounds = null
+	card_labels.Cut()
+	scenes.Cut()
+	portraits.Cut()
+	last_portrait = null
+	viewer_ref = null
+	return ..()
+
+/datum/cyberpunk_screen_credits/proc/on_disconnect(client/viewer)
+	SIGNAL_HANDLER
+	qdel(src)
+
+/datum/cyberpunk_screen_credits/proc/on_view_changed(client/viewer)
+	SIGNAL_HANDLER
+	scene_index = 0
+	queue_next_frame(world.tick_lag)
+
+/datum/cyberpunk_screen_credits/proc/queue_next_frame(delay)
+	if(next_frame)
+		deltimer(next_frame)
+	next_frame = addtimer(CALLBACK(src, PROC_REF(advance)), max(world.tick_lag, delay), TIMER_STOPPABLE)
+
+/datum/cyberpunk_screen_credits/proc/plan_scenes(list/groups)
+	var/slots = FLOOR(finale_at / fragment_duration, 1)
+	var/list/cast_sections = list()
+	var/list/staff_sections = list()
+	var/staff_slots = 0
+	var/minimum_cast_slots = 0
+	for(var/index in 1 to length(groups))
+		var/list/group = groups[index]
+		var/list/entries = group["entries"]
+		if(!length(entries))
+			continue
+		var/list/group_portraits = group["portraits"]
+		if(length(group_portraits))
+			portraits += group_portraits
+		var/natural_slots = CEILING(length(entries) * (2 SECONDS) / fragment_duration, 1)
+		var/list/section = list("group" = group, "count" = length(entries), "parts" = 1, "natural" = natural_slots)
+		if(index <= 3)
+			cast_sections += list(section)
+			minimum_cast_slots += CEILING(length(entries) * (1 SECONDS) / fragment_duration, 1)
+		else
+			staff_sections += list(section)
+			staff_slots += natural_slots
+	staff_slots = min(staff_slots, max(length(staff_sections), FLOOR(slots / 3, 1)))
+	var/list/staff_scenes = section_scenes(staff_sections, staff_slots)
+	var/cast_slots = slots - length(staff_scenes)
+	var/half = FLOOR(cast_slots / 2, 1)
+	var/list/cast_scenes = section_scenes(cast_sections, minimum_cast_slots <= half ? half : cast_slots)
+	scenes += cast_scenes
+	while(length(cast_scenes) && length(scenes) + length(cast_scenes) <= cast_slots)
+		scenes += cast_scenes
+	var/list/hold_scene = length(cast_scenes) ? cast_scenes[length(cast_scenes)].Copy() : list("title" = "Брайт-Сити", "entries" = list())
+	hold_scene["hold"] = TRUE
+	while(length(scenes) < cast_slots)
+		scenes += list(hold_scene)
+	scenes += staff_scenes
+
+/datum/cyberpunk_screen_credits/proc/section_scenes(list/sections, slots)
+	for(var/slot in (length(sections) + 1) to slots)
+		var/list/busiest
+		for(var/list/section as anything in sections)
+			if(section["parts"] >= section["natural"])
+				continue
+			var/names_per_fragment = section["count"] / section["parts"]
+			if(!busiest || names_per_fragment > busiest["count"] / busiest["parts"])
+				busiest = section
+		if(!busiest)
+			break
+		busiest["parts"]++
+	var/list/result = list()
+	for(var/list/section as anything in sections)
+		var/list/group = section["group"]
+		var/list/entries = group["entries"]
+		var/parts = section["parts"]
+		for(var/part in 1 to parts)
+			var/first = FLOOR((part - 1) * length(entries) / parts, 1) + 1
+			var/limit = FLOOR(part * length(entries) / parts, 1) + 1
+			result += list(list("title" = group["title"], "entries" = entries.Copy(first, limit), "portraits" = group["portraits"]))
+	return result
+
+/datum/cyberpunk_screen_credits/proc/advance()
+	next_frame = null
+	var/client/viewer = viewer_ref?.resolve()
+	if(!viewer)
+		qdel(src)
+		return
+	var/elapsed = world.time - start_at
+	if(elapsed >= reboot_at)
+		qdel(src)
+		return
+	if(elapsed >= finale_at)
+		var/remainder = elapsed - finale_at
+		var/phase = remainder < 2.2 SECONDS ? -1 : (remainder < 7.6 SECONDS ? -2 : -3)
+		if(scene_index != phase)
+			draw_finale(viewer, phase, remainder)
+		var/next = phase == -1 ? finale_at + 2.2 SECONDS : (phase == -2 ? finale_at + 7.6 SECONDS : reboot_at)
+		queue_next_frame(next - elapsed)
+		return
+
+	var/current_scene = min(FLOOR(elapsed / fragment_duration, 1) + 1, length(scenes))
+	var/fragment_at = (current_scene - 1) * fragment_duration
+	var/local_time = min(elapsed - fragment_at, fragment_duration - world.tick_lag)
+	var/list/scene = scenes[current_scene]
+	var/direction = (current_scene - 1) % 4
+	if(scene_index != current_scene)
+		draw_scene(viewer, current_scene, direction, scene, local_time)
+	update_portrait(scene, direction, current_scene + FLOOR(local_time / (5 SECONDS), 1))
+	var/next = min(fragment_at + fragment_duration, elapsed + ((5 SECONDS) - local_time % (5 SECONDS)))
+	if(card_bounds)
+		var/list/entries = scene["entries"]
+		var/cards = scene["hold"] ? 1 : min(length(entries), 7)
+		var/step_duration = fragment_duration / cards
+		var/current_card = FLOOR(local_time / step_duration, 1)
+		if(frame_index != current_card)
+			frame_index = current_card
+			var/first = FLOOR(current_card * length(entries) / cards, 1) + 1
+			var/limit = FLOOR((current_card + 1) * length(entries) / cards, 1) + 1
+			viewer.screen -= card_labels
+			elements -= card_labels
+			QDEL_LIST(card_labels)
+			show_credit_card(viewer, entries.Copy(first, limit), step_duration, scene["hold"])
+		next = min(next, fragment_at + (current_card + 1) * step_duration)
+	queue_next_frame((elapsed >= fragment_at + fragment_duration ? finale_at : next) - elapsed)
+
+/datum/cyberpunk_screen_credits/proc/reset_scene(client/viewer, index)
+	scene_index = index
+	frame_index = -1
+	viewer.screen -= elements
+	QDEL_LIST(elements)
+	portrait = null
+	card_bounds = null
+	card_labels.Cut()
+	var/list/size = getviewsize(viewer.view)
+	columns = max(1, size[1])
+	rows = max(1, size[2])
+	pixel_width = columns * ICON_SIZE_X
+	pixel_height = rows * ICON_SIZE_Y
+
+/datum/cyberpunk_screen_credits/proc/new_overlay(client/viewer)
+	var/atom/movable/screen/cyberpunk_credits_overlay/element = new()
+	elements += element
+	viewer.screen += element
+	return element
+
+/datum/cyberpunk_screen_credits/proc/add_panel(client/viewer, left, bottom, right, top, opacity = 250)
+	var/atom/movable/screen/cyberpunk_credits_overlay/panel = new_overlay(viewer)
+	panel.icon = 'icons/hud/screen_gen.dmi'
+	panel.icon_state = "flash"
+	panel.color = "#050609"
+	panel.alpha = opacity
+	panel.layer = 1
+	panel.screen_loc = "[left],[bottom] to [right],[top]"
+	return panel
+
+/datum/cyberpunk_screen_credits/proc/add_text(client/viewer, text, left, bottom, width, height)
+	var/atom/movable/screen/cyberpunk_credits_overlay/element = new_overlay(viewer)
+	element.screen_loc = "WEST,SOUTH"
+	element.maptext_x = left
+	element.maptext_y = bottom
+	element.maptext_width = max(1, width)
+	element.maptext_height = max(1, height)
+	element.maptext = text
+	return element
+
+/datum/cyberpunk_screen_credits/proc/draw_scene(client/viewer, index, direction, list/scene, elapsed)
+	reset_scene(viewer, index)
+	portrait = new_overlay(viewer)
+	portrait.layer = 2
+	portrait.add_filter("cyan_edge", 1, drop_shadow_filter(-3, 0, 1, 0, "#51e4e88f"))
+	portrait.add_filter("magenta_edge", 2, drop_shadow_filter(3, 0, 1, 0, "#e645888f"))
+	if(!scene)
+		return
+	var/half = max(1, FLOOR(columns / 2, 1))
+	var/band = max(1, CEILING(rows * 0.37, 1))
+	var/left = direction == 1 ? half + 1 : 1
+	var/right = direction == 0 ? half : columns
+	var/bottom = direction == 2 ? rows - band + 1 : 1
+	var/top = direction == 3 ? band : rows
+	add_panel(viewer, left, bottom, right, top)
+	var/text_x = (left - 1) * ICON_SIZE_X + 12
+	var/text_width = (right - left + 1) * ICON_SIZE_X - 24
+	var/title_y = top * ICON_SIZE_Y - 37
+	var/list/entries = scene["entries"]
+	var/title = MAPTEXT_PIXELLARI("<span style='color: #79f5ed; font-size: 16px'>[html_encode(scene["title"])]</span>")
+	var/atom/movable/screen/cyberpunk_credits_overlay/heading = add_text(viewer, title, text_x, title_y, text_width, 28)
+	heading.layer = 5
+	if(!length(entries))
+		return
+	var/card_y = (bottom - 1) * ICON_SIZE_Y + 8
+	if(direction >= 2 || scene["hold"])
+		card_bounds = list(text_x, card_y, text_width, max(52, title_y - card_y))
+		return
+	var/row_height = 56
+	var/text_height = length(entries) * row_height
+	var/start_y = pixel_height - 112
+	var/current_y = start_y + (-text_height - start_y) * (elapsed / fragment_duration)
+	for(var/index in 1 to length(entries))
+		var/list/entry = entries[index]
+		var/list/labels = add_credit_labels(viewer, entry, text_x, (index - 1) * row_height, text_width, FALSE)
+		for(var/atom/movable/screen/cyberpunk_credits_overlay/label as anything in labels)
+			label.transform = matrix(1, 0, 0, 0, 1, current_y)
+			animate(label, transform = matrix(1, 0, 0, 0, 1, -text_height), time = fragment_duration - elapsed)
+	var/atom/movable/screen/cyberpunk_credits_overlay/border = add_panel(viewer, left, max(1, rows - 1), right, rows)
+	border.layer = 4
+
+/datum/cyberpunk_screen_credits/proc/add_credit_labels(client/viewer, list/entry, left, bottom, width, centered)
+	var/align = centered ? "center" : "left"
+	var/name_text = MAPTEXT_PIXELLARI("<span style='color: #fff4ee; font-size: 14px'>[html_encode(entry["name"])]</span>")
+	var/list/labels = list(add_text(viewer, "<div align='[align]'>[name_text]</div>", left, bottom + 20, width, 36))
+	if(entry["role"])
+		var/role_text = MAPTEXT_PIXELLARI("<span style='color: #cdd6e8; font-size: 11px'>в роли «[html_encode(entry["role"])]»</span>")
+		labels += add_text(viewer, "<div align='[align]'>[role_text]</div>", left, bottom, width, 34)
+	return labels
+
+/datum/cyberpunk_screen_credits/proc/show_credit_card(client/viewer, list/entries, step_duration, held)
+	var/max_rows = max(1, FLOOR(card_bounds[4] / 56, 1))
+	var/column_count = CEILING(length(entries) / max_rows, 1)
+	var/width = FLOOR(card_bounds[3] / max(1, column_count), 1)
+	for(var/index in 1 to length(entries))
+		var/column = FLOOR((index - 1) / max_rows, 1)
+		var/row = (index - 1) % max_rows
+		var/left = card_bounds[1] + column * width
+		var/bottom = max(card_bounds[2], card_bounds[2] + card_bounds[4] - (row + 1) * 56)
+		card_labels += add_credit_labels(viewer, entries[index], left, bottom, width, TRUE)
+	if(held)
+		return
+	for(var/atom/movable/screen/cyberpunk_credits_overlay/label as anything in card_labels)
+		label.alpha = 0
+		animate(label, alpha = 255, time = 0.35 SECONDS)
+		animate(alpha = 255, time = max(world.tick_lag, step_duration - 0.7 SECONDS))
+		animate(alpha = 0, time = 0.35 SECONDS)
+
+/datum/cyberpunk_screen_credits/proc/update_portrait(list/scene, direction, shot)
+	var/list/cast_portraits = scene?["portraits"]
+	if(!length(cast_portraits))
+		cast_portraits = portraits
+	if(!length(cast_portraits))
+		return
+	var/icon/shot_icon = cast_portraits[1 + (shot % length(cast_portraits))]
+	last_portrait = shot_icon
+	if(portrait.icon == shot_icon)
+		return
+	var/half_width = FLOOR(columns / 2, 1) * ICON_SIZE_X
+	var/band_height = CEILING(rows * 0.37, 1) * ICON_SIZE_Y
+	var/center_x = direction == 0 ? (half_width + pixel_width) / 2 : (direction == 1 ? half_width / 2 : pixel_width / 2)
+	var/center_y = direction == 2 ? (pixel_height - band_height) / 2 : (direction == 3 ? (band_height + pixel_height) / 2 : pixel_height / 2)
+	var/width = direction < 2 ? min(half_width, pixel_width - half_width) : pixel_width
+	var/height = direction == 2 || direction == 3 ? pixel_height - band_height : pixel_height
+	place_image(portrait, shot_icon, center_x, center_y, width * 0.72, height * 0.78)
+
+/datum/cyberpunk_screen_credits/proc/place_image(atom/movable/screen/cyberpunk_credits_overlay/element, icon/picture, center_x, center_y, max_width, max_height)
+	var/width = picture.Width()
+	var/height = picture.Height()
+	var/scale = min(max_width / width, max_height / height)
+	var/offset_x = round(center_x - width / 2)
+	var/offset_y = round(center_y - height / 2)
+	var/tile_x = FLOOR(offset_x / ICON_SIZE_X, 1)
+	var/tile_y = FLOOR(offset_y / ICON_SIZE_Y, 1)
+	element.icon = picture
+	element.screen_loc = "[tile_x + 1]:[offset_x - tile_x * ICON_SIZE_X],[tile_y + 1]:[offset_y - tile_y * ICON_SIZE_Y]"
+	element.transform = matrix(scale, 0, 0, 0, scale, 0)
+
+/datum/cyberpunk_screen_credits/proc/draw_finale(client/viewer, phase, remainder)
+	if(scene_index >= 0)
+		reset_scene(viewer, -1)
+		if(last_portrait)
+			portrait = new_overlay(viewer)
+			place_image(portrait, last_portrait, pixel_width / 2, pixel_height / 2, pixel_width * 0.72, pixel_height * 0.78)
+	if(phase <= -2 && scene_index == -1)
+		scene_index = -2
+		var/atom/movable/screen/cyberpunk_credits_overlay/shade = add_panel(viewer, 1, 1, columns, rows, 0)
+		shade.layer = 6
+		animate(shade, alpha = 165, time = 0.9 SECONDS)
+		draw_matrix(viewer, remainder - 2.2 SECONDS)
+	if(phase == -3 && scene_index == -2)
+		scene_index = -3
+		var/atom/movable/screen/cyberpunk_credits_overlay/shade = add_panel(viewer, 1, 1, columns, rows, 0)
+		shade.layer = 8
+		animate(shade, alpha = 245, time = 0.75 SECONDS)
+		var/atom/movable/screen/cyberpunk_credits_overlay/logo = new_overlay(viewer)
+		logo.layer = 9
+		place_image(logo, icon('modular_bandastation/title_screen/icons/cp13_title_logo.png'), pixel_width / 2, pixel_height / 2, pixel_width * 0.68, pixel_height / 2)
+		logo.alpha = 0
+		animate(logo, alpha = 255, time = 0.75 SECONDS)
+
+/datum/cyberpunk_screen_credits/proc/draw_matrix(client/viewer, elapsed)
+	var/list/matrix_columns = cyberpunk_credits_matrix_columns()
+	var/width = max(12, FLOOR(pixel_width / length(matrix_columns), 1))
+	var/progress = CLAMP01(elapsed / (5.4 SECONDS))
+	for(var/index in 1 to length(matrix_columns))
+		var/list/column = matrix_columns[index]
+		var/list/glyphs = column["glyphs"]
+		var/height = 24 + length(glyphs) * 13
+		var/list/escaped_glyphs = list()
+		for(var/glyph in glyphs)
+			escaped_glyphs += html_encode(glyph)
+		var/matrix_text = "<div align='center' style='color: [column["color"]]; font-size: 10px; line-height: 13px'>[jointext(escaped_glyphs, "<br>")]</div>"
+		var/atom/movable/screen/cyberpunk_credits_overlay/rain = add_text(viewer, matrix_text, (index - 1) * width, 0, width, height)
+		rain.layer = 7
+		var/start_y = pixel_height * (1 - column["start"]) - height
+		var/distance = pixel_height * column["travel"]
+		rain.transform = matrix(1, 0, 0, 0, 1, start_y - distance * progress)
+		rain.alpha = progress >= 0.17 ? 255 : 0
+		animate(rain, transform = matrix(1, 0, 0, 0, 1, start_y - distance), time = max(world.tick_lag, 5.4 SECONDS - elapsed))
+		animate(rain, alpha = 255, time = 0.9 SECONDS, flags = ANIMATION_PARALLEL)
 
 /// Catastrophic antagonist victories may leave a short playable finale.
 /datum/controller/subsystem/cyberpunk_round/proc/start_cyberpunk_antag_finale(reason, delay)
@@ -3198,6 +3664,30 @@ SUBSYSTEM_DEF(cyberpunk_round)
 				cyberpunk_storyteller_deferred_package_ids -= package_id
 			return success
 	return FALSE
+
+ADMIN_VERB(cyberpunk_credits_preview, R_ADMIN, "Титры (тест)", "Открыть предпросмотр титров для себя.", "IC")
+	if(!SScyberpunk_round || !SScyberpunk_round.is_cyberpunk_daylight_map() || !SSticker.IsRoundInProgress() || SScyberpunk_round.cyberpunk_round_end_credits_started)
+		to_chat(user, span_notice("Предпросмотр доступен во время смены на Cyberpunk Test и Bright City."))
+		return
+	user.hide_cyberpunk_screen_credits()
+	user.clear_cyberpunk_credits_preview()
+	var/list/track = SScyberpunk_round.get_cyberpunk_end_credits_track()
+	var/list/snapshot = SScyberpunk_round.cyberpunk_round_last_snapshot || list()
+	var/credits_html = SScyberpunk_round.render_cyberpunk_end_credits(snapshot, track, preview = TRUE)
+	user.cyberpunk_credits_preview_open = TRUE
+	SScyberpunk_round.play_cyberpunk_end_credits(user, credits_html, track["sound"], "cyberpunk_credits_preview")
+	winset(user, "cyberpunk_credits_preview", "on-close=\".clear-cyberpunk-credits-preview\"")
+
+ADMIN_VERB(cyberpunk_screen_credits_preview, R_ADMIN, "Титры 2 (тест)", "Показать титры поверх игровой карты.", "IC")
+	if(!SScyberpunk_round || !SScyberpunk_round.is_cyberpunk_daylight_map() || !SSticker.IsRoundInProgress() || SScyberpunk_round.cyberpunk_round_end_credits_started)
+		to_chat(user, span_notice("Предпросмотр доступен во время смены на Cyberpunk Test и Bright City."))
+		return
+	user.hide_cyberpunk_screen_credits()
+	user.clear_cyberpunk_credits_preview()
+	var/list/track = SScyberpunk_round.get_cyberpunk_end_credits_track()
+	var/list/credits = SScyberpunk_round.build_cyberpunk_end_credits(use_screen_icons = TRUE)
+	user.cyberpunk_screen_credits = new
+	user.cyberpunk_screen_credits.start(user, credits["groups"], track)
 
 ADMIN_VERB(cyberpunk_round_control, R_ADMIN, "Cyberpunk Round Control", "Open the CP13 storyteller and round control panel.", ADMIN_CATEGORY_GAME)
 	if(!SScyberpunk_round || !user.mob)

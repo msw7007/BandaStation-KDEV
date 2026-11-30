@@ -1112,6 +1112,10 @@
 	update_body()
 
 /mob/living/carbon/human/cyberpunk_npc/Destroy()
+	if(SScyberpunk_round?.cyberpunk_round_started_at && !SScyberpunk_round.cyberpunk_round_end_credits_started && !mind?.key)
+		var/list/credit = SScyberpunk_round.cyberpunk_extra_credit(src)
+		if(credit)
+			SScyberpunk_round.cyberpunk_round_departed_extras += list(credit)
 	QDEL_NULL(cyberpunk_city_meal_account)
 	return ..()
 
@@ -3921,7 +3925,7 @@
 			unbuckle_all_mobs(force = TRUE)
 	refresh_gravity()
 	. = ..()
-	if(. && client)
+	if(. && client && !is_projected_into_cyberspace())
 		reset_perspective()
 
 

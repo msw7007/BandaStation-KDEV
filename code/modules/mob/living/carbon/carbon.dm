@@ -585,6 +585,13 @@
 	if(!client)
 		return
 
+	if(istype(client.eye, /mob/eye/cyberspace_avatar))
+		clear_fullscreen("crit", 0)
+		clear_fullscreen("critvision", 0)
+		clear_fullscreen("oxy", 0)
+		clear_fullscreen("brute", 0)
+		return
+
 	if(health <= crit_threshold && !HAS_TRAIT(src, TRAIT_NOCRITOVERLAY))
 		var/severity = 0
 		switch(health)

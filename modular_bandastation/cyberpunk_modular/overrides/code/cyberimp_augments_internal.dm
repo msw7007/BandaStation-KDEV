@@ -169,6 +169,7 @@
 	refresh_ice_model()
 
 /obj/item/organ/cyberimp/brain/neural_interface/Destroy()
+	GLOB.cyberspace_neural_interfaces -= src
 	QDEL_NULL(citylink_modlink)
 	QDEL_NULL(neural_ice)
 	veil_reward_keys = null
@@ -199,8 +200,10 @@
 	receiver.corp_align = corp_manufacturer == "independent" ? null : corp_manufacturer
 	refresh_ice_model()
 	RegisterSignal(receiver, COMSIG_ATOM_EXAMINE, PROC_REF(citylink_examine))
+	GLOB.cyberspace_neural_interfaces |= src
 
 /obj/item/organ/cyberimp/brain/neural_interface/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
+	GLOB.cyberspace_neural_interfaces -= src
 	citylink_modlink?.end_call()
 	organ_owner?.mind?.end_citylink_ringing()
 	. = ..()

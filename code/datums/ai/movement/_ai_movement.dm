@@ -58,6 +58,10 @@
 
 	return TRUE
 
+/// Prepare movement data before the read-only allowed_to_move() check.
+/datum/ai_movement/proc/prepare_move(datum/move_loop/source)
+	return
+
 ///Anything to do before moving; any checks if the pawn should be able to move should be placed in allowed_to_move() and called by this proc
 /datum/ai_movement/proc/pre_move(datum/move_loop/source)
 	SIGNAL_HANDLER
@@ -72,6 +76,7 @@
 		return MOVELOOP_SKIP_STEP
 
 	source.delay = controller.movement_delay
+	prepare_move(source)
 
 	if(allowed_to_move(source))
 		return NONE

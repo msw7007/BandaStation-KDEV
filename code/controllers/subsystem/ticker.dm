@@ -825,10 +825,8 @@ SUBSYSTEM_DEF(ticker)
 		return
 
 	if(SScyberpunk_round?.cyberpunk_round_started_at)
-		delay = max(delay, SScyberpunk_round.cyberpunk_round_end_credits_duration)
-		if(!round_end_sound)
-			round_end_sound = choose_round_end_song()
-		SScyberpunk_round.start_cyberpunk_end_credits(delay, round_end_sound)
+		var/credits_duration = SScyberpunk_round.start_cyberpunk_end_credits()
+		delay = SScyberpunk_round.get_cyberpunk_credits_reboot_delay(credits_duration)
 
 	to_chat(world, span_boldannounce("Перезагрузка мира через [DisplayTimeText(delay)]. [reason]"))
 

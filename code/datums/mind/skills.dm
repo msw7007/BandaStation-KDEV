@@ -5,6 +5,8 @@
 /// Detached copy for applying the normal skill and attribute rules before changing the live mind.
 /datum/mind/cyberpunk_allocation_preview/New(datum/mind/source)
 	init_character_attributes()
+	if(!source)
+		return
 	for(var/attribute_id in ATTRIBUTE_ALL)
 		set_attribute_value(attribute_id, source.get_attribute_base_value(attribute_id))
 	character_skill_levels = source.character_skill_levels.Copy()

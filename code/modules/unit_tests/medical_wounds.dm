@@ -89,3 +89,26 @@
 				threshold_penalty = actual_wound.threshold_penalty
 		i++
 		victim.fully_heal(ADMIN_HEAL_ALL) // should clear all wounds between types
+
+/datum/unit_test/cyberpunk_scanner_wound_treatment/Run()
+	var/mob/living/carbon/human/consistent/patient = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/obj/item/bodypart/arm = patient.get_bodypart(BODY_ZONE_R_ARM)
+	var/datum/wound/pierce/bleed/moderate/wound = allocate(__IMPLIED_TYPE__)
+	wound.apply_wound(arm, silent = TRUE)
+	TEST_ASSERT(wound in arm.wounds, "The patient must have a wound to scan.")
+
+	var/obj/item/healthanalyzer/basic_scanner = allocate(__IMPLIED_TYPE__)
+	var/list/basic_zone = basic_scanner.scan_bodypart(arm, FALSE, TRUE)
+	var/list/basic_wound = basic_zone["wounds"][1]
+	TEST_ASSERT_EQUAL(basic_wound["name"], wound.name, "A basic wound scan must identify the wound.")
+	TEST_ASSERT_NULL(basic_wound["treatment"], "A basic wound scan must not send treatment advice.")
+
+	var/obj/item/healthanalyzer/advanced/advanced_scanner = allocate(__IMPLIED_TYPE__)
+	var/list/advanced_zone = advanced_scanner.scan_bodypart(arm, TRUE, TRUE)
+	var/list/advanced_wound = advanced_zone["wounds"][1]
+	TEST_ASSERT_EQUAL(advanced_wound["treatment"], wound.treat_text_short, "An advanced wound scan must provide treatment advice.")
+
+	var/treatment = html_encode(wound.treat_text)
+	TEST_ASSERT(!findtext(healthscan(null, patient, tochat = FALSE), treatment), "A basic text report must not disclose treatment.")
+	TEST_ASSERT(findtext(healthscan(null, patient, advanced = TRUE, tochat = FALSE), treatment), "An advanced text report must disclose treatment.")
+	TEST_ASSERT(findtext(healthscan(null, patient, scan_depth = 2, tochat = FALSE), treatment), "A bioscan report must disclose treatment.")

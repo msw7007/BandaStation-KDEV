@@ -162,7 +162,9 @@
 	// The cyberpunk role tree is now the only player-facing roundstart job set.
 	// Keep legacy TG jobs as data/outfit providers, but remove them from normal
 	// assignment until the upstream job tree is fully deleted.
-	if((job_flags & JOB_NEW_PLAYER_JOINABLE) && !istype(src, /datum/job/cyberpunk))
+	if(istype(src, /datum/job/cyberpunk))
+		job_flags &= ~JOB_CAN_BE_INTERN
+	else if(job_flags & JOB_NEW_PLAYER_JOINABLE)
 		job_flags &= ~(JOB_NEW_PLAYER_JOINABLE|JOB_REOPEN_ON_ROUNDSTART_LOSS|JOB_CAN_BE_INTERN)
 		spawn_positions = 0
 		total_positions = 0
@@ -203,10 +205,9 @@
 		for(var/i in roundstart_experience)
 			spawned_human.mind.adjust_experience(i, roundstart_experience[i], TRUE)
 
+	player_client?.prefs?.apply_character_role_setup_to_human(spawned_human, src)
 	if(player_client)
 		spawned_human.apply_cyberpunk_fortitude_starting_organs()
-
-	player_client?.prefs?.apply_character_role_setup_to_human(spawned_human, src)
 	var/list/configured_quirks = player_client?.prefs?.all_quirks
 	var/card_only = ("No Neural Interface" in configured_quirks)
 	if(card_only)
@@ -299,8 +300,6 @@
 			return list("City decisions", "Emergency funding", "Corporate negotiations", "Police direction")
 		if("officer")
 			return list("Patrol", "Illegal activity suppression", "Witness protection", "Government security")
-		if("intern")
-			return list("Learn corporate routines", "Request access from employees", "Low-risk assignments")
 		if("agent")
 			return list("Corporate security", "Sabotage", "Kidnapping", "Cargo interception")
 		if("specialist-ripper")
@@ -366,6 +365,35 @@
 	if(bonus_credits > 0)
 		var/datum/bank_account/account = spawned.get_bank_account()
 		account?.adjust_money(bonus_credits, "Role starting bonus: [title]")
+
+/datum/job/proc/get_cyberpunk_newcomer_title()
+	if(!cyberpunk_standalone_role)
+		return null
+	switch(get_cyberpunk_role_class())
+		if("officer")
+			return "Офицер-Стажер"
+		if("mercenary")
+			return "Новенький наемник"
+		if("council")
+			return null
+		if("government")
+			return "Новенький сотрудник правительства"
+
+	var/corporation_name
+	switch(get_cyberpunk_corporation_id())
+		if("benn")
+			corporation_name = "Бэнь"
+		if("ryaznov")
+			corporation_name = "Рязнов"
+		if("starlight")
+			corporation_name = "Старлайт"
+	if(!corporation_name)
+		return "Новенький Житель"
+	if(findtext(config_tag, "_AGENT"))
+		return "Агент-Стажер [corporation_name]"
+	if(get_cyberpunk_role_class() == "representative")
+		return "Представитель-Стажер [corporation_name]"
+	return "Специалист-Стажер [corporation_name]"
 
 /datum/job/proc/cyberpunk_serialize_role_data()
 	return list(
@@ -495,46 +523,6 @@
 	cyberpunk_role_group = "corporate"
 	cyberpunk_bonus_credits = 80
 	supervisors = "corporate chain of command"
-
-/datum/job/cyberpunk/corporate/intern
-	title = "Corporate Intern"
-	description = "Entry corporate role with basic site access. Learn the chain and request working access from staff."
-	config_tag = "CYBERPUNK_CORPORATE_INTERN"
-	total_positions = 9
-	spawn_positions = 9
-	job_flags = NONE
-	cyberpunk_role_class = "intern"
-	cyberpunk_role_tasks = list("Learn corporate routines", "Request keys from employees", "Take low-risk work")
-
-/datum/job/cyberpunk/corporate/benn_intern
-	title = "Benn Intern"
-	description = "Benn entry role: biotech errands, clinic support, implant paperwork, and supervised corporate work."
-	config_tag = "CYBERPUNK_BENN_INTERN"
-	job_flags = STATION_JOB_FLAGS
-	department_for_prefs = /datum/job_department/medical
-	departments_list = list(/datum/job_department/medical)
-	cyberpunk_corporation_id = "benn"
-	cyberpunk_role_accesses = list("corp:benn:basic")
-
-/datum/job/cyberpunk/corporate/ryaznov_intern
-	title = "Ryaznov Intern"
-	description = "Ryaznov entry role: workshop support, construction errands, component hauling, and supervised repair work."
-	config_tag = "CYBERPUNK_RYAZNOV_INTERN"
-	job_flags = STATION_JOB_FLAGS
-	department_for_prefs = /datum/job_department/engineering
-	departments_list = list(/datum/job_department/engineering)
-	cyberpunk_corporation_id = "ryaznov"
-	cyberpunk_role_accesses = list("corp:ryaznov:basic")
-
-/datum/job/cyberpunk/corporate/starlight_intern
-	title = "Starlight Intern"
-	description = "Starlight entry role: cargo paperwork, delivery support, garage errands, and supervised logistics work."
-	config_tag = "CYBERPUNK_STARLIGHT_INTERN"
-	job_flags = STATION_JOB_FLAGS
-	department_for_prefs = /datum/job_department/cargo
-	departments_list = list(/datum/job_department/cargo)
-	cyberpunk_corporation_id = "starlight"
-	cyberpunk_role_accesses = list("corp:starlight:basic")
 
 /datum/job/cyberpunk/corporate/agent
 	title = "Corporate Agent"

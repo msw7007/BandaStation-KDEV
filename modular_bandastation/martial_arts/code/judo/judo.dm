@@ -156,7 +156,7 @@
 	playsound(get_turf(defender), 'sound/items/weapons/taser.ogg', 55, TRUE)
 	defender.SpinAnimation(10, 1)
 	do_sparks(5, FALSE, defender)
-	attacker.say("ЗОЛОТОЙ РАЗРЯД!")
+	INVOKE_ASYNC(attacker, TYPE_PROC_REF(/atom/movable, say), message = "ЗОЛОТОЙ РАЗРЯД!", filterproof = TRUE)
 	playsound(get_turf(attacker), 'modular_bandastation/martial_arts/sound/goldenblast.ogg', 60, TRUE)
 	defender.apply_damage(120, STAMINA)
 	defender.Knockdown(30 SECONDS)

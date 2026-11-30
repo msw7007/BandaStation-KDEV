@@ -475,6 +475,8 @@
 /obj/effect/cyberspace_imprint_shell
 	name = "neural imprint"
 	desc = "A green neural-interface trace. It can be attacked as a personal ICE target."
+	icon = 'icons/obj/lighting.dmi'
+	icon_state = "orb"
 	anchored = TRUE
 	density = FALSE
 	layer = ABOVE_MOB_LAYER
@@ -483,23 +485,15 @@
 	color = "#4cff6b"
 	mouse_opacity = MOUSE_OPACITY_ICON
 	var/datum/weakref/body_ref
-	var/datum/cyberspace_node/node
 
-/obj/effect/cyberspace_imprint_shell/Initialize(mapload, mob/living/target_body, datum/cyberspace_node/source_node)
+/obj/effect/cyberspace_imprint_shell/Initialize(mapload, mob/living/target_body)
 	. = ..()
-	node = source_node
 	if(target_body)
 		body_ref = WEAKREF(target_body)
-		appearance = cyberspace_body_appearance(target_body)
-		layer = ABOVE_MOB_LAYER
-		plane = GAME_PLANE
-		alpha = CYBERSPACE_IMPRINT_ALPHA
-		color = "#4cff6b"
 		name = "[target_body.real_name || target_body.name]'s neural imprint"
 
 /obj/effect/cyberspace_imprint_shell/Destroy(force)
 	body_ref = null
-	node = null
 	return ..()
 
 /obj/effect/cyberspace_imprint_shell/Click(location, control, params)
@@ -542,23 +536,13 @@
 	return disrupt_target_implant(body, target_body)
 
 /obj/effect/cyberspace_imprint_shell/proc/start_sensory_tap(mob/living/body, mob/living/target_body)
-	if(!body.client || !target_body)
+	var/datum/cyberspace_session/session = body.cyberspace_session
+	if(!body.client || !session?.active || !target_body)
 		return FALSE
 	body.reset_perspective(target_body)
 	body.update_sight()
 	to_chat(body, span_notice("You tap [target_body]'s neural imprint and ride their senses for [DisplayTimeText(CYBERSPACE_IMPRINT_SENSOR_TAP_DURATION)]."))
-	addtimer(CALLBACK(src, PROC_REF(end_sensory_tap), WEAKREF(body)), CYBERSPACE_IMPRINT_SENSOR_TAP_DURATION)
-	return TRUE
-
-/obj/effect/cyberspace_imprint_shell/proc/end_sensory_tap(datum/weakref/body_ref)
-	var/mob/living/body = body_ref?.resolve()
-	if(!body)
-		return FALSE
-	if(body.cyberspace_session?.avatar)
-		body.reset_perspective(body.cyberspace_session.avatar)
-	else
-		body.reset_perspective(null)
-	body.update_sight()
+	addtimer(CALLBACK(session, TYPE_PROC_REF(/datum/cyberspace_session, end_sensory_tap), WEAKREF(target_body)), CYBERSPACE_IMPRINT_SENSOR_TAP_DURATION)
 	return TRUE
 
 /obj/effect/cyberspace_imprint_shell/proc/disrupt_target_implant(mob/living/body, mob/living/target_body)

@@ -430,7 +430,6 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	return ..()
 
 /atom/movable/screen/map_view/char_preview/display_on_ui_visible(datum/tgui_window/window, client/show_to)
-	SIGNAL_HANDLER
 	var/datum/tgui/ui = window.locked_by
 	if(QDELETED(ui) || ui.closing || ui.src_object != preferences || preferences?.parent != show_to || preferences?.character_preview_view != src)
 		UnregisterSignal(window, COMSIG_TGUI_WINDOW_VISIBLE)

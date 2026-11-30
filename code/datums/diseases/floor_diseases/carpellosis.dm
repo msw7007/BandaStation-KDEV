@@ -42,14 +42,14 @@
 				affected_mob.visible_message("gnashes.", visible_message_flags = EMOTE_MESSAGE)
 		if(4)
 			if(SPT_PROB(1, seconds_per_tick) && affected_mob.stat == CONSCIOUS)
-				gnash_someone()
+				INVOKE_ASYNC(src, PROC_REF(gnash_someone))
 			else if(SPT_PROB(1, seconds_per_tick) && affected_mob.stat == CONSCIOUS)
 				affected_mob.visible_message("gnashes.", visible_message_flags = EMOTE_MESSAGE)
 		if(5)
 			max_stage_reached = TRUE
 			grant_ability()
 			if(SPT_PROB(2, seconds_per_tick) && affected_mob.stat == CONSCIOUS)
-				gnash_someone()
+				INVOKE_ASYNC(src, PROC_REF(gnash_someone))
 			else if(SPT_PROB(2, seconds_per_tick) && affected_mob.stat == CONSCIOUS)
 				affected_mob.visible_message("gnashes.", visible_message_flags = EMOTE_MESSAGE)
 
@@ -81,18 +81,24 @@
 			return human
 
 /datum/disease/carpellosis/proc/gnash_someone()
-	var/mob/living/carbon/human/target = find_nearby_human()
-	if(isnull(target) || !affected_mob.get_bodypart(BODY_ZONE_HEAD)) // Need mouth to gnash
-		to_chat(affected_mob, span_warning("You want to gnash at someone..."))
+	var/mob/living/carbon/human/host = affected_mob
+	if(QDELETED(host) || host.stat != CONSCIOUS)
 		return
-	to_chat(affected_mob, span_warning("[target.name] makes you angry for some reason..."))
-	if(ability_granted && !affected_mob.Adjacent(target))
+	var/mob/living/carbon/human/target = find_nearby_human()
+	if(isnull(target) || !host.get_bodypart(BODY_ZONE_HEAD)) // Need mouth to gnash
+		to_chat(host, span_warning("You want to gnash at someone..."))
+		return
+	to_chat(host, span_warning("[target.name] makes you angry for some reason..."))
+	if(ability_granted && !host.Adjacent(target))
 		rift_ability.Trigger(target = target)
-	affected_mob.face_atom(target)
-	if(affected_mob.Adjacent(target))
-		affected_mob.set_combat_mode(TRUE)
-		target.attack_paw(affected_mob)
+	if(QDELETED(src) || QDELETED(host) || QDELETED(target) || host.stat != CONSCIOUS || target.stat == DEAD)
+		return
+	host.face_atom(target)
+	if(host.Adjacent(target))
+		host.set_combat_mode(TRUE)
+		if(host.combat_mode)
+			target.attack_paw(host)
 	else
-		affected_mob.visible_message("gnashes at [target.name].", visible_message_flags = EMOTE_MESSAGE)
+		host.visible_message("gnashes at [target.name].", visible_message_flags = EMOTE_MESSAGE)
 
 #undef GNASHING_RANGE

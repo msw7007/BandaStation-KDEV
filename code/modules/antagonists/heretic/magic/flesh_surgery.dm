@@ -29,11 +29,14 @@
 	var/obj/item/organ/held_organ
 	/// Can we implant cybernetic organs?
 	var/allow_cyber_organs = FALSE
+	/// The hand that owns the current prompt or timed surgery.
+	var/obj/item/melee/touch_attack/flesh_surgery/pending_surgery_hand
 
 /datum/action/cooldown/spell/touch/flesh_surgery/is_valid_target(atom/cast_on)
 	return isliving(cast_on) || isorgan(cast_on)
 
 /datum/action/cooldown/spell/touch/flesh_surgery/remove_hand(mob/living/hand_owner, reset_cooldown_after)
+	pending_surgery_hand = null
 	var/obj/item/organ/the_organ = held_organ
 	if(the_organ)
 		unregister_held_organ(the_organ)
@@ -41,7 +44,29 @@
 
 	return ..()
 
-/datum/action/cooldown/spell/touch/flesh_surgery/cast_on_hand_hit(obj/item/melee/touch_attack/flesh_surgery/hand, atom/victim, mob/living/carbon/caster)
+/datum/action/cooldown/spell/touch/flesh_surgery/queue_hand_cast(obj/item/melee/touch_attack/flesh_surgery/hand, atom/victim, mob/living/carbon/caster, secondary = FALSE)
+	if(!pending_surgery_hand)
+		pending_surgery_hand = hand
+		INVOKE_ASYNC(src, PROC_REF(resolve_surgery_hand_cast), hand, victim, caster, secondary)
+	return TRUE
+
+/datum/action/cooldown/spell/touch/flesh_surgery/proc/resolve_surgery_hand_cast(obj/item/melee/touch_attack/flesh_surgery/hand, atom/victim, mob/living/carbon/caster, secondary)
+	if(can_continue_surgery(hand, victim, caster))
+		switch(secondary ? cast_surgery_secondary(hand, victim, caster) : SECONDARY_ATTACK_CALL_NORMAL)
+			if(SECONDARY_ATTACK_CONTINUE_CHAIN)
+				if(can_continue_surgery(hand, victim, caster))
+					finish_hand_hit(hand, victim, caster, secondary = TRUE)
+			if(SECONDARY_ATTACK_CALL_NORMAL)
+				if(is_hand_hit_blocked(hand, victim, caster) || cast_surgery_primary(hand, victim, caster))
+					if(can_continue_surgery(hand, victim, caster))
+						finish_hand_hit(hand, victim, caster)
+	if(pending_surgery_hand == hand)
+		pending_surgery_hand = null
+
+/datum/action/cooldown/spell/touch/flesh_surgery/proc/can_continue_surgery(obj/item/melee/touch_attack/flesh_surgery/hand, atom/victim, mob/living/carbon/caster)
+	return !QDELETED(src) && !QDELETED(hand) && !QDELETED(victim) && !QDELETED(caster) && hand == attached_hand && (hand in caster.held_items) && caster.Adjacent(victim)
+
+/datum/action/cooldown/spell/touch/flesh_surgery/proc/cast_surgery_primary(obj/item/melee/touch_attack/flesh_surgery/hand, atom/victim, mob/living/carbon/caster)
 	if(isorgan(victim))
 		grab_organ(hand, victim, caster)
 		return FALSE
@@ -53,7 +78,7 @@
 
 	return FALSE
 
-/datum/action/cooldown/spell/touch/flesh_surgery/cast_on_secondary_hand_hit(obj/item/melee/touch_attack/flesh_surgery/hand, atom/victim, mob/living/carbon/caster)
+/datum/action/cooldown/spell/touch/flesh_surgery/proc/cast_surgery_secondary(obj/item/melee/touch_attack/flesh_surgery/hand, atom/victim, mob/living/carbon/caster)
 	if(isorgan(victim))
 		return heal_organ(hand, victim, caster)
 
@@ -315,7 +340,7 @@
 			"Вы уверены что хотите заменить ваш [organ_victim_already_has.name] непригодным [inserted_organ.name]?",
 			"Вы точно уверены?",
 			list("Да", "Нет"))
-		if(!are_you_sure)
+		if(are_you_sure != "Да")
 			return FALSE
 
 	if(!insertion_checks(inserted_organ, hand, victim, caster))
@@ -367,21 +392,21 @@
 
 /// Extra checks ran while we're extracting an organ to make sure we can continue to do.
 /datum/action/cooldown/spell/touch/flesh_surgery/proc/extraction_checks(obj/item/organ/picked_organ, obj/item/melee/touch_attack/flesh_surgery/hand, mob/living/carbon/victim, mob/living/carbon/caster)
-	if(QDELETED(src) || QDELETED(hand) || QDELETED(picked_organ) || QDELETED(victim) || held_organ || !IsAvailable())
+	if(!can_continue_surgery(hand, victim, caster) || QDELETED(picked_organ) || picked_organ.owner != victim || held_organ || !IsAvailable())
 		return FALSE
 
 	return TRUE
 
 /// Extra checks ran while we're healing something (organ, mob).
 /datum/action/cooldown/spell/touch/flesh_surgery/proc/heal_checks(obj/item/melee/touch_attack/flesh_surgery/hand, atom/healing, mob/living/carbon/caster)
-	if(QDELETED(src) || QDELETED(hand) || QDELETED(healing) || held_organ || !IsAvailable())
+	if(!can_continue_surgery(hand, healing, caster) || held_organ || !IsAvailable())
 		return FALSE
 
 	return TRUE
 
 /// Extra checks ran while we're inserting an organ.
 /datum/action/cooldown/spell/touch/flesh_surgery/proc/insertion_checks(obj/item/organ/inserted_organ, obj/item/melee/touch_attack/flesh_surgery/hand, mob/living/carbon/victim, mob/living/carbon/caster)
-	if(QDELETED(src) || QDELETED(hand) || QDELETED(victim) || QDELETED(inserted_organ) || (held_organ != inserted_organ) || !IsAvailable())
+	if(!can_continue_surgery(hand, victim, caster) || QDELETED(inserted_organ) || (held_organ != inserted_organ) || !IsAvailable())
 		return FALSE
 	var/obj/item/organ/organ_victim_already_has = victim.get_organ_slot(inserted_organ.slot)
 	if(organ_victim_already_has?.organ_flags & ORGAN_VITAL|ORGAN_UNREMOVABLE)

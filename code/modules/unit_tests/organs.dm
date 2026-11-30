@@ -131,6 +131,19 @@
 	TEST_ASSERT_NULL(organ.implant_emp_reboot_timer, "Electricity must cancel the organ reboot timer.")
 	TEST_ASSERT_NULL(implant.implant_emp_reboot_timer, "Electricity must cancel the legacy reboot timer.")
 
+/datum/unit_test/cyberpunk_health_report_missing_organs/Run()
+	var/mob/living/carbon/human/consistent/patient = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/obj/item/organ/heart/heart = patient.get_organ_slot(ORGAN_SLOT_HEART)
+	TEST_ASSERT(heart, "The patient must start with a heart.")
+	heart.Remove(patient)
+	var/advanced_report = healthscan(null, patient, advanced = TRUE, tochat = FALSE)
+	TEST_ASSERT(findtext(advanced_report, "Heart: missing."), "An advanced report must flag a missing heart.")
+	var/basic_report = healthscan(null, patient, tochat = FALSE)
+	TEST_ASSERT(!findtext(basic_report, "Heart: missing."), "A basic report must respect the configured scan depth.")
+	TEST_ASSERT(heart.Insert(patient), "The heart must be insertable again.")
+	advanced_report = healthscan(null, patient, advanced = TRUE, tochat = FALSE)
+	TEST_ASSERT(!findtext(advanced_report, "Heart: missing."), "A fresh report must recognize a restored heart.")
+
 /// Tests organ damage cap.
 /// Organ damage should never bypass the cap.
 /// Every internal organ is tested.

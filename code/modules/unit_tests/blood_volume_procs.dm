@@ -237,9 +237,11 @@
 	dog.adjust_brute_loss(1)
 	TEST_ASSERT(dog_controller.cyberpunk_can_suspend_body(), "An injured basic NPC must support compact medicine.")
 	dog.bodytemperature = 600
+	var/health_before_heat = dog.health
 	RegisterSignal(dog, COMSIG_LIVING_LIFE, PROC_REF(on_full_life))
 	var/processed = dog_controller.cyberpunk_phantom_medical_step(dog, SSMOBS_DT)
 	UnregisterSignal(dog, COMSIG_LIVING_LIFE)
 	TEST_ASSERT(processed, "Basic NPC physiology processing failed.")
-	TEST_ASSERT(dog.get_fire_loss() > 0, "Compact medicine skipped the basic NPC's native temperature damage.")
+	// Basic mobs apply burn damage to their single health pool.
+	TEST_ASSERT(dog.health < health_before_heat, "Compact medicine skipped the basic NPC's native temperature damage.")
 	TEST_ASSERT(!received_life_signal, "Phantom temperature must not dispatch the general life signal.")

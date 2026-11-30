@@ -13,6 +13,7 @@ type SkillTreeProps = {
   runtimeSkills?: Record<string, CharacterSetupRuntimeSkill>;
   attributes?: Record<string, CharacterSetupAttribute>;
   attributeId?: string;
+  attributeEditLocation?: string;
   className?: string;
   compact?: boolean;
   onAdjustPerk?: (skillId: string, perkIndex: number, delta: number) => void;
@@ -41,6 +42,7 @@ function getRuntimePerk(
 export function SkillTree(props: SkillTreeProps) {
   const {
     attributeId,
+    attributeEditLocation = 'в «Биометрии»',
     attributes,
     className,
     compact,
@@ -55,11 +57,7 @@ export function SkillTree(props: SkillTreeProps) {
 
   return (
     <div
-      className={[
-        'SkillTree',
-        compact ? 'compact' : '',
-        className || '',
-      ]
+      className={['SkillTree', compact ? 'compact' : '', className || '']
         .filter(Boolean)
         .join(' ')}
     >
@@ -69,7 +67,7 @@ export function SkillTree(props: SkillTreeProps) {
         const attributeLimit = runtime?.reached_attribute_limit;
         const attributeLimitReason =
           attributeLimit != null && attributeName
-            ? `Достигнут лимит характеристики «${attributeName}» (${attributeLimit}). Чтобы вложить больше очков, поднимите её в «Биометрии».`
+            ? `Достигнут лимит характеристики «${attributeName}» (${attributeLimit}). Чтобы вложить больше очков, поднимите её ${attributeEditLocation}.`
             : undefined;
         const disabledReason = attributeLimitReason || runtime?.disabled_reason;
         const isWeaponSkill = skill.kind === 'weapon';
@@ -97,7 +95,11 @@ export function SkillTree(props: SkillTreeProps) {
               .join('\n')
           : disabledReason;
         return (
-          <div key={skill.id} className="SkillTree__branch" title={branchTooltip}>
+          <div
+            key={skill.id}
+            className="SkillTree__branch"
+            title={branchTooltip}
+          >
             <header>
               <b>{skill.name}</b>
               {!isWeaponSkill && (
@@ -119,7 +121,8 @@ export function SkillTree(props: SkillTreeProps) {
                 {skill.perks.map((perk) => {
                   const runtimePerk = getRuntimePerk(runtime, perk.index);
                   const rank = runtimePerk.rank;
-                  const locked = !runtimePerk.can_increase && !runtimePerk.can_decrease;
+                  const locked =
+                    !runtimePerk.can_increase && !runtimePerk.can_decrease;
                   const disabled = !runtime?.editable || !onAdjustPerk;
                   return (
                     <PerkNode

@@ -89,7 +89,7 @@
 	if(mapload)
 		return INITIALIZE_HINT_LATELOAD
 
-/obj/machinery/computer/business_terminal/mapped/LateInitialize()
+/obj/machinery/computer/business_terminal/mapped/post_machine_initialize()
 	. = ..()
 	var/area/premises = get_area(src)
 	if(!mapped_business_name || !cyberpunk_is_business_area(premises) || business_id)

@@ -1295,7 +1295,7 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		var/mob/living/carbon/human/cyberpunk_npc/body = occupant.resolve()
 		if(!body || body.stat == DEAD || body.cyberpunk_activity_point != src)
 			occupants -= occupant
-	return length(occupants) < capacity || WEAKREF(npc) in occupants
+	return length(occupants) < capacity || (WEAKREF(npc) in occupants)
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/find_cyberpunk_city_point(purpose, atom/nearby, mob/living/carbon/human/cyberpunk_npc/npc, role_key)
 	var/turf/origin = get_turf(nearby)
@@ -1373,6 +1373,9 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 				npc.cyberpunk_vendor_home_turf = get_turf(npc.cyberpunk_home_point)
 		var/break_start = istype(vendor) ? 780 : 720
 		var/desired_activity = (minute < 360 || minute >= 1320) ? "home" : ((minute >= break_start && minute < break_start + 60) ? "rest" : "work")
+		if(istype(vendor) && vendor.cyb_continue_scheduled_sleep(desired_activity))
+			vendor.cyberpunk_perform_city_activity("home", current_day)
+			continue
 		if(npc.stat != CONSCIOUS || npc.pulledby || npc.buckled || HAS_TRAIT(npc, TRAIT_RESTRAINED) || (!isturf(npc.loc) && controller.blackboard[BB_CP_PHANTOM_STATE] == CP_AI_PHANTOM_INACTIVE) || controller.blackboard_key_exists(BB_CP_THREAT_TARGET))
 			if(controller.blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_CITY_SCHEDULE)
 				controller.cyberpunk_clear_city_task()
@@ -1448,6 +1451,38 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 			visible_message(span_notice("[src] проверяет [work_surface]."))
 	else if(cyberpunk_last_lunch_day != day && cyberpunk_buy_city_lunch())
 		cyberpunk_last_lunch_day = day
+
+/mob/living/carbon/human/cyberpunk_npc/vendor/proc/cyb_holds_scheduled_position()
+	if(!isturf(loc) || !cyberpunk_uses_city_schedule() || cyberpunk_has_active_threat())
+		return FALSE
+	if(cyberpunk_schedule_activity == "work")
+		return loc == cyberpunk_vendor_stall_turf
+	return cyberpunk_schedule_activity == "home" && loc == get_turf(cyberpunk_home_point)
+
+/mob/living/carbon/human/cyberpunk_npc/vendor/cyberpunk_perform_city_activity(activity, day)
+	. = ..()
+	if(activity != "home" || stat != CONSCIOUS || on_fire || buckled || ai_controller.blackboard[BB_CP_PHANTOM_STATE] != CP_AI_PHANTOM_INACTIVE)
+		return
+	var/obj/structure/bed/bed = locate(/obj/structure/bed) in loc
+	if(!bed || length(bed.buckled_mobs) || !bed.buckle_mob(src))
+		return
+	if(!Sleeping(10 SECONDS))
+		bed.unbuckle_mob(src, force = TRUE)
+		return
+	cyb_scheduled_bed = WEAKREF(bed)
+
+/mob/living/carbon/human/cyberpunk_npc/vendor/proc/cyb_continue_scheduled_sleep(activity)
+	if(!cyb_scheduled_bed)
+		return FALSE
+	var/obj/structure/bed/bed = cyb_scheduled_bed.resolve()
+	if(bed && buckled == bed && activity == "home" && loc == get_turf(cyberpunk_home_point) && !on_fire && !pulledby && !HAS_TRAIT(src, TRAIT_RESTRAINED) && !cyberpunk_has_active_threat() && (stat == CONSCIOUS || IsSleeping()))
+		if(AmountSleeping() < 5 SECONDS)
+			Sleeping(10 SECONDS)
+		return TRUE
+	cyb_scheduled_bed = null
+	if(bed && buckled == bed)
+		bed.unbuckle_mob(src, force = TRUE)
+	return FALSE
 
 /mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_buy_city_lunch()
 	var/turf/location = get_turf(src)
@@ -1572,6 +1607,8 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		cuffs.attempt_to_cuff(suspect, officer)
 
 /mob/living/carbon/human/cyberpunk_npc/vendor
+	/// The bed used by this NPC's schedule. Other buckling or sleep remains outside the schedule.
+	var/datum/weakref/cyb_scheduled_bed
 	var/datum/cyberpunk_vendor_case/cyberpunk_vendor_case
 	var/list/cyberpunk_transport_containers
 	var/cyb_absent_since = 0

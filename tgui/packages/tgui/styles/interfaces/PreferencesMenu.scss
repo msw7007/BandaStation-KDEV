@@ -2190,6 +2190,24 @@ $department_map: (
       text-align: center;
     }
   }
+
+  &__select {
+    align-self: stretch;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      color: var(--cy-cyan);
+    }
+  }
 }
 
 .CyberSlider {
@@ -2788,10 +2806,18 @@ $department_map: (
   }
 
   &__actions .Button {
-    width: 1.65rem;
-    min-width: 1.65rem;
     height: 1.45rem;
+    margin-right: 0;
+  }
+
+  &__actions .RoleCard__points {
+    min-width: 4.5rem;
+  }
+
+  &__actions .RoleCard__newcomer {
+    min-width: 1.65rem;
     padding: 0;
+    text-align: center;
   }
 
   &.selected {
@@ -2881,8 +2907,10 @@ $department_map: (
 
 .CharacterSetup__roleSetup {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.65rem;
   min-height: 0;
+  min-width: 0;
   margin-top: 0.55rem;
   padding-top: 0.55rem;
   border-top: 1px solid var(--cy-border);
@@ -2913,8 +2941,8 @@ $department_map: (
 }
 
 .CharacterSetup__roleTitle {
-  display: grid;
-  grid-template-columns: minmax(12rem, 1fr) max-content;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.4rem;
   align-items: end;
 }
@@ -2927,11 +2955,13 @@ $department_map: (
 }
 
 .CharacterSetup__roleTitle .CyberField {
+  flex: 1 1 11rem;
   min-width: 0;
 }
 
 .CharacterSetup__roleTitleActions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.35rem;
   align-items: end;
 }
@@ -2941,36 +2971,20 @@ $department_map: (
   height: 1.75rem;
 }
 
-.CharacterSetup__roleAttributeGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+.CharacterSetup__rolePresetActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0.35rem;
 }
 
-.CharacterSetup__roleAttributeBonus {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.55rem;
-  min-height: 3rem;
-  padding: 0.45rem 0.55rem;
-  border: 1px solid rgba(20, 198, 238, 0.24);
-  background: rgba(5, 8, 13, 0.72);
+.CharacterSetup__roleAttributes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem;
 
-  b {
-    display: block;
-    color: var(--cy-text);
-  }
-
-  span {
-    color: var(--cy-muted);
-    font-size: 0.72rem;
-  }
-
-  strong {
-    color: var(--cy-cyan);
-    font-size: 1.1rem;
-    text-shadow: 0 0 0.42rem rgba(20, 198, 238, 0.6);
+  .CharacterSetup__attribute {
+    margin: 0;
   }
 }
 
@@ -3982,6 +3996,7 @@ $department_map: (
 
   .Button--color--bad,
   .Button--color--red,
+  .RoleCard__points.Button--color--red:hover,
   .CharacterSetup__danger,
   .CharacterSetup__removeButton {
     border-color: rgba(240, 44, 66, 0.86);

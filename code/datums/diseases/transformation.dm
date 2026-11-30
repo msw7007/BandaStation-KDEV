@@ -20,6 +20,8 @@
 	var/new_form = /mob/living/carbon/human
 	var/bantype
 	var/transformed_antag_datum //Do we add a specific antag datum once the transformation is complete?
+	/// A transformation can be waiting for the role-ban lookup across several life ticks.
+	var/transformation_pending = FALSE
 
 /datum/disease/transformation/Copy()
 	var/datum/disease/transformation/D = ..()
@@ -51,52 +53,68 @@
 			if (length(stage4) && SPT_PROB(stage_prob * 2, seconds_per_tick))
 				to_chat(affected_mob, pick(stage4))
 		if(5)
-			do_disease_transformation(affected_mob)
+			if(!transformation_pending)
+				transformation_pending = TRUE
+				INVOKE_ASYNC(src, PROC_REF(finish_pending_transformation), affected_mob)
 
+/datum/disease/transformation/proc/finish_pending_transformation(mob/living/target)
+	do_disease_transformation(target)
+	if(!QDELETED(src))
+		transformation_pending = FALSE
 
-/datum/disease/transformation/proc/do_disease_transformation(mob/living/affected_mob)
-	if(iscarbon(affected_mob) && affected_mob.stat != DEAD)
-		if(length(stage5))
-			to_chat(affected_mob, pick(stage5))
-		if(QDELETED(affected_mob))
+/datum/disease/transformation/proc/do_disease_transformation(mob/living/target)
+	if(QDELETED(target) || !iscarbon(target) || target.stat == DEAD || HAS_TRAIT_FROM(target, TRAIT_NO_TRANSFORM, REF(src)))
+		return
+	var/player_ckey = target.ckey
+	var/role_banned = FALSE
+	if(bantype && player_ckey)
+		role_banned = is_banned_from(player_ckey, bantype)
+		if(QDELETED(src) || QDELETED(target) || target != affected_mob || target.ckey != player_ckey || stage < max_stages || target.stat == DEAD || HAS_TRAIT(target, TRAIT_STASIS))
 			return
-		if(HAS_TRAIT_FROM(affected_mob, TRAIT_NO_TRANSFORM, REF(src)))
-			return
-		ADD_TRAIT(affected_mob, TRAIT_NO_TRANSFORM, REF(src))
-		for(var/obj/item/W in affected_mob.get_equipped_items(INCLUDE_POCKETS))
-			affected_mob.dropItemToGround(W)
-		for(var/obj/item/I in affected_mob.held_items)
-			affected_mob.dropItemToGround(I)
-		var/mob/living/new_mob = new new_form(affected_mob.loc)
-		if(istype(new_mob))
-			if(bantype && is_banned_from(affected_mob.ckey, bantype))
-				replace_banned_player(new_mob)
-			new_mob.set_combat_mode(TRUE)
-			if(affected_mob.mind)
-				affected_mob.mind.transfer_to(new_mob)
-			else
-				new_mob.PossessByPlayer(affected_mob.ckey)
+
+	if(length(stage5))
+		to_chat(target, pick(stage5))
+	ADD_TRAIT(target, TRAIT_NO_TRANSFORM, REF(src))
+	for(var/obj/item/equipped_item in target.get_equipped_items(INCLUDE_POCKETS))
+		target.dropItemToGround(equipped_item)
+	for(var/obj/item/held_item in target.held_items)
+		target.dropItemToGround(held_item)
+	var/mob/living/new_mob = new new_form(target.loc)
+	if(!istype(new_mob))
+		REMOVE_TRAIT(target, TRAIT_NO_TRANSFORM, REF(src))
+		return
+
+	new_mob.name = target.real_name
+	new_mob.real_name = new_mob.name
+	new_mob.set_combat_mode(TRUE)
+	if(role_banned)
+		to_chat(target, span_userdanger("Вам недоступна эта роль. Новое тело предложено наблюдателям."))
+		target.ghostize(FALSE)
+		replace_banned_player(new_mob, player_ckey)
+	else
+		if(target.mind)
+			target.mind.transfer_to(new_mob)
+		else
+			new_mob.PossessByPlayer(player_ckey)
 		if(transformed_antag_datum)
-			new_mob.mind.add_antag_datum(transformed_antag_datum)
-		new_mob.name = affected_mob.real_name
-		new_mob.real_name = new_mob.name
-		qdel(affected_mob)
+			new_mob.mind?.add_antag_datum(transformed_antag_datum)
+	qdel(target)
 
-/datum/disease/transformation/proc/replace_banned_player(mob/living/new_mob) // This can run well after the mob has been transferred, so need a handle on the new mob to kill it if needed.
+/datum/disease/transformation/proc/replace_banned_player(mob/living/new_mob, original_player)
 	set waitfor = FALSE
 
-	var/mob/chosen_one = SSpolling.poll_ghosts_for_target("Do you want to play as [span_notice(affected_mob.real_name)]?", check_jobban = bantype, role = bantype, poll_time = 5 SECONDS, checked_target = affected_mob, alert_pic = affected_mob, role_name_text = "transformation victim")
-	if(chosen_one)
-		to_chat(affected_mob, span_userdanger("Your mob has been taken over by a ghost! Обжалуйте ваш джоббан, чтобы такого не случилось в будущем!"))
-		message_admins("[key_name_admin(chosen_one)] has taken control of ([key_name_admin(affected_mob)]) to replace a jobbanned player.")
-		affected_mob.ghostize(FALSE)
-		affected_mob.PossessByPlayer(chosen_one.ckey)
+	var/antag_role = transformed_antag_datum
+	var/mob/chosen_one = SSpolling.poll_ghosts_for_target("Do you want to play as [span_notice(new_mob.real_name)]?", check_jobban = bantype, role = bantype, poll_time = 5 SECONDS, checked_target = new_mob, alert_pic = new_mob, role_name_text = "transformation victim")
+	if(QDELETED(new_mob) || new_mob.key || new_mob.stat == DEAD)
+		return
+	if(chosen_one?.ckey)
+		message_admins("[key_name_admin(chosen_one)] has taken control of [ADMIN_LOOKUPFLW(new_mob)] to replace [original_player], who is banned from the role.")
+		new_mob.PossessByPlayer(chosen_one.ckey)
+		if(antag_role)
+			new_mob.mind?.add_antag_datum(antag_role)
 	else
-		to_chat(new_mob, span_userdanger("Your mob has been claimed by death! Обжалуйте ваш джоббан, чтобы такого не случилось в будущем!"))
 		new_mob.investigate_log("has been killed because there was no one to replace them as a job-banned player.", INVESTIGATE_DEATHS)
 		new_mob.death()
-		if (!QDELETED(new_mob))
-			new_mob.ghostize(can_reenter_corpse = FALSE)
 
 /datum/disease/transformation/jungle_flu
 	name = "Jungle Flu"

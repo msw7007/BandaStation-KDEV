@@ -75,7 +75,7 @@
 		missing_organs[ORGAN_SLOT_TONGUE] = "Tongue"
 	if(!isnull(humantarget.dna.species.mutantears) && !humantarget.get_organ_slot(ORGAN_SLOT_EARS))
 		missing_organs[ORGAN_SLOT_EARS] = "Ears"
-	if(!isnull(humantarget.dna.species.mutantears) && !humantarget.get_organ_slot(ORGAN_SLOT_EYES))
+	if(!isnull(humantarget.dna.species.mutanteyes) && !humantarget.get_organ_slot(ORGAN_SLOT_EYES))
 		missing_organs[ORGAN_SLOT_EYES] = "Eyes"
 
 	return missing_organs

@@ -152,6 +152,9 @@ GLOBAL_PROTECT(exp_to_update)
 		return -1
 
 	var/list/play_records = list()
+	var/mob/living/carbon/human/character = mob
+	var/datum/job/current_role = istype(character) ? character.mind?.assigned_role : null
+	var/was_newcomer = current_role && prefs.is_character_role_newcomer(current_role)
 
 	if(isobserver(mob))
 		play_records[EXP_TYPE_GHOST] = minutes
@@ -183,6 +186,8 @@ GLOBAL_PROTECT(exp_to_update)
 			"ckey" = ckey,
 			"minutes" = jvalue)))
 		prefs.exp[jtype] += jvalue
+	if(was_newcomer && prefs.get_character_role_newcomer_state(current_role) == "expired")
+		prefs.expire_character_role_newcomer(character, current_role)
 	addtimer(CALLBACK(SSblackbox, TYPE_PROC_REF(/datum/controller/subsystem/blackbox, update_exp_db)),20,TIMER_OVERRIDE|TIMER_UNIQUE)
 
 

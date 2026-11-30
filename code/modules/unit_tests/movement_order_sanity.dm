@@ -182,6 +182,35 @@
 	TEST_ASSERT_EQUAL(target.get_integrity(), target.max_integrity, "Repair may complete only after restoring integrity.")
 	TEST_ASSERT_NULL(controller.blackboard[BB_CP_CITY_TASK], "Completed phantom repair must clear the task.")
 
+/datum/unit_test/cyberpunk_vendor_schedule/Run()
+	var/mob/living/carbon/human/cyberpunk_npc/vendor/vendor = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/mob/living/carbon/human/consistent/bystander = allocate(__IMPLIED_TYPE__, run_loc_floor_top_right)
+	var/turf/bed_turf = get_step(run_loc_floor_bottom_left, EAST)
+	var/obj/effect/landmark/cyberpunk_npc_trader_home/home = allocate(__IMPLIED_TYPE__, bed_turf)
+	var/obj/structure/bed/bed = allocate(__IMPLIED_TYPE__, bed_turf)
+	vendor.cyberpunk_vendor_stall_turf = run_loc_floor_bottom_left
+	vendor.cyberpunk_schedule_activity = "work"
+	TEST_ASSERT(vendor.cyb_holds_scheduled_position(), "A vendor on shift must hold their counter.")
+	vendor.ai_controller.set_blackboard_key(BB_CP_THREAT_TARGET, bystander)
+	TEST_ASSERT(!vendor.cyb_holds_scheduled_position(), "A threat must let the vendor abandon the counter.")
+	vendor.ai_controller.clear_blackboard_key(BB_CP_THREAT_TARGET)
+	vendor.forceMove(bed_turf)
+	TEST_ASSERT(!vendor.cyb_holds_scheduled_position(), "A vendor away from the counter must be able to return.")
+	vendor.cyberpunk_home_point = home
+	vendor.cyberpunk_schedule_activity = "home"
+	vendor.cyberpunk_perform_city_activity("home", 1)
+	TEST_ASSERT_EQUAL(vendor.buckled, bed, "A vendor must use the bed at their assigned home.")
+	TEST_ASSERT(vendor.IsSleeping(), "A vendor at home must actually go to sleep.")
+	TEST_ASSERT(vendor.cyb_continue_scheduled_sleep("home"), "Scheduled sleep must be planned through the night.")
+	TEST_ASSERT(!vendor.cyb_continue_scheduled_sleep("work"), "The morning shift must end bed use.")
+	TEST_ASSERT_NULL(vendor.buckled, "The schedule must release the vendor from their bed.")
+	TEST_ASSERT(vendor.IsSleeping(), "The schedule must not remove sleep effects. They expire naturally.")
+	vendor.SetSleeping(0)
+	vendor.cyberpunk_perform_city_activity("home", 1)
+	TEST_ASSERT_EQUAL(vendor.buckled, bed, "A vendor must be able to sleep again.")
+	vendor.ai_controller.set_blackboard_key(BB_CP_THREAT_TARGET, bystander)
+	TEST_ASSERT(!vendor.cyb_continue_scheduled_sleep("home") && !vendor.buckled, "Danger must interrupt scheduled bed use.")
+
 /datum/unit_test/cyberpunk_starlight_queue_custody/Run()
 	var/mob/living/carbon/human/consistent/customer = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
 	var/mob/living/carbon/human/consistent/thief = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)

@@ -27,6 +27,11 @@
 	rowjoin_right = new(null, owner_hud, parent_storage)
 	for (var/atom/movable/screen/ui_elem as anything in list_ui_elements(initializing = TRUE))
 		ui_elem.icon = ui_style
+	if(parent_storage.cyberpunk_grid_width && parent_storage.cyberpunk_grid_height)
+		cells.icon = cyberpunk_storage_cell_icon(1, 1)
+		cells.icon_state = ""
+		for(var/atom/movable/screen/edge as anything in list(corner_top_left, corner_top_right, corner_bottom_left, corner_bottom_right, rowjoin_left, rowjoin_right))
+			edge.icon = null
 
 /// Returns all UI elements under this theme
 /datum/storage_interface/proc/list_ui_elements(initializing = FALSE)
@@ -43,6 +48,50 @@
 	QDEL_NULL(rowjoin_right)
 	parent_storage = null
 	return ..()
+
+/// Shared pixel art for empty cells and occupied footprints, cached by size.
+/proc/cyberpunk_storage_cell_icon(columns, rows, occupied = FALSE)
+	var/static/list/icons = list()
+	var/key = "[columns],[rows],[occupied]"
+	var/icon/sprite = icons[key]
+	if(sprite)
+		return sprite
+
+	var/width = columns * ICON_SIZE_X
+	var/height = rows * ICON_SIZE_Y
+	var/surface_color = occupied ? "#192036" : "#0f111b"
+	var/border_color = occupied ? "#625f89" : "#40344c"
+	sprite = icon('icons/effects/alphacolors.dmi', "white")
+	sprite.Crop(1, 1, width, height)
+	sprite.DrawBox(null, 1, 1, width, height)
+	sprite.DrawBox(border_color, 2, 2, width - 1, height - 1)
+	sprite.DrawBox(surface_color, 3, 3, width - 2, height - 2)
+	// Chamfer the top-left and bottom-right corners without resizing the border.
+	sprite.DrawBox(null, 2, height - 3, 2, height - 1)
+	sprite.DrawBox(null, 3, height - 2, 3, height - 1)
+	sprite.DrawBox(null, 4, height - 1)
+	sprite.DrawBox(border_color, 3, height - 3)
+	sprite.DrawBox(border_color, 4, height - 2)
+	sprite.DrawBox(null, width - 1, 2, width - 1, 4)
+	sprite.DrawBox(null, width - 2, 2, width - 2, 3)
+	sprite.DrawBox(null, width - 3, 2)
+	sprite.DrawBox(border_color, width - 2, 4)
+	sprite.DrawBox(border_color, width - 3, 3)
+	if(occupied)
+		sprite.DrawBox("#333e63", 7, height - 4, width - 4, height - 4)
+		sprite.DrawBox("#333e63", 4, 4, width - 7, 4)
+	icons[key] = sprite
+	return sprite
+
+/// A clickable footprint of the real item. BYOND routes its mouse events to the item.
+/atom/movable/screen/cyberpunk_storage_footprint
+	icon = null
+	icon_state = ""
+	plane = HUD_PLANE
+	layer = ABOVE_OBJ_LAYER
+	vis_flags = VIS_INHERIT_ID
+	appearance_flags = APPEARANCE_UI_IGNORE_ALPHA | KEEP_APART
+	mouse_opacity = MOUSE_OPACITY_ICON
 
 /// Updates position of all UI elements
 /datum/storage_interface/proc/update_position(

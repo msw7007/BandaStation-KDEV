@@ -7494,6 +7494,7 @@
 /area/cyberpunk/city/corporate/starlight)
 "acB" = (
 /obj/effect/landmark/cyberpunk_npc_trader_home,
+/obj/structure/bed,
 /turf/open/floor/wood,
 /area/cyberpunk/city/corporate/starlight)
 "acD" = (
@@ -7521,6 +7522,12 @@
 /obj/effect/landmark/cyberpunk_city_point/event_cache,
 /turf/open/floor/wood,
 /area/cyberpunk/city/corporate/starlight)
+"ZZY" = (
+/obj/machinery/sleeper/bioscanner{
+	name = "СБС — биосканер Бэнь"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
 
 (1,1,1) = {"
 aaa
@@ -212905,7 +212912,7 @@ acc
 acd
 abR
 abY
-abZ
+ZZY
 abZ
 abZ
 abZ

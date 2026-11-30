@@ -385,28 +385,53 @@ type CyberPointControlProps = {
   minusDisabled?: boolean;
   plusDisabled?: boolean;
   reason?: string;
+  selected?: boolean;
+  onSelect?: () => void;
   onMinus?: () => void;
   onPlus?: () => void;
 };
 
 export function CyberPointControl(props: CyberPointControlProps) {
-  const { disabled, label, max, min, reason, value } = props;
+  const { disabled, label, max, min, onSelect, reason, selected, value } =
+    props;
   return (
     <div className={classes(['CyberPointControl', disabled && 'disabled'])}>
-      <div>
-        <b>{label}</b>
-        {!!reason && <span>{reason}</span>}
-      </div>
+      {onSelect ? (
+        <button
+          type="button"
+          className="CyberPointControl__select"
+          aria-pressed={selected}
+          onClick={onSelect}
+        >
+          {label}
+          {!!reason && <span>{reason}</span>}
+        </button>
+      ) : (
+        <div>
+          <b>{label}</b>
+          {!!reason && <span>{reason}</span>}
+        </div>
+      )}
       <div className="CyberPointControl__buttons">
         <Button
           icon="minus"
-          disabled={disabled || props.minusDisabled || (min !== undefined && value <= min)}
+          aria-label="Уменьшить характеристику"
+          disabled={
+            disabled ||
+            props.minusDisabled ||
+            (min !== undefined && value <= min)
+          }
           onClick={props.onMinus}
         />
         <strong>{value}</strong>
         <Button
           icon="plus"
-          disabled={disabled || props.plusDisabled || (max !== undefined && value >= max)}
+          aria-label="Увеличить характеристику"
+          disabled={
+            disabled ||
+            props.plusDisabled ||
+            (max !== undefined && value >= max)
+          }
           onClick={props.onPlus}
         />
       </div>

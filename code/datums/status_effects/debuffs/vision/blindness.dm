@@ -38,6 +38,10 @@
 		qdel(src)
 		return
 
+	if(istype(owner.client?.eye, /mob/eye/cyberspace_avatar))
+		make_unblind()
+		return
+
 	if (!HAS_TRAIT(owner, TRAIT_SIGHT_BYPASS))
 		make_blind(changed_source)
 		return

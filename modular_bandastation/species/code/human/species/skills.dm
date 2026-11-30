@@ -322,9 +322,9 @@
 
 /datum/action/cooldown/cp13_orc_pry/Activate(atom/target)
 	var/mob/living/carbon/human/orc = owner
-	if(QDELETED(target) || ismob(target) || !orc.Adjacent(target) || orc.get_active_held_item() || !orc.has_active_hand())
+	if(!can_use_bare_hand_tool(orc, target))
 		return FALSE
-	if(!do_after(orc, 2 SECONDS, target) || owner != orc || orc.get_active_held_item() || !orc.has_active_hand() || !orc.spend_stamina(effort, "tool"))
+	if(!do_after(orc, 2 SECONDS, target) || owner != orc || !can_use_bare_hand_tool(orc, target) || !orc.spend_stamina(effort, "tool"))
 		return FALSE
 	var/obj/item/tool = new tool_path(orc)
 	apply_tool(orc, target, tool)
@@ -332,8 +332,18 @@
 	StartCooldown()
 	return TRUE
 
+/datum/action/cooldown/cp13_orc_pry/proc/can_use_bare_hand_tool(mob/living/carbon/human/orc, atom/target)
+	if(QDELETED(orc) || QDELETED(target) || ismob(target) || !orc.Adjacent(target) || orc.get_active_held_item() || !orc.has_active_hand())
+		return FALSE
+	return !ispath(tool_path, /obj/item/crowbar) || !orc.combat_mode
+
 /datum/action/cooldown/cp13_orc_pry/proc/apply_tool(mob/living/orc, atom/target, obj/item/tool)
-	target.tool_act(orc, tool, list())
+	var/obj/item/crowbar/crowbar = tool
+	return crowbar.use_as_orc_hand(orc, target)
+
+/// Apply the crowbar interaction without a fallback weapon swing.
+/obj/item/crowbar/proc/use_as_orc_hand(mob/living/user, atom/target)
+	return target.tool_act(user, src, list())
 
 /datum/action/cooldown/cp13_orc_break
 	parent_type = /datum/action/cooldown/cp13_orc_pry

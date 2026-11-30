@@ -41,6 +41,10 @@
 	var/scanner_busy = FALSE
 	/// Weakref to the last mob scanned by a health analyzer. Used to generate official medical reports.
 	var/datum/weakref/last_healthy_scanned
+	/// A completed scan is a snapshot owned by the operator who took it.
+	var/list/diagnostic_report
+	var/datum/weakref/diagnostic_operator
+	var/datum/weakref/diagnostic_patient
 
 /obj/item/healthanalyzer/Initialize(mapload)
 	. = ..()
@@ -106,23 +110,31 @@
 		return
 	scanner_busy = TRUE
 	//CYBERPUNK BUILD - rebuild and delete before release
-	if(!do_after(user, 10 SECONDS * user.get_cyberpunk_medical_scan_time_multiplier(M), target = M))
-		scanner_busy = FALSE
+	var/completed_scan = do_after(user, 10 SECONDS * user.get_cyberpunk_medical_scan_time_multiplier(M), target = M, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST)
+	if(QDELETED(src))
+		return
+	scanner_busy = FALSE
+	if(!completed_scan || QDELETED(M))
 		return
 	//CYBERPUNK BUILD - rebuild and delete before release
-	scanner_busy = FALSE
 
 	var/readability_check = user.can_read(src) && !user.is_blind()
+	var/mob/living/carbon/patient = M
+	var/show_window = istype(patient) && readability_check && user.client && (src in user)
 	switch (scanmode)
 		if (SCANMODE_HEALTH)
-			last_scan_text = healthscan(user, M, mode, advanced, tochat = readability_check)
+			last_scan_text = healthscan(user, M, mode, advanced, tochat = readability_check && !show_window)
 			if((M.health / M.maxHealth) > CLEAN_BILL_OF_HEALTH_RATIO)
 				last_healthy_scanned = WEAKREF(M)
 			else
 				last_healthy_scanned = null
+			if(show_window && last_scan_text)
+				show_diagnostics(user, patient)
 		if (SCANMODE_WOUND)
 			if(readability_check)
 				woundscan(user, M, src)
+			if(show_window)
+				show_diagnostics(user, patient, wound_scan = TRUE)
 
 	add_fingerprint(user)
 
@@ -137,11 +149,16 @@
 			balloon_alert(user, "busy")
 			return ITEM_INTERACT_BLOCKING
 		scanner_busy = TRUE
-		var/completed_scan = do_after(user, 6 SECONDS * user.get_cyberpunk_medical_scan_time_multiplier(interacting_with), target = interacting_with)
+		var/completed_scan = do_after(user, 6 SECONDS * user.get_cyberpunk_medical_scan_time_multiplier(interacting_with), target = interacting_with, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST)
+		if(QDELETED(src))
+			return ITEM_INTERACT_BLOCKING
 		scanner_busy = FALSE
-		if(!completed_scan || QDELETED(src) || QDELETED(interacting_with) || !user.can_read(src) || user.is_blind())
+		if(!completed_scan || QDELETED(interacting_with) || !user.can_read(src) || user.is_blind())
 			return ITEM_INTERACT_BLOCKING
 		chemscan(user, interacting_with)
+		var/mob/living/carbon/patient = interacting_with
+		if(istype(patient) && user.client && (src in user))
+			show_diagnostic_chemistry(user, patient)
 	return ITEM_INTERACT_SUCCESS
 
 /obj/item/healthanalyzer/add_item_context(
@@ -162,12 +179,200 @@
 
 	return CONTEXTUAL_SCREENTIP_SET
 
+/datum/asset/simple/cp13_medical_scanner
+	assets = list("cp13_medical_body.webp" = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/hud/cp13/medical_body.webp')
+
+/obj/item/healthanalyzer/ui_assets(mob/user)
+	return list(get_asset_datum(/datum/asset/simple/cp13_medical_scanner))
+
+/obj/item/healthanalyzer/ui_state(mob/user)
+	return GLOB.inventory_state
+
+/obj/item/healthanalyzer/ui_status(mob/user, datum/ui_state/state)
+	if(!diagnostic_report || user != diagnostic_operator?.resolve() || user.is_blind() || !user.can_read(src))
+		return UI_CLOSE
+	return ..()
+
+/obj/item/healthanalyzer/ui_data(mob/user)
+	if(ui_status(user, GLOB.inventory_state) < UI_UPDATE)
+		return list()
+	return diagnostic_report
+
+/obj/item/healthanalyzer/ui_interact(mob/user, datum/tgui/ui)
+	ui = SStgui.try_update_ui(user, src, ui)
+	if(!ui)
+		ui = new(user, src, "CyberpunkMedicalScanner", "Медицинский сканер")
+		ui.set_autoupdate(FALSE)
+		ui.open()
+
+/obj/item/healthanalyzer/proc/show_diagnostics(mob/living/operator, mob/living/carbon/patient, wound_scan = FALSE)
+	var/scan_depth = operator.get_cyberpunk_medical_scan_depth(patient, advanced ? HEALTHSCAN_DEPTH_ADVANCED : HEALTHSCAN_DEPTH_BASIC)
+	var/has_advanced_scan = scan_depth >= HEALTHSCAN_DEPTH_ADVANCED
+	var/has_bioscan = scan_depth >= HEALTHSCAN_DEPTH_BIOSCANNER
+	var/can_read_damage = has_advanced_scan && mode != SCANNER_CONDENSED
+	var/list/implant_metrics = cyberpunk_skill_interface_build_implant_metrics(patient, patient.mind)
+	var/list/zones = list()
+	var/can_read_wounds = has_bioscan || wound_scan || (advanced && mode != SCANNER_CONDENSED)
+	if(can_read_damage || can_read_wounds)
+		for(var/zone in GLOB.all_body_zones)
+			zones[zone] = scan_bodypart(patient.get_bodypart(zone, include_stumps = TRUE), can_read_damage, can_read_wounds)
+
+	diagnostic_operator = WEAKREF(operator)
+	diagnostic_patient = WEAKREF(patient)
+	diagnostic_report = list(
+		"patient" = patient.name,
+		"recordedAt" = world.time,
+		"time" = server_timestamp(format = "hh:mm:ss", ic_time = TRUE),
+		"chemistryOnly" = FALSE,
+		"alive" = patient.appears_alive(),
+		"health" = round(patient.health, 0.1),
+		"maxHealth" = patient.maxHealth,
+		"bleeding" = patient.get_bleed_rate() > 0,
+		"oxygenation" = round(patient.oxygenation, 0.1),
+		"oxygenLoss" = round(patient.get_oxy_loss(), 0.1),
+		"toxinLoss" = round(patient.get_tox_loss(), 0.1),
+		"pain" = patient.get_total_pain(),
+		"pressure" = scan_pressure(patient),
+		"blood" = CAN_HAVE_BLOOD(patient) ? round(100 * patient.get_blood_volume(apply_modifiers = TRUE) / BLOOD_VOLUME_NORMAL, 0.1) : null,
+		"humanoidity" = patient.dna ? round(patient.dna.get_effective_humanoidity(), 0.1) : null,
+		"chromity" = round(implant_metrics["chromity"], 0.1),
+		"baseChromity" = round(implant_metrics["chromityMax"], 0.1),
+		"overheat" = round(patient.chromity_overheat, 0.1),
+		"overheatLimit" = round(patient.get_effective_chromity(), 0.1),
+		"zones" = zones,
+		"condensed" = mode == SCANNER_CONDENSED,
+		"canReadWounds" = can_read_wounds,
+		"organs" = advanced ? scan_organs(patient) : null,
+		"chemistry" = has_bioscan ? scan_chemistry(patient) : null,
+	)
+	ui_interact(operator)
+
+/obj/item/healthanalyzer/proc/show_diagnostic_chemistry(mob/living/operator, mob/living/carbon/patient)
+	if(!diagnostic_report || diagnostic_operator?.resolve() != operator || diagnostic_patient?.resolve() != patient)
+		diagnostic_operator = WEAKREF(operator)
+		diagnostic_patient = WEAKREF(patient)
+		diagnostic_report = list(
+			"patient" = patient.name,
+			"recordedAt" = world.time,
+			"time" = server_timestamp(format = "hh:mm:ss", ic_time = TRUE),
+			"chemistryOnly" = TRUE,
+		)
+	diagnostic_report["chemistry"] = scan_chemistry(patient)
+	ui_interact(operator)
+
+/obj/item/healthanalyzer/proc/scan_pressure(mob/living/carbon/patient)
+	var/asleep = !!patient.IsSleeping()
+	var/resting = asleep || patient.body_position == LYING_DOWN
+	var/heart_efficiency = patient.get_organ_efficiency(ORGAN_SLOT_HEART)
+	var/stamina_fraction = patient.max_stamina ? clamp(patient.stamina / patient.max_stamina, 0, 1) : 1
+	// The standing and resting contributions mirror carbon/handle_oxygenation.
+	var/list/reading = list(
+		"value" = round(patient.blood_pressure * 100, 0.1),
+		"posture" = asleep ? "Сон" : (resting ? "Лёжа" : "Стоя"),
+		"resting" = resting,
+		"heartEfficiency" = round(heart_efficiency * 100, 0.1),
+		"stamina" = round(patient.stamina),
+		"maxStamina" = patient.max_stamina,
+	)
+	if(resting)
+		reading["restingFloor"] = 90
+		reading["restingStep"] = 2
+	else
+		reading["baseline"] = 75
+		reading["heart"] = round(heart_efficiency * 50, 0.1)
+		reading["exertion"] = round((1 - stamina_fraction) * 50, 0.1)
+	return reading
+
+/obj/item/healthanalyzer/proc/scan_bodypart(obj/item/bodypart/part, include_damage, include_wounds)
+	if(QDELETED(part))
+		return list("missing" = TRUE)
+	var/missing = IS_STUMP(part)
+	var/list/zone = list("missing" = missing)
+	if(include_damage)
+		zone["pain"] = round(part.pain, 0.1)
+		if(!missing)
+			zone["damage"] = list(
+				round(part.blunt_dam, 0.1), round(part.pierce_dam, 0.1), round(part.slash_dam, 0.1),
+				round(part.heat_dam, 0.1), round(part.cold_dam, 0.1), round(part.acid_dam, 0.1),
+			)
+			zone["maxDamage"] = part.max_damage
+			zone["totalDamage"] = round(part.get_damage(), 0.1)
+	if(include_wounds)
+		var/list/wounds = list()
+		for(var/datum/wound/wound as anything in part.wounds)
+			var/list/injury = list("name" = wound.name)
+			if(advanced)
+				injury["treatment"] = wound.treat_text_short || wound.treat_text
+			wounds += list(injury)
+		zone["wounds"] = wounds
+	return zone
+
+/obj/item/healthanalyzer/proc/scan_organs(mob/living/carbon/patient)
+	var/static/list/primary_slots = list(
+		"eyes" = ORGAN_SLOT_EYES, "brain" = ORGAN_SLOT_BRAIN, "ears" = ORGAN_SLOT_EARS,
+		"heart" = ORGAN_SLOT_HEART, "lungs" = ORGAN_SLOT_LUNGS, "liver" = ORGAN_SLOT_LIVER,
+		"stomach" = ORGAN_SLOT_STOMACH, "appendix" = ORGAN_SLOT_APPENDIX,
+	)
+	var/list/primary = list()
+	var/list/primary_organs = list()
+	for(var/entry in primary_slots)
+		var/obj/item/organ/organ = patient.get_organ_slot(primary_slots[entry])
+		if(!organ || (organ.organ_flags & ORGAN_HIDDEN))
+			continue
+		primary_organs += organ
+		primary[entry] = list(
+			"name" = organ.name,
+			"efficiency" = round(organ.get_efficiency() * 100, 0.1),
+			"damage" = round(organ.damage, 0.1),
+			"maxDamage" = organ.maxHealth,
+			"failing" = !!(organ.organ_flags & ORGAN_FAILING) || organ.damage >= organ.maxHealth,
+			"robotic" = !!IS_ROBOTIC_ORGAN(organ),
+		)
+
+	var/list/implants = list()
+	for(var/obj/item/organ/organ as anything in patient.organs)
+		if((organ.organ_flags & ORGAN_HIDDEN) || (organ in primary_organs))
+			continue
+		if(IS_ROBOTIC_ORGAN(organ) || istype(organ, /obj/item/organ/cyberimp))
+			implants += list(list("name" = organ.name, "failing" = !!(organ.organ_flags & ORGAN_FAILING)))
+	var/obj/item/organ/brain/brain = patient.get_organ_slot(ORGAN_SLOT_BRAIN)
+	if(brain && !(brain.organ_flags & ORGAN_HIDDEN))
+		for(var/obj/item/skillchip/chip as anything in brain.skillchips)
+			implants += list(list("name" = chip.name, "chip" = TRUE))
+
+	var/obj/item/organ/tail = patient.get_organ_slot(ORGAN_SLOT_EXTERNAL_TAIL)
+	var/obj/item/organ/wings = patient.get_organ_slot(ORGAN_SLOT_EXTERNAL_WINGS)
+	return list(
+		"primary" = primary,
+		"implants" = implants,
+		"tail" = tail && !(tail.organ_flags & ORGAN_HIDDEN) ? tail.name : null,
+		"wings" = wings && !(wings.organ_flags & ORGAN_HIDDEN) ? wings.name : null,
+		"lungPunctures" = primary["lungs"] ? patient.get_lung_puncture_count() : 0,
+	)
+
+/obj/item/healthanalyzer/proc/scan_chemistry(mob/living/carbon/patient)
+	var/obj/item/organ/stomach/stomach = patient.get_organ_slot(ORGAN_SLOT_STOMACH)
+	return list(
+		"blood" = scan_reagents(patient.reagents),
+		"stomach" = stomach && !(stomach.organ_flags & ORGAN_HIDDEN) ? scan_reagents(stomach.reagents) : null,
+		"time" = server_timestamp(format = "hh:mm:ss", ic_time = TRUE),
+	)
+
+/obj/item/healthanalyzer/proc/scan_reagents(datum/reagents/source)
+	var/list/items = list()
+	for(var/datum/reagent/reagent as anything in source?.reagent_list)
+		if(reagent.chemical_flags & REAGENT_INVISIBLE)
+			continue
+		items += list(list("name" = reagent.name, "amount" = round(reagent.volume, 0.001), "overdosed" = !!reagent.overdosed))
+	return items
+
 //CYBERPUNK BUILD - rebuild and delete before release
 /proc/cyberpunk_healthscan(mob/user, mob/living/target, mode = SCANNER_VERBOSE, advanced = FALSE, tochat = TRUE, scan_depth = null)
 	if(user?.incapacitated)
 		return
 	if(isnull(scan_depth))
 		scan_depth = advanced ? HEALTHSCAN_DEPTH_ADVANCED : HEALTHSCAN_DEPTH_BASIC
+	var/can_read_wound_treatment = scan_depth >= HEALTHSCAN_DEPTH_ADVANCED
 	if(isliving(user))
 		var/mob/living/living_user = user
 		scan_depth = living_user.get_cyberpunk_medical_scan_depth(target, scan_depth)
@@ -203,7 +408,7 @@
 			total_infection += part.infection
 		render_list += "<span class='info ml-1'>Physical: BLUNT [ceil(total_blunt)], PIERCE [ceil(total_pierce)], SLASH [ceil(total_slash)].</span><br>"
 		render_list += "<span class='info ml-1'>Thermal: HEAT [ceil(total_heat)], COLD [ceil(total_cold)], ACID [ceil(total_acid)].</span><br>"
-		render_list += "<span class='info ml-1'>Oxygenation [round(carbon_target.oxygenation, 0.1)]%, blood pressure [round(carbon_target.blood_pressure * 100, 1)]%, pain [round(carbon_target.get_total_pain(), 0.1)], infection [round(total_infection, 0.1)]%.</span><br>"
+		render_list += "<span class='info ml-1'>Oxygenation [round(carbon_target.oxygenation, 0.1)]%, blood pressure [round(carbon_target.blood_pressure * 100, 1)]% of baseline, pain [round(carbon_target.get_total_pain(), 0.1)], infection [round(total_infection, 0.1)]%.</span><br>"
 
 		if(scan_depth >= HEALTHSCAN_DEPTH_ADVANCED)
 			render_list += "<hr><span class='info ml-1'><b>Body zones</b></span><br>"
@@ -217,15 +422,25 @@
 				render_list += "<span class='notice ml-2'>[capitalize(limb.plaintext_zone)]: blunt [ceil(limb.blunt_dam)], pierce [ceil(limb.pierce_dam)], slash [ceil(limb.slash_dam)], heat [ceil(limb.heat_dam)], cold [ceil(limb.cold_dam)], acid [ceil(limb.acid_dam)].</span><br>"
 				if(scan_depth >= HEALTHSCAN_DEPTH_ADVANCED)
 					render_list += "<span class='info ml-3'>Pain [ceil(limb.pain)], infection [ceil(limb.infection)]%, trauma B/P/S [limb.blunt_trauma]/[limb.pierce_trauma]/[limb.slash_trauma], thermal H/C/A [limb.heat_trauma]/[limb.cold_trauma]/[limb.acid_trauma].</span><br>"
-				if(scan_depth >= HEALTHSCAN_DEPTH_BIOSCANNER && length(limb.wounds))
-					var/list/wound_names = list()
+				if(length(limb.wounds) && (can_read_wound_treatment || scan_depth >= HEALTHSCAN_DEPTH_BIOSCANNER))
 					for(var/datum/wound/wound as anything in limb.wounds)
-						wound_names += wound.name
-					render_list += "<span class='warning ml-3'>Wounds: [english_list(wound_names)].</span><br>"
+						var/wound_line = "[html_encode(wound.name)] ([wound.severity_text()])"
+						if(can_read_wound_treatment)
+							var/treatment = wound.treat_text || wound.treat_text_short
+							if(treatment)
+								wound_line += " — [html_encode(treatment)]"
+						render_list += "<span class='warning ml-3'>[wound_line]</span><br>"
 
 		if(scan_depth >= HEALTHSCAN_DEPTH_ADVANCED)
 			render_list += "<hr><span class='info ml-1'><b>Organs</b></span><br>"
+			var/mob/living/carbon/human/human_patient = carbon_target
+			if(istype(human_patient) && human_patient.dna?.species)
+				var/list/missing_organs = human_patient.get_missing_organs()
+				for(var/slot in missing_organs)
+					render_list += "<span class='alert ml-2'>[missing_organs[slot]]: missing.</span><br>"
 			for(var/obj/item/organ/organ as anything in carbon_target.organs)
+				if(organ.organ_flags & ORGAN_HIDDEN)
+					continue
 				var/organ_state = organ.damage >= organ.maxHealth ? "nonfunctional" : (organ.damage >= organ.high_threshold ? "severely damaged" : (organ.damage > 0 ? "damaged" : "intact"))
 				var/organ_line = "[capitalize(organ.name)]: [organ_state]"
 				if(scan_depth >= HEALTHSCAN_DEPTH_BIOSCANNER)
@@ -357,7 +572,7 @@
 			total_cold += iter_part.cold_dam
 			total_acid += iter_part.acid_dam
 			total_infection += iter_part.infection
-		render_list += "<span class='info ml-1'>Oxygenation: [round(carbontarget.oxygenation, 0.1)]%, pressure: [round(carbontarget.blood_pressure * 100, 1)]%, pain: [round(carbontarget.get_total_pain(), 0.1)], infection: [round(total_infection, 0.1)].</span><br>"
+		render_list += "<span class='info ml-1'>Oxygenation: [round(carbontarget.oxygenation, 0.1)]%, pressure: [round(carbontarget.blood_pressure * 100, 1)]% of baseline, pain: [round(carbontarget.get_total_pain(), 0.1)], infection: [round(total_infection, 0.1)].</span><br>"
 		render_list += "<span class='info ml-1'>Physical: blunt [ceil(total_blunt)], pierce [ceil(total_pierce)], slash [ceil(total_slash)]. Thermal: heat [ceil(total_heat)], cold [ceil(total_cold)], acid [ceil(total_acid)].</span><br>"
 		var/any_damage = brute_loss > 0 || fire_loss > 0 || oxy_loss > 0 || tox_loss > 0 || fire_loss > 0
 		var/any_missing = length(carbontarget.get_missing_limbs())
@@ -393,7 +608,7 @@
 						dmgreport += "<td><font color='#cc3333'>-</font></td>"
 						dmgreport += "<td><font color='#ff9933'>-</font></td>"
 						dmgreport += "</tr>"
-						dmgreport += "<tr><td colspan=6><span class='alert ml-2'>&rdsh; Физическая травма: [conditional_tooltip("Ампутирована", "Переприсоединить или заменить хирургическим путем.", tochat)]</span></td></tr>"
+						dmgreport += "<tr><td colspan=6><span class='alert ml-2'>&rdsh; Физическая травма: [conditional_tooltip("Ампутирована", "Переприсоединить или заменить хирургическим путем.", advanced && tochat)]</span></td></tr>"
 						continue
 					var/has_any_embeds = LAZYLEN(limb.embedded_objects) >= 1
 					var/has_any_wounds = length(limb.wounds) >= 1
@@ -418,10 +633,10 @@
 							var/embedded_amt = embedded_names[embedded_name]
 							if(embedded_amt > 1)
 								displayed = "[embedded_amt]x [embedded_name]"
-							dmgreport += "<tr><td colspan=6><span class='alert ml-2'>&rdsh; Инородные объекты: [conditional_tooltip(displayed, "Используйте гемостат для извлечения.", tochat)]</span></td></tr>"
+							dmgreport += "<tr><td colspan=6><span class='alert ml-2'>&rdsh; Инородные объекты: [conditional_tooltip(displayed, "Используйте гемостат для извлечения.", advanced && tochat)]</span></td></tr>"
 					if(has_any_wounds)
 						for(var/datum/wound/wound as anything in limb.wounds)
-							dmgreport += "<tr><td colspan=6><span class='alert ml-2'>&rdsh; Физическая травма: [conditional_tooltip("[wound.name] ([wound.severity_text()])", wound.treat_text_short, tochat)]</span></td></tr>"
+							dmgreport += "<tr><td colspan=6><span class='alert ml-2'>&rdsh; Физическая травма: [conditional_tooltip("[wound.name] ([wound.severity_text()])", wound.treat_text_short, advanced && tochat)]</span></td></tr>"
 
 			dmgreport += "</table></font>"
 			render_list += dmgreport // tables do not need extra linebreak
@@ -765,8 +980,11 @@
 		render_list += "<span class='alert ml-1'><b>ВНИМАНИЕ: Физическ[LAZYLEN(wounded_part.wounds) > 1? "ие травмы обнаружены" : "ая травма обнаружена"]  в [wounded_part.declent_ru(PREPOSITIONAL)]</b>"
 		for(var/limb_wound in wounded_part.wounds)
 			var/datum/wound/current_wound = limb_wound
-			render_list += "<div class='ml-2'>[current_wound.name] ([current_wound.severity_text()]). [current_wound.desc]</div><br>"
-			if (scanner.give_wound_treatment_bonus)
+			var/wound_line = "[current_wound.name] ([current_wound.severity_text()])."
+			if(scanner?.advanced)
+				wound_line += " [current_wound.desc]"
+			render_list += "<div class='ml-2'>[wound_line]</div><br>"
+			if(scanner?.give_wound_treatment_bonus)
 				ADD_TRAIT(current_wound, TRAIT_WOUND_SCANNED, ANALYZER_TRAIT)
 				if(!advised)
 					to_chat(user, span_notice("Вы замечаете, как над вами появляются яркие голографические изображения [(length(wounded_part.wounds) || length(patient.get_wounded_bodyparts()) ) > 1 ? "различных ран" : "ран"]. Похоже, они содержат полезную информацию, которая должна облегчить лечение!"))
@@ -855,7 +1073,7 @@
 		return ITEM_INTERACT_BLOCKING
 
 	var/duration = 4 SECONDS * user.get_cyberpunk_medical_scan_time_multiplier(interacting_with)
-	if(!do_after(user, duration, target = interacting_with) || QDELETED(src) || QDELETED(interacting_with) || !user.can_read(src) || user.is_blind())
+	if(!do_after(user, duration, target = interacting_with, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST) || QDELETED(src) || QDELETED(interacting_with) || !user.can_read(src) || user.is_blind())
 		return ITEM_INTERACT_BLOCKING
 	do_the_scan(interacting_with, user)
 	flick(icon_state + "_pinprick", src)

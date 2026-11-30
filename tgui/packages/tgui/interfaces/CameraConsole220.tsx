@@ -33,6 +33,7 @@ type CouncilEmergency = {
   required: number;
   pendingDirective?: string | null;
   directiveVotes?: number;
+  requiredDirectiveVotes: number;
   lastDispatch?: string;
 };
 
@@ -313,7 +314,7 @@ const CameraControls = (props: { searchText: string }) => {
                     <NoticeBox>
                       {councilEmergency.pendingDirective || 'Отмена директивы'}{' '}
                       · {councilEmergency.directiveVotes} /{' '}
-                      {councilEmergency.required}
+                      {councilEmergency.requiredDirectiveVotes}
                     </NoticeBox>
                     <Button
                       icon="file-signature"

@@ -27,6 +27,8 @@
 	var/datum/storage_interface/storage_type = /datum/storage_interface
 	/// Associated list that keeps track of all storage UI datums per person.
 	VAR_PRIVATE/list/datum/storage_interface/storage_interfaces
+	/// Frames attached to the items shown in the open Cyberpunk grid.
+	VAR_PRIVATE/list/atom/movable/screen/cyberpunk_storage_footprint/cyberpunk_item_frames
 
 	/// Typecache of items that can be inserted into this storage.
 	/// By default, all item types can be inserted (assuming other conditions are met).
@@ -370,6 +372,7 @@
 
 	LAZYCLEARLIST(is_using)
 	QDEL_LIST_ASSOC_VAL(storage_interfaces)
+	clear_cyberpunk_item_frames()
 
 	parent = null
 	real_location = null
@@ -583,12 +586,35 @@ GLOBAL_LIST_EMPTY(cached_storage_typecaches)
 
 /// Refreshes and item to be put back into the real world, out of storage.
 /datum/storage/proc/reset_item(obj/item/thing)
+	var/atom/movable/screen/cyberpunk_storage_footprint/frame = LAZYACCESS(cyberpunk_item_frames, thing)
+	if(frame)
+		thing.vis_contents -= frame
+		LAZYREMOVE(cyberpunk_item_frames, thing)
+		qdel(frame)
 	thing.layer = initial(thing.layer)
 	SET_PLANE_IMPLICIT(thing, initial(thing.plane))
 	thing.mouse_opacity = initial(thing.mouse_opacity)
 	thing.screen_loc = null
 	if(numerical_stacking)
 		thing.maptext = ""
+
+/// Position a frame behind the centered item sprite, with one hit area for the footprint.
+/datum/storage/proc/show_cyberpunk_item_frame(obj/item/stored_item, columns, rows)
+	var/atom/movable/screen/cyberpunk_storage_footprint/frame = LAZYACCESS(cyberpunk_item_frames, stored_item)
+	if(!frame)
+		frame = new
+		LAZYSET(cyberpunk_item_frames, stored_item, frame)
+		stored_item.vis_contents += frame
+	frame.icon = cyberpunk_storage_cell_icon(columns, rows, occupied = TRUE)
+	frame.pixel_x = -(columns - 1) * ICON_SIZE_X / 2
+	frame.pixel_y = -(rows - 1) * ICON_SIZE_Y / 2
+
+/datum/storage/proc/clear_cyberpunk_item_frames()
+	for(var/obj/item/stored_item as anything in cyberpunk_item_frames)
+		var/atom/movable/screen/cyberpunk_storage_footprint/frame = cyberpunk_item_frames[stored_item]
+		stored_item.vis_contents -= frame
+		qdel(frame)
+	cyberpunk_item_frames = null
 
 /**
  * Checks if an item is capable of being inserted into the storage.
@@ -1329,7 +1355,9 @@ GLOBAL_LIST_EMPTY(cached_storage_typecaches)
 				to_show.active_storage?.hide_contents(to_show)
 				return FALSE
 
-	to_show.active_storage?.hide_contents(to_show)
+	var/refreshing_grid = to_show.active_storage == src && cyberpunk_grid_width && cyberpunk_grid_height && LAZYACCESS(storage_interfaces, to_show)
+	if(!refreshing_grid)
+		to_show.active_storage?.hide_contents(to_show)
 
 	to_show.active_storage = src
 
@@ -1384,6 +1412,8 @@ GLOBAL_LIST_EMPTY(cached_storage_typecaches)
 		to_hide.hud_used.screen_groups[HUD_GROUP_STORAGE] -= real_location.contents
 	QDEL_NULL(storage_interfaces[to_hide])
 	storage_interfaces -= to_hide
+	if(!length(storage_interfaces))
+		clear_cyberpunk_item_frames()
 
 	return TRUE
 

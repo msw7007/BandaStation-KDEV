@@ -6,6 +6,7 @@ import { roleDisplayName } from './RoleCard';
 
 type RoleGearPreviewProps = {
   roleId?: string;
+  displayName?: string;
   job?: Job;
   previewImage?: string;
   previewId?: string;
@@ -75,35 +76,18 @@ function salaryText(job: Job, cyberRole?: CyberpunkRole) {
   return job.paycheck !== undefined ? `${job.paycheck} cr` : 'не задана';
 }
 
-function isCorporateCombat(cyberRole?: CyberpunkRole) {
-  return !!cyberRole?.corporation && cyberRole.role_class === 'agent';
-}
-
 function bonusRows(cyberRole?: CyberpunkRole) {
-  if (!cyberRole) {
-    return ['+6 свободных очков навыков'];
+  const rows: string[] = [];
+  if (cyberRole?.attribute_points) {
+    rows.push(`Характеристики +${cyberRole.attribute_points}`);
   }
-
-  if (cyberRole.corporation) {
-    if (isCorporateCombat(cyberRole)) {
-      return [
-        '+2 к характеристикам: две разные по роли',
-        '+2 свободных очка навыков',
-        '+2 очка боевых навыков',
-      ];
-    }
-
-    return [
-      '+2 к характеристикам: две разные по роли',
-      '+4 свободных очка навыков',
-    ];
+  if (cyberRole?.professional_skill_points) {
+    rows.push(`Профессиональные навыки +${cyberRole.professional_skill_points}`);
   }
-
-  if (cyberRole.group === 'mercenary') {
-    return ['+4 очка боевых навыков', '+2 свободных очка навыков'];
+  if (cyberRole?.weapon_skill_points) {
+    rows.push(`Оружейные навыки +${cyberRole.weapon_skill_points}`);
   }
-
-  return ['+6 свободных очков навыков'];
+  return rows;
 }
 
 function expectationRows(cyberRole?: CyberpunkRole) {
@@ -150,7 +134,7 @@ export function RoleGearPreview(props: RoleGearPreviewProps) {
   return (
     <div className="RoleGearPreview">
       <div className="RoleGearPreview__doll">
-        <div className="RoleGearPreview__portraitTitle">{roleDisplayName(roleId)}</div>
+        <div className="RoleGearPreview__portraitTitle">{props.displayName || roleDisplayName(roleId)}</div>
         {!!(previewImage || previewId) && (
           <CharacterPreview
             height="180px"

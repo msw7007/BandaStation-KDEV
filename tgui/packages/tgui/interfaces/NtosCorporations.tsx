@@ -144,6 +144,7 @@ type GovernmentTaxMonitor = {
     directive: string;
     pendingDirective?: string | null;
     directiveVotes?: number;
+    requiredDirectiveVotes: number;
     yesVotes: number;
     noVotes: number;
     requiredVotes: number;
@@ -706,7 +707,7 @@ function GovernmentStateTab(props: { corporation: Corporation }) {
           {council?.pendingDirective != null && (
             <LabeledList.Item label="На утверждении">
               {council.pendingDirective || 'Отмена директивы'} ·{' '}
-              {council.directiveVotes} / {council.requiredVotes}
+              {council.directiveVotes} / {council.requiredDirectiveVotes}
             </LabeledList.Item>
           )}
         </LabeledList>

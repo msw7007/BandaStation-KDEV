@@ -223,6 +223,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	return TRUE
 
 /obj/machinery/vending/proc/get_cyberpunk_supply_corporation()
+	RETURN_TYPE(/datum/cyberpunk_corporation)
 	if(!has_corporate_vending_module())
 		return null
 	return SScyberpunk_corporations.get_cyberpunk_corporation(cyberpunk_corporate_vendor_id)
@@ -452,12 +453,6 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	var/report
 	if(service == "medical")
 		report = healthscan(null, user, tochat = FALSE, scan_depth = advanced ? 2 : 0)
-		if(advanced && iscarbon(user))
-			var/mob/living/carbon/patient = user
-			for(var/obj/item/bodypart/limb as anything in patient.get_wounded_bodyparts())
-				for(var/datum/wound/wound as anything in limb.wounds)
-					if(wound.treat_text)
-						report += "<br>[html_encode(limb.name)] — [html_encode(wound.name)]: [html_encode(wound.treat_text)]"
 	else
 		report = get_cyberpunk_industrial_report(user, choice, advanced)
 	if(!report)

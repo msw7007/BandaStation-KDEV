@@ -287,6 +287,7 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 	// BANDASTATION ADDITION - START - Pref Job Slots
 	pref_job_slots = SANITIZE_LIST(pref_job_slots)
 	job_preferences = SANITIZE_LIST(job_preferences)
+	job_preferences -= list("Corporate Intern", "Benn Intern", "Ryaznov Intern", "Starlight Intern")
 	// BANDASTATION ADDITION - END
 
 	// BANDASTATION ADDITION - START - Pref Job Slots
@@ -552,16 +553,19 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 	character_setup_weapon_skill_points = clamp(round(source_mind.weapon_skill_points), 0, WEAPON_SKILL_POINTS_DEFAULT)
 	return TRUE
 
-/datum/preferences/proc/apply_character_setup_to_mind(datum/mind/target_mind)
+/datum/preferences/proc/apply_character_setup_to_mind(datum/mind/target_mind, list/role_allocation)
 	if(!target_mind)
 		return FALSE
 	target_mind.clear_cyberpunk_allocation()
+	var/list/attributes = role_allocation ? role_allocation["attributes"] : character_setup_attributes
+	var/list/perks = role_allocation ? role_allocation["perks"] : character_setup_perks
+	var/list/skill_levels = role_allocation ? role_allocation["skill_levels"] : character_setup_skill_levels
 
 	for(var/attribute_id in ATTRIBUTE_ALL)
-		target_mind.set_attribute_value(attribute_id, character_setup_attributes[attribute_id] || ATTRIBUTE_DEFAULT)
+		target_mind.set_attribute_value(attribute_id, attributes[attribute_id] || ATTRIBUTE_DEFAULT)
 
 	target_mind.character_skill_perks = list()
-	for(var/perk_skill_key in character_setup_perks)
+	for(var/perk_skill_key in perks)
 		var/perk_skill_type = text2path(perk_skill_key)
 		if(!ispath(perk_skill_type, /datum/skill))
 			continue
@@ -574,7 +578,7 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 			if(temporary_perk_skill)
 				qdel(perk_skill_datum)
 			continue
-		var/list/saved_skill_perks = character_setup_perks[perk_skill_key]
+		var/list/saved_skill_perks = perks[perk_skill_key]
 		var/list/target_skill_perks = list()
 		if(islist(saved_skill_perks))
 			for(var/perk_key in saved_skill_perks)
@@ -589,7 +593,7 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 			qdel(perk_skill_datum)
 
 	target_mind.character_skill_levels = list()
-	for(var/level_skill_key in character_setup_skill_levels)
+	for(var/level_skill_key in skill_levels)
 		var/level_skill_type = text2path(level_skill_key)
 		if(!ispath(level_skill_type, /datum/skill))
 			continue
@@ -602,7 +606,7 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 			if(temporary_level_skill)
 				qdel(level_skill_datum)
 			continue
-		target_mind.character_skill_levels[level_skill_type] = clamp(round(character_setup_skill_levels[level_skill_key]), CHARACTER_SKILL_LEVEL_NONE, level_skill_datum.max_character_level)
+		target_mind.character_skill_levels[level_skill_type] = clamp(round(skill_levels[level_skill_key]), CHARACTER_SKILL_LEVEL_NONE, level_skill_datum.max_character_level)
 		if(temporary_level_skill)
 			qdel(level_skill_datum)
 
@@ -642,25 +646,105 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 	target_mind.weapon_skill_points = max(0, WEAPON_SKILL_POINTS_DEFAULT - weapon_points_spent)
 	return TRUE
 
-/datum/preferences/proc/apply_character_role_setup_to_human(mob/living/carbon/human/target_human, datum/job/job)
-	if(!target_human?.mind || !job)
-		return FALSE
+/datum/preferences/proc/get_character_role_newcomer_state(datum/job/job)
+	if(!job?.get_cyberpunk_newcomer_title())
+		return null
+	var/minutes = exp?[job.title] || 0
+	if(minutes >= 6000)
+		return "expired"
+	if(minutes <= 600)
+		return "required"
+	return "optional"
 
+/datum/preferences/proc/is_character_role_newcomer(datum/job/job)
+	var/state = get_character_role_newcomer_state(job)
+	if(state == "required")
+		return TRUE
 	var/list/setup = character_role_setups[job.title]
-	if(!islist(setup))
-		setup = list()
+	return state == "optional" && !setup?["hide_newcomer"]
 
+/datum/preferences/proc/expire_character_role_newcomer(mob/living/carbon/human/character, datum/job/job)
+	var/list/setup = character_role_setups[job.title]
+	if(setup?["hide_newcomer"])
+		setup -= "hide_newcomer"
+		save_character()
+	var/obj/item/card/id/id_card = character.get_idcard(FALSE)
+	if(!id_card || id_card.registered_name != character.real_name || id_card.assignment != job.get_cyberpunk_newcomer_title())
+		return
+	var/display_title = job.cyberpunk_allow_custom_title ? setup?["custom_title"] : null
+	apply_character_role_custom_title(character, display_title || job_title_ru(job.title), update_job = FALSE)
+
+/datum/preferences/proc/get_character_role_attribute_budget(datum/job/job)
+	var/budget = job.get_cyberpunk_role_attribute_points()
+	for(var/attribute_id in ATTRIBUTE_ALL)
+		budget += character_setup_attributes[attribute_id] || ATTRIBUTE_DEFAULT
+	return budget
+
+/datum/preferences/proc/set_character_role_point_pools(datum/mind/target, datum/job/job)
+	target.professional_skill_points = max(0, PROFESSIONAL_SKILL_POINTS_DEFAULT + job.cyberpunk_role_professional_skill_points - target.get_character_skill_spent_points_by_kind(CHARACTER_SKILL_KIND_PROFESSIONAL))
+	target.weapon_skill_points = max(0, WEAPON_SKILL_POINTS_DEFAULT + job.cyberpunk_role_weapon_skill_points - target.get_character_skill_spent_points_by_kind(CHARACTER_SKILL_KIND_WEAPON))
+	var/attribute_budget = get_character_role_attribute_budget(job)
+	for(var/attribute_id in ATTRIBUTE_ALL)
+		attribute_budget -= target.get_attribute_base_value(attribute_id)
+	target.level_points = max(0, attribute_budget)
+
+/datum/preferences/proc/build_character_role_view(datum/job/job)
+	var/datum/mind/cyberpunk_allocation_preview/view = new(null)
+	var/list/setup = character_role_setups[job.title]
+	var/list/allocation = setup?["allocation"]
+	apply_character_setup_to_mind(view, allocation)
+	if(!allocation)
+		apply_character_role_bonuses(view, job, setup || list())
+	set_character_role_point_pools(view, job)
+	return view
+
+/datum/preferences/proc/capture_character_role_allocation(datum/mind/view)
+	var/list/attributes = list()
+	for(var/attribute_id in ATTRIBUTE_ALL)
+		attributes[attribute_id] = view.get_attribute_base_value(attribute_id)
+	var/list/perks = list()
+	for(var/skill in view.character_skill_perks)
+		var/list/ranks = view.character_skill_perks[skill]
+		if(length(ranks))
+			perks["[skill]"] = ranks.Copy()
+	var/list/skill_levels = list()
+	for(var/skill in view.character_skill_levels)
+		if(view.character_skill_levels[skill] > 0)
+			skill_levels["[skill]"] = view.character_skill_levels[skill]
+	return list("attributes" = attributes, "perks" = perks, "skill_levels" = skill_levels)
+
+/datum/preferences/proc/apply_character_role_setup_to_human(mob/living/carbon/human/target_human, datum/job/job)
+	var/datum/mind/target = target_human?.mind
+	if(!target || !job)
+		return FALSE
+	var/list/setup = character_role_setups[job.title] || list()
+	var/list/allocation = setup["allocation"]
+	if(allocation)
+		apply_character_setup_to_mind(target, allocation)
+		set_character_role_point_pools(target, job)
+	else
+		apply_character_role_bonuses(target, job, setup)
+		if(job.cyberpunk_standalone_role)
+			set_character_role_point_pools(target, job)
+
+	if(is_character_role_newcomer(job))
+		apply_character_role_custom_title(target_human, job.get_cyberpunk_newcomer_title(), update_job = FALSE)
+	else if(job.cyberpunk_allow_custom_title)
+		apply_character_role_custom_title(target_human, setup["custom_title"])
+	return TRUE
+
+/datum/preferences/proc/apply_character_role_bonuses(datum/mind/target, datum/job/job, list/setup)
 	var/list/attribute_bonuses = job.get_cyberpunk_role_attribute_point_limits()
 	for(var/attribute_id in ATTRIBUTE_ALL)
 		var/bonus = clamp(round(attribute_bonuses[attribute_id] || 0), 0, ATTRIBUTE_MAXIMUM - ATTRIBUTE_MINIMUM)
 		if(bonus <= 0)
 			continue
-		var/current_value = target_human.mind.get_attribute_base_value(attribute_id)
+		var/current_value = target.get_attribute_base_value(attribute_id)
 		var/new_value = min(ATTRIBUTE_MAXIMUM, current_value + bonus)
-		target_human.mind.set_attribute_value(attribute_id, new_value)
+		target.set_attribute_value(attribute_id, new_value)
 		var/applied_bonus = new_value - current_value
 		if(applied_bonus > 0)
-			target_human.mind.applied_character_role_attributes[attribute_id] = applied_bonus
+			target.applied_character_role_attributes[attribute_id] = applied_bonus
 
 	var/list/perks = setup["perks"]
 	var/remaining_professional_points = job.cyberpunk_role_professional_skill_points
@@ -685,20 +769,20 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 						remaining_role_points = remaining_professional_points
 				if(remaining_role_points <= 0)
 					break
-				var/attribute_room = get_character_role_skill_attribute_room(target_human.mind, skill_datum, skill_type)
+				var/attribute_room = get_character_role_skill_attribute_room(target, skill_datum, skill_type)
 				if(attribute_room <= 0)
 					break
 				var/bonus_rank = min(attribute_room, remaining_role_points, clamp(round(skill_perks["[perk_index]"] || 0), 0, skill_datum.max_perk_rank))
 				if(bonus_rank <= 0)
 					continue
-				var/current_rank = target_human.mind.get_character_perk_rank(skill_type, perk_index)
+				var/current_rank = target.get_character_perk_rank(skill_type, perk_index)
 				var/new_rank = min(skill_datum.max_perk_rank, current_rank + bonus_rank)
-				target_human.mind.set_character_perk_rank(skill_type, perk_index, new_rank, TRUE, TRUE)
+				target.set_character_perk_rank(skill_type, perk_index, new_rank, TRUE, TRUE)
 				var/applied_bonus = new_rank - current_rank
-				var/list/applied_skill_perks = target_human.mind.applied_character_role_perks[skill_key]
+				var/list/applied_skill_perks = target.applied_character_role_perks[skill_key]
 				if(!islist(applied_skill_perks))
 					applied_skill_perks = list()
-					target_human.mind.applied_character_role_perks[skill_key] = applied_skill_perks
+					target.applied_character_role_perks[skill_key] = applied_skill_perks
 				applied_skill_perks["[perk_index]"] = applied_bonus
 				switch(skill_datum.skill_kind)
 					if(CHARACTER_SKILL_KIND_PHYSICAL)
@@ -718,23 +802,18 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 			var/datum/skill/skill_datum = GetSkillRef(skill_type)
 			if(!skill_datum || skill_datum.skill_kind != CHARACTER_SKILL_KIND_WEAPON)
 				continue
-			var/attribute_room = get_character_role_skill_attribute_room(target_human.mind, skill_datum, skill_type)
+			var/attribute_room = get_character_role_skill_attribute_room(target, skill_datum, skill_type)
 			if(attribute_room <= 0)
 				continue
 			var/bonus_level = min(attribute_room, remaining_weapon_points, clamp(round(skill_levels[skill_key] || 0), 0, skill_datum.max_character_level))
 			if(bonus_level <= 0)
 				continue
-			var/current_level = target_human.mind.get_character_skill_level(skill_type)
+			var/current_level = target.get_character_skill_level(skill_type)
 			var/new_level = min(skill_datum.max_character_level, current_level + bonus_level)
-			target_human.mind.set_character_skill_level(skill_type, new_level, TRUE)
+			target.set_character_skill_level(skill_type, new_level, TRUE)
 			var/applied_bonus = new_level - current_level
-			target_human.mind.applied_character_role_skill_levels[skill_key] = applied_bonus
+			target.applied_character_role_skill_levels[skill_key] = applied_bonus
 			remaining_weapon_points -= applied_bonus
-
-	if(job.cyberpunk_allow_custom_title)
-		apply_character_role_custom_title(target_human, setup["custom_title"])
-
-	return TRUE
 
 /datum/preferences/proc/get_character_role_skill_attribute_room(datum/mind/target_mind, datum/skill/skill_datum, skill)
 	if(!skill_datum?.attribute_id)
@@ -743,12 +822,13 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 	var/current_points = skill_datum.skill_kind == CHARACTER_SKILL_KIND_PHYSICAL ? (target_mind?.get_attribute_physical_perk_points(skill_datum.attribute_id) || 0) : (target_mind?.get_character_skill_spent_points(skill) || 0)
 	return max(0, effective_attribute_value - current_points)
 
-/datum/preferences/proc/apply_character_role_custom_title(mob/living/carbon/human/target_human, custom_title)
+/datum/preferences/proc/apply_character_role_custom_title(mob/living/carbon/human/target_human, custom_title, update_job = TRUE)
 	custom_title = sanitize_role_custom_title(custom_title)
 	if(!target_human || !custom_title)
 		return FALSE
 
-	target_human.job = custom_title
+	if(update_job)
+		target_human.job = custom_title
 
 	var/obj/item/card/id/id_card = target_human.get_idcard(FALSE)
 	if(istype(id_card))
@@ -832,6 +912,15 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 	for(var/job_title in input)
 		var/list/source_setup = sanitize_islist(input[job_title], list())
 		var/list/setup = list()
+		var/list/allocation = source_setup["allocation"]
+		if(islist(allocation) && islist(allocation["attributes"]))
+			setup["allocation"] = list(
+				"attributes" = sanitize_character_setup_attributes(allocation["attributes"]),
+				"perks" = sanitize_character_setup_perks(allocation["perks"]),
+				"skill_levels" = sanitize_character_setup_skill_levels(allocation["skill_levels"]),
+			)
+		if(source_setup["hide_newcomer"] == TRUE)
+			setup["hide_newcomer"] = TRUE
 
 		var/list/perks = sanitize_character_setup_perks(source_setup["perks"])
 		if(length(perks))

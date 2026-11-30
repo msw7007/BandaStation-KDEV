@@ -78,7 +78,7 @@ INITIALIZE_IMMEDIATE(/obj/effect/landmark)
 	icon_state = "Janitor"
 
 /obj/effect/landmark/start/cargo_technician
-	name = "Starlight Intern"
+	name = "Starlight Logistics Specialist"
 	icon_state = "Cargo Technician"
 
 /obj/effect/landmark/start/bitrunner
@@ -102,7 +102,7 @@ INITIALIZE_IMMEDIATE(/obj/effect/landmark)
 	icon_state = "Quartermaster"
 
 /obj/effect/landmark/start/atmospheric_technician
-	name = "Ryaznov Intern"
+	name = "Ryaznov Engineering Specialist"
 	icon_state = "Atmospheric Technician"
 
 /obj/effect/landmark/start/cook
@@ -158,7 +158,7 @@ INITIALIZE_IMMEDIATE(/obj/effect/landmark)
 	icon_state = "Station Engineer"
 
 /obj/effect/landmark/start/medical_doctor
-	name = "Benn Intern"
+	name = "Benn Ripper Specialist"
 	icon_state = "Medical Doctor"
 
 /obj/effect/landmark/start/coroner

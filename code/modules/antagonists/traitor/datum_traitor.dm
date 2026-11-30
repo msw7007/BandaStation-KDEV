@@ -789,7 +789,7 @@
 	if(!owner?.current?.ckey || target.lastattackerckey != owner.current.ckey || !target.mind || target == owner.current)
 		return
 	var/corporation = cyberpunk_antag_corporation(target)
-	if(!(corporation in list("benn", "ryaznov", "starlight")) || target.mind in anarchist_team.killed_workers)
+	if(!(corporation in list("benn", "ryaznov", "starlight")) || (target.mind in anarchist_team.killed_workers))
 		return
 	anarchist_team.killed_workers += target.mind
 	anarchist_team.record_pogrom(500)
@@ -868,7 +868,7 @@
 
 /datum/antagonist/cyberpunk/anarchist/proc/on_sabotage(obj/target)
 	SIGNAL_HANDLER
-	if(target.get_integrity() > 0 || REF(target) in anarchist_team.sabotaged)
+	if(target.get_integrity() > 0 || (REF(target) in anarchist_team.sabotaged))
 		return
 	anarchist_team.sabotaged += REF(target)
 	anarchist_team.record_pogrom(250)
@@ -1105,7 +1105,7 @@
 	var/outbreak = FALSE
 
 /datum/team/cyberpunk_shifters/proc/register_conversion(datum/mind/converted_mind)
-	if(!converted_mind || converted_mind in converted)
+	if(!converted_mind || (converted_mind in converted))
 		return
 	converted += converted_mind
 	if(!outbreak && length(converted) >= required_conversions)
@@ -1825,7 +1825,7 @@
 		return FALSE
 	var/list/candidates = list()
 	for(var/obj/machinery/machine in view(1, user))
-		if(machine.is_operational && WEAKREF(machine) in machine_pool)
+		if(machine.is_operational && (WEAKREF(machine) in machine_pool))
 			candidates += machine
 	var/obj/machinery/target = tgui_input_list(user, "Выберите работающий якорь.", name, candidates)
 	var/obj/machinery/previous = anchor_ref?.resolve()
@@ -2834,7 +2834,7 @@
 /datum/antagonist/cyberpunk/major/liberation_army/on_gain()
 	. = ..()
 	var/mob/living/body = owner.current
-	body.faction |= REF(get_team())
+	body.add_faction(REF(get_team()))
 	RegisterSignal(SSdcs, COMSIG_GLOB_MOB_DEATH, PROC_REF(on_liberation_death))
 
 /datum/antagonist/cyberpunk/major/liberation_army/Destroy()
@@ -2903,7 +2903,7 @@
 				return FALSE
 			army.chaos -= 250
 			var/mob/living/fighter = new /mob/living/simple_animal/hostile/asteroid(get_turf(user))
-			fighter.faction = list(REF(army))
+			fighter.set_faction(list(REF(army)))
 			return TRUE
 		if("Status")
 			to_chat(user, span_notice("Хаос [army.chaos]. Ядерный грузовик [army.nuke_ordered ? "заказан" : "доступен для заказа при достаточном хаосе"]."))
@@ -3060,7 +3060,7 @@
 	var/mob/living/body = owner.current
 	body.gender = NEUTER
 	var/datum/team/cyberpunk_data_cult/team = get_team()
-	body.faction |= REF(team)
+	body.add_faction(REF(team))
 	progress_points = min(team.stolen_data, progress_goal)
 	goal_completed = team.summoned
 	. = ..()
@@ -3203,7 +3203,7 @@
 		return FALSE
 	var/mob/living/carbon/human/cyberpunk_control_wavelengate/control = new(get_turf(user))
 	control.cult = team
-	control.faction |= REF(team)
+	control.add_faction(REF(team))
 	var/obj/item/cyberspace_engram_chip/engram = new(control)
 	engram.bind_body(control, user)
 	var/obj/item/cyberpunk_antag_control_chip/control_chip
@@ -3247,7 +3247,7 @@
 		assistant.name = "синтбот Культа"
 	else
 		assistant = new /mob/living/basic/cyberspace_alternative(get_turf(target))
-	assistant.faction |= REF(team)
+	assistant.add_faction(REF(team))
 	if(target.mind)
 		target.mind.transfer_to(assistant, force_key_move = TRUE)
 	qdel(target)

@@ -1,6 +1,8 @@
 // Cyberpunk 13 cyberspace: global cyberspace layer generation.
 // Split from cyberimp internals; keep gameplay logic out of organ item definitions.
 
+GLOBAL_LIST_EMPTY(cyberspace_neural_interfaces)
+
 SUBSYSTEM_DEF(cyberspace)
 	name = "Cyberspace"
 	dependencies = list(
@@ -73,6 +75,9 @@ SUBSYSTEM_DEF(cyberspace_nodes)
 /datum/cyberspace_layer
 	var/list/datum/cyberspace_node/nodes = list()
 	var/list/atom/movable/rendered_entities = list()
+	/// Live imprints keyed by the weak reference to their physical body.
+	var/list/imprints = list()
+	var/next_imprint_refresh = 0
 	var/list/turf/network_turfs = list()
 	var/list/network_turf_lookup = list()
 	var/turfs_initialized = FALSE
@@ -88,6 +93,9 @@ SUBSYSTEM_DEF(cyberspace_nodes)
 /datum/cyberspace_layer/Destroy(force)
 	clear_rendered_entities()
 	rendered_entities = null
+	for(var/datum/weakref/body_ref as anything in imprints)
+		qdel(imprints[body_ref])
+	imprints = null
 	network_turfs = null
 	network_turf_lookup = null
 	for(var/datum/cyberspace_node/node as anything in nodes)
@@ -275,7 +283,6 @@ SUBSYSTEM_DEF(cyberspace_nodes)
 			continue
 		var/obj/effect/cyberspace_node_shell/shell = new(node_turf, node)
 		rendered_entities += shell
-		render_imprints(node, node_turf)
 
 /datum/cyberspace_layer/proc/render_object_traces(datum/cyberspace_node/node, turf/node_turf)
 	if(!node || !node_turf)
@@ -397,23 +404,33 @@ SUBSYSTEM_DEF(cyberspace_nodes)
 		if(candidate && !network_turf_lookup[candidate])
 			return candidate
 	return origin_turf
-/datum/cyberspace_layer/proc/render_imprints(datum/cyberspace_node/node, turf/node_turf)
-	if(!node || !node_turf)
+/datum/cyberspace_layer/proc/sync_imprints(force = FALSE)
+	if(!force && world.time < next_imprint_refresh)
 		return
-	node.prune_dead_object_refs()
-	for(var/datum/weakref/object_ref as anything in node.linked_object_refs)
-		if(!object_ref)
+	next_imprint_refresh = world.time + CYBERSPACE_AVATAR_CHECK_INTERVAL
+	var/list/visible_imprints = list()
+	for(var/obj/item/organ/cyberimp/brain/neural_interface/interface as anything in GLOB.cyberspace_neural_interfaces)
+		var/mob/living/body = interface.owner
+		if(QDELETED(body) || body.stat == DEAD || body.is_projected_into_cyberspace() || !interface.is_implant_functional())
 			continue
-		var/mob/living/net_target = object_ref.resolve()
-		if(!istype(net_target) || !net_target.can_be_net_target())
+		var/turf/body_turf = get_turf(body)
+		if(!body_turf)
 			continue
-		if(net_target.is_projected_into_cyberspace())
+		var/turf/imprint_turf = resolve_physical_turf(body_turf.x, body_turf.y)
+		if(!imprint_turf || imprint_turf.density)
 			continue
-		var/turf/imprint_turf = get_step(node_turf, pick(GLOB.alldirs))
-		if(!imprint_turf)
-			imprint_turf = node_turf
-		var/obj/effect/cyberspace_imprint_shell/imprint = new(imprint_turf, net_target, node)
-		rendered_entities += imprint
+		var/datum/weakref/body_ref = WEAKREF(body)
+		visible_imprints += body_ref
+		var/obj/effect/cyberspace_imprint_shell/imprint = imprints[body_ref]
+		if(QDELETED(imprint))
+			imprints[body_ref] = new /obj/effect/cyberspace_imprint_shell(imprint_turf, body)
+		else if(imprint.loc != imprint_turf)
+			imprint.forceMove(imprint_turf)
+
+	for(var/datum/weakref/body_ref as anything in imprints - visible_imprints)
+		qdel(imprints[body_ref])
+		imprints -= body_ref
+
 /datum/cyberspace_layer/proc/resolve_node_turf(datum/cyberspace_node/node)
 	if(!node || !origin_turf)
 		return null

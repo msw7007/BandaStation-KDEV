@@ -13,11 +13,13 @@
 	RegisterSignal(loop, COMSIG_MOVELOOP_PREPROCESS_CHECK, PROC_REF(pre_move))
 	RegisterSignal(loop, COMSIG_MOVELOOP_POSTPROCESS, PROC_REF(post_move))
 
+/datum/ai_movement/basic_avoidance/prepare_move(datum/move_loop/has_target/dist_bound/move_to/source)
+	source.prepare_checked_step()
+
 /datum/ai_movement/basic_avoidance/allowed_to_move(datum/move_loop/has_target/dist_bound/move_to/source)
 	if(!..())
 		return FALSE
-	var/turf/target_turf = source.get_safe_step()
-	return target_turf?.can_cross_safely(source.moving)
+	return source.checked_next_step?.can_cross_safely(source.moving)
 
 /// Move immediately and don't update our facing
 /datum/ai_movement/basic_avoidance/backstep

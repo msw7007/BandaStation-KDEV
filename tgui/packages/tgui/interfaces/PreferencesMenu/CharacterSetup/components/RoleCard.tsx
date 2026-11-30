@@ -1,7 +1,7 @@
 import { Button, Tooltip } from 'tgui-core/components';
 import { classes } from 'tgui-core/react';
 
-import { JobPriority, type Job } from '../../types';
+import { type Job, JobPriority, type RoleNewcomer } from '../../types';
 
 const priorityText: Record<number, string> = {
   [JobPriority.Low]: 'Низкий',
@@ -14,9 +14,6 @@ const roleNameText: Record<string, string> = {
   'Council Member': 'Член совета',
   'Government Officer': 'Правительство',
   'Police Officer': 'Офицер полиции',
-  'Benn Intern': 'Интерн Бэнь',
-  'Ryaznov Intern': 'Стажер Рязнов',
-  'Starlight Intern': 'Подмастерье Старлайт',
   'Benn Agent': 'Оперативник Бэнь',
   'Ryaznov Agent': 'Агент Рязнов',
   'Starlight Agent': 'Боец Старлайт',
@@ -35,7 +32,6 @@ const roleClassText: Record<string, string> = {
   agent: 'Корпоративный оперативник',
   council: 'Совет города',
   government: 'Правительство',
-  intern: 'Корпоративный стажер',
   mercenary: 'Наемная работа',
   netrunner: 'Сетевая роль',
   officer: 'Силовая структура',
@@ -55,6 +51,9 @@ type RoleCardProps = {
   priority?: JobPriority;
   disabled?: boolean;
   setupActive?: boolean;
+  newcomer?: RoleNewcomer;
+  displayName?: string;
+  onNewcomerChange?: (active: boolean) => void;
   onSelect?: () => void;
   onSetup?: () => void;
   onPriority?: (priority: JobPriority | null) => void;
@@ -67,8 +66,11 @@ export function roleDisplayName(id: string) {
 export function RoleCard(props: RoleCardProps) {
   const {
     disabled,
+    displayName,
     id,
     job,
+    newcomer,
+    onNewcomerChange,
     onPriority,
     onSelect,
     onSetup,
@@ -85,7 +87,7 @@ export function RoleCard(props: RoleCardProps) {
     : cyberRole?.group || job.department;
   const tooltip = (
     <div className="RoleCard__tooltip">
-      <strong>{roleDisplayName(id)}</strong>
+      <strong>{displayName || roleDisplayName(id)}</strong>
       <span>{job.description || 'Описание роли пока не заполнено.'}</span>
       <dl>
         <dt>Направление</dt>
@@ -122,19 +124,49 @@ export function RoleCard(props: RoleCardProps) {
               }
             }}
           >
-            <b>{roleDisplayName(id)}</b>
+            <b>{displayName || roleDisplayName(id)}</b>
             <span>{roleClass}</span>
             {!!priority && <em>{priorityText[priority]}</em>}
           </button>
         </Tooltip>
         <div className="RoleCard__actions">
           <Button
+            className="RoleCard__points"
             compact
-            icon={setupActive ? 'eye' : 'sliders'}
-            tooltip={setupActive ? 'Превью' : 'Настройка'}
+            icon="sliders"
+            color={setupActive ? 'red' : undefined}
+            {...{
+              role: 'button',
+              'aria-pressed': !!setupActive,
+              'aria-disabled': !!disabled,
+            }}
             disabled={disabled}
             onClick={onSetup}
-          />
+          >
+            Очки
+          </Button>
+          {!!newcomer && (
+            <Button.Checkbox
+              className="RoleCard__newcomer"
+              compact
+              {...{
+                role: 'checkbox',
+                'aria-label': 'Новенький',
+                'aria-checked': !!newcomer.active,
+                'aria-disabled': !!disabled || newcomer.state !== 'optional',
+              }}
+              checked={!!newcomer.active}
+              disabled={disabled || newcomer.state !== 'optional'}
+              tooltip={
+                newcomer.state === 'required'
+                  ? 'Новенький. Можно снять после 10 часов на этой роли.'
+                  : newcomer.state === 'expired'
+                    ? 'Новенький. Отключено после 100 часов на этой роли.'
+                    : 'Новенький. Отображать звание новичка.'
+              }
+              onClick={() => onNewcomerChange?.(!newcomer.active)}
+            />
+          )}
         </div>
       </div>
       {!!onPriority && (

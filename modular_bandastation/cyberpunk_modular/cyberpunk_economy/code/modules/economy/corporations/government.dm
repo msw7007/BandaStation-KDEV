@@ -20,7 +20,7 @@
 	var/list/account_registry = list()
 	var/list/department_registry = list()
 
-/obj/machinery/cyberpunk_bank_server/LateInitialize()
+/obj/machinery/cyberpunk_bank_server/post_machine_initialize()
 	. = ..()
 	if(!SSeconomy.cyberpunk_bank_server)
 		account_registry = SSeconomy.bank_accounts_by_id
@@ -189,16 +189,19 @@
 		"directive" = cyberpunk_government_directive,
 		"pendingDirective" = cyberpunk_pending_government_directive,
 		"directiveVotes" = length(cyberpunk_directive_votes),
+		"requiredDirectiveVotes" = get_cyberpunk_government_required_votes(directive_ballot = TRUE),
 		"yesVotes" = yes_votes,
 		"noVotes" = length(votes) - yes_votes,
-		"requiredVotes" = get_cyberpunk_government_emergency_required_chips(),
+		"requiredVotes" = get_cyberpunk_government_required_votes(),
 		"votes" = votes,
 	)
 
 /datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_government_council_seats()
 	return 7
 
-/datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_government_emergency_required_chips()
+/datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_government_required_votes(directive_ballot = FALSE)
+	if(!directive_ballot)
+		return 5
 	var/total_seats = get_cyberpunk_government_council_seats()
 	var/required = 1
 	while((required / total_seats) <= 0.75)
@@ -257,7 +260,7 @@
 		var/list/entry = ballot[key]
 		if(entry["vote"])
 			approved++
-	var/required_chips = get_cyberpunk_government_emergency_required_chips()
+	var/required_chips = get_cyberpunk_government_required_votes(directive_ballot)
 	to_chat(user, span_notice("Чип принят. Голосов за [approved] из [required_chips]."))
 	if(approved >= required_chips)
 		if(directive_ballot)

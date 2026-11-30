@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Брайт-Сити · Титры</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font-family: "Segoe UI", sans-serif;
+    color: #f8f4ee;
+    background: #050609;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; }
+  #stage { position: fixed; inset: 0 0 46px; overflow: hidden; background: #070911; }
+  #frame {
+    --key: #30e6e0;
+    --rim: #de368a;
+    position: absolute;
+    inset: 0 0 0 48%;
+    overflow: hidden;
+    background:
+      linear-gradient(0deg, #070810, transparent 60%),
+      radial-gradient(ellipse at 54% 34%, var(--key), transparent 38%),
+      radial-gradient(ellipse at 72% 66%, var(--rim), transparent 62%),
+      #100c27;
+    transition: inset 700ms ease;
+  }
+  #frame::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(104deg, transparent 0 3%, #17142b80 3.2% 4%, transparent 4.2% 10%);
+    transform: skewY(-9deg) scale(1.3);
+    animation: city-pan 15s ease-in-out infinite alternate;
+  }
+  #frame::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    box-shadow: inset 0 0 85px #06050ac0;
+    background: repeating-linear-gradient(0deg, #0002 0 1px, transparent 1px 4px);
+  }
+  @keyframes city-pan { to { transform: skewY(-9deg) scale(1.5) translateX(8%); } }
+  #portrait {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: min(85%, 54vh);
+    height: 89%;
+    object-fit: contain;
+    image-rendering: pixelated;
+    transform: translate(-50%, -49%);
+    filter: drop-shadow(7px 0 var(--rim)) drop-shadow(-5px 0 #b6fffa) drop-shadow(0 20px 26px #080713);
+  }
+  #portrait[hidden] { display: none; }
+  #credits {
+    position: absolute;
+    inset: 0 52% 0 0;
+    background: #050609;
+    border-right: 1px solid #536c80;
+    padding: clamp(18px, 4vw, 48px);
+    display: flex;
+    flex-direction: column;
+    transition: opacity 450ms;
+  }
+  #group-title {
+    position: relative;
+    margin: 0 0 12px;
+    font-size: clamp(15px, 2.3vw, 27px);
+    line-height: 1.12;
+    font-weight: 750;
+    color: #79f5ed;
+  }
+  #window { position: relative; flex: 1 1 auto; overflow: hidden; }
+  #names { position: absolute; width: 100%; }
+  .line { padding: 7px 1px; line-height: 1.15; overflow-wrap: anywhere; }
+  .line strong { font-size: clamp(14px, 2vw, 23px); font-weight: 650; display: block; }
+  .line span { display: block; color: #bdbccf; margin-top: 3px; font-size: clamp(12px, 1.5vw, 17px); }
+  .right #frame { inset: 0 48% 0 0; }
+  .right #credits { inset: 0 0 0 52%; border-right: 0; border-left: 1px solid #536c80; }
+  .top #frame { inset: 38% 0 0; }
+  .top #credits, .bottom #credits {
+    padding: 16px 4vw;
+    text-align: center;
+    border: 0;
+  }
+  .top #credits { inset: 0 0 62%; border-bottom: 1px solid #536c80; }
+  .bottom #frame { inset: 0 0 38%; }
+  .bottom #credits { inset: 62% 0 0; border-top: 1px solid #536c80; }
+  .top #names, .bottom #names {
+    height: 100%;
+    display: grid;
+    align-content: center;
+    justify-content: center;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 8px 18px;
+  }
+  .finale #frame { inset: 0; }
+  .finale #credits { opacity: 0; pointer-events: none; }
+  #matrix {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    opacity: 0;
+    background: #020508a5;
+    pointer-events: none;
+    transition: opacity 900ms;
+  }
+  #matrix .matrix-column {
+    position: absolute;
+    top: var(--start);
+    width: 3.57%;
+    color: var(--color);
+    text-align: center;
+    font: 13px/13px monospace;
+    white-space: pre;
+    text-shadow: 0 0 6px var(--color);
+  }
+  .matrix #matrix { opacity: 1; }
+  .matrix #matrix .matrix-column { animation: matrix-fall 5.4s linear both; }
+  @keyframes matrix-fall { to { top: calc(var(--start) + var(--travel)); } }
+  #closing {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 24px;
+    background: #03060bec;
+    opacity: 0;
+    transition: opacity 750ms;
+    pointer-events: none;
+  }
+  .logo #closing { opacity: 1; }
+  .left #names.held, .right #names.held { top: 0; }
+  #closing img { width: min(68vw, 540px); image-rendering: pixelated; }
+  #closing strong { font-size: clamp(24px, 6vw, 70px); color: #f4ec40; }
+  #music { color: #9aa5b8; font-size: 12px; }
+  footer {
+    position: fixed;
+    inset: auto 0 0;
+    height: 46px;
+    background: #0a1019;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 0 16px;
+  }
+  button {
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    color: #b8faf4;
+    background: #13222d;
+    border: 1px solid #2d5365;
+    border-radius: 0;
+    padding: 5px 9px;
+    cursor: pointer;
+  }
+  button:hover, button:focus-visible { background: #234557; }
+  #progress { position: absolute; inset: 0 0 auto; height: 1px; transform: scaleX(0); transform-origin: left; background: #6bf6ea; }
+  #remaining { margin-left: auto; color: #c3c8d6; font: 12px/1 monospace; }
+  #details {
+    position: absolute;
+    inset: 6% max(6%, 20px);
+    padding: 18px 25px;
+    border: 1px solid #387187;
+    overflow: auto;
+    background: #070f19f7;
+  }
+  #details[hidden] { display: none; }
+  #details h2 { color: #79f5ed; font-size: 18px; }
+  #details p { margin: 6px 0; color: #d4dbe5; }
+  #details button { position: sticky; top: 0; float: right; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; }
+  }
+</style>
+</head>
+<body>
+<main id="stage" class="left">
+  <div id="frame"><img id="portrait" alt="" hidden></div>
+  <section id="credits" aria-label="Титры">
+    <h1 id="group-title"></h1>
+    <div id="window"><div id="names"></div></div>
+  </section>
+  <div id="matrix" aria-hidden="true"></div>
+  <div id="closing"><div id="build"></div><div id="music"></div></div>
+  <section id="details" hidden>
+    <button id="close" type="button">Закрыть</button>
+    <div id="details-body"></div>
+  </section>
+</main>
+<footer>
+  <div id="progress"></div>
+  <button id="cast-button" type="button">Состав</button>
+  <button id="summary-button" type="button">Итоги смены</button>
+  <span id="remaining"></span>
+</footer>
+<textarea id="payload" hidden>CP13_CREDITS_PAYLOAD</textarea>
+<script>
+  'use strict';
+
+  const sceneTime = 15000;
+  const directions = ['left', 'right', 'top', 'bottom'];
+
+  // Start with about two seconds per actor. Split the available scenes across
+  // chapters before building any cards so the last entries always fit.
+  function buildCastScenes(groups, slots) {
+    const allocations = groups.map(group => ({
+      group,
+      scenes: 1,
+      natural: Math.max(1, Math.ceil(group.entries.length * 2000 / sceneTime)),
+    }));
+    for (let remaining = slots - allocations.length; remaining > 0; remaining--) {
+      let busiest;
+      for (const allocation of allocations) {
+        if (allocation.scenes >= allocation.natural) continue;
+        if (!busiest || allocation.group.entries.length / allocation.scenes >
+            busiest.group.entries.length / busiest.scenes) busiest = allocation;
+      }
+      if (!busiest) break;
+      busiest.scenes++;
+    }
+    return allocations.flatMap(({ group, scenes }) => {
+      const chunk = Math.ceil(group.entries.length / scenes);
+      return Array.from({ length: scenes }, (_, index) => ({
+        ...group,
+        entries: group.entries.slice(index * chunk, (index + 1) * chunk),
+      }));
+    });
+  }
+
+  function planCredits(data) {
+    const groups = data.groups.filter(group => group.entries.length);
+    const cast = data.groups.slice(0, 3).filter(group => group.entries.length);
+    const audience = data.groups.slice(3).filter(group => group.entries.length);
+    const portraits = groups.flatMap(group => group.portraits || []);
+    const slots = Math.floor(data.finaleAt / sceneTime);
+    const staffSlots = Math.min(Math.max(audience.length, Math.floor(slots / 3)),
+      audience.reduce((count, group) => count + Math.ceil(group.entries.length * 2000 / sceneTime), 0));
+    const staff = buildCastScenes(audience, staffSlots);
+    const castSlots = slots - staff.length;
+    const naturalSlots = cast.reduce((count, group) =>
+      count + Math.max(1, Math.ceil(group.entries.length * 2000 / sceneTime)), 0);
+
+    // If a second pass can fit with at least one second per name, allocate it
+    // up front. Otherwise use the whole available space for the first pass.
+    const half = Math.floor(castSlots / 2);
+    const compressedSlots = cast.reduce((count, group) =>
+      count + Math.max(1, Math.ceil(group.entries.length * 1000 / sceneTime)), 0);
+    const repeat = cast.length && (2 * naturalSlots <= castSlots || compressedSlots <= half);
+    const firstPass = buildCastScenes(cast, repeat ? half : castSlots);
+    const scenes = repeat ? firstPass.concat(firstPass) : firstPass.slice();
+    while (firstPass.length && scenes.length + firstPass.length <= castSlots) scenes.push(...firstPass);
+    const holdScene = { ...(firstPass.at(-1) || { title: 'Брайт-Сити', entries: [] }), hold: true };
+    while (scenes.length + staff.length < slots) scenes.push(holdScene);
+    scenes.push(...staff);
+    return { scenes, portraits, finaleAt: data.finaleAt };
+  }
+
+  const get = id => document.getElementById(id);
+  const data = JSON.parse(get('payload').value);
+  const plan = planCredits(data);
+  const stage = get('stage');
+  const frame = get('frame');
+  const portrait = get('portrait');
+  const title = get('group-title');
+  const names = get('names');
+  const nameWindow = get('window');
+  const progress = get('progress');
+  const remaining = get('remaining');
+  const details = get('details');
+  const matrix = get('matrix');
+  const palette = [
+    ['#40dacd', '#a92162'],
+    ['#f7b94e', '#5531bc'],
+    ['#f34a79', '#244cad'],
+    ['#52beeb', '#26a476'],
+  ];
+
+  if (data.logo) {
+    const logo = new Image();
+    logo.src = data.logo;
+    logo.alt = 'KYBERPUNK';
+    get('build').append(logo);
+  } else {
+    const buildName = document.createElement('strong');
+    buildName.textContent = 'KYBERPUNK';
+    get('build').append(buildName);
+  }
+  get('music').textContent = data.music || '';
+
+  function makeEntry(entry) {
+    const row = document.createElement('div');
+    row.className = 'line';
+    const name = document.createElement('strong');
+    name.textContent = entry.name;
+    row.append(name);
+    if (entry.role) {
+      const role = document.createElement('span');
+      role.textContent = 'в роли «' + entry.role + '»';
+      row.append(role);
+    }
+    return row;
+  }
+
+  function showDetails(cast) {
+    const target = get('details-body');
+    target.textContent = '';
+    const groups = cast ? data.groups : [
+      { title: 'Итоги смены', entries: data.summary.map(name => ({ name })) },
+    ];
+    for (const group of groups) {
+      if (!group.entries.length) continue;
+      const heading = document.createElement('h2');
+      heading.textContent = group.title;
+      target.append(heading);
+      for (const entry of group.entries) target.append(makeEntry(entry));
+    }
+    details.hidden = false;
+    details.scrollTop = 0;
+    get('close').focus();
+  }
+  get('cast-button').onclick = () => showDetails(true);
+  get('summary-button').onclick = () => showDetails(false);
+  get('close').onclick = () => { details.hidden = true; };
+
+  const columns = data.matrix || [];
+  for (const [index, column] of columns.entries()) {
+    const strip = document.createElement('span');
+    strip.className = 'matrix-column';
+    strip.style.left = (index / columns.length) * 100 + '%';
+    strip.style.setProperty('--start', column.start * 100 + '%');
+    strip.style.setProperty('--travel', column.travel * 100 + '%');
+    strip.style.setProperty('--color', column.color);
+    strip.textContent = column.glyphs.join('\n');
+    matrix.append(strip);
+  }
+  for (const source of new Set(plan.portraits)) {
+    const image = new Image();
+    image.src = source;
+  }
+
+  let sceneIndex = -1;
+  let direction = '';
+  let rows = [];
+  let heldScene = false;
+  let finalePhase = 0;
+  let shotIndex = -1;
+  let shots = [];
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function beginScene(index, scene) {
+    sceneIndex = index;
+    direction = directions[index % directions.length];
+    stage.className = direction;
+    shots = scene && scene.portraits && scene.portraits.length ? scene.portraits : plan.portraits;
+    shotIndex = -1;
+    title.textContent = scene ? scene.title : '';
+    names.textContent = '';
+    names.style.transform = '';
+    heldScene = !!scene?.hold;
+    names.className = heldScene ? 'held' : '';
+    rows = scene ? scene.entries.map(makeEntry) : [];
+    for (const row of rows) names.append(row);
+  }
+
+  function showShot(index) {
+    if (index === shotIndex) return;
+    shotIndex = index;
+    const colors = palette[index % palette.length];
+    frame.style.setProperty('--key', colors[0]);
+    frame.style.setProperty('--rim', colors[1]);
+    if (shots.length) {
+      const source = shots[index % shots.length];
+      if (portrait.getAttribute('src') !== source) portrait.src = source;
+      portrait.hidden = false;
+    } else portrait.hidden = true;
+  }
+
+  function animateNames(elapsed) {
+    if (!rows.length || heldScene) return;
+    const horizontal = direction === 'top' || direction === 'bottom';
+    if (!horizontal && !reduceMotion) {
+      const fraction = Math.min(1, elapsed / sceneTime);
+      const height = names.offsetHeight;
+      const area = nameWindow.clientHeight;
+      const start = -height + Math.min(height, area / 2);
+      const end = area - Math.min(height, area / 2);
+      names.style.transform = 'translateY(' + (start + (end - start) * fraction) + 'px)';
+      return;
+    }
+
+    // When several cards share a block, stagger their entrances.
+    const cardsPerBlock = Math.max(1, Math.ceil(rows.length / 9));
+    const blocks = Math.ceil(rows.length / cardsPerBlock);
+    const blockTime = sceneTime / blocks;
+    const blockIndex = Math.floor(Math.min(elapsed, sceneTime - 1) / blockTime);
+    const offset = elapsed - blockIndex * blockTime;
+    for (let index = 0; index < rows.length; index++) {
+      const row = rows[index];
+      const visible = Math.floor(index / cardsPerBlock) === blockIndex;
+      row.style.display = visible ? '' : 'none';
+      if (visible && !reduceMotion) {
+        const stagger = (index % cardsPerBlock) * Math.min(130, 500 / cardsPerBlock);
+        row.style.opacity = Math.max(0, Math.min(1, (offset - stagger) / 320, (blockTime - offset) / 300));
+      }
+    }
+  }
+
+  const start = Date.now();
+  function frameTick() {
+    const time = Date.now() - start;
+    const seconds = Math.max(0, Math.ceil((data.rebootAt - time) / 1000));
+    const countdownLabel = data.preview ? 'Предпросмотр ' : 'Ребут ';
+    remaining.textContent = countdownLabel + Math.floor(seconds / 60) + ':' + ('0' + seconds % 60).slice(-2);
+    progress.style.transform = 'scaleX(' + Math.min(1, time / data.duration) + ')';
+
+    if (time >= plan.finaleAt) {
+      const finaleTime = time - plan.finaleAt;
+      if (!direction) {
+        const lastScene = plan.scenes.length - 1;
+        beginScene(lastScene, plan.scenes[lastScene]);
+        showShot(lastScene + 2);
+      }
+      if (!finalePhase) {
+        stage.classList.add('finale');
+        finalePhase = 1;
+      }
+      if (finalePhase === 1 && finaleTime >= 2200) {
+        stage.classList.add('matrix');
+        finalePhase = 2;
+      }
+      if (finalePhase === 2 && finaleTime >= 7600) {
+        stage.classList.add('logo');
+        finalePhase = 3;
+      }
+    } else {
+      const index = Math.floor(time / sceneTime);
+      if (index !== sceneIndex) beginScene(index, plan.scenes[index]);
+      const elapsed = time - index * sceneTime;
+      showShot(index + Math.floor(elapsed / 5000));
+      animateNames(elapsed);
+    }
+    if (seconds > 0) requestAnimationFrame(frameTick);
+  }
+  frameTick();
+</script>
+</body>
+</html>
