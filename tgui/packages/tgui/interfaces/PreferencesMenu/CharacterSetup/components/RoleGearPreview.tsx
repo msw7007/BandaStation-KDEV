@@ -42,6 +42,7 @@ function roleDirection(cyberRole?: CyberpunkRole) {
   if (
     cyberRole.role_class === 'government' ||
     cyberRole.role_class === 'council' ||
+    cyberRole.role_class === 'special_response' ||
     cyberRole.role_class === 'officer'
   ) {
     return 'Правительство';
@@ -65,6 +66,7 @@ function hasFixedSalary(cyberRole?: CyberpunkRole) {
     !!cyberRole?.corporation ||
     cyberRole?.role_class === 'government' ||
     cyberRole?.role_class === 'council' ||
+    cyberRole?.role_class === 'special_response' ||
     cyberRole?.role_class === 'officer'
   );
 }
@@ -100,7 +102,7 @@ function expectationRows(cyberRole?: CyberpunkRole) {
   if (cyberRole?.role_class === 'specialist') {
     return ['Поддерживать профильные системы корпорации и давать игрокам полезный сервис.'];
   }
-  if (cyberRole?.role_class === 'government' || cyberRole?.role_class === 'officer') {
+  if (cyberRole?.role_class === 'government' || cyberRole?.role_class === 'special_response' || cyberRole?.role_class === 'officer') {
     return ['Поддерживать порядок города и реагировать на конфликты в рамках полномочий.'];
   }
   if (cyberRole?.group === 'mercenary') {

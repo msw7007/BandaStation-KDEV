@@ -21,6 +21,36 @@
 	TEST_ASSERT(!condition.record_item(contract, contractor, replacement), "A forged tag must not authorize another item.")
 	TEST_ASSERT(condition.record_item(contract, contractor, original), "The original cargo must remain deliverable.")
 
+/datum/unit_test/cyberpunk_contract_found_object/Run()
+	var/mob/living/carbon/human/consistent/creator = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	creator.real_name = "Delivery test creator"
+	var/mob/living/carbon/human/consistent/contractor = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/datum/cyberpunk_contract/contract = allocate(__IMPLIED_TYPE__)
+	contract.id = -1238
+	contract.creator_character_key = contract.user_character_key(creator)
+	contract.contract_type = CYBERPUNK_CONTRACT_DELIVERY
+	contract.status = CYBERPUNK_CONTRACT_ACCEPTED
+	contract.contractor_character_key = contract.user_character_key(contractor)
+	contract.creator_confirm_required = TRUE
+	var/datum/cyberpunk_contract_condition/delivery/condition = allocate(__IMPLIED_TYPE__)
+	condition.target_kind = "object"
+	condition.target_text = "screwdriver"
+	condition.destination_kind = "coordinates"
+	condition.target_x = contractor.x
+	condition.target_y = contractor.y
+	condition.target_z = contractor.z
+	contract.completion_conditions += condition
+	var/obj/item/screwdriver/deliverable = allocate(__IMPLIED_TYPE__, run_loc_floor_top_right)
+	var/obj/item/wrench/wrong_item = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	TEST_ASSERT(!contract.can_confirm_completion(creator), "The creator must not confirm an undelivered contract.")
+	TEST_ASSERT(!condition.record_item(contract, contractor, wrong_item), "A different tool must not satisfy the named delivery.")
+	TEST_ASSERT(!condition.record_item(contract, contractor, deliverable), "The matching object must reach the requested coordinates.")
+	deliverable.forceMove(run_loc_floor_bottom_left)
+	TEST_ASSERT(contract.check_nearby_target(contractor), "A matching unreserved item at its destination must be deliverable as an object.")
+	TEST_ASSERT_EQUAL(contract.delivered_amount, 1, "The delivery must be recorded before manual confirmation.")
+	TEST_ASSERT_EQUAL(contract.status, CYBERPUNK_CONTRACT_ACCEPTED, "A delivery requiring confirmation must remain accepted until confirmed.")
+	TEST_ASSERT(contract.can_confirm_completion(creator), "The creator may confirm a recorded delivery.")
+
 /datum/unit_test/cyberpunk_contract_cargo_cleanup/Run()
 	var/datum/cyberpunk_contract/contract = allocate(__IMPLIED_TYPE__)
 	contract.id = -1236
@@ -181,3 +211,150 @@
 	qdel(tears)
 	TEST_ASSERT(!(locate(/datum/bodypart_overlay/simple/emote/cry) in head.bodypart_overlays), "Expiring tears must remove the overlay from the head.")
 	TEST_ASSERT(head.generate_icon_key(), "The cache key must still render after the overlay expires.")
+
+/datum/unit_test/cyberpunk_wardrobe_uniform_sprite/Run()
+	var/mob/living/carbon/human/wearer = allocate(/mob/living/carbon/human/consistent)
+	var/obj/item/clothing/under/uniform = allocate(/obj/item/clothing/under/color/white)
+	wearer.physique = MALE
+	var/list/design = uniform.cyberpunk_capture_wardrobe_design()
+	design["item_icon"] = "495:#b03030"
+	design["directions"]["south"] = "495:#3080b0"
+	TEST_ASSERT(uniform.cyberpunk_apply_design(design), "The saved design must apply to the uniform.")
+	TEST_ASSERT(uniform.icon_state != uniform.worn_icon_state, "The item and worn sprites must have distinct states.")
+
+	wearer.equip_to_slot(uniform, ITEM_SLOT_ICLOTHING)
+	wearer.update_worn_undersuit()
+	var/mutable_appearance/uniform_overlay = wearer.overlays_standing[UNIFORM_LAYER]
+	TEST_ASSERT_NOTNULL(uniform_overlay, "The uniform must create an overlay on the wearer.")
+	TEST_ASSERT_EQUAL(uniform_overlay.icon_state, uniform.worn_icon_state, "The wearer must render the worn sprite, even with a custom inventory sprite.")
+
+/datum/unit_test/cyberpunk_active_module_cell/Run()
+	var/mob/living/carbon/human/wearer = allocate(/mob/living/carbon/human/consistent)
+	var/obj/item/clothing/suit/armor/vest/cyberpunk/anti_energy/vest = allocate(__IMPLIED_TYPE__)
+	var/datum/cyberpunk_item_module/grounding_bus/bus = locate() in vest.cyberpunk_modules
+	TEST_ASSERT_NOTNULL(bus, "The anti-energy vest must have a grounding bus.")
+	var/datum/action/item_action/cyberpunk_active_module/action = bus.active_action
+	TEST_ASSERT_NOTNULL(action, "The grounding bus must create an action.")
+	TEST_ASSERT_EQUAL(length(vest.actions), 1, "The passive modules must not create buttons.")
+	TEST_ASSERT_NULL(action.owner, "An unworn vest must not grant an action.")
+	wearer.equip_to_slot(vest, ITEM_SLOT_OCLOTHING)
+	TEST_ASSERT_EQUAL(action.owner, wearer, "The wearer must receive the grounding pulse action.")
+	TEST_ASSERT(!action.Trigger(wearer), "The action must require an installed cell.")
+
+	var/obj/item/stock_parts/power_store/cell/cell = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(wearer.put_in_active_hand(cell), "The user must be able to hold the cell.")
+	TEST_ASSERT(vest.try_install_cyberpunk_module_cell(wearer), "The active-hand cell must fit the vest.")
+	var/full_charge = cell.charge
+	var/charge_cost = bus.get_active_charge_cost()
+	cell.charge = charge_cost - 1
+	TEST_ASSERT(!action.Trigger(wearer), "Insufficient charge must prevent activation.")
+	TEST_ASSERT_EQUAL(cell.charge, charge_cost - 1, "A failed activation must preserve the remaining charge.")
+
+	cell.charge = full_charge
+	TEST_ASSERT(action.Trigger(wearer), "A charged cell must allow activation from the HUD action.")
+	TEST_ASSERT_EQUAL(cell.charge, full_charge - charge_cost, "Successful activation must consume one charge cost.")
+	TEST_ASSERT(!action.Trigger(wearer), "The cooldown must still prevent a second activation.")
+	TEST_ASSERT_EQUAL(cell.charge, full_charge - charge_cost, "The cooldown must prevent a second charge cost.")
+	TEST_ASSERT(vest.eject_cyberpunk_module_cell(wearer), "The vest must release the same cell.")
+	TEST_ASSERT_EQUAL(cell.loc, wearer, "The ejected cell must be returned to the user.")
+	wearer.dropItemToGround(vest)
+	TEST_ASSERT_NULL(action.owner, "Dropping the vest must remove the action.")
+	TEST_ASSERT(wearer.put_in_hands(vest), "The wearer must be able to pick the vest back up.")
+	TEST_ASSERT_EQUAL(action.owner, wearer, "A held vest must grant its action.")
+	TEST_ASSERT(vest.remove_cyberpunk_module(bus, wearer), "The active module must be removable.")
+	TEST_ASSERT(QDELETED(action) && !(action in wearer.actions), "Removing the module must delete its action.")
+
+
+/datum/unit_test/cyberpunk_corporate_dismissal/Run()
+	var/datum/cyberpunk_corporation/corporation = allocate(__IMPLIED_TYPE__, CYBERPUNK_CORP_BENN)
+	var/mob/living/carbon/human/consistent/representative = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/mob/living/carbon/human/consistent/employee = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	representative.mind_initialize()
+	employee.mind_initialize()
+	TEST_ASSERT(corporation.register_employee(representative, appointment = TRUE, give_service_chip = FALSE), "The representative needs a personnel record.")
+	TEST_ASSERT(corporation.register_employee(employee, appointment = TRUE, give_service_chip = FALSE), "The employee needs a distinct personnel record.")
+	var/list/representative_record = corporation.get_employee(representative)
+	representative_record["class"] = "representative"
+	representative_record["clearance"] = CYBERPUNK_CORP_ALL_ACCESS
+	var/employee_key = corporation.get_employee_key(employee)
+	TEST_ASSERT(corporation.change_employee_access(representative, representative, employee_key, CYBERPUNK_CORP_TECHNICAL, TRUE), "A representative can issue technical access.")
+	TEST_ASSERT(corporation.has_technical_policy_access(employee, "specialist"), "The issued policy is effective.")
+	TEST_ASSERT(corporation.change_employee_access(representative, representative, employee_key, CYBERPUNK_CORP_GUEST, FALSE), "Guest access can be revoked separately.")
+	TEST_ASSERT(corporation.has_technical_policy_access(employee, "specialist"), "Revoking guest access must preserve technical access.")
+	TEST_ASSERT(corporation.remove_employee(employee_key, representative), "The representative can dismiss the employee.")
+	TEST_ASSERT(!corporation.has_technical_policy_access(employee, "specialist"), "Dismissal must immediately revoke technical access.")
+	TEST_ASSERT(!corporation.register_employee(employee, appointment = TRUE, give_service_chip = FALSE), "Opening a terminal must not restore a dismissed appointment.")
+
+/datum/unit_test/cyberpunk_corporate_visit_overlap/Run()
+	var/datum/cyberpunk_corporation/corporation = allocate(__IMPLIED_TYPE__, CYBERPUNK_CORP_STARLIGHT)
+	var/mob/living/carbon/human/consistent/contractor = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	contractor.mind_initialize()
+	var/visitor_key = corporation.get_employee_key(contractor)
+	var/first_deadline = world.time + 5 MINUTES
+	var/second_deadline = world.time + 10 MINUTES
+	corporation.update_contract_visit(visitor_key, "first", first_deadline)
+	corporation.update_contract_visit(visitor_key, "second", second_deadline)
+	corporation.expire_contract_visit(visitor_key, "first", first_deadline)
+	TEST_ASSERT(corporation.has_contract_visit(contractor), "Closing one contract must preserve the other visit.")
+	TEST_ASSERT(!corporation.has_technical_policy_access(contractor, "specialist"), "Temporary visit must not authorize technical areas.")
+	corporation.expire_contract_visit(visitor_key, "second", second_deadline)
+	TEST_ASSERT(!corporation.has_contract_visit(contractor), "No visit should survive after the last pass expires.")
+
+
+/datum/unit_test/cyberpunk_representative_program_access/Run()
+	var/static/list/representative_jobs = list(
+		/datum/job/cyberpunk/corporate/benn_representative = CYBERPUNK_CORP_BENN,
+		/datum/job/cyberpunk/corporate/ryaznov_representative = CYBERPUNK_CORP_RYAZNOV,
+		/datum/job/cyberpunk/corporate/starlight_representative = CYBERPUNK_CORP_STARLIGHT,
+	)
+	for(var/job_type in representative_jobs)
+		var/datum/job/job = allocate(job_type)
+		var/mob/living/carbon/human/consistent/representative = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+		representative.mind_initialize()
+		representative.mind.set_assigned_role(job)
+		var/datum/cyberpunk_corporation/corporation = allocate(__IMPLIED_TYPE__, representative_jobs[job_type])
+		TEST_ASSERT(corporation.register_employee(representative, give_service_chip = FALSE), "[job_type] must register in the correct corporation.")
+		TEST_ASSERT_EQUAL(corporation.personnel_clearance(representative), CYBERPUNK_CORP_ALL_ACCESS, "[job_type] must be able to open Personnel.")
+		TEST_ASSERT(corporation.can_manage(representative), "[job_type] must be able to open Dispatch and Corporate Delivery.")
+
+/datum/unit_test/cyberpunk_painkiller_priority/Run()
+	var/mob/living/carbon/human/consistent/patient = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	ADD_TRAIT(patient, TRAIT_ANALGESIA, TRAIT_SOURCE_UNIT_TESTS)
+	patient.reagents.add_reagent(/datum/reagent/medicine/granibitaluri, 5, no_react = TRUE)
+	patient.reagents.add_reagent(/datum/reagent/medicine/morphine, 5, no_react = TRUE)
+	patient.reagents.add_reagent(/datum/reagent/medicine/adminordrazine, 5, no_react = TRUE)
+	var/datum/reagent/weak_painkiller = patient.reagents.has_reagent(/datum/reagent/medicine/granibitaluri)
+	var/datum/reagent/strong_painkiller = patient.reagents.has_reagent(/datum/reagent/medicine/morphine)
+	var/datum/reagent/instant_painkiller = patient.reagents.has_reagent(/datum/reagent/medicine/adminordrazine)
+	TEST_ASSERT(weak_painkiller && strong_painkiller && instant_painkiller, "All three reagents must be present.")
+	TEST_ASSERT_EQUAL(patient.get_medical_painkiller_strength(), PAINKILLER_STRONG, "Without metabolizing drugs, analgesia supplies the fallback strength.")
+	weak_painkiller.metabolizing = TRUE
+	TEST_ASSERT_EQUAL(patient.get_medical_painkiller_strength(), PAINKILLER_WEAK, "A metabolizing weak drug must still take precedence over the trait fallback.")
+	strong_painkiller.metabolizing = TRUE
+	TEST_ASSERT_EQUAL(patient.get_medical_painkiller_strength(), PAINKILLER_STRONG, "A metabolizing strong drug must take precedence over weak drugs.")
+	instant_painkiller.metabolizing = TRUE
+	TEST_ASSERT_EQUAL(patient.get_medical_painkiller_strength(), PAINKILLER_INSTANT, "Instant relief must win even when added after weaker drugs.")
+
+/datum/unit_test/cyberpunk_contract_item_requirements/Run()
+	for(var/item_type in list(/obj/item/reagent_containers/cup/glass/bottle/beer, /obj/item/reagent_containers/cup/soda_cans/beer))
+		var/list/beer = cyberpunk_contract_item_requirements(item_type)
+		TEST_ASSERT(!beer["quality"], "Space beer has no variable quality requirement.")
+		TEST_ASSERT(!beer["condition"], "Bottle or can wear must not be a requirement for the beverage.")
+		TEST_ASSERT(!length(beer["rarities"]), "Space beer must not offer a rarity selector.")
+
+	var/list/ore = cyberpunk_contract_item_requirements(/obj/item/stack/ore/iron)
+	TEST_ASSERT(ore["quality"], "Ore must retain its variable material quality.")
+	TEST_ASSERT(!ore["condition"], "A stack of ore must not get a durability requirement.")
+
+	var/datum/cyberpunk_contract_condition/delivery/condition = allocate(__IMPLIED_TYPE__)
+	var/obj/item/screwdriver/tool = allocate(__IMPLIED_TYPE__)
+	condition.minimum_condition = 50
+	TEST_ASSERT(condition.item_meets_requirements(tool), "A sound tool must satisfy the condition threshold.")
+	tool.update_integrity(round(tool.max_integrity * 0.25))
+	TEST_ASSERT(!condition.item_meets_requirements(tool), "A damaged tool must fail the condition threshold.")
+
+/datum/unit_test/cyberpunk_disposable_datum_references/Run()
+	var/datum/probe = new
+	var/ref_count_before = refcount(probe)
+	qdel(probe)
+	TEST_ASSERT_EQUAL(refcount(probe), ref_count_before + 1, "Disposing a plain datum must retain only the garbage queue reference.")

@@ -7,6 +7,8 @@
 	clothing_flags = MASKINTERNALS
 	visor_flags = MASKINTERNALS
 	w_class = WEIGHT_CLASS_SMALL
+	cyberpunk_grid_width = 1
+	cyberpunk_grid_height = 1
 	armor_type = /datum/armor/mask_breath
 	actions_types = list(/datum/action/item_action/adjust)
 	flags_cover = MASKCOVERSMOUTH

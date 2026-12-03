@@ -1507,8 +1507,14 @@
 	update_appearance()
 
 /obj/machinery/door/airlock/CanAStarPass(to_dir, datum/can_pass_info/pass_info)
-	//Airlock is passable if it is open (!density), bot has access, and is not bolted shut or powered off)
-	return !density || (check_access_list(pass_info.access) && !locked && hasPower() && !pass_info.no_id)
+	if(!density)
+		return TRUE
+	if(locked || !hasPower() || pass_info.no_id)
+		return FALSE
+	var/mob/living/carbon/human/cyberpunk_npc/npc = pass_info.requester_ref?.resolve()
+	if(istype(npc) && !npc.client)
+		return allowed(npc)
+	return check_access_list(pass_info.access)
 
 /obj/machinery/door/airlock/emag_act(mob/user, obj/item/card/emag/emag_card)
 	if(!operating && density && hasPower() && !(obj_flags & EMAGGED))

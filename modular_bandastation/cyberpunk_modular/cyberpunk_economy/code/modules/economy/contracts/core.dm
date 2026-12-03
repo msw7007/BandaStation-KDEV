@@ -29,6 +29,10 @@
 	var/legal = TRUE
 	var/public_contract = TRUE
 	var/source_corporation
+	var/contract_visit_key
+	var/recipient_corporation
+	var/recipient_subsidiary
+	var/datum/weakref/organization_contractor
 	var/creator_confirm_required = FALSE
 	var/created_at = 0
 	var/accepted_at = 0
@@ -154,10 +158,12 @@
 
 
 /datum/cyberpunk_contract/proc/user_character_key(mob/living/user)
-	return SSeconomy.get_cyberpunk_contract_character_key(user, user?.get_bank_account())
+	return SSeconomy.get_cyberpunk_contract_participant_key(user, user?.get_bank_account())
 
 
 /datum/cyberpunk_contract/proc/can_view(mob/living/user)
+	if(recipient_corporation && is_recipient_member(user))
+		return TRUE
 	if(public_contract && legal)
 		return TRUE
 	if(creator_business_id)
@@ -165,7 +171,7 @@
 		if(business?.can_view(user))
 			return TRUE
 	var/character_key = user_character_key(user)
-	if(character_key == creator_character_key || character_key == contractor_character_key || character_key == assigned_contractor_key)
+	if(is_personal_creator(user) || is_contractor(user) || (character_key && character_key == assigned_contractor_key))
 		return TRUE
 	return FALSE
 
@@ -199,27 +205,173 @@
 	))
 
 
+/datum/cyberpunk_contract/proc/is_personal_creator(mob/living/user)
+	return user && !creator_business_id && creator_character_key && (!creator_ckey || user.ckey == creator_ckey) && user_character_key(user) == creator_character_key
+
+
 /datum/cyberpunk_contract/proc/can_manage(mob/living/user)
+	if(source_corporation)
+		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(source_corporation)
+		return corporation?.can_manage(user)
 	if(creator_business_id)
 		var/datum/cyberpunk_business/business = SScyberpunk_property.get_cyberpunk_business(creator_business_id)
 		return business?.has_access(user, CYBERPUNK_BUSINESS_ACCESS_CONTRACTS)
-	return user_character_key(user) == creator_character_key
+	return is_personal_creator(user)
+
+
+/datum/cyberpunk_contract/proc/can_confirm_completion(mob/living/user)
+	if(status != CYBERPUNK_CONTRACT_ACCEPTED || !can_manage(user))
+		return FALSE
+	if(contract_type == CYBERPUNK_CONTRACT_DELIVERY || organization_contractor)
+		return delivered_amount >= required_amount
+	return TRUE
+
+/datum/cyberpunk_contract/proc/is_contractor(mob/living/user)
+	if(organization_contractor)
+		return organization_contractor.resolve() == user && !!user
+	return user && contractor_character_key && (!contractor_ckey || user.ckey == contractor_ckey) && user_character_key(user) == contractor_character_key
 
 
 /datum/cyberpunk_contract/proc/can_act_as_contractor(mob/living/user)
-	return user && status == CYBERPUNK_CONTRACT_ACCEPTED && user_character_key(user) == contractor_character_key
+	return status == CYBERPUNK_CONTRACT_ACCEPTED && is_contractor(user)
 
 
 /datum/cyberpunk_contract/proc/can_accept(mob/living/user)
 	if(!(status in list(CYBERPUNK_CONTRACT_CREATED, CYBERPUNK_CONTRACT_OFFERED)) || !user || can_manage(user))
 		return FALSE
+	if(recipient_corporation && (world.time >= due_time || !is_recipient_member(user)))
+		return FALSE
 	if(!assigned_contractor_key)
 		return TRUE
 	return user_character_key(user) == assigned_contractor_key
 
+/datum/cyberpunk_contract/proc/is_recipient_member(mob/living/user)
+	if(!user || !recipient_corporation)
+		return FALSE
+	return user.mind?.assigned_role?.get_cyberpunk_corporation_id() == recipient_corporation || user.has_cyberpunk_crypto_access("corp:[recipient_corporation]:basic")
+
+/datum/cyberpunk_contract/proc/can_route(mob/living/user)
+	return user && !assigned_contractor_key && status == CYBERPUNK_CONTRACT_CREATED && world.time < due_time && (can_manage(user) || (recipient_corporation && user.has_cyberpunk_crypto_access("corp:[recipient_corporation]:head")))
+
+/datum/cyberpunk_contract/proc/route_to(mob/living/user, route)
+	if(!can_route(user))
+		return FALSE
+	var/list/recipient = SSeconomy.get_cyberpunk_contract_recipient(route)
+	if(!recipient || (!can_manage(user) && recipient["corporation"] != recipient_corporation))
+		return FALSE
+	if(recipient_corporation == recipient["corporation"] && recipient_subsidiary == recipient["subsidiary"])
+		return FALSE
+	recipient_corporation = recipient["corporation"]
+	recipient_subsidiary = recipient["subsidiary"]
+	add_history("Адресат → [recipient["name"]] · [user.real_name]")
+	return TRUE
+
+/datum/cyberpunk_contract/proc/accept_for_organization(mob/living/carbon/human/cyberpunk_npc/npc)
+	if(!npc || npc.client || npc.stat != CONSCIOUS || !recipient_corporation || npc.cyberpunk_corporation_id != recipient_corporation)
+		return FALSE
+	if(status != CYBERPUNK_CONTRACT_CREATED || world.time >= due_time || world.time < created_at + 10 MINUTES)
+		return FALSE
+	var/datum/cyberpunk_corporation/organization = SScyberpunk_corporations.get_cyberpunk_corporation(recipient_corporation)
+	var/datum/bank_account/account = organization?.get_account()
+	if(!account || account.account_id == creator_account_id || (deposit > 0 && !account.adjust_money(-deposit, "Contract deposit: [title]")))
+		return FALSE
+	organization_contractor = WEAKREF(npc)
+	contractor_name = "[npc.real_name] ([organization.name])"
+	contractor_account_id = account.account_id
+	escrow_deposit = deposit
+	status = CYBERPUNK_CONTRACT_ACCEPTED
+	accepted_at = world.time
+	add_history("Принял [contractor_name]")
+	for(var/datum/cyberpunk_contract_condition/condition as anything in completion_conditions)
+		condition.on_accept(src, npc)
+	return TRUE
+
+/datum/cyberpunk_contract/proc/schedule_organization_job(mob/living/carbon/human/cyberpunk_npc/npc, claim = FALSE)
+	var/datum/ai_controller/controller = npc.ai_controller
+	var/datum/cyberpunk_city_staff_slot/staff = npc.cyberpunk_staff_slot
+	if(!controller || !staff || npc.cyberpunk_corporation_id != recipient_corporation || world.time >= due_time)
+		return FALSE
+	if(!claim && (status != CYBERPUNK_CONTRACT_ACCEPTED || !is_contractor(npc)))
+		return FALSE
+	var/task
+	var/atom/source
+	var/atom/target
+	var/obj/item/cargo
+	switch(contract_type)
+		if(CYBERPUNK_CONTRACT_DELIVERY)
+			var/datum/cyberpunk_contract_condition/delivery/condition = locate() in completion_conditions
+			target = condition?.get_ai_destination(src)
+			if(!target || !(condition.target_kind in list("item", "cargo")))
+				return FALSE
+			for(var/obj/item/item as anything in delivery_items)
+				if(!QDELETED(item) && !item.anchored && (isturf(item.loc) || item.loc == npc))
+					cargo = item
+					break
+			if(!cargo)
+				return FALSE
+			source = cargo
+			task = CP_AI_TASK_DELIVERY
+		if(CYBERPUNK_CONTRACT_MINING)
+			if(staff.role != "specialist" || recipient_corporation != CYBERPUNK_CORP_STARLIGHT)
+				return FALSE
+			var/datum/cyberpunk_contract_condition/mining/condition = locate() in completion_conditions
+			var/obj/effect/landmark/cyberpunk_city_point/pad = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_mining_pad", npc)
+			if(!condition || !pad)
+				return FALSE
+			for(var/obj/item/stack/ore/batch in range(1, pad))
+				if(isturf(batch.loc) && (condition.target_type || condition.matches_target_text(batch)) && condition.matches_type(batch) && condition.item_meets_requirements(batch) && condition.get_item_amount(batch) >= required_amount - delivered_amount)
+					target = batch
+					break
+			task = CP_AI_TASK_WORK
+		if(CYBERPUNK_CONTRACT_REPAIR)
+			if(staff.role != "specialist" || recipient_corporation != CYBERPUNK_CORP_RYAZNOV)
+				return FALSE
+			var/datum/cyberpunk_contract_condition/repair/condition = locate() in completion_conditions
+			if(!condition)
+				return FALSE
+			var/best_distance = INFINITY
+			for(var/obj/machinery/machine as anything in SSmachines.get_all_machines())
+				if(QDELETED(machine) || !machine.uses_integrity || !condition.matches_atom(machine) || condition.target_repaired(machine))
+					continue
+				var/distance = max(abs(npc.x - machine.x), abs(npc.y - machine.y)) + 30 * abs(npc.z - machine.z)
+				if(distance < best_distance)
+					target = machine
+					best_distance = distance
+			task = CP_AI_TASK_REPAIR
+		if(CYBERPUNK_CONTRACT_GUARD)
+			if(staff.role != "guard")
+				return FALSE
+			var/datum/cyberpunk_contract_condition/guard/condition = locate() in completion_conditions
+			if(!condition || due_time - world.time < 1 MINUTES)
+				return FALSE
+			if(condition.target_x && condition.target_y && condition.target_z)
+				target = locate(condition.target_x, condition.target_y, condition.target_z)
+			else if(condition.guard_kind == "area")
+				for(var/area/candidate as anything in GLOB.areas)
+					if(lowertext(candidate.name) != lowertext(condition.target_area_text))
+						continue
+					for(var/turf/tile as anything in candidate.get_turfs_from_all_zlevels())
+						if(cyberpunk_turf_is_clear_for_city_spawn(tile))
+							target = tile
+							break
+					break
+			else if(condition.guard_kind != "cargo" || condition.protected_ref)
+				target = condition.find_protected_target()
+			task = CP_AI_TASK_WORK
+	if(!task || !target || !get_turf(target))
+		return FALSE
+	if(claim && !accept_for_organization(npc))
+		return FALSE
+	if(status != CYBERPUNK_CONTRACT_ACCEPTED)
+		return FALSE
+	controller.cyberpunk_staff_activity("contract", "Заявка принята. Иду выполнять.")
+	controller.cyberpunk_assign_city_task(task, source, target, cargo, id, max(1 SECONDS, due_time - world.time))
+	controller.set_blackboard_key(BB_CP_CITY_TASK_FINISH_AT, due_time)
+	return TRUE
+
 
 /datum/cyberpunk_contract/proc/can_refuse(mob/living/user)
-	return status == CYBERPUNK_CONTRACT_OFFERED && user_character_key(user) == assigned_contractor_key
+	return assigned_contractor_key && status == CYBERPUNK_CONTRACT_OFFERED && user_character_key(user) == assigned_contractor_key
 
 
 /datum/cyberpunk_contract/proc/refuse_offer(mob/living/user)
@@ -302,6 +454,28 @@
 	return FALSE
 
 
+/datum/cyberpunk_contract/proc/record_organization_job_result(mob/living/actor, succeeded, reason)
+	if(!can_act_as_contractor(actor))
+		return FALSE
+	if(!succeeded)
+		return fail("Маршрут или работа сорваны: [reason]")
+	return check_nearby_target(actor)
+
+/datum/cyberpunk_contract/proc/is_organization_pending(mob/living/actor)
+	return can_act_as_contractor(actor) && world.time < due_time && (contract_type == CYBERPUNK_CONTRACT_GUARD || delivered_amount < required_amount)
+
+/datum/cyberpunk_contract/proc/is_organization_resource_job()
+	return organization_contractor && contract_type == CYBERPUNK_CONTRACT_MINING
+
+/datum/cyberpunk_contract/proc/collect_organization_resource(mob/living/actor, atom/target)
+	var/obj/item/stack/ore/batch = target
+	if(!can_act_as_contractor(actor) || !istype(batch) || !isturf(batch.loc) || !actor.Adjacent(batch) || !batch.IsReachableBy(actor))
+		return FALSE
+	return try_record_item_condition(CYBERPUNK_CONTRACT_MINING, actor, batch)
+
+/datum/cyberpunk_contract/proc/record_organization_delivery(mob/living/actor, obj/item/item)
+	return can_act_as_contractor(actor) && try_record_item_condition(CYBERPUNK_CONTRACT_DELIVERY, actor, item)
+
 /datum/cyberpunk_contract/proc/try_record_item_condition(condition_id, mob/living/user, obj/item/item)
 	for(var/datum/cyberpunk_contract_condition/condition as anything in completion_conditions)
 		if(condition.id != condition_id)
@@ -322,11 +496,16 @@
 		return FALSE
 	contractor_ckey = user.ckey
 	contractor_name = user.real_name || user.name
-	contractor_character_key = SSeconomy.get_cyberpunk_contract_character_key(user, account)
+	contractor_character_key = SSeconomy.get_cyberpunk_contract_participant_key(user, account)
 	contractor_account_id = account.account_id
 	escrow_deposit = deposit
 	status = CYBERPUNK_CONTRACT_ACCEPTED
 	accepted_at = world.time
+	if(source_corporation)
+		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(source_corporation)
+		contract_visit_key = corporation?.get_employee_key(user)
+		if(contract_visit_key)
+			corporation.update_contract_visit(contract_visit_key, "[id]", due_time + 5 MINUTES)
 	add_history("accepted by [contractor_name]; deposit [deposit][MONEY_SYMBOL]")
 	user.remember_cyberpunk_contract(src)
 	for(var/datum/cyberpunk_contract_condition/condition as anything in completion_conditions)
@@ -350,6 +529,7 @@
 		charge_penalty(creator_account, contractor_account, "Contract cancellation penalty: [title]")
 		apply_legal_breach(creator_name, "Contract cancellation breach", "Cancelled accepted legal contract #[id]: [title].", penalty)
 	status = CYBERPUNK_CONTRACT_CANCELLED
+	finish_corporate_visit()
 	add_history("cancelled by [user.real_name || user.name]")
 	clear_delivery_tracking()
 	SSeconomy.adjust_cyberpunk_contract_stat(creator_character_key, "cancelled")
@@ -377,6 +557,7 @@
 		charge_penalty(contractor_account, creator_account, "Contract failure penalty: [title]")
 		apply_legal_breach(contractor_name, "Contract failure breach", "Failed legal contract #[id]: [title]. Reason: [reason].", penalty)
 	status = CYBERPUNK_CONTRACT_FAILED
+	finish_corporate_visit()
 	add_history("failed: [reason]")
 	clear_delivery_tracking()
 	SSeconomy.adjust_cyberpunk_contract_stat(contractor_character_key, "failed")
@@ -404,6 +585,7 @@
 		contractor_account.adjust_money(escrow_deposit, "Contract deposit returned: [title]")
 		escrow_deposit = 0
 	status = CYBERPUNK_CONTRACT_COMPLETED
+	finish_corporate_visit()
 	add_history("completed: [reason]")
 	if(source_corporation)
 		var/data_type = contract_type == CYBERPUNK_CONTRACT_DELIVERY ? "market" : contract_type
@@ -423,7 +605,7 @@
 
 /datum/cyberpunk_contract/proc/find_creator_mob()
 	for(var/mob/living/person as anything in GLOB.mob_living_list)
-		if(user_character_key(person) == creator_character_key)
+		if(is_personal_creator(person))
 			return person
 	return null
 
@@ -453,6 +635,8 @@
 
 /datum/cyberpunk_contract/proc/to_ui_data(mob/living/user, include_history = FALSE)
 	var/list/stats = contractor_character_key ? SSeconomy.get_cyberpunk_contract_stats(contractor_character_key) : null
+	var/route = recipient_corporation && (recipient_subsidiary ? "[recipient_corporation]:[recipient_subsidiary]" : recipient_corporation)
+	var/list/recipient = SSeconomy.get_cyberpunk_contract_recipient(route)
 	return list(
 		"id" = id,
 		"title" = title,
@@ -465,6 +649,10 @@
 		"contractor" = contractor_name,
 		"assignedContractor" = assigned_contractor_name,
 		"corporation" = source_corporation,
+		"recipient" = route ? recipient?["name"] : null,
+		"recipientRoute" = route,
+		"recipientCorporation" = recipient_corporation,
+		"canRoute" = can_route(user),
 		"payment" = payment,
 		"deposit" = deposit,
 		"penalty" = penalty,
@@ -485,8 +673,17 @@
 		"canAccept" = can_accept(user),
 		"canRefuse" = can_refuse(user),
 		"canManage" = can_manage(user),
+		"canConfirm" = can_confirm_completion(user),
 		"canAct" = can_act_as_contractor(user),
 		"contractorStats" = stats,
 		"history" = include_history ? history : null,
 	)
 //CYBERPUNK BUILD - rebuild and delete before release
+
+
+/datum/cyberpunk_contract/proc/finish_corporate_visit()
+	if(!contract_visit_key)
+		return
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(source_corporation)
+	corporation?.update_contract_visit(contract_visit_key, "[id]", world.time + 5 MINUTES)
+	contract_visit_key = null

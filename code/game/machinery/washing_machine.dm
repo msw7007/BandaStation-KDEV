@@ -1,5 +1,19 @@
 //dye registry, add dye colors and their resulting output here if you want the sprite to change instead of just the color.
 GLOBAL_LIST_INIT(dye_registry, list(
+	"cyberpunk_formal_shirt" = list(
+		DYE_WHITE = /obj/item/clothing/under/cyberpunk_formal/shirt,
+		DYE_RED = /obj/item/clothing/under/cyberpunk_formal/shirt/benn,
+		DYE_PURPLE = /obj/item/clothing/under/cyberpunk_formal/shirt/starlight,
+		DYE_ORANGE = /obj/item/clothing/under/cyberpunk_formal/shirt/ryaznov,
+		DYE_BLACK = /obj/item/clothing/under/cyberpunk_formal/shirt/black,
+	),
+	"cyberpunk_formal_skirt" = list(
+		DYE_WHITE = /obj/item/clothing/under/cyberpunk_formal/shirt/skirt,
+		DYE_RED = /obj/item/clothing/under/cyberpunk_formal/shirt/benn/skirt,
+		DYE_PURPLE = /obj/item/clothing/under/cyberpunk_formal/shirt/starlight/skirt,
+		DYE_ORANGE = /obj/item/clothing/under/cyberpunk_formal/shirt/ryaznov/skirt,
+		DYE_BLACK = /obj/item/clothing/under/cyberpunk_formal/shirt/black/skirt,
+	),
 	DYE_REGISTRY_UNDER = list(
 		DYE_RED = /obj/item/clothing/under/color/red,
 		DYE_ORANGE = /obj/item/clothing/under/color/orange,

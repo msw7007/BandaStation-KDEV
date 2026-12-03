@@ -104,7 +104,7 @@
 			span_danger("[user] attempts to feed [target_mob] something from [src]."),
 			span_userdanger("[user] attempts to feed you something from [src]."),
 		)
-		if(!do_after(user, 3 SECONDS, target_mob))
+		if(!do_after(user, 3 SECONDS, target_mob, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST))
 			return ITEM_INTERACT_BLOCKING
 		if(!reagents || !reagents.total_volume)
 			return ITEM_INTERACT_BLOCKING // The drink might be empty after the delay, such as by spam-feeding
@@ -125,7 +125,7 @@
 				ignored_mobs = list(user),
 			)
 			to_chat(user, span_notice("You attempt to drink from [src]."))
-			if(!do_after(user, 1.25 SECONDS, user))
+			if(!do_after(user, 1.25 SECONDS, user, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST))
 				return ITEM_INTERACT_BLOCKING
 			if(!reagents || !reagents.total_volume)
 				return ITEM_INTERACT_BLOCKING

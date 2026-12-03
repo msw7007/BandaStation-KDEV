@@ -6,6 +6,9 @@
 	var/destination_kind = "creator"
 	var/destination_text = ""
 	var/target_kind = "item"
+	var/target_species
+	var/target_role
+	var/datum/weakref/orderer_ref
 	var/datum/weakref/person_contract_ref
 	var/datum/weakref/person_deliverable_ref
 	var/datum/weakref/person_contractor_ref
@@ -17,14 +20,17 @@
 	. = ..()
 	if(params)
 		var/new_kind = reject_bad_text(params["destination_kind"], max_length = 32, ascii_only = TRUE)
-		if(new_kind in list("creator", "recipient", "terminal", "coordinates"))
+		if(new_kind in list("creator", "recipient", "terminal", "coordinates", "corporate_lobby"))
 			destination_kind = new_kind
 		var/new_destination = reject_bad_text(params["destination"], max_length = 64, ascii_only = FALSE)
 		if(new_destination)
 			destination_text = new_destination
 		var/new_target_kind = reject_bad_text(params["delivery_target_kind"], max_length = 32, ascii_only = TRUE)
-		if(new_target_kind in list("item", "object", "mob", "cargo"))
+		if(new_target_kind in list("item", "object", "mob", "machine", "cargo"))
 			target_kind = new_target_kind
+		if(target_kind == "mob")
+			target_species = params["target_species"]
+			target_role = params["target_role"]
 
 
 /datum/cyberpunk_contract_condition/delivery/to_ui_data()
@@ -45,6 +51,9 @@
 /datum/cyberpunk_contract_condition/delivery/proc/item_at_destination(datum/cyberpunk_contract/contract, atom/movable/deliverable, mob/living/holder, mob/living/known_recipient)
 	if(!contract || !deliverable)
 		return FALSE
+	if(destination_kind == "corporate_lobby")
+		var/area/cyberpunk/city/corporate/zone = get_area(deliverable)
+		return istype(zone) && zone.cyberpunk_corporation_id == contract.source_corporation && zone.cyberpunk_corporate_clearance == CYBERPUNK_CORP_VISIT
 	if(destination_kind == "coordinates")
 		return matches_location(deliverable)
 	if(destination_kind == "terminal")
@@ -52,17 +61,16 @@
 			if(nearby.has_contract_terminal_module() && terminal_matches(nearby))
 				return TRUE
 		return FALSE
-	var/mob/living/recipient = known_recipient
-	if(!recipient && destination_kind == "recipient")
-		recipient = SSeconomy.find_cyberpunk_contract_person(destination_text)
-	else if(!recipient)
-		recipient = holder && contract.user_character_key(holder) == contract.creator_character_key ? holder : contract.find_creator_mob()
+	var/mob/living/recipient = known_recipient || get_person_recipient(contract, holder)
 	var/turf/recipient_turf = get_turf(recipient)
 	var/turf/cargo_turf = get_turf(deliverable)
 	return recipient_turf && cargo_turf && recipient_turf.z == cargo_turf.z && get_dist(recipient_turf, cargo_turf) <= 1
 
 
 /datum/cyberpunk_contract_condition/delivery/proc/get_ai_destination(datum/cyberpunk_contract/contract, obj/machinery/vending/source_terminal)
+	if(destination_kind == "corporate_lobby")
+		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(contract.source_corporation)
+		return corporation?.get_contract_lobby()
 	if(destination_kind == "coordinates")
 		if(!target_x || !target_y || !target_z)
 			return null
@@ -76,16 +84,25 @@
 			if(terminal_matches(vendor))
 				return vendor
 		return null
-	if(destination_kind == "recipient")
-		return SSeconomy.find_cyberpunk_contract_person(destination_text)
-	return contract?.find_creator_mob()
+	return contract ? get_person_recipient(contract) : null
 
+
+/datum/cyberpunk_contract_condition/delivery/proc/matches_deliverable_item(datum/cyberpunk_contract/contract, mob/living/user, obj/item/item)
+	if(!contract || contract.status != CYBERPUNK_CONTRACT_ACCEPTED || QDELETED(item) || (item.item_flags & ABSTRACT))
+		return FALSE
+	if(!(target_kind in list("item", "cargo")) || item.cyberpunk_contract_id != contract.id || !(item in contract.delivery_items))
+		return FALSE
+	return matches_type(item) && item_meets_requirements(item) && get_item_amount(item) >= required_amount
 
 /datum/cyberpunk_contract_condition/delivery/record_item(datum/cyberpunk_contract/contract, mob/living/user, obj/item/item)
-	if(!contract || contract.status != CYBERPUNK_CONTRACT_ACCEPTED || !item || item.cyberpunk_contract_id != contract.id || !(item in contract.delivery_items))
+	if(target_kind == "object")
+		if(!describe_deliverable(item))
+			return FALSE
+		return check_nearby(contract, user)
+	if(!matches_deliverable_item(contract, user, item))
 		return FALSE
-	if(!matches_type(item) || !item_meets_quality(item) || get_item_amount(item) < required_amount)
-		return FALSE
+	if(delivered_amount >= required_amount)
+		return TRUE
 	if(!item_at_destination(contract, item, user))
 		return FALSE
 	delivered_amount = max(delivered_amount, required_amount)
@@ -96,24 +113,86 @@
 	return TRUE
 
 
+/// Return the number of matching units this physical object represents.
+/datum/cyberpunk_contract_condition/delivery/proc/describe_deliverable(obj/target)
+	if(QDELETED(target) || !matches_type(target) || (!target_type && !matches_target_text(target)))
+		return 0
+	if(target_kind == "machine")
+		return ismachinery(target)
+	if(istype(target, /obj/structure))
+		return 1
+	var/obj/item/item = target
+	if(!istype(item) || item.cyberpunk_contract_id || (item.item_flags & ABSTRACT) || (item.flags_1 & HOLOGRAM_1) || !item_meets_requirements(item))
+		return 0
+	return get_item_amount(item)
+
 /datum/cyberpunk_contract_condition/delivery/check_nearby(datum/cyberpunk_contract/contract, mob/living/user)
+	if(!contract?.can_act_as_contractor(user))
+		return FALSE
+	var/mob/living/recipient = get_person_recipient(contract, user)
+	if(destination_kind in list("creator", "recipient") && !recipient)
+		return FALSE
 	if(target_kind == "mob")
-		var/mob/living/person = person_deliverable_ref?.resolve() || SSeconomy.find_cyberpunk_contract_person(target_text)
-		return record_person_delivery(contract, person, user, person_recipient_ref?.resolve())
-	for(var/atom/target in view(1, user))
-		if(!matches_atom(target))
-			continue
-		if(isitem(target))
-			var/obj/item/delivered_item = target
-			return record_item(contract, user, delivered_item)
-		if(target_kind in list("object", "cargo") && item_at_destination(contract, target, user))
-			delivered_amount = max(delivered_amount, required_amount)
-			contract.delivered_amount = max(contract.delivered_amount, delivered_amount)
-			contract.add_history("[target] delivered to [destination_text || destination_kind]")
-			if(!contract.creator_confirm_required)
-				contract.complete("object delivered")
+		return check_person_nearby(contract, user, recipient)
+	if(target_kind == "object" || target_kind == "machine")
+		// Count the current delivery at the destination once. Moving or splitting a stack cannot duplicate it.
+		var/at_recipient = recipient?.Adjacent(user)
+		var/atom/scan_center = at_recipient ? recipient : user
+		var/list/candidates = list()
+		for(var/obj/target in view(1, scan_center))
+			candidates += target
+		candidates |= user.held_items
+		if(at_recipient)
+			candidates |= recipient.held_items
+		var/amount = 0
+		for(var/obj/target as anything in candidates)
+			if(!target)
+				continue
+			var/units = describe_deliverable(target)
+			if(units && item_at_destination(contract, target, user, recipient))
+				amount += units
+		var/previous_amount = delivered_amount
+		delivered_amount = min(amount, required_amount)
+		contract.delivered_amount = delivered_amount
+		if(delivered_amount > previous_amount)
+			contract.add_history("[delivered_amount]/[required_amount] delivered to [destination_text || destination_kind]")
+		if(delivered_amount >= required_amount && !contract.creator_confirm_required)
+			contract.complete("cargo delivered")
+		return delivered_amount > 0 || previous_amount > 0
+	for(var/obj/item/delivered_item in view(1, user))
+		if(record_item(contract, user, delivered_item))
 			return TRUE
 	return FALSE
+
+/datum/cyberpunk_contract_condition/delivery/proc/get_person_recipient(datum/cyberpunk_contract/contract, mob/living/holder)
+	if(destination_kind == "recipient")
+		return SSeconomy.find_cyberpunk_contract_person(destination_text)
+	if(destination_kind == "creator")
+		if(contract.creator_business_id)
+			return orderer_ref?.resolve()
+		return contract.is_personal_creator(holder) ? holder : contract.find_creator_mob()
+	return null
+
+/datum/cyberpunk_contract_condition/delivery/proc/check_person_nearby(datum/cyberpunk_contract/contract, mob/living/user, mob/living/recipient)
+	if(target_species || target_role || target_type)
+		for(var/mob/living/person in view(1, user))
+			if(record_person_delivery(contract, person, user, recipient))
+				return TRUE
+		return FALSE
+	var/mob/living/person = person_deliverable_ref?.resolve() || SSeconomy.find_cyberpunk_contract_person(target_text)
+	return record_person_delivery(contract, person, user, recipient)
+
+/datum/cyberpunk_contract_condition/delivery/proc/matches_delivery_person(mob/living/person)
+	if(QDELETED(person) || person.stat == DEAD || !matches_type(person))
+		return FALSE
+	if(target_species)
+		var/mob/living/carbon/human/humanoid = person
+		return istype(humanoid) && humanoid.dna?.species?.id == target_species
+	if(target_role == "bandit")
+		return !!person.mind?.has_antag_datum(/datum/antagonist/cyberpunk/bandit)
+	if(target_role)
+		return person.mind?.assigned_role?.type == text2path(target_role)
+	return TRUE
 
 
 /datum/cyberpunk_contract_condition/delivery/on_accept(datum/cyberpunk_contract/contract, mob/living/user)
@@ -143,9 +222,11 @@
 	var/mob/living/contractor = person_contractor_ref?.resolve()
 	var/mob/living/recipient = person_recipient_ref?.resolve()
 	var/needs_recipient = destination_kind in list("creator", "recipient")
-	if(world.time >= next_person_search && (!person || !contractor || (needs_recipient && !recipient)))
+	var/use_category = target_species || target_role || target_type
+	var/rescan = world.time >= next_person_search
+	if(rescan && (use_category || !person || !contractor || (needs_recipient && !recipient)))
 		next_person_search = world.time + 5 SECONDS
-		if(!person)
+		if(!person && !use_category)
 			person = SSeconomy.find_cyberpunk_contract_person(target_text)
 			if(person)
 				person_deliverable_ref = WEAKREF(person)
@@ -154,14 +235,18 @@
 			if(contractor)
 				person_contractor_ref = WEAKREF(contractor)
 		if(needs_recipient && !recipient)
-			recipient = destination_kind == "recipient" ? SSeconomy.find_cyberpunk_contract_person(destination_text) : contract.find_creator_mob()
+			recipient = get_person_recipient(contract)
 			if(recipient)
 				person_recipient_ref = WEAKREF(recipient)
-	if(!needs_recipient || recipient)
-		record_person_delivery(contract, person, contractor, recipient)
+	if(contractor && (!needs_recipient || recipient))
+		if(use_category)
+			if(rescan)
+				check_person_nearby(contract, contractor, recipient)
+		else
+			record_person_delivery(contract, person, contractor, recipient)
 
 /datum/cyberpunk_contract_condition/delivery/proc/record_person_delivery(datum/cyberpunk_contract/contract, mob/living/person, mob/living/contractor, mob/living/recipient)
-	if(!person || !contractor || contract.status != CYBERPUNK_CONTRACT_ACCEPTED)
+	if(!contractor || person == contractor || !contract.can_act_as_contractor(contractor) || !matches_delivery_person(person))
 		return FALSE
 	if(delivered_amount >= required_amount)
 		return TRUE
@@ -233,7 +318,7 @@
 	if(contract_type == CYBERPUNK_CONTRACT_MINING)
 		var/valid_resource = FALSE
 		for(var/datum/cyberpunk_contract_condition/mining/condition as anything in completion_conditions)
-			if(condition.matches_target_text(held) && condition.matches_type(held) && condition.item_meets_quality(held))
+			if(condition.matches_target_text(held) && condition.matches_type(held) && condition.item_meets_requirements(held))
 				valid_resource = TRUE
 		if(!valid_resource)
 			return FALSE
@@ -282,7 +367,7 @@
 		return TRUE
 	if(length(completion_conditions))
 		return FALSE
-	var/mob/living/creator = holder && user_character_key(holder) == creator_character_key ? holder : find_creator_mob()
+	var/mob/living/creator = is_personal_creator(holder) ? holder : find_creator_mob()
 	if(!creator)
 		return FALSE
 	var/turf/item_turf = get_turf(item)

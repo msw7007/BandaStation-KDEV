@@ -6,7 +6,7 @@ import { useBackend } from '../backend';
 import { Window } from '../layouts';
 
 type CyberNodeObject = {
-  index: number;
+  ref: string;
   name: string;
   type: string;
   category: string;
@@ -14,6 +14,9 @@ type CyberNodeObject = {
   has_ui: boolean;
   critical_ice: boolean;
   access: boolean;
+  can_breach_ice: boolean;
+  can_open_ui: boolean;
+  can_settings: boolean;
   extracted: boolean;
   reserve: number;
   max_reserve: number;
@@ -29,7 +32,6 @@ type CyberNodeData = {
   extracted: boolean;
   has_access: boolean;
   connected: boolean;
-  can_ice: boolean;
   combat_mode: boolean;
   protection_integrity: number;
   permissions: {
@@ -96,23 +98,25 @@ const cyberButtonStyle = (danger = false, disabled = false) => ({
 
 export const CyberNode = () => {
   const { act, data } = useBackend<CyberNodeData>();
-  const [selectedIndex, setSelectedIndex] = useState(1);
+  const [selectedRef, setSelectedRef] = useState<string>();
   const objects = data.objects || [];
-  const selectedObject =
-    objects.find((object) => object.index === selectedIndex) || objects[0];
-  const targetIndex = selectedObject?.index;
+  const selectedObject = selectedRef
+    ? objects.find((object) => object.ref === selectedRef)
+    : objects[0];
+  const targetRef = selectedObject?.ref;
   const hasTarget = !!selectedObject;
   const hasFunction = (functionId: string) =>
     !!selectedObject?.functions?.includes(functionId);
-  const canShowAction = (functionId: string) => hasTarget && hasFunction(functionId);
-  const objectAccess = !!selectedObject?.access || !!data.has_access;
+  const canShowAction = (functionId: string) =>
+    hasTarget && hasFunction(functionId);
+  const objectAccess = !!selectedObject?.access;
   const objectIntegrity = selectedObject?.protection_integrity ?? 100;
   const actionDefinitions = [
     {
       functionId: 'interface',
       action: 'open_ui',
-      label: 'open_ui - key / 0%',
-      disabled: !selectedObject?.has_ui || !objectAccess,
+      label: 'Open interface',
+      disabled: !selectedObject?.can_open_ui,
     },
     {
       functionId: 'shutdown',
@@ -138,8 +142,8 @@ export const CyberNode = () => {
     {
       functionId: 'settings',
       action: 'settings',
-      label: 'settings - key / 0%',
-      disabled: !selectedObject?.has_ui || !objectAccess,
+      label: 'Settings',
+      disabled: !selectedObject?.can_settings,
     },
     {
       functionId: 'door_toggle',
@@ -282,7 +286,9 @@ export const CyberNode = () => {
                 <div style={{ color: cy.cyan, fontWeight: 800 }}>
                   {data.node_name || 'node'}
                 </div>
-                <div style={{ color: cy.muted }}>{data.area || 'Unknown area'}</div>
+                <div style={{ color: cy.muted }}>
+                  {data.area || 'Unknown area'}
+                </div>
               </div>
 
               <div
@@ -292,11 +298,11 @@ export const CyberNode = () => {
               >
                 {objects.length ? (
                   objects.map((object) => {
-                    const selected = object.index === selectedObject?.index;
+                    const selected = object.ref === selectedObject?.ref;
                     return (
                       <button
-                        key={object.index}
-                        onClick={() => setSelectedIndex(object.index)}
+                        key={object.ref}
+                        onClick={() => setSelectedRef(object.ref)}
                         style={{
                           position: 'relative',
                           width: '100%',
@@ -431,7 +437,9 @@ export const CyberNode = () => {
                       label="Integrity"
                       value={`${data.protection_integrity || 0}%`}
                       color={
-                        (data.protection_integrity || 0) <= 10 ? cy.red : cy.cyan
+                        (data.protection_integrity || 0) <= 10
+                          ? cy.red
+                          : cy.cyan
                       }
                     />
                     <NodeMetric
@@ -471,19 +479,6 @@ export const CyberNode = () => {
                       </button>
                     </Stack.Item>
                   </Stack>
-                  <button
-                    style={cyberButtonStyle(true, false)}
-                    onClick={() => act('attack')}
-                  >
-                    LMB combat: direct attack
-                  </button>
-                  <button
-                    style={cyberButtonStyle(false, !data.can_ice || data.has_access)}
-                    disabled={!data.can_ice || data.has_access}
-                    onClick={() => act('ice')}
-                  >
-                    ICE breach: neural / server
-                  </button>
                 </Section>
               </Stack.Item>
 
@@ -548,7 +543,9 @@ export const CyberNode = () => {
                             value={
                               selectedObject.extracted ? 'extracted' : 'cached'
                             }
-                            color={selectedObject.extracted ? cy.muted : cy.green}
+                            color={
+                              selectedObject.extracted ? cy.muted : cy.green
+                            }
                           />
                         </div>
                         <div
@@ -564,13 +561,42 @@ export const CyberNode = () => {
                               'inspect only'}
                           </span>
                         </div>
-                        {selectedObject.critical_ice && (
-                          <div style={{ color: cy.red, marginTop: '5px' }}>
-                            Critical ICE endpoint. Use ICE breach for full
-                            intrusion.
-                          </div>
-                        )}
+                        {selectedObject.has_ui &&
+                          !selectedObject.can_open_ui && (
+                            <div style={{ color: cy.red, marginTop: '5px' }}>
+                              Interface locked. Use a valid device key or breach
+                              the device protection.
+                            </div>
+                          )}
                       </div>
+                      <Stack>
+                        <Stack.Item grow>
+                          <button
+                            style={cyberButtonStyle(true)}
+                            onClick={() =>
+                              act('attack_object', { target_ref: targetRef })
+                            }
+                          >
+                            Attack device
+                          </button>
+                        </Stack.Item>
+                        {selectedObject.critical_ice && (
+                          <Stack.Item grow>
+                            <button
+                              style={cyberButtonStyle(
+                                false,
+                                !selectedObject.can_breach_ice,
+                              )}
+                              disabled={!selectedObject.can_breach_ice}
+                              onClick={() =>
+                                act('ice_object', { target_ref: targetRef })
+                              }
+                            >
+                              Breach device ICE
+                            </button>
+                          </Stack.Item>
+                        )}
+                      </Stack>
                       <div
                         style={{
                           display: 'grid',
@@ -601,7 +627,7 @@ export const CyberNode = () => {
                               disabled={!!actionDefinition.disabled}
                               onClick={() =>
                                 act(actionDefinition.action, {
-                                  target_index: targetIndex,
+                                  target_ref: targetRef,
                                 })
                               }
                             >
@@ -616,7 +642,9 @@ export const CyberNode = () => {
                       )}
                     </>
                   ) : (
-                    <div style={{ color: cy.muted }}>Select a linked object.</div>
+                    <div style={{ color: cy.muted }}>
+                      Select a linked object.
+                    </div>
                   )}
                 </Section>
               </Stack.Item>

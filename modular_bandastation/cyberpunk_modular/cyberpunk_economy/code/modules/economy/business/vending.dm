@@ -23,6 +23,22 @@
 	for(var/datum/data/vending_product/product as anything in product_records)
 		product.amount = 0
 
+#ifdef UNIT_TESTS
+/datum/unit_test/cyberpunk_business_vendor_load_context/Run()
+	var/obj/machinery/vending/tool/cyberpunk_business/vendor = allocate(__IMPLIED_TYPE__)
+	var/mob/living/carbon/human/consistent/user = allocate(__IMPLIED_TYPE__)
+	var/obj/item/flashlight/unlisted_item = allocate(__IMPLIED_TYPE__)
+	var/obj/item/wrench/listed_item = allocate(__IMPLIED_TYPE__)
+
+	var/list/context = list()
+	vendor.add_context(vendor, context, unlisted_item, user)
+	if(length(context))
+		return Fail("An item outside the business vendor's stock must not show a loading prompt.", __FILE__, __LINE__)
+	vendor.add_context(vendor, context, listed_item, user)
+	if(context[SCREENTIP_CONTEXT_LMB] != "Load item")
+		return Fail("A stocked tool must still show the loading prompt.", __FILE__, __LINE__)
+#endif
+
 /obj/machinery/vending
 	var/cyberpunk_business_auto_restock = FALSE
 	var/cyberpunk_business_markup_percent = 0

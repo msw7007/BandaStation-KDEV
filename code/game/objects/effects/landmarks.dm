@@ -42,6 +42,7 @@ INITIALIZE_IMMEDIATE(/obj/effect/landmark)
 #endif
 
 /obj/effect/landmark/start/Initialize(mapload)
+	name = cyb_active_job_title(name)
 	. = ..()
 	GLOB.start_landmarks_list += src
 	if(jobspawn_override)
@@ -78,7 +79,7 @@ INITIALIZE_IMMEDIATE(/obj/effect/landmark)
 	icon_state = "Janitor"
 
 /obj/effect/landmark/start/cargo_technician
-	name = "Starlight Logistics Specialist"
+	name = "Starlight Agent"
 	icon_state = "Cargo Technician"
 
 /obj/effect/landmark/start/bitrunner
@@ -102,7 +103,7 @@ INITIALIZE_IMMEDIATE(/obj/effect/landmark)
 	icon_state = "Quartermaster"
 
 /obj/effect/landmark/start/atmospheric_technician
-	name = "Ryaznov Engineering Specialist"
+	name = "Ryaznov Agent"
 	icon_state = "Atmospheric Technician"
 
 /obj/effect/landmark/start/cook
@@ -110,11 +111,11 @@ INITIALIZE_IMMEDIATE(/obj/effect/landmark)
 	icon_state = "Cook"
 
 /obj/effect/landmark/start/shaft_miner
-	name = "Starlight Logistics Specialist"
+	name = "Starlight Agent"
 	icon_state = "Shaft Miner"
 
 /obj/effect/landmark/start/security_officer
-	name = "Police Officer"
+	name = "Спецназ"
 	icon_state = "Security Officer"
 
 /obj/effect/landmark/start/botanist
@@ -122,7 +123,7 @@ INITIALIZE_IMMEDIATE(/obj/effect/landmark)
 	icon_state = "Botanist"
 
 /obj/effect/landmark/start/head_of_security
-	name = "Police Officer"
+	name = "Спецназ"
 	icon_state = "Head of Security"
 
 /obj/effect/landmark/start/captain
@@ -130,11 +131,11 @@ INITIALIZE_IMMEDIATE(/obj/effect/landmark)
 	icon_state = "Captain"
 
 /obj/effect/landmark/start/detective
-	name = "Police Officer"
+	name = "Спецназ"
 	icon_state = "Detective"
 
 /obj/effect/landmark/start/warden
-	name = "Police Officer"
+	name = "Спецназ"
 	icon_state = "Warden"
 
 /obj/effect/landmark/start/chief_engineer
@@ -154,15 +155,15 @@ INITIALIZE_IMMEDIATE(/obj/effect/landmark)
 	icon_state = "Lawyer"
 
 /obj/effect/landmark/start/station_engineer
-	name = "Ryaznov Engineering Specialist"
+	name = "Ryaznov Agent"
 	icon_state = "Station Engineer"
 
 /obj/effect/landmark/start/medical_doctor
-	name = "Benn Ripper Specialist"
+	name = "Benn Agent"
 	icon_state = "Medical Doctor"
 
 /obj/effect/landmark/start/coroner
-	name = "Benn Ripper Specialist"
+	name = "Benn Agent"
 	icon_state = "Coroner"
 
 /obj/effect/landmark/start/paramedic
@@ -170,15 +171,15 @@ INITIALIZE_IMMEDIATE(/obj/effect/landmark)
 	icon_state = "Paramedic"
 
 /obj/effect/landmark/start/scientist
-	name = "Benn Ripper Specialist"
+	name = "Benn Agent"
 	icon_state = "Scientist"
 
 /obj/effect/landmark/start/chemist
-	name = "Benn Ripper Specialist"
+	name = "Benn Agent"
 	icon_state = "Chemist"
 
 /obj/effect/landmark/start/roboticist
-	name = "Ryaznov Engineering Specialist"
+	name = "Ryaznov Agent"
 	icon_state = "Roboticist"
 
 /obj/effect/landmark/start/research_director
@@ -186,7 +187,7 @@ INITIALIZE_IMMEDIATE(/obj/effect/landmark)
 	icon_state = JOB_RESEARCH_DIRECTOR
 
 /obj/effect/landmark/start/geneticist
-	name = "Benn Ripper Specialist"
+	name = "Benn Agent"
 	icon_state = "Geneticist"
 
 /obj/effect/landmark/start/chief_medical_officer
@@ -233,7 +234,7 @@ INITIALIZE_IMMEDIATE(/obj/effect/landmark)
 //Department Security spawns
 
 /obj/effect/landmark/start/depsec
-	name = "Police Officer"
+	name = "Спецназ"
 	icon_state = "Security Officer"
 	/// What department this spawner is for
 	var/department
@@ -247,19 +248,19 @@ INITIALIZE_IMMEDIATE(/obj/effect/landmark)
 	return ..()
 
 /obj/effect/landmark/start/depsec/supply
-	name = "Police Officer"
+	name = "Спецназ"
 	department = SEC_DEPT_SUPPLY
 
 /obj/effect/landmark/start/depsec/medical
-	name = "Police Officer"
+	name = "Спецназ"
 	department = SEC_DEPT_MEDICAL
 
 /obj/effect/landmark/start/depsec/engineering
-	name = "Police Officer"
+	name = "Спецназ"
 	department = SEC_DEPT_ENGINEERING
 
 /obj/effect/landmark/start/depsec/science
-	name = "Police Officer"
+	name = "Спецназ"
 	department = SEC_DEPT_SCIENCE
 
 //Antagonist spawns

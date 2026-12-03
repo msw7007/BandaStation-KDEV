@@ -391,13 +391,28 @@
 	return get_turf(traveler) == exit
 
 /// Mapping stacks bound the search, but every flight link still needs an actual open passage.
-/proc/cyberpunk_service_flight_edges(atom/movable/traveler, turf/start, list/edges)
+/proc/cyberpunk_service_flight_edges(atom/movable/traveler, turf/start, list/edges, list/scanned)
+	var/static/list/vertical_directions = list(UP, DOWN)
+	var/check_structure_first = istype(traveler, /obj/vehicle/ridden/cyberpunk/avi)
 	for(var/level in SSmapping.get_connected_levels(start.z))
 		var/turf/origin = locate(start.x, start.y, level)
-		for(var/turf/open/entry in range(7, origin))
-			for(var/direction in list(UP, DOWN))
-				var/turf/exit = get_step_multiz(entry, direction)
-				if(exit && traveler.can_z_move(direction, entry, exit, z_move_flags = ZMOVE_FLIGHT_FLAGS))
+		if(!origin)
+			continue
+		for(var/turf/open/entry in RANGE_TURFS(7, origin))
+			if(scanned)
+				if(scanned[entry])
+					continue
+				scanned[entry] = TRUE
+			for(var/direction in vertical_directions)
+				var/turf/exit = direction == UP ? GET_TURF_ABOVE(entry) : GET_TURF_BELOW(entry)
+				if(!exit)
+					continue
+				var/z_move_flags = ZMOVE_FLIGHT_FLAGS
+				if(check_structure_first)
+					if(!entry.zPassOut(direction) || !exit.zPassIn(direction))
+						continue
+					z_move_flags |= ZMOVE_IGNORE_OBSTACLES
+				if(traveler.can_z_move(direction, entry, exit, z_move_flags = z_move_flags))
 					edges += list(list("entry" = entry, "exit" = exit, "flight" = TRUE, "up" = direction == UP))
 	return edges
 

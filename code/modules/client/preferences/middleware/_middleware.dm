@@ -309,35 +309,34 @@
 				qdel(skill_datum)
 			continue
 
-		skills += list(list(
-			"id" = "[skill_type]",
-			"name" = skill_datum.name,
-			"title" = skill_datum.title,
-			"description" = skill_datum.desc,
-			"attribute_id" = skill_datum.attribute_id,
-			"kind" = skill_datum.skill_kind,
-			"point_pool" = skill_datum.point_pool,
-			"max_character_level" = skill_datum.max_character_level,
-			"max_perk_rank" = skill_datum.max_perk_rank,
-			"requires_sequential_perks" = skill_datum.requires_sequential_perks,
-			"giga_perk_name" = skill_datum.giga_perk_name,
-			"giga_perk_desc" = skill_datum.giga_perk_desc,
-			"weapon_damage_bonus_per_level" = skill_datum.weapon_damage_bonus_per_level,
-			"weapon_cooldown_reduction_per_level" = skill_datum.weapon_cooldown_reduction_per_level,
-			"weapon_defense_break_bonus_per_level" = skill_datum.weapon_defense_break_bonus_per_level,
-			"perks" = get_perk_definitions(skill_datum),
-		))
+		skills += list(skill_datum.get_character_skill_static_data())
 		if(temporary_skill)
 			qdel(skill_datum)
 
 	return skills
 
-/datum/preference_middleware/character_setup/proc/get_perk_definitions(datum/skill/skill_datum)
-	var/list/perks = list()
-	for(var/perk_index in 1 to length(skill_datum.perks))
-		var/datum/skill_perk/perk = skill_datum.perks[perk_index]
-		perks += list(perk.get_static_data())
-	return perks
+/datum/skill/proc/get_character_skill_static_data()
+	var/list/perk_definitions = list()
+	for(var/datum/skill_perk/perk as anything in perks)
+		perk_definitions += list(perk.get_static_data())
+	return list(
+		"id" = "[type]",
+		"name" = name,
+		"title" = title,
+		"description" = desc,
+		"attribute_id" = attribute_id,
+		"kind" = skill_kind,
+		"point_pool" = point_pool,
+		"max_character_level" = max_character_level,
+		"max_perk_rank" = max_perk_rank,
+		"requires_sequential_perks" = requires_sequential_perks,
+		"giga_perk_name" = giga_perk_name,
+		"giga_perk_desc" = giga_perk_desc,
+		"weapon_damage_bonus_per_level" = weapon_damage_bonus_per_level,
+		"weapon_cooldown_reduction_per_level" = weapon_cooldown_reduction_per_level,
+		"weapon_defense_break_bonus_per_level" = weapon_defense_break_bonus_per_level,
+		"perks" = perk_definitions,
+	)
 
 /datum/preference_middleware/character_setup/proc/get_preference_chromity_max(datum/mind/user_mind)
 	var/chromity_max = CHROMITY_DEFAULT

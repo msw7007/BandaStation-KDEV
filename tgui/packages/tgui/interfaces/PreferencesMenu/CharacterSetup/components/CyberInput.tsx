@@ -83,11 +83,13 @@ export function CyberNumberInput(props: CyberNumberInputProps) {
   const currentValue = value ?? minValue;
   const clamp = (nextValue: number) =>
     Math.max(minValue, Math.min(maxValue, nextValue));
-  const normalize = (nextValue: number) => Number(clamp(nextValue).toFixed(3));
-  const updateFromText = (nextText: string) => {
-    const parsedValue = Number(nextText.replace(',', '.'));
-    if (Number.isFinite(parsedValue)) {
-      onChange?.(normalize(parsedValue));
+  const updateValue = (nextValue: number) => {
+    if (!Number.isFinite(nextValue)) {
+      return;
+    }
+    const clampedValue = Number(clamp(nextValue).toFixed(3));
+    if (clampedValue !== currentValue) {
+      onChange?.(clampedValue);
     }
   };
 
@@ -96,8 +98,8 @@ export function CyberNumberInput(props: CyberNumberInputProps) {
       <div className="CyberStepperField">
         <button
           type="button"
-          disabled={disabled}
-          onClick={() => onChange?.(normalize(currentValue - stepValue))}
+          disabled={disabled || currentValue <= minValue}
+          onClick={() => updateValue(currentValue - stepValue)}
         >
           -
         </button>
@@ -105,12 +107,12 @@ export function CyberNumberInput(props: CyberNumberInputProps) {
           fluid
           disabled={disabled}
           value={String(currentValue)}
-          onChange={updateFromText}
+          onChange={(text) => updateValue(Number(text.replace(',', '.')))}
         />
         <button
           type="button"
-          disabled={disabled}
-          onClick={() => onChange?.(normalize(currentValue + stepValue))}
+          disabled={disabled || currentValue >= maxValue}
+          onClick={() => updateValue(currentValue + stepValue)}
         >
           +
         </button>

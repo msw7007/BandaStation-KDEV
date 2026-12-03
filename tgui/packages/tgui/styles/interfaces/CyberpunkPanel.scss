@@ -1313,6 +1313,15 @@
     gap: 0.4rem;
   }
 
+  &.NtosContracts .StyleGuide__createPanel:has(.StyleGuide__dropdownMenu) {
+    z-index: 2;
+
+    // The form row and the sliders belong to separate stacking contexts.
+    > :has(.StyleGuide__dropdownMenu) {
+      z-index: 2;
+    }
+  }
+
   .StyleGuide__moneyGrid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1835,6 +1844,34 @@ body:has(.StyleGuide) {
   &__balance {
     grid-template-columns: 1fr auto;
     color: var(--cy-cyan);
+  }
+
+  &__order {
+    display: grid;
+    gap: 0.35rem;
+    padding: 0.65rem;
+    border: 1px solid rgba(24, 216, 255, 0.23);
+    overflow-wrap: anywhere;
+  }
+
+  &__orderHeader,
+  &__orderProgress {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    color: var(--cy-cyan);
+  }
+
+  &__orderHeader {
+    flex-wrap: wrap;
+  }
+
+  &__orderProgress progress {
+    flex: 1;
+    min-width: 0;
+    height: 0.55rem;
+    accent-color: var(--cy-cyan);
   }
 
   &__forms {

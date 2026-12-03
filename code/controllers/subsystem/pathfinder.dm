@@ -34,13 +34,13 @@ SUBSYSTEM_DEF(pathfinder)
 		var/datum/pathfind/path = currentrun[length(currentrun)]
 		if(!path.search_step()) // Something's wrong
 			path.early_exit()
-			currentrun.len--
+			if(MC_TICK_CHECK)
+				return
 			continue
 		if(MC_TICK_CHECK)
 			return
+		// Destroy removes this path from both queues.
 		path.finished()
-		// Next please
-		currentrun.len--
 
 	// Go over our existing pathmaps, clear out the ones we aren't using
 	var/list/currentmaps = src.currentmaps
@@ -61,6 +61,8 @@ SUBSYSTEM_DEF(pathfinder)
 
 /// Initiates a pathfind. Returns true if we're good, FALSE if something's failed
 /datum/controller/subsystem/pathfinder/proc/pathfind(atom/movable/requester, atom/end, max_distance = 30, mintargetdist, access = list(), simulated_only = TRUE, turf/exclude, skip_first = TRUE, diagonal_handling = DIAGONAL_REMOVE_CLUNKY, list/datum/callback/on_finish)
+	if(!get_turf(requester) || !get_turf(end))
+		return FALSE
 	var/datum/pathfind/jps/path = new()
 	path.setup(requester, access, max_distance, simulated_only, exclude, on_finish, end, mintargetdist, skip_first, diagonal_handling)
 	if(path.start())

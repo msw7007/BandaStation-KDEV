@@ -56,9 +56,10 @@ Assistant
 	id_trim = /datum/id_trim/job/assistant
 	belt = /obj/item/modular_computer/pda/assistant
 
-/datum/outfit/job/assistant/pre_equip(mob/living/carbon/human/target)
+/datum/outfit/job/assistant/pre_equip(mob/living/carbon/human/target, visuals_only = FALSE)
 	..()
-	give_holiday_hat(target)
+	if(!visuals_only)
+		give_holiday_hat(target)
 	give_jumpsuit(target)
 
 /datum/outfit/job/assistant/proc/give_holiday_hat(mob/living/carbon/human/target)

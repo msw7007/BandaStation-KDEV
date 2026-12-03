@@ -1,10 +1,6 @@
-import { useState } from 'react';
-import { Button, Input, Section, Stack } from 'tgui-core/components';
-
-import { Window } from '../layouts';
-
 const topics = [
   {
+    id: 'combat',
     title: 'Бой и защита',
     entries: [
       'Выбери боевой режим и цель удара. Оружие, выбранная часть тела и защита противника влияют на результат. Если противник прикрыт, смени позицию или цель.',
@@ -13,6 +9,7 @@ const topics = [
     ],
   },
   {
+    id: 'condition',
     title: 'Состояние персонажа',
     entries: [
       'HUD показывает голод, жажду, потребность в отдыхе, выносливость, запас сил и нагрузку имплантов. После бега дай выносливости восстановиться. Еда, вода и сон нужны для длительной работы.',
@@ -21,6 +18,7 @@ const topics = [
     ],
   },
   {
+    id: 'medicine',
     title: 'Медицина и генетика',
     entries: [
       'Сначала просканируй пациента. Для травм важны тип и расположение повреждения. Подбери лечение по отчёту. В корпоративном автомате Бэнь может быть доступна печать расширенного заключения.',
@@ -29,6 +27,7 @@ const topics = [
     ],
   },
   {
+    id: 'engineering',
     title: 'Инженерия и питание',
     entries: [
       'Проверь, закреплена ли машина, подаётся ли питание и есть ли подключение к нужной сети. APC распределяет питание по зоне. Генератор требует подходящего топлива и подключения к сети.',
@@ -37,6 +36,7 @@ const topics = [
     ],
   },
   {
+    id: 'cyberspace',
     title: 'Киберсеть',
     entries: [
       'Открой сетевой интерфейс через нейроинтерфейс и выбери нужный узел. Проверь своё подключение, доступ и защиту узла.',
@@ -44,6 +44,7 @@ const topics = [
     ],
   },
   {
+    id: 'botany',
     title: 'Ботаника',
     entries: [
       'Используй анализатор на семенах или урожае. В отчёте видны свойства растения, потенция и состав.',
@@ -51,6 +52,7 @@ const topics = [
     ],
   },
   {
+    id: 'contracts',
     title: 'Контракты и корпорации',
     entries: [
       'Проверь в терминале контракта цель, оплату и способ сдачи. Для доставки используй отмеченного получателя и держи предмет заказа до подтверждения сдачи.',
@@ -59,6 +61,7 @@ const topics = [
     ],
   },
   {
+    id: 'business',
     title: 'Бизнес и поставки',
     entries: [
       'Открой терминал в бизнес-помещении с нейроинтерфейсом. Проверь регистрацию бизнеса, назначь права и настрой склад и разгрузочную площадку.',
@@ -70,60 +73,14 @@ const topics = [
   },
 ];
 
-export function CyberpunkEncyclopedia() {
-  const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState(topics[0].title);
-  const needle = query.trim().toLowerCase();
-  const matches = topics.filter(({ title, entries }) =>
-    [title, ...entries].some((value) => value.toLowerCase().includes(needle)),
-  );
-  const topic = matches.find(({ title }) => title === selected) ?? matches[0];
-
-  return (
-    <Window title="Энциклопедия Брайт-Сити" width={720} height={490}>
-      <Window.Content scrollable>
-        <Stack vertical fill>
-          <Stack.Item>
-            <Input
-              fluid
-              placeholder="Поиск по энциклопедии"
-              value={query}
-              onChange={setQuery}
-            />
-          </Stack.Item>
-          <Stack.Item grow>
-            <Stack fill>
-              <Stack.Item width="190px">
-                <Section>
-                  {matches.map(({ title }) => (
-                    <Button
-                      fluid
-                      key={title}
-                      selected={topic?.title === title}
-                      onClick={() => setSelected(title)}
-                    >
-                      {title}
-                    </Button>
-                  ))}
-                </Section>
-              </Stack.Item>
-              <Stack.Item grow>
-                <Section title={topic?.title} fill>
-                  {topic ? (
-                    <ul>
-                      {topic.entries.map((entry) => (
-                        <li key={entry}>{entry}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    'По этому запросу ничего не найдено.'
-                  )}
-                </Section>
-              </Stack.Item>
-            </Stack>
-          </Stack.Item>
-        </Stack>
-      </Window.Content>
-    </Window>
-  );
-}
+export const encyclopediaBlock = {
+  id: 'encyclopedia',
+  title: 'Брайт-Сити',
+  items: topics.map(({ id, title, entries }) => ({
+    id,
+    title,
+    sections: [
+      { title, body: entries.map((entry) => '- ' + entry).join('\n') },
+    ],
+  })),
+};

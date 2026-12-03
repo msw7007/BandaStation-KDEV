@@ -105,11 +105,9 @@
 	var/routed_to_corporation = corporate_receiver && contract?.source_corporation == corporate_receiver && destination_kind == "creator"
 	if(!contract || !user || !item || (!routed_to_corporation && !terminal_matches(terminal)))
 		return FALSE
-	if(contract.status != CYBERPUNK_CONTRACT_ACCEPTED || !contract.can_act_as_contractor(user) || item.cyberpunk_contract_id != contract.id || !(item in contract.delivery_items))
+	if(!contract.can_act_as_contractor(user) || delivered_amount >= required_amount)
 		return FALSE
-	if(!matches_type(item) || !item_meets_quality(item) || get_item_amount(item) < required_amount)
-		return FALSE
-	return TRUE
+	return matches_deliverable_item(contract, user, item)
 
 
 /datum/cyberpunk_contract_condition/delivery/proc/record_terminal_item(datum/cyberpunk_contract/contract, mob/living/user, obj/item/item, obj/machinery/vending/terminal, corporate_receiver)
@@ -356,7 +354,7 @@
 	var/mob/living/living_user = isliving(user) ? user : null
 	if(!living_user)
 		return data
-	var/character_key = get_cyberpunk_contract_character_key(living_user, living_user.get_bank_account())
+	var/character_key = get_cyberpunk_contract_participant_key(living_user, living_user.get_bank_account())
 	data["stats"] = get_cyberpunk_contract_stats(character_key)
 	for(var/contract_id in cyberpunk_contracts)
 		var/datum/cyberpunk_contract/contract = cyberpunk_contracts[contract_id]

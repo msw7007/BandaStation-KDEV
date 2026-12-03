@@ -249,6 +249,9 @@
 	set_light_on(FALSE)
 
 /obj/item/gun/proc/shoot_live_shot(mob/living/user, pointblank = FALSE, atom/pbtarget = null, message = TRUE)
+	if(user && !tk_firing(user))
+		var/mob/living/shot_target = isliving(pbtarget) ? pbtarget : null
+		cyberpunk_city_witness_event("выстрел", user, user, shot_target, suppressed ? 0 : 7, 3)
 	if(!tk_firing(user))
 		var/actual_angle = get_angle((user || get_turf(src)), pbtarget)
 		simulate_recoil(user, recoil, actual_angle)
@@ -479,6 +482,11 @@
 
 /obj/item/gun/proc/process_burst(mob/living/user, atom/target, message = TRUE, params=null, zone_override = "", random_spread = 0, burst_spread_mult = 0, iteration = 0)
 	if(!user || !firing_burst)
+		firing_burst = FALSE
+		return FALSE
+	var/mob/living/carbon/human/cyberpunk_npc/npc = user
+	var/mob/living/living_target = target
+	if(istype(npc) && !npc.client && (npc.cyberpunk_staff_slot?.role in list("guard", "police")) && istype(living_target) && (living_target.stat == DEAD || HAS_TRAIT(living_target, TRAIT_CRITICAL_CONDITION)))
 		firing_burst = FALSE
 		return FALSE
 	if(!issilicon(user))

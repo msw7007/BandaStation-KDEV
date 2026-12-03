@@ -82,10 +82,11 @@ SUBSYSTEM_DEF(gas_effects)
 	effect.try_ignite_cloud(cloud)
 	effect = cloud.effect
 
+	var/outdoors = A?.is_outdoor_air()
 	var/decay = effect.decay_rate
-	if(A?.is_outdoor_air())
+	if(outdoors)
 		decay *= effect.outdoor_decay_multiplier
-	if(A && !A.is_outdoor_air() && effect.scrubbable)
+	if(A && !outdoors && effect.scrubbable)
 		for(var/obj/machinery/atmospherics/components/unary/vent_pump/pump as anything in A?.air_vents)
 			if(pump.pump_direction == ATMOS_DIRECTION_RELEASING)
 				continue
@@ -102,6 +103,10 @@ SUBSYSTEM_DEF(gas_effects)
 			scrub.add_lightweight_filter_clog(0.01 * seconds_per_tick)
 		old_amount = cloud.amount
 	cloud.amount -= decay * seconds_per_tick
+	if(cloud.amount <= LIGHTWEIGHT_ATMOS_CLOUD_FLOOR)
+		effect.on_decay(T, max(0, cloud.amount))
+		qdel(cloud)
+		return
 
 	var/list/chem_pool = cloud.chemicals || effect.default_chemicals
 	for(var/mob/living/carbon/C in T)

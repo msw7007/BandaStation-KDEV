@@ -22,7 +22,6 @@ type VisualDesign = {
   name: string;
   kind: string;
   base?: string;
-  type_path?: string;
   material_signature?: string;
   count?: number;
   directions?: Record<string, string>;
@@ -32,12 +31,9 @@ type VisualDesign = {
 type ClothingItem = {
   ref: string;
   name: string;
-  typePath: string;
   active: boolean;
   modular: boolean;
   greyscaleColors?: string;
-  iconState?: string;
-  wornIconState?: string;
   itemPreview?: string;
   wornPreviews?: Record<string, string>;
   itemPayload?: string;
@@ -61,15 +57,15 @@ type DesignerData = {
 };
 
 const hairLayers = {
-  south: 'South',
-  north: 'North',
-  east: 'East',
-  west: 'West',
+  south: 'Спереди',
+  north: 'Сзади',
+  east: 'Справа',
+  west: 'Слева',
 };
 
 const clothingLayers = {
   ...hairLayers,
-  item: 'Item icon',
+  item: 'В инвентаре',
 };
 
 const blankGrid = () => Array(CANVAS_PIXELS).fill('');
@@ -218,8 +214,6 @@ export const CyberpunkStyleDesigner = () => {
   const [color, setColor] = useState(data.currentHairColor || '#05d9e8');
   const [erasing, setErasing] = useState(false);
   const [activeLayer, setActiveLayer] = useState('south');
-  const [iconState, setIconState] = useState('');
-  const [wornIconState, setWornIconState] = useState('');
   const [importPayload, setImportPayload] = useState('');
   const [selectedClothingRef, setSelectedClothingRef] = useState('');
   const [directions, setDirections] = useState<Record<string, string>>({
@@ -291,8 +285,6 @@ export const CyberpunkStyleDesigner = () => {
     }
     setName(activeClothing.name || '');
     setColor(activeClothing.greyscaleColors || '#ffffff');
-    setIconState(activeClothing.iconState || '');
-    setWornIconState(activeClothing.wornIconState || '');
     setDirections({
       north: activeClothing.wornPayloads?.north || '',
       south: activeClothing.wornPayloads?.south || '',
@@ -333,8 +325,6 @@ export const CyberpunkStyleDesigner = () => {
     targetRef: activeClothing?.ref,
     base,
     greyscaleColors: color || activeClothing?.greyscaleColors || '',
-    iconState: iconState || activeClothing?.iconState || '',
-    wornIconState: wornIconState || activeClothing?.wornIconState || '',
     itemIcon: directions.item,
     north: directions.north,
     south: directions.south,
@@ -414,15 +404,13 @@ export const CyberpunkStyleDesigner = () => {
                       color={item.modular ? undefined : 'bad'}
                       tooltip={
                         item.modular
-                          ? item.typePath
-                          : 'Not modular: can preview/edit states, wardrobe storage will reject it.'
+                          ? undefined
+                          : 'Эту вещь можно оформить. Для хранения в гардеробе нужна модульная одежда.'
                       }
                       onClick={() => {
                         setSelectedClothingRef(item.ref);
                         setName(item.name || '');
                         setColor(item.greyscaleColors || '#ffffff');
-                        setIconState(item.iconState || '');
-                        setWornIconState(item.wornIconState || '');
                       }}
                     >
                       {item.name}
@@ -487,26 +475,6 @@ export const CyberpunkStyleDesigner = () => {
                       </Stack.Item>
                     </Stack>
                   </LabeledList.Item>
-                  {data.mode === 'clothing' && (
-                    <>
-                      <LabeledList.Item label="Icon state">
-                        <Input
-                          fluid
-                          value={iconState}
-                          placeholder={activeClothing?.iconState}
-                          onChange={setIconState}
-                        />
-                      </LabeledList.Item>
-                      <LabeledList.Item label="Worn state">
-                        <Input
-                          fluid
-                          value={wornIconState}
-                          placeholder={activeClothing?.wornIconState}
-                          onChange={setWornIconState}
-                        />
-                      </LabeledList.Item>
-                    </>
-                  )}
                 </LabeledList>
 
                 <Stack mt={1}>
@@ -626,11 +594,6 @@ export const CyberpunkStyleDesigner = () => {
                       {record.kind} {record.base ? `/ ${record.base}` : ''}
                       {!!record.count && ` x${record.count}`}
                     </Box>
-                    {!!record.type_path && (
-                      <Box className="CyberpunkPanel__Small">
-                        {record.type_path}
-                      </Box>
-                    )}
                     {!!record.material_signature && (
                       <Box className="CyberpunkPanel__Small">
                         Materials: {record.material_signature}

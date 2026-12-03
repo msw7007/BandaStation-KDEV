@@ -304,12 +304,7 @@
 			continue
 		officer.cyberpunk_show_police_dispatch("DISPATCH: [dispatch_label]")
 		player_count++
-	var/npc_count = 0
-	for(var/mob/living/carbon/human/cyberpunk_npc/security/security_npc as anything in GLOB.mob_living_list)
-		if(!security_npc.ai_controller)
-			continue
-		if(cyberpunk_order_city_ai(security_npc, CP_AI_TASK_EMERGENCY_RESPONSE, user || target, target_turf, null))
-			npc_count++
+	var/npc_count = SScyberpunk_city_ai.cyb_staff_dispatch(target_turf, user, null, null) ? 1 : 0
 	cyberpunk_government_dispatch_history += list(list(
 		"at" = round_timestamp(),
 		"actor" = user?.name || "council terminal",

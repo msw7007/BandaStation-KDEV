@@ -231,6 +231,11 @@
 		return FALSE
 
 	if(skippable && !free)
+		var/datum/job/cyberpunk/corporate/corporate_job = account_job
+		if(istype(corporate_job))
+			var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporate_job.get_cyberpunk_corporation_id())
+			if(corporation && (!corporation.payroll_enabled || corporation.former_employee_accounts["[account_id]"]))
+				return FALSE
 		while(paydays_to_skip > 0 && amount_of_paychecks > 0)
 			amount_of_paychecks -= 1
 			paydays_to_skip -= 1

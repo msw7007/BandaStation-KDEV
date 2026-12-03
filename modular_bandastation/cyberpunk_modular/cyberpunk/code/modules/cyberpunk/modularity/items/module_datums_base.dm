@@ -32,6 +32,7 @@
 	var/active_burn_heal = 0
 	var/active_extinguish = FALSE
 	var/active_next_use = 0
+	var/datum/action/item_action/cyberpunk_active_module/active_action
 	var/gun_spread_delta = 0
 	var/gun_fire_delay_multiplier = 1
 	var/gun_projectile_damage_multiplier_delta = 0
@@ -97,20 +98,42 @@
 /datum/cyberpunk_item_module/proc/has_active_ability()
 	return !!active_ability_name
 
+/datum/cyberpunk_item_module/Destroy()
+	QDEL_NULL(active_action)
+	return ..()
+
+/datum/cyberpunk_item_module/proc/add_active_action(obj/item/equipment)
+	if(has_active_ability() && !active_action)
+		active_action = new(equipment, src)
+		equipment.add_item_action(active_action)
+
 /datum/cyberpunk_item_module/proc/get_active_cooldown()
 	return max(1 SECONDS, round(active_cooldown / get_effective_scale()))
 
 /datum/cyberpunk_item_module/proc/get_active_duration()
 	return max(1 SECONDS, round(active_duration * get_effective_scale()))
 
+/datum/cyberpunk_item_module/proc/get_active_charge_cost()
+	return round(STANDARD_CELL_CHARGE * 0.1 * get_effective_scale())
+
 /datum/cyberpunk_item_module/proc/activate(obj/item/equipment, mob/living/user)
-	if(!has_active_ability() || !equipment || !user)
+	if(!has_active_ability() || !equipment || !user || !(src in equipment.cyberpunk_modules))
 		return FALSE
 	if(world.time < active_next_use)
 		to_chat(user, span_warning("[active_ability_name] is recharging for [DisplayTimeText(active_next_use - world.time, round_seconds_to = 1)]."))
 		return FALSE
-	if(!(equipment in user.get_all_contents()))
+	if(equipment.loc != user || !equipment.item_action_slot_check(user.get_slot_by_item(equipment), user, active_action))
 		to_chat(user, span_warning("You need to wear or hold [equipment] to activate [active_ability_name]."))
+		return FALSE
+	var/obj/item/stock_parts/power_store/cell/cell = equipment.get_cyberpunk_module_cell()
+	if(!cell)
+		to_chat(user, span_warning("Для активации модуля установите батарейку."))
+		return FALSE
+	var/charge_cost = get_active_charge_cost()
+	if(cell.charge < charge_cost)
+		to_chat(user, span_warning("Для активации модуля нужно [charge_cost] Дж заряда."))
+		return FALSE
+	if(cell.use(charge_cost) != charge_cost)
 		return FALSE
 	var/effect_scale = get_effective_scale()
 	var/list/scaled_armor = list()
@@ -128,9 +151,45 @@
 	if(active_extinguish)
 		user.extinguish_mob()
 		user.adjust_fire_stacks(-round(4 * effect_scale))
-	active_next_use = world.time + get_active_cooldown()
+	var/cooldown = get_active_cooldown()
+	active_next_use = world.time + cooldown
+	if(active_action)
+		addtimer(CALLBACK(active_action, TYPE_PROC_REF(/datum/action, build_all_button_icons), UPDATE_BUTTON_STATUS), cooldown)
+	equipment.refresh_cyberpunk_module_actions()
 	user.visible_message(span_notice("[user] activates [active_ability_name] on [equipment]."), span_notice("You activate [active_ability_name] on [equipment]. [active_ability_description]"))
 	return TRUE
+
+/datum/action/item_action/cyberpunk_active_module
+	can_be_shared = FALSE
+	var/datum/cyberpunk_item_module/module
+
+/datum/action/item_action/cyberpunk_active_module/New(obj/item/equipment, datum/cyberpunk_item_module/module)
+	. = ..(equipment)
+	src.module = module
+	name = "[module.active_ability_name] · [equipment.name]"
+	desc = "[module.active_ability_description] Расход [module.get_active_charge_cost()] Дж."
+
+/datum/action/item_action/cyberpunk_active_module/Destroy()
+	if(module?.active_action == src)
+		module.active_action = null
+	module = null
+	return ..()
+
+/datum/action/item_action/cyberpunk_active_module/IsAvailable(feedback = FALSE)
+	if(!..() || QDELETED(module) || QDELETED(target))
+		return FALSE
+	// Clicks still reach activate() for feedback about the charge or cooldown.
+	if(feedback)
+		return TRUE
+	var/obj/item/equipment = target
+	var/obj/item/stock_parts/power_store/cell/cell = equipment.get_cyberpunk_module_cell()
+	return cell && cell.charge >= module.get_active_charge_cost() && world.time >= module.active_next_use
+
+/datum/action/item_action/cyberpunk_active_module/do_effect(trigger_flags)
+	if(trigger_flags & TRIGGER_SECONDARY_ACTION)
+		return FALSE
+	var/mob/living/user = owner
+	return istype(user) && module?.activate(target, user)
 
 /datum/cyberpunk_item_module/proc/can_install(obj/item/target, mob/living/user)
 	if(length(allowed_weapon_forms) && target?.cyberpunk_weapon_form)
@@ -251,6 +310,7 @@
 	if(length(armor_delta))
 		var/datum/armor/current_armor = target.get_armor()
 		var/list/inverse_armor_delta = list()
+		var/effect_scale = get_effective_scale()
 		for(var/armor_key in armor_delta)
-			inverse_armor_delta[armor_key] = -armor_delta[armor_key]
+			inverse_armor_delta[armor_key] = -round(armor_delta[armor_key] * effect_scale)
 		target.set_armor(current_armor.generate_new_with_modifiers(inverse_armor_delta))

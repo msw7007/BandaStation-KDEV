@@ -166,17 +166,7 @@ function ScanContent({ scan }: { scan: Scan }) {
         )}
       </header>
       {scan.chemistryOnly ? (
-        <div className="chemistry-only">
-          <section className="organ-card">
-            <ChemistryList label="В крови" reagents={scan.chemistry?.blood} />
-          </section>
-          <section className="organ-card">
-            <ChemistryList
-              label="В желудке"
-              reagents={scan.chemistry?.stomach}
-            />
-          </section>
-        </div>
+        <ChemistryResults chemistry={scan.chemistry} />
       ) : (
         <>
           <div className="StyleGuide__topTabs MedicalScanner__tabs">
@@ -188,7 +178,7 @@ function ScanContent({ scan }: { scan: Scan }) {
             >
               <Icon name="user" /> Тело
             </button>
-            {scan.organs && (
+            {(scan.organs || scan.chemistry) && (
               <button
                 type="button"
                 className={tab === 'organs' ? 'active' : undefined}
@@ -202,9 +192,12 @@ function ScanContent({ scan }: { scan: Scan }) {
           <div hidden={tab !== 'body'}>
             <BodyScan scan={scan} />
           </div>
-          {tab === 'organs' && scan.organs && (
-            <Organs readings={scan.organs} chemistry={scan.chemistry} />
-          )}
+          {tab === 'organs' &&
+            (scan.organs ? (
+              <Organs readings={scan.organs} chemistry={scan.chemistry} />
+            ) : (
+              scan.chemistry && <ChemistryResults chemistry={scan.chemistry} />
+            ))}
         </>
       )}
     </>
@@ -538,11 +531,11 @@ function Organs({
             ) : (
               <span className="scan-note">Сигнал не найден</span>
             )}
-            {id === 'liver' && (
-              <ChemistryList label="В крови" reagents={chemistry?.blood} />
+            {id === 'liver' && chemistry && (
+              <ChemistryList label="В крови" reagents={chemistry.blood} />
             )}
-            {id === 'stomach' && (
-              <ChemistryList label="В желудке" reagents={chemistry?.stomach} />
+            {id === 'stomach' && chemistry && (
+              <ChemistryList label="В желудке" reagents={chemistry.stomach} />
             )}
           </section>
         );
@@ -593,6 +586,19 @@ function Organs({
         </span>
       )}
     </div>
+  );
+}
+
+function ChemistryResults({ chemistry }: { chemistry?: Chemistry | null }) {
+  return (
+    <section className="chemistry-results" aria-label="Реагенты">
+      <div className="organ-card">
+        <ChemistryList label="В крови" reagents={chemistry?.blood} />
+      </div>
+      <div className="organ-card">
+        <ChemistryList label="В желудке" reagents={chemistry?.stomach} />
+      </div>
+    </section>
   );
 }
 

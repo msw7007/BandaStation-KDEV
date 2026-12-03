@@ -35,6 +35,8 @@
 	var/scanmode = SCANMODE_HEALTH
 	/// Advanced health analyzer
 	var/advanced = FALSE
+	/// Whether the handheld analyzer supports a separate chemistry scan.
+	var/can_scan_chemistry = TRUE
 	/// If this analyzer will give a bonus to wound treatments apon woundscan.
 	var/give_wound_treatment_bonus = FALSE
 	var/last_scan_text
@@ -44,7 +46,6 @@
 	/// A completed scan is a snapshot owned by the operator who took it.
 	var/list/diagnostic_report
 	var/datum/weakref/diagnostic_operator
-	var/datum/weakref/diagnostic_patient
 
 /obj/item/healthanalyzer/Initialize(mapload)
 	. = ..()
@@ -141,10 +142,9 @@
 /obj/item/healthanalyzer/interact_with_atom_secondary(atom/interacting_with, mob/living/user, list/modifiers)
 	if(!isliving(interacting_with))
 		return NONE
+	if(!can_scan_chemistry)
+		return ITEM_INTERACT_BLOCKING
 	if(user.can_read(src) && !user.is_blind())
-		if(!advanced)
-			to_chat(user, span_warning("Basic analyzer does not show reagents."))
-			return ITEM_INTERACT_SUCCESS
 		if(scanner_busy)
 			balloon_alert(user, "busy")
 			return ITEM_INTERACT_BLOCKING
@@ -175,7 +175,8 @@
 		if (SCANMODE_WOUND)
 			context[SCREENTIP_CONTEXT_LMB] = "Сканирование травм"
 
-	context[SCREENTIP_CONTEXT_RMB] = "Сканирование на химикаты"
+	if(can_scan_chemistry)
+		context[SCREENTIP_CONTEXT_RMB] = "Сканирование на химикаты"
 
 	return CONTEXTUAL_SCREENTIP_SET
 
@@ -209,6 +210,7 @@
 	var/scan_depth = operator.get_cyberpunk_medical_scan_depth(patient, advanced ? HEALTHSCAN_DEPTH_ADVANCED : HEALTHSCAN_DEPTH_BASIC)
 	var/has_advanced_scan = scan_depth >= HEALTHSCAN_DEPTH_ADVANCED
 	var/has_bioscan = scan_depth >= HEALTHSCAN_DEPTH_BIOSCANNER
+	var/include_chemistry = can_scan_chemistry && operator.get_cyberpunk_skill_perk_bonus(SKILL_ANALYSIS, 2) > 0
 	var/can_read_damage = has_advanced_scan && mode != SCANNER_CONDENSED
 	var/list/implant_metrics = cyberpunk_skill_interface_build_implant_metrics(patient, patient.mind)
 	var/list/zones = list()
@@ -218,7 +220,6 @@
 			zones[zone] = scan_bodypart(patient.get_bodypart(zone, include_stumps = TRUE), can_read_damage, can_read_wounds)
 
 	diagnostic_operator = WEAKREF(operator)
-	diagnostic_patient = WEAKREF(patient)
 	diagnostic_report = list(
 		"patient" = patient.name,
 		"recordedAt" = world.time,
@@ -243,21 +244,19 @@
 		"condensed" = mode == SCANNER_CONDENSED,
 		"canReadWounds" = can_read_wounds,
 		"organs" = advanced ? scan_organs(patient) : null,
-		"chemistry" = has_bioscan ? scan_chemistry(patient) : null,
+		"chemistry" = include_chemistry ? scan_chemistry(patient) : null,
 	)
 	ui_interact(operator)
 
 /obj/item/healthanalyzer/proc/show_diagnostic_chemistry(mob/living/operator, mob/living/carbon/patient)
-	if(!diagnostic_report || diagnostic_operator?.resolve() != operator || diagnostic_patient?.resolve() != patient)
-		diagnostic_operator = WEAKREF(operator)
-		diagnostic_patient = WEAKREF(patient)
-		diagnostic_report = list(
-			"patient" = patient.name,
-			"recordedAt" = world.time,
-			"time" = server_timestamp(format = "hh:mm:ss", ic_time = TRUE),
-			"chemistryOnly" = TRUE,
-		)
-	diagnostic_report["chemistry"] = scan_chemistry(patient)
+	diagnostic_operator = WEAKREF(operator)
+	diagnostic_report = list(
+		"patient" = patient.name,
+		"recordedAt" = world.time,
+		"time" = server_timestamp(format = "hh:mm:ss", ic_time = TRUE),
+		"chemistryOnly" = TRUE,
+		"chemistry" = scan_chemistry(patient),
+	)
 	ui_interact(operator)
 
 /obj/item/healthanalyzer/proc/scan_pressure(mob/living/carbon/patient)
@@ -373,9 +372,11 @@
 	if(isnull(scan_depth))
 		scan_depth = advanced ? HEALTHSCAN_DEPTH_ADVANCED : HEALTHSCAN_DEPTH_BASIC
 	var/can_read_wound_treatment = scan_depth >= HEALTHSCAN_DEPTH_ADVANCED
+	var/include_chemistry = scan_depth >= HEALTHSCAN_DEPTH_BIOSCANNER
 	if(isliving(user))
 		var/mob/living/living_user = user
 		scan_depth = living_user.get_cyberpunk_medical_scan_depth(target, scan_depth)
+		include_chemistry = include_chemistry || living_user.get_cyberpunk_skill_perk_bonus(SKILL_ANALYSIS, 2) > 0
 
 	var/list/render_list = list()
 	var/health_percent = target.maxHealth ? round((target.health / target.maxHealth) * 100, 0.1) : 0
@@ -453,7 +454,7 @@
 			if(lung_punctures)
 				render_list += "<span class='alert ml-2'>Lung punctures detected: [lung_punctures].</span><br>"
 
-		if(scan_depth >= HEALTHSCAN_DEPTH_BIOSCANNER)
+		if(include_chemistry)
 			var/reagent_report = chemscan(user, target, tochat = FALSE)
 			if(reagent_report)
 				render_list += "<hr>[reagent_report]"
@@ -1012,6 +1013,7 @@
 	icon_state = "first_aid"
 	desc = "Полезный, защищённый от детей и, что самое важное, очень дешёвый медицинский сканер MeLo-Tech используется для диагностики травм и назначения лечения при серьёзных ранениях. Хотя может показаться, что он не даёт никакой информации, кроме того, есть ли у вас в теле зияющая дыра, он накладывает на рану временное голографическое изображение с информацией, которая гарантированно удвоит эффективность и скорость лечения."
 	mode = SCANNER_NO_MODE
+	can_scan_chemistry = FALSE
 	give_wound_treatment_bonus = TRUE
 
 	/// Cooldown for when the analyzer will allow you to ask it for encouragement. Don't get greedy!

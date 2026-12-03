@@ -82,7 +82,11 @@ There are several things that need to be remembered:
 			return
 
 		var/target_overlay = uniform.icon_state
-		if(uniform.adjusted == ALT_STYLE)
+		if(uniform.cyberpunk_custom_design_data)
+			target_overlay = RESOLVE_ICON_STATE(uniform)
+			if(uniform.adjusted == ALT_STYLE && icon_exists(uniform.worn_icon, "[target_overlay]_d"))
+				target_overlay = "[target_overlay]_d"
+		else if(uniform.adjusted == ALT_STYLE)
 			target_overlay = "[target_overlay]_d"
 
 

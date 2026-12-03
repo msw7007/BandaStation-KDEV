@@ -33,10 +33,43 @@
 		"selected" = selected_corporation?.to_ui_data(include_hidden || selected_corporation.can_manage(user) || selected_corporation.can_vote_council(user), user, source_terminal),
 	)
 
-/proc/cyberpunk_corporations_ui_act(action, list/params, mob/user, obj/machinery/computer/corporate_terminal/source_terminal)
+/proc/cyberpunk_corporations_ui_act(action, list/params, mob/user, obj/machinery/computer/corporate_terminal/source_terminal, atom/personnel_origin)
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(params && params["corporation_id"])
 	if(!corporation)
 		return FALSE
+	var/mob/living/employee = user
+	if(action in list("hire_employee", "set_employee_access", "remove_employee", "employee_bonus", "toggle_payroll", "supply_toggle", "supply_auto_toggle", "supply_order"))
+		if(!istype(employee) || !personnel_origin)
+			return FALSE
+		var/success = FALSE
+		switch(action)
+			if("hire_employee")
+				success = corporation.hire_employee(employee, personnel_origin, params["candidate"])
+			if("set_employee_access")
+				success = corporation.change_employee_access(employee, personnel_origin, params["employee_key"], text2num("[params["clearance"]]"), text2num("[params["enabled"]]"))
+			if("remove_employee")
+				success = corporation.remove_employee(params["employee_key"], employee)
+			if("employee_bonus")
+				success = corporation.pay_employee_bonus(employee, params["employee_key"], text2num("[params["amount"]]"))
+			if("toggle_payroll")
+				if(corporation.has_technical_policy_access(employee, "head"))
+					corporation.payroll_enabled = !corporation.payroll_enabled
+					corporation.add_history("[employee.real_name] changed automatic payroll")
+					success = TRUE
+			if("supply_toggle")
+				if(corporation.has_technical_policy_access(employee, "head"))
+					corporation.supply_enabled = !corporation.supply_enabled
+					success = TRUE
+			if("supply_auto_toggle")
+				if(corporation.has_technical_policy_access(employee, "head") && corporation.supply_enabled)
+					corporation.supply_auto_enabled = !corporation.supply_auto_enabled
+					success = TRUE
+			if("supply_order")
+				if(corporation.has_technical_policy_access(employee, "head"))
+					success = corporation.request_vendor_restock(params["vendor"])
+		if(!success)
+			to_chat(user, span_warning("Действие недоступно. Проверьте полномочия и условия операции."))
+		return TRUE
 	var/manage_action = action in list(
 		"unlock_technology",
 		"choose_edict",
@@ -55,10 +88,6 @@
 		"government_emergency_vote",
 		"government_end_emergency",
 		"government_directive",
-		"set_employee_terms",
-		"remove_employee",
-		"grant_employee_access",
-		"process_payroll",
 		"outsource_service_request",
 		"collect_tax_debts",
 		"government_sanction",
@@ -69,10 +98,6 @@
 	if(manage_action && action != "government_emergency_vote" && !corporation.can_manage(user, source_terminal))
 		to_chat(user, span_warning("Corporate access denied."))
 		return TRUE
-	if(manage_action && action != "government_emergency_vote")
-		var/mob/living/living_manager = user
-		if(istype(living_manager))
-			corporation.register_employee(living_manager, corporation.id == CYBERPUNK_CORP_GOVERNMENT ? "council operator" : "corporate operator")
 	switch(action)
 		if("clear_cargo_tracking")
 			return corporation.clear_starlight_tracking(user, params["shipment_ref"])
@@ -105,10 +130,12 @@
 				to_chat(user, span_warning("Unable to unlock this technology."))
 			return TRUE
 		if("choose_edict")
-			if(corporation.choose_edict(params["edict_id"]))
-				to_chat(user, span_notice("[corporation.name] activated a corporate decision."))
+			if(!params["confirmed"])
+				return FALSE
+			if(corporation.choose_edict(params["edict_id"], user, params["expected_edict"] || null, allow_switch = TRUE))
+				to_chat(user, span_notice("Эдикт [corporation.name] вступил в силу."))
 			else
-				to_chat(user, span_warning("Unable to activate this corporate decision."))
+				to_chat(user, span_warning("Эдикт не выбран. Проверьте уровень, баланс и текущий выбор."))
 			return TRUE
 		if("convert_data")
 			if(corporation.exchange_data_to_research(params["data_type"], text2num(params["amount"])))
@@ -236,29 +263,5 @@
 			var/amount = clamp(round(text2num(params["amount"]) || 10), 1, 1000)
 			var/test_source_name = user?.name || "system"
 			corporation.add_data(data_type, amount, "[test_source_name] test activity")
-			return TRUE
-		if("set_employee_terms")
-			if(corporation.set_employee_terms(params["employee_key"], text2num(params["wage"]), params["role"]))
-				to_chat(user, span_notice("Employee terms updated."))
-			else
-				to_chat(user, span_warning("Unable to update employee terms."))
-			return TRUE
-		if("remove_employee")
-			if(corporation.remove_employee(params["employee_key"]))
-				to_chat(user, span_notice("Employee removed."))
-			else
-				to_chat(user, span_warning("Unable to remove employee."))
-			return TRUE
-		if("grant_employee_access")
-			if(corporation.grant_employee_access(params["employee_key"]))
-				to_chat(user, span_notice("Employee access granted."))
-			else
-				to_chat(user, span_warning("Employee must be online to receive neural access."))
-			return TRUE
-		if("process_payroll")
-			if(corporation.process_payroll(TRUE))
-				to_chat(user, span_notice("Corporate payroll processed."))
-			else
-				to_chat(user, span_warning("No corporate payroll was paid."))
 			return TRUE
 	return FALSE

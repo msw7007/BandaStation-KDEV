@@ -188,18 +188,27 @@
 	feedback_details += "Nearby item delusion: [delusion_name]"
 	hallucinator.mob_flags |= MOB_HAS_SCREENTIPS_NAME_OVERRIDE
 	RegisterSignal(hallucinator, COMSIG_MOB_REQUESTING_SCREENTIP_NAME_FROM_USER, PROC_REF(screentip_name_override))
+	RegisterSignal(hallucinator, COMSIG_MOB_UPDATE_HELD_ITEMS, PROC_REF(refresh_held_delusions))
 	refresh_nearby_delusions()
 	return TRUE
+
+/datum/hallucination/nearby_item_delusion/proc/refresh_held_delusions()
+	SIGNAL_HANDLER
+	refresh_nearby_delusions()
 
 /datum/hallucination/nearby_item_delusion/proc/refresh_nearby_delusions()
 	if(!hallucinator.client)
 		return FALSE
 
 	var/list/valid_atoms = list()
-	for(var/atom/movable/found_atom as anything in view(view_range, hallucinator))
+	var/list/candidates = view(view_range, hallucinator) | hallucinator.held_items
+	for(var/atom/movable/found_atom in candidates)
 		if(should_affect(found_atom))
 			valid_atoms += found_atom
-			if(!LAZYACCESS(delusions, found_atom))
+			var/image/funny_image = LAZYACCESS(delusions, found_atom)
+			if(funny_image)
+				update_delusion_plane(found_atom, funny_image)
+			else
 				add_delusion(found_atom)
 
 	if(LAZYLEN(delusions))
@@ -215,7 +224,7 @@
 	var/image/funny_image = image(delusion_icon_file, found_atom, delusion_icon_state)
 	funny_image.name = delusion_name
 	funny_image.override = TRUE
-	SET_PLANE_EXPLICIT(funny_image, ABOVE_GAME_PLANE, found_atom)
+	update_delusion_plane(found_atom, funny_image)
 	for(var/image/underlay as anything in found_atom.underlays)
 		if(PLANE_TO_TRUE(underlay.plane) == O_LIGHTING_VISUAL_PLANE)
 			funny_image.underlays += underlay
@@ -251,7 +260,13 @@
 	SIGNAL_HANDLER
 
 	var/image/funny_image = delusions[source]
-	SET_PLANE_EXPLICIT(funny_image, ABOVE_GAME_PLANE, source)
+	update_delusion_plane(source, funny_image)
+
+/datum/hallucination/nearby_item_delusion/proc/update_delusion_plane(atom/movable/source, image/funny_image)
+	if(hallucinator.is_holding(source))
+		SET_PLANE_EXPLICIT(funny_image, ABOVE_HUD_PLANE, hallucinator)
+	else
+		SET_PLANE_EXPLICIT(funny_image, ABOVE_GAME_PLANE, source)
 
 /datum/hallucination/nearby_item_delusion/proc/on_atom_light_add(atom/movable/source, image/visible_mask, image/cone)
 	SIGNAL_HANDLER

@@ -427,6 +427,8 @@
 
 ///Tries to calculate a new path for this moveloop.
 /datum/move_loop/has_target/jps/proc/recalculate_path()
+	if(is_pathing || QDELETED(src) || QDELETED(moving) || QDELETED(target) || !get_turf(moving) || !get_turf(target))
+		return
 	if(!COOLDOWN_FINISHED(src, repath_cooldown))
 		return
 	COOLDOWN_START(src, repath_cooldown, repath_delay)

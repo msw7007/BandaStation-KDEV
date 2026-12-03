@@ -93,11 +93,7 @@
 			human_hud.cp13_update_vitals()
 
 /mob/living/proc/drain_needs(seconds_per_tick)
-	if(cyberpunk_uses_city_schedule())
-		satiation_drain_accumulator = 0
-		hydration_drain_accumulator = 0
-		tireness_drain_accumulator = 0
-		sleep_deprivation_energy_drain_accumulator = 0
+	if(!uses_cyberpunk_survival_needs())
 		return
 	var/survival_drain_multiplier = get_cyberpunk_survival_need_drain_multiplier()
 	if(!HAS_TRAIT(src, TRAIT_NOHUNGER))
@@ -130,7 +126,10 @@
 		SetSleeping(30 SECONDS)
 
 /mob/living/proc/recover_stamina(seconds_per_tick)
-	if(stamina >= max_stamina || is_exhausted_by_needs())
+	var/stamina_limit = get_cyberpunk_stamina_limit()
+	if(stamina > stamina_limit)
+		adjust_stamina(0)
+	if(stamina >= stamina_limit || has_sleep_deprivation())
 		stamina_regen_accumulator = 0
 		return
 	if(world.time < last_stamina_spend + get_cyberpunk_stamina_regen_delay())
@@ -138,7 +137,7 @@
 		return
 
 	stamina_regen_accumulator += seconds_per_tick
-	while(stamina_regen_accumulator >= STAMINA_REGEN_INTERVAL)
+	while(stamina < stamina_limit && stamina_regen_accumulator >= STAMINA_REGEN_INTERVAL)
 		stamina_regen_accumulator -= STAMINA_REGEN_INTERVAL
 		var/recovery = STAMINA_REGEN_AMOUNT
 		recovery *= get_cyberpunk_endurance_stamina_recovery_multiplier()
@@ -147,7 +146,7 @@
 			recovery += 5
 		if(body_position == LYING_DOWN && (IsSleeping() || IsUnconscious()))
 			recovery += 10
-		if(stamina < max_stamina && energy_pool >= STAMINA_ENERGY_RESERVE_COST)
+		if(stamina_limit == max_stamina && energy_pool >= STAMINA_ENERGY_RESERVE_COST)
 			adjust_energy_pool(-STAMINA_ENERGY_RESERVE_COST)
 			recovery += get_cyberpunk_stamina_energy_reserve_recovery()
 		adjust_stamina(recovery, FALSE)
@@ -169,7 +168,7 @@
 		adjust_energy_pool(recovery)
 
 /mob/living/proc/recover_tireness(seconds_per_tick)
-	if(tireness >= MAX_SATIETY || (!IsSleeping() && !IsUnconscious()))
+	if(!uses_cyberpunk_survival_needs() || tireness >= MAX_SATIETY || (!IsSleeping() && !IsUnconscious()))
 		tireness_recovery_accumulator = 0
 		return
 	if(body_position != LYING_DOWN && !(istype(buckled, /obj/structure/chair) && get_cyberpunk_sleep_survival_comfort_multiplier() > 0))
@@ -207,7 +206,7 @@
 		carbon_owner.dna?.process_humanoidity_stabilization(seconds_per_tick)
 
 	var/overheat_floor = get_chromity_overheat_floor()
-	if(chromity_overheat > overheat_floor)
+	if(chromity_overheat > overheat_floor && !is_projected_into_cyberspace())
 		chromity_overheat = max(overheat_floor, chromity_overheat - CHROMITY_OVERHEAT_DECAY * seconds_per_tick)
 	else if(chromity_overheat < overheat_floor)
 		chromity_overheat = overheat_floor
@@ -553,6 +552,7 @@
 
 /datum/cyberpunk_status_effect/Destroy(force)
 	owner = null
+	source = null
 	attribute_modifiers = null
 	skill_modifiers = null
 	return ..()
@@ -762,16 +762,16 @@
 /mob/living/proc/apply_cyberpunk_status_effect(effect_type, duration = 0, power = 1, source = null, share_cohort = TRUE)
 	if(!ispath(effect_type, /datum/cyberpunk_status_effect))
 		return null
+	var/datum/cyberpunk_status_effect/effect_template = effect_type
+	var/datum/cyberpunk_status_effect/existing_effect = cyberpunk_status_effects?[initial(effect_template.id)]
+	if(existing_effect)
+		existing_effect.refresh(duration, power, source)
+		return existing_effect
 	var/datum/cyberpunk_status_effect/new_effect = new effect_type()
 	new_effect.duration = duration
 	new_effect.power = max(0.1, power)
 	new_effect.source = source
 	LAZYINITLIST(cyberpunk_status_effects)
-	var/datum/cyberpunk_status_effect/existing_effect = cyberpunk_status_effects[new_effect.id]
-	if(existing_effect)
-		existing_effect.refresh(duration, power, source)
-		qdel(new_effect)
-		return existing_effect
 	cyberpunk_status_effects[new_effect.id] = new_effect
 	new_effect.on_apply(src)
 	apply_body_state_effects()
@@ -858,6 +858,8 @@
 	return TRUE
 
 /mob/living/proc/sync_cyberpunk_need_status_effects()
+	if(!uses_cyberpunk_survival_needs())
+		return
 	sync_cyberpunk_hunger_delusion()
 	sync_cyberpunk_water_delusion()
 
@@ -1069,7 +1071,7 @@
 	action_slowdown = max(action_slowdown, get_cyberpunk_medical_action_slowdown())
 	move_slowdown += get_cyberpunk_status_move_slowdown()
 	action_slowdown += get_cyberpunk_status_action_slowdown()
-	if(tireness > 450)
+	if(uses_cyberpunk_survival_needs() && tireness > 450)
 		move_slowdown -= 0.1
 	move_slowdown -= get_cyberpunk_acrobatics_move_bonus()
 	move_slowdown -= get_cyberpunk_heavy_weapon_move_bonus()
@@ -1115,8 +1117,9 @@
 	return TRUE
 
 /mob/living/proc/adjust_stamina(amount, counts_as_spend = FALSE)
-	var/old_value = stamina
-	stamina = clamp(stamina + amount, 0, max_stamina)
+	var/stamina_limit = get_cyberpunk_stamina_limit()
+	var/old_value = min(stamina, stamina_limit)
+	stamina = clamp(old_value + amount, 0, stamina_limit)
 	if(counts_as_spend && stamina < old_value)
 		last_stamina_spend = world.time
 		stamina_regen_accumulator = 0
@@ -1124,24 +1127,41 @@
 	apply_body_state_effects()
 	return stamina - old_value
 
+/mob/living/proc/get_cyberpunk_stamina_limit()
+	if(has_starvation_exhaustion() || has_dehydration())
+		return min(max_stamina, 20)
+	return max_stamina
+
 /mob/living/proc/adjust_energy_pool(amount)
 	var/old_value = energy_pool
 	energy_pool = clamp(energy_pool + amount, 0, max_energy_pool)
 	return energy_pool - old_value
 
 /mob/living/proc/adjust_satiation(amount, network_feed = FALSE)
+	if(!uses_cyberpunk_survival_needs())
+		return 0
 	if(amount > 0 && !network_feed && HAS_TRAIT(src, "elf_network_diet"))
 		return 0
 	var/old_value = satiety
+	var/old_limit = get_cyberpunk_stamina_limit()
 	satiety = clamp(satiety + amount, 0, MAX_SATIETY)
+	if(old_limit != get_cyberpunk_stamina_limit())
+		adjust_stamina(0)
 	return satiety - old_value
 
 /mob/living/proc/adjust_hydration(amount)
+	if(!uses_cyberpunk_survival_needs())
+		return 0
 	var/old_value = hydration
+	var/old_limit = get_cyberpunk_stamina_limit()
 	hydration = clamp(hydration + amount, 0, MAX_SATIETY)
+	if(old_limit != get_cyberpunk_stamina_limit())
+		adjust_stamina(0)
 	return hydration - old_value
 
 /mob/living/proc/adjust_tireness(amount)
+	if(!uses_cyberpunk_survival_needs())
+		return 0
 	var/old_value = tireness
 	tireness = clamp(tireness + amount, 0, MAX_SATIETY)
 	return tireness - old_value
@@ -1850,47 +1870,51 @@
 		return "sleep-deprived"
 	if(has_sleepiness())
 		return "tired"
-	if(tireness > 450)
+	if(uses_cyberpunk_survival_needs() && tireness > 450)
 		return "rested"
 	return "steady"
 
 /mob/living/proc/has_hunger()
-	if(cyberpunk_uses_city_schedule() || HAS_TRAIT(src, TRAIT_NOHUNGER))
+	if(!uses_cyberpunk_survival_needs() || HAS_TRAIT(src, TRAIT_NOHUNGER))
 		return FALSE
 	return satiety < 200
 
 /mob/living/proc/has_overeating()
-	if(cyberpunk_uses_city_schedule() || HAS_TRAIT(src, TRAIT_NOHUNGER))
+	if(!uses_cyberpunk_survival_needs() || HAS_TRAIT(src, TRAIT_NOHUNGER))
 		return FALSE
 	return satiety > 450
 
 /mob/living/proc/has_strong_hunger()
-	if(cyberpunk_uses_city_schedule() || HAS_TRAIT(src, TRAIT_NOHUNGER))
+	if(!uses_cyberpunk_survival_needs() || HAS_TRAIT(src, TRAIT_NOHUNGER))
 		return FALSE
 	return satiety < 130
 
 /mob/living/proc/has_starvation_exhaustion()
-	if(cyberpunk_uses_city_schedule() || HAS_TRAIT(src, TRAIT_NOHUNGER))
+	if(!uses_cyberpunk_survival_needs() || HAS_TRAIT(src, TRAIT_NOHUNGER))
 		return FALSE
 	return satiety < 80
 
 /mob/living/proc/has_thirst()
-	return !cyberpunk_uses_city_schedule() && hydration < 180
+	return uses_cyberpunk_survival_needs() && hydration < 180
 
 /mob/living/proc/has_overdrinking()
-	return !cyberpunk_uses_city_schedule() && hydration > 450
+	return uses_cyberpunk_survival_needs() && hydration > 450
 
 /mob/living/proc/has_strong_thirst()
-	return !cyberpunk_uses_city_schedule() && hydration < 100
+	return uses_cyberpunk_survival_needs() && hydration < 100
 
 /mob/living/proc/has_dehydration()
-	return !cyberpunk_uses_city_schedule() && hydration < 20
+	return uses_cyberpunk_survival_needs() && hydration < 20
 
 /mob/living/proc/has_sleepiness()
-	return !cyberpunk_uses_city_schedule() && tireness < 200
+	return uses_cyberpunk_survival_needs() && tireness < 200
 
 /mob/living/proc/has_sleep_deprivation()
-	return !cyberpunk_uses_city_schedule() && tireness < 50
+	return uses_cyberpunk_survival_needs() && tireness < 50
+
+/// Players keep their needs through disconnects. Autonomous bodies only use their AI schedules.
+/mob/living/proc/uses_cyberpunk_survival_needs()
+	return !!(client || mind?.key)
 
 /mob/living/proc/cyberpunk_uses_city_schedule()
 	return FALSE

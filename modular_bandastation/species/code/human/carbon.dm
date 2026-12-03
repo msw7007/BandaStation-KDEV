@@ -4,6 +4,9 @@
 /mob/living/carbon/human/species/tajaran
 	race = /datum/species/tajaran
 
+/mob/living/carbon/human/species/resomi
+	race = /datum/species/resomi
+
 /mob/living/carbon/human/species/skrell
 	race = /datum/species/skrell
 
@@ -12,10 +15,68 @@
 	var/cyberpunk_last_noise_time
 	var/cyberpunk_last_swim_time
 
+/mob/living/carbon/human
+	var/cp13_charred_fur = FALSE
+	var/tmp/cp13_fur_scorch_timer
+
+/datum/species/proc/cp13_register_fur_signals(mob/living/carbon/human/bearer)
+	RegisterSignal(bearer, COMSIG_LIVING_IGNITED, PROC_REF(cp13_fur_ignited))
+	RegisterSignal(bearer, COMSIG_LIVING_EXTINGUISHED, PROC_REF(cp13_fur_extinguished))
+	if(bearer.on_fire)
+		bearer.cp13_start_fur_scorch()
+
+/datum/species/proc/cp13_unregister_fur_signals(mob/living/carbon/human/bearer)
+	UnregisterSignal(bearer, list(COMSIG_LIVING_IGNITED, COMSIG_LIVING_EXTINGUISHED))
+	bearer.cp13_cancel_fur_scorch()
+
+/datum/species/proc/cp13_fur_ignited(mob/living/carbon/human/bearer)
+	SIGNAL_HANDLER
+	bearer.cp13_start_fur_scorch()
+
+/datum/species/proc/cp13_fur_extinguished(mob/living/carbon/human/bearer)
+	SIGNAL_HANDLER
+	bearer.cp13_cancel_fur_scorch()
+
+/mob/living/carbon/human/proc/cp13_start_fur_scorch()
+	if(cp13_fur_scorch_timer || cp13_charred_fur || HAS_TRAIT(src, "cp13_pelt_taken"))
+		return
+	cp13_fur_scorch_timer = addtimer(CALLBACK(src, PROC_REF(cp13_scorch_fur)), 15 SECONDS, TIMER_STOPPABLE)
+
+/mob/living/carbon/human/proc/cp13_cancel_fur_scorch()
+	if(!cp13_fur_scorch_timer)
+		return
+	deltimer(cp13_fur_scorch_timer)
+	cp13_fur_scorch_timer = null
+
+/mob/living/carbon/human/proc/cp13_scorch_fur()
+	cp13_fur_scorch_timer = null
+	if(!on_fire || HAS_TRAIT(src, "cp13_pelt_taken"))
+		return
+	if(!(istype(dna?.species, /datum/species/vulpkanin) || istype(dna?.species, /datum/species/tajaran)))
+		return
+	cp13_charred_fur = TRUE
+	update_body(TRUE)
+
+/// Native parts keep their anatomy. Only the color and body sprite change.
+/obj/item/bodypart/proc/cp13_pelt_color()
+	if(!ishuman(owner))
+		return
+	var/mob/living/carbon/human/human_owner = owner
+	var/pelt_taken = HAS_TRAIT(human_owner, "cp13_pelt_taken")
+	if(!pelt_taken && !human_owner.cp13_charred_fur)
+		return
+	var/owner_species_id = human_owner.dna?.species?.id
+	if((species_id || limb_id) != owner_species_id)
+		return
+	if(pelt_taken && (owner_species_id == SPECIES_VULPKANIN || owner_species_id == SPECIES_TAJARAN || owner_species_id == "resomi"))
+		return skintone2hex(human_owner.skin_tone) || skintone2hex("caucasian1")
+	if(human_owner.cp13_charred_fur && (owner_species_id == SPECIES_VULPKANIN || owner_species_id == SPECIES_TAJARAN))
+		return "#242126"
+
 /datum/surgery_operation/limb/cp13_harvest_pelt
 	name = "Снятие шкуры"
 	rnd_name = "Снятие шкуры"
-	desc = "Снимает шкуру таярана или вульпканина. Её можно надеть как маскировочный костюм."
+	desc = "Снимает шкуру таярана, вульпканина или резоми. Её можно надеть как маскировочный костюм."
 	operation_flags = OPERATION_NOTABLE | OPERATION_AFFECTS_MOOD
 	implements = list(TOOL_SCALPEL = 1)
 	time = 12 SECONDS
@@ -30,15 +91,19 @@
 	if(limb.body_zone != BODY_ZONE_CHEST || !ishuman(limb.owner) || HAS_TRAIT(limb.owner, "cp13_pelt_taken"))
 		return FALSE
 	var/mob/living/carbon/human/donor = limb.owner
-	return istype(donor.dna?.species, /datum/species/tajaran) || istype(donor.dna?.species, /datum/species/vulpkanin)
+	return istype(donor.dna?.species, /datum/species/tajaran) || istype(donor.dna?.species, /datum/species/vulpkanin) || istype(donor.dna?.species, /datum/species/resomi)
 
 /datum/surgery_operation/limb/cp13_harvest_pelt/on_success(obj/item/bodypart/limb, mob/living/surgeon, obj/item/tool, list/operation_args)
 	if(!state_check(limb) || (limb.owner.flags_1 & HOLOGRAM_1))
 		return
 	var/mob/living/carbon/human/donor = limb.owner
 	ADD_TRAIT(donor, "cp13_pelt_taken", "cp13_skin_surgery")
+	donor.cp13_cancel_fur_scorch()
 	var/dummy_slot = "cp13_pelt_[REF(donor)]"
 	var/mob/living/carbon/human/dummy/model = generate_dummy_lookalike(dummy_slot, donor)
+	model.cp13_charred_fur = donor.cp13_charred_fur
+	model.physique = donor.physique
+	model.update_body(TRUE)
 	var/obj/item/clothing/suit/cp13_pelt/pelt = new(donor.drop_location())
 	pelt.name = "шкура ([donor.dna.species.name])"
 	var/icon/disguise = icon()
@@ -48,6 +113,7 @@
 	pelt.worn_icon = disguise
 	pelt.worn_icon_state = "pelt"
 	clear_human_dummy(dummy_slot)
+	donor.update_body(TRUE)
 	limb.receive_damage(brute = 10, wound_bonus = CANT_WOUND)
 	to_chat(surgeon, span_notice("Вы сняли шкуру. Она годится для визуальной маскировки."))
 
@@ -57,7 +123,50 @@
 	icon = 'icons/obj/clothing/suits/costume.dmi'
 	icon_state = "bear"
 	body_parts_covered = CHEST | GROIN | LEGS | FEET | ARMS | HANDS | HEAD
-	flags_inv = HIDEJUMPSUIT | HIDEGLOVES | HIDESHOES | HIDEMASK | HIDEEARS | HIDEEYES | HIDEFACE | HIDEHAIR | HIDEFACIALHAIR
+	flags_inv = HIDEFACE | HIDEHAIR | HIDEFACIALHAIR
+	var/datum/weakref/disguised_wearer
+	var/static/list/disguise_hidden_layers = list(
+		BODY_LAYER, BODYPARTS_LAYER, EYES_LAYER, HAIR_LAYER, DAMAGE_LAYER, WOUND_LAYER,
+	)
+
+/obj/item/clothing/suit/cp13_pelt/build_worn_icon(default_layer, default_icon_file, isinhands)
+	if(default_layer == SUIT_LAYER && !isinhands && worn_icon_state == "pelt")
+		args[1] = BODYPARTS_LAYER
+	return ..(arglist(args))
+
+/obj/item/clothing/suit/cp13_pelt/visual_equipped(mob/user, slot, initial = FALSE)
+	. = ..()
+	if(slot != ITEM_SLOT_OCLOTHING || !ishuman(user) || worn_icon_state != "pelt")
+		return
+	var/mob/living/carbon/human/wearer = user
+	disguised_wearer = WEAKREF(wearer)
+	RegisterSignal(wearer, COMSIG_CARBON_APPLY_OVERLAY, PROC_REF(hide_wearer_overlay))
+	for(var/hidden_layer in disguise_hidden_layers)
+		var/standing = wearer.overlays_standing[hidden_layer]
+		if(standing)
+			wearer.cut_overlay(standing)
+
+/obj/item/clothing/suit/cp13_pelt/proc/hide_wearer_overlay(mob/living/carbon/human/wearer, cache_index, standing)
+	SIGNAL_HANDLER
+	if(standing && (cache_index in disguise_hidden_layers))
+		wearer.cut_overlay(standing)
+
+/obj/item/clothing/suit/cp13_pelt/dropped(mob/living/user)
+	restore_wearer_overlays()
+	return ..()
+
+/obj/item/clothing/suit/cp13_pelt/Destroy()
+	restore_wearer_overlays()
+	return ..()
+
+/obj/item/clothing/suit/cp13_pelt/proc/restore_wearer_overlays()
+	var/mob/living/carbon/human/wearer = disguised_wearer?.resolve()
+	disguised_wearer = null
+	if(!wearer)
+		return
+	UnregisterSignal(wearer, COMSIG_CARBON_APPLY_OVERLAY)
+	for(var/hidden_layer in disguise_hidden_layers)
+		wearer.apply_overlay(hidden_layer)
 
 /obj/structure/closet/cp13_species_test
 	name = "Расовый стенд"

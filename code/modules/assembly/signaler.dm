@@ -102,7 +102,7 @@
 					balloon_alert(ui.user, "recharging!")
 					return
 				TIMER_COOLDOWN_START(src, COOLDOWN_SIGNALLER_SEND, cooldown_length)
-			INVOKE_ASYNC(src, PROC_REF(signal))
+			INVOKE_ASYNC(src, PROC_REF(signal), cyb_record_radio_activation(ui.user))
 			balloon_alert(ui.user, "signaled")
 			. = TRUE
 		if("freq")
@@ -141,10 +141,10 @@
 		balloon_alert(user, "still recharging...")
 		return
 	TIMER_COOLDOWN_START(src, COOLDOWN_SIGNALLER_SEND, 1 SECONDS)
-	INVOKE_ASYNC(src, PROC_REF(signal))
+	INVOKE_ASYNC(src, PROC_REF(signal), cyb_record_radio_activation(user))
 	return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
 
-/obj/item/assembly/signaler/proc/signal()
+/obj/item/assembly/signaler/proc/signal(list/city_radio_activation)
 	if(!radio_connection)
 		return
 
@@ -154,7 +154,7 @@
 	var/logging_data = "[time] <B>:</B> [key_name(usr)] used [src] @ location ([T.x],[T.y],[T.z]) <B>:</B> [format_frequency(frequency)]/[code]"
 	add_to_signaler_investigate_log(logging_data)
 
-	var/datum/signal/signal = new(list("code" = code), logging_data = logging_data)
+	var/datum/signal/signal = new(list("code" = code, "city_radio_activation" = city_radio_activation), logging_data = logging_data)
 	radio_connection.post_signal(src, signal, range = range)
 
 /obj/item/assembly/signaler/receive_signal(datum/signal/signal)
@@ -169,7 +169,12 @@
 
 	// If the holder is a TTV, we want to store the last received signal to incorporate it into TTV logging, else wipe it.
 	last_receive_signal_log = istype(holder, /obj/item/transfer_valve) ? signal.logging_data : null
-
+	var/obj/item/transfer_valve/valve = holder
+	if(istype(valve) && valve.toggle && !valve.valve_open && signal.data["city_radio_activation"])
+		if(valve.tank_one)
+			valve.tank_one.cyb_witnessed_radio_activation = signal.data["city_radio_activation"]
+		if(valve.tank_two)
+			valve.tank_two.cyb_witnessed_radio_activation = signal.data["city_radio_activation"]
 	pulse()
 	audible_message(span_infoplain("[icon2html(src, hearers(src))] *beep* *beep* *beep*"), null, hearing_range)
 	for(var/mob/hearing_mob in get_hearers_in_view(hearing_range, src))

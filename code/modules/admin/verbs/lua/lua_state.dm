@@ -48,6 +48,8 @@ GLOBAL_PROTECT(lua_state_stack)
 	else if(!isnum(internal_id))
 		stack_trace(internal_id)
 		qdel(src)
+	else
+		dreamluau_state_created = TRUE
 
 /datum/lua_state/proc/check_if_slept(result)
 	if(result["status"] == "sleep")

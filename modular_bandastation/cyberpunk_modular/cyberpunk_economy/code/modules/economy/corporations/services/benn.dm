@@ -80,7 +80,7 @@
 	var/character_key = SSeconomy.get_cyberpunk_contract_character_key(patient, patient.get_bank_account())
 	if(!character_key)
 		return FALSE
-	if(revived && benn.is_service_employee(patient, character_key))
+	if(revived && benn.is_service_employee(patient, SSeconomy.get_cyberpunk_contract_participant_key(patient, patient.get_bank_account())))
 		return FALSE
 	var/sample_key = revived ? "revival:[character_key]" : character_key
 	if(benn.benn_dna_sample_after[sample_key] > world.time)

@@ -161,15 +161,18 @@
 	return interact_with_atom(interacting_with, user, modifiers)
 
 /obj/item/analyzer/interact_with_atom(atom/interacting_with, mob/living/user, list/modifiers)
+	if(interacting_with.atom_storage?.insert_on_attack)
+		return NONE
 	if(!HAS_TRAIT(interacting_with, TRAIT_COMBAT_MODE_SKIP_INTERACTION) && can_see(user, interacting_with, ranged_scan_distance))
 		if(!wait_for_air_scan(user, interacting_with))
 			return ITEM_INTERACT_BLOCKING
 		atmos_scan(user, interacting_with.return_analyzable_air() ? interacting_with : get_turf(interacting_with))
-	return NONE // Non-blocking
+		return ITEM_INTERACT_SUCCESS
+	return NONE
 
 /obj/item/analyzer/proc/wait_for_air_scan(mob/living/user, atom/scan_target)
 	var/duration = 3 SECONDS * user.get_cyberpunk_analysis_time_multiplier()
-	if(!do_after(user, duration, target = scan_target))
+	if(!do_after(user, duration, target = scan_target, stamina_cost_per_second = 0))
 		return FALSE
 	return !QDELETED(src) && !QDELETED(scan_target) && can_see(user, scan_target, ranged_scan_distance)
 

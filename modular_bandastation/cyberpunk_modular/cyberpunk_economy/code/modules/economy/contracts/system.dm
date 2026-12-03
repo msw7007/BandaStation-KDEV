@@ -13,7 +13,7 @@
 /datum/controller/subsystem/economy/proc/save_cyberpunk_contract_stats(ckey)
 	if(!cyberpunk_contract_stats_database)
 		cyberpunk_contract_stats_database = new(CYBERPUNK_CONTRACT_STATS_FILE)
-	ckey = ckey(ckey)
+	ckey = normalize_cyberpunk_contract_name(ckey)
 	if(!ckey)
 		return
 	cyberpunk_contract_stats_database.set_key(ckey, cyberpunk_contract_stats[ckey] || get_cyberpunk_contract_stats(ckey))
@@ -24,12 +24,22 @@
 
 
 /datum/controller/subsystem/economy/proc/get_cyberpunk_contract_character_key(mob/living/person, datum/bank_account/account)
+	return ckey(account?.account_holder || person?.real_name || person?.name)
+
+
+/datum/controller/subsystem/economy/proc/get_cyberpunk_contract_participant_key(mob/living/person, datum/bank_account/account)
 	var/name = account?.account_holder || person?.real_name || person?.name
+	return normalize_cyberpunk_contract_name(name)
+
+
+/datum/controller/subsystem/economy/proc/normalize_cyberpunk_contract_name(name)
+	if(length(name) != length_char(name))
+		return lowertext(trim(name))
 	return ckey(name)
 
 
 /datum/controller/subsystem/economy/proc/get_cyberpunk_contract_stats(ckey)
-	ckey = ckey(ckey)
+	ckey = normalize_cyberpunk_contract_name(ckey)
 	if(!ckey)
 		return list("created" = 0, "accepted" = 0, "completed" = 0, "failed" = 0, "cancelled" = 0, "open" = 0, "success_percent" = 0)
 	if(!cyberpunk_contract_stats[ckey])
@@ -51,14 +61,210 @@
 
 
 /datum/controller/subsystem/economy/proc/find_cyberpunk_contract_person(character_name)
-	var/character_key = ckey(character_name)
+	var/character_key = normalize_cyberpunk_contract_name(character_name)
 	if(!character_key)
 		return null
 	for(var/mob/living/person as anything in GLOB.mob_living_list)
-		if(get_cyberpunk_contract_character_key(person, person.get_bank_account()) == character_key)
+		if(get_cyberpunk_contract_participant_key(person, person.get_bank_account()) == character_key)
 			return person
 	return null
 
+
+/// Return one page from the type catalog, connected map levels, or the actor’s inventory.
+/proc/cyberpunk_picker_search(datum/tgui/ui, list/params)
+	var/mob/living/user = ui?.user
+	if(!istype(user) || user.stat != CONSCIOUS)
+		return FALSE
+	var/kind = params["kind"]
+	if(!(kind in list("item_type", "item_map", "inventory", "mob_map", "mob_type", "mob_role", "machine_map", "machine_type")))
+		return FALSE
+
+	var/list/results = list()
+	var/raw_query = reject_bad_text(params["query"], max_length = 64, ascii_only = FALSE)
+	var/query = cyberpunk_picker_normalize(raw_query)
+	var/offset = clamp(round(text2num("[params["offset"]]") || 0), 0, 10000)
+	var/static/list/item_types = valid_subtypesof(/obj/item) + valid_subtypesof(/obj/structure)
+	var/static/list/machine_types = valid_subtypesof(/obj/machinery)
+	var/items_only = params["source"] == "contract-mining"
+	var/for_item_contract = items_only || params["source"] == "delivery-target"
+	var/assignee_search = params["source"] == "contract-assignee"
+	var/list/types
+	switch(kind)
+		if("item_type")
+			types = item_types
+		if("machine_type")
+			types = machine_types
+
+	if(kind == "mob_type" || kind == "mob_role")
+		var/list/catalog = cyberpunk_picker_mob_catalog(kind)
+		for(var/list/row as anything in catalog)
+			if(!cyberpunk_picker_matches(query, row["label"], row["search"]))
+				continue
+			if(offset > 0)
+				offset--
+				continue
+			results += list(row)
+			if(length(results) > 24)
+				break
+	else if(types)
+		if(length_char(query) >= 2)
+			for(var/atom/target as anything in types)
+				CHECK_TICK
+				if(items_only && !ispath(target, /obj/item))
+					continue
+				var/base_name = initial(target.name)
+				if(!base_name)
+					continue
+				var/label = declent_ru_initial(base_name, NOMINATIVE, base_name)
+				if(kind == "item_type" && label == base_name && base_name == "space beer")
+					label = ispath(target, /obj/item/reagent_containers/cup/soda_cans/beer) ? "Космическое пиво (банка)" : "Космическое пиво (бутылка)"
+				if(!cyberpunk_picker_matches(query, label, base_name))
+					continue
+				if(offset > 0)
+					offset--
+					continue
+				var/list/row = list("id" = "[target]", "label" = label, "type" = "[target]", "detail" = "[target]")
+				if(for_item_contract && ispath(target, /obj/item))
+					row["itemRequirements"] = cyberpunk_contract_item_requirements(target)
+				results += list(row)
+				if(length(results) > 24)
+					break
+	else if(kind != "item_map" || length_char(query) >= 2)
+		var/list/instances
+		var/list/map_levels
+		if(kind != "inventory")
+			var/list/connected_levels = SSmapping.get_connected_levels(user.z)
+			map_levels = list(user.z) | connected_levels
+		switch(kind)
+			if("inventory")
+				instances = user.get_all_gear(INCLUDE_ACCESSORIES)
+			if("mob_map")
+				instances = GLOB.mob_living_list
+			if("machine_map")
+				instances = SSmachines.get_machines_by_type_and_subtypes(/obj/machinery)
+			if("item_map")
+				instances = world.contents
+		for(var/atom/movable/target as anything in instances)
+			CHECK_TICK
+			if(!ismovable(target) || QDELETED(target))
+				continue
+			if(map_levels && (!isturf(target.loc) || !(target.z in map_levels) || target.invisibility > user.see_invisible))
+				continue
+			switch(kind)
+				if("item_map", "inventory")
+					if(!isitem(target) && (items_only || !istype(target, /obj/structure)))
+						continue
+					var/obj/item/item = target
+					if(isitem(item) && ((item.item_flags & ABSTRACT) || (item.flags_1 & HOLOGRAM_1)))
+						continue
+				if("mob_map")
+					var/mob/living/person = target
+					if(!istype(person) || person.stat == DEAD)
+						continue
+					if(assignee_search && (person == user || !person.get_bank_account()))
+						continue
+				if("machine_map")
+					if(!ismachinery(target))
+						continue
+			var/turf/position = get_turf(target)
+			var/label = target.declent_ru()
+			var/detail = map_levels ? "[get_area_name(position)] · [position.x], [position.y], [position.z]" : ""
+			if(!cyberpunk_picker_matches(query, label, "[target.name] [detail]"))
+				continue
+			if(offset > 0)
+				offset--
+				continue
+			var/list/row = list(
+				"id" = REF(target),
+				"label" = label,
+				"type" = "[target.type]",
+				"detail" = detail,
+				"x" = position?.x,
+				"y" = position?.y,
+				"z" = position?.z,
+			)
+			if(for_item_contract && isitem(target))
+				row["itemRequirements"] = cyberpunk_contract_item_requirements(target.type)
+			results += list(row)
+			if(length(results) > 24)
+				break
+	cyberpunk_picker_send(ui, params, raw_query, results)
+	return TRUE
+
+/// Named contracts use the identity bound to the selected character's account.
+/proc/cyberpunk_contract_assignee(mob/living/user, candidate_ref)
+	if(!istext(candidate_ref))
+		return null
+	var/mob/living/candidate = locate(candidate_ref) in GLOB.mob_living_list
+	if(!istype(candidate) || QDELETED(candidate) || candidate == user || candidate.stat == DEAD || !isturf(candidate.loc) || candidate.invisibility > user.see_invisible)
+		return null
+	if(candidate.z != user.z && !(candidate.z in SSmapping.get_connected_levels(user.z)))
+		return null
+	if(!candidate.get_bank_account())
+		return null
+	return candidate
+
+/// Catalog entries express a species, a fauna family, or a role without exposing its current holders.
+/proc/cyberpunk_picker_mob_catalog(kind)
+	var/static/list/species_and_fauna
+	var/static/list/roles
+	if(kind == "mob_role")
+		if(roles)
+			return roles
+		roles = list()
+		for(var/datum/job/job as anything in SSjob.all_occupations)
+			if(!istype(job, /datum/job/cyberpunk) || !job.title)
+				continue
+			var/label = job.type == /datum/job/cyberpunk/mercenary ? "Наёмник" : job_title_ru(job.title)
+			roles += list(list("id" = "[job.type]", "label" = label, "role" = "[job.type]", "search" = job.title))
+		roles += list(list("id" = "bandit", "label" = "Бандит", "role" = "bandit", "search" = "bandit"))
+		return roles
+	if(species_and_fauna)
+		return species_and_fauna
+	var/list/catalog = list()
+	var/static/list/species_names = list(
+		/datum/species/human = "Человек (хуман)",
+		/datum/species/monkey = "Макака (обезьяна)",
+		/datum/species/vulpkanin = "Вульпканин",
+	)
+	for(var/species_id in GLOB.species_list)
+		var/datum/species/species_path = GLOB.species_list[species_id]
+		var/base_name = initial(species_path.name)
+		if(!base_name)
+			continue
+		var/label = species_names[species_path] || declent_ru_initial(base_name, NOMINATIVE, base_name)
+		catalog += list(list("id" = species_id, "label" = label, "species" = species_id, "search" = "[base_name] [species_id]", "detail" = "Раса"))
+	var/list/seen = list()
+	var/mob/living/basic/basic_type = /mob/living/basic
+	for(var/mob/living/basic/fauna as anything in valid_subtypesof(/mob/living/basic))
+		CHECK_TICK
+		var/base_name = initial(fauna.name)
+		if(!base_name || base_name == initial(basic_type.name) || seen[base_name])
+			continue
+		seen[base_name] = TRUE
+		var/label = declent_ru_initial(base_name, NOMINATIVE, base_name)
+		catalog += list(list("id" = "[fauna]", "label" = label, "type" = "[fauna]", "search" = base_name, "detail" = "Вид"))
+	species_and_fauna = catalog
+	return species_and_fauna
+
+/proc/cyberpunk_picker_normalize(value)
+	return replacetext(lowertext(trim("[value]")), "ё", "е")
+
+/proc/cyberpunk_picker_matches(query, name, extra)
+	return !length(query) || findtext(cyberpunk_picker_normalize(name), query) || findtext(cyberpunk_picker_normalize(extra), query)
+
+/proc/cyberpunk_picker_send(datum/tgui/ui, list/params, query, list/results)
+	var/more = length(results) > 24
+	if(more)
+		results.Cut(25)
+	ui.send_update(list("pickerSearch" = list(
+		"source" = reject_bad_text(params["source"], max_length = 32, ascii_only = TRUE),
+		"kind" = params["kind"],
+		"query" = query || "",
+		"offset" = clamp(round(text2num("[params["offset"]]") || 0), 0, 10000),
+		"more" = more,
+		"rows" = results,
+	)))
 
 /datum/controller/subsystem/economy/proc/ensure_cyberpunk_corporate_contracts_seeded()
 	if(cyberpunk_corporate_contracts_seeded)
@@ -76,13 +282,44 @@
 	return corporate_source?.create_corporate_contract()
 
 
-/datum/controller/subsystem/economy/proc/create_cyberpunk_contract(mob/living/creator, list/params)
-	var/datum/bank_account/creator_account = creator?.get_bank_account()
+/datum/controller/subsystem/economy/proc/get_cyberpunk_contract_recipient(route)
+	if(!route)
+		return list("name" = "Открытый контракт")
+	if(!istext(route))
+		return null
+	var/list/parts = splittext(route, ":")
+	if(length(parts) > 2)
+		return null
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(parts[1])
+	if(!corporation)
+		return null
+	if(length(parts) == 1)
+		return list("corporation" = corporation.id, "name" = corporation.name)
+	for(var/datum/cyberpunk_corporate_subsidiary/subsidiary as anything in corporation.subsidiaries)
+		if(subsidiary.id == parts[2])
+			return list("corporation" = corporation.id, "subsidiary" = subsidiary.id, "name" = "[corporation.name] / [subsidiary.name]")
+	return null
+
+/datum/controller/subsystem/economy/proc/get_cyberpunk_contract_recipient_options()
+	var/list/options = list()
+	for(var/id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT))
+		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(id)
+		if(!corporation)
+			continue
+		options += list(list("id" = id, "corporation" = id, "name" = corporation.name))
+		for(var/datum/cyberpunk_corporate_subsidiary/subsidiary as anything in corporation.subsidiaries)
+			options += list(list("id" = "[id]:[subsidiary.id]", "corporation" = id, "name" = "[corporation.name] / [subsidiary.name]"))
+	return options
+
+/datum/controller/subsystem/economy/proc/create_cyberpunk_contract(mob/living/creator, list/params, datum/cyberpunk_corporation/funding_corporation)
+	if(funding_corporation && !funding_corporation.can_manage(creator))
+		return null
+	var/datum/bank_account/creator_account = funding_corporation ? funding_corporation.get_account() : creator?.get_bank_account()
 	if(!creator_account)
 		return null
 	var/datum/cyberpunk_business/funding_business
 	var/funding_business_id = text2num(params["funding_business_id"])
-	if(funding_business_id)
+	if(funding_business_id && !funding_corporation)
 		funding_business = SScyberpunk_property.get_cyberpunk_business(funding_business_id)
 		if(!funding_business?.legal || !funding_business.has_access(creator, CYBERPUNK_BUSINESS_ACCESS_CONTRACTS))
 			return null
@@ -115,14 +352,34 @@
 	var/is_build = contract_type == CYBERPUNK_CONTRACT_BUILD
 	var/is_guard = contract_type == CYBERPUNK_CONTRACT_GUARD
 	var/is_sabotage = contract_type == CYBERPUNK_CONTRACT_SABOTAGE
-	var/uses_quality = is_delivery || is_mining
-	var/uses_amount = is_delivery || is_mining || is_guard
+	var/uses_amount = is_mining || is_guard
 	var/uses_threshold = is_repair || is_build || is_sabotage
 	var/delivery_target_kind = reject_bad_text(params["delivery_target_kind"], max_length = 32, ascii_only = TRUE)
-	if(!(delivery_target_kind in list("item", "object", "mob", "cargo")))
+	if(!(delivery_target_kind in list("item", "object", "mob", "machine", "cargo")))
 		delivery_target_kind = "item"
 	params["delivery_target_kind"] = delivery_target_kind
+	var/selected_type = text2path(params["target_type"] || "")
+	if(is_mining && selected_type && !ispath(selected_type, /obj/item))
+		return null
 	if(is_delivery)
+		uses_amount = delivery_target_kind != "mob"
+		if(delivery_target_kind == "machine" && !ispath(selected_type, /obj/machinery))
+			return null
+		if(delivery_target_kind == "object" && selected_type && !(ispath(selected_type, /obj/item) || ispath(selected_type, /obj/structure)))
+			return null
+		if(delivery_target_kind == "mob")
+			var/species = params["target_species"]
+			var/role = params["target_role"]
+			if(species && (!GLOB.species_list[species] || selected_type || role))
+				return null
+			if(role && ((role != "bandit" && !SSjob.type_occupations[text2path(role)]) || selected_type))
+				return null
+			if(selected_type && !ispath(selected_type, /mob/living))
+				return null
+		if(params["destination_kind"] == "corporate_lobby")
+			if(!funding_corporation?.get_contract_lobby())
+				return null
+			params["destination"] = "Вестибюль [funding_corporation.name]"
 		if(params["destination_kind"] == "recipient" && !length(trim(params["destination"] || "")))
 			return null
 		if(params["destination_kind"] == "coordinates")
@@ -134,8 +391,18 @@
 
 	var/title = reject_bad_text(params["title"], max_length = 48, ascii_only = FALSE)
 	var/target = reject_bad_text(params["target"], max_length = 64, ascii_only = FALSE)
+	if(((is_delivery && (delivery_target_kind in list("object", "mob", "machine"))) || is_mining) && !length(target))
+		return null
 	var/description = reject_bad_text(params["description"], max_length = 240, ascii_only = FALSE)
 	var/assigned_contractor = reject_bad_text(params["assigned_contractor"], max_length = 64, ascii_only = FALSE)
+	if(params["assigned_contractor_ref"])
+		var/mob/living/candidate = cyberpunk_contract_assignee(creator, params["assigned_contractor_ref"])
+		if(!candidate)
+			return null
+		assigned_contractor = candidate.get_bank_account().account_holder || candidate.real_name
+	var/list/recipient = get_cyberpunk_contract_recipient(params["recipient_route"])
+	if(!recipient || (assigned_contractor && recipient["corporation"]))
+		return null
 	var/reserve_held = text2num(params["reserve_held"]) ? TRUE : FALSE
 	var/obj/item/reserved_item
 	if(is_delivery && (delivery_target_kind in list("item", "cargo")))
@@ -157,6 +424,19 @@
 			return null
 		if(!target)
 			target = reserved_item.name
+	var/list/item_requirements
+	if(!reserved_item && (is_mining || (is_delivery && delivery_target_kind == "object")))
+		item_requirements = cyberpunk_contract_item_requirements(selected_type)
+	var/minimum_quality = clamp(round(text2num("[params["minimum_quality"]]")), 0, 100)
+	var/minimum_rarity = clamp(round(text2num("[params["minimum_rarity"]]")), 0, 5)
+	var/minimum_condition = clamp(round(text2num("[params["minimum_condition"]]")), 0, 100)
+	var/list/rarities = item_requirements?["rarities"]
+	var/supports_condition = reserved_item ? cyberpunk_contract_item_has_condition(reserved_item) : item_requirements?["condition"]
+	if((minimum_quality && !item_requirements?["quality"]) || (minimum_rarity && !(minimum_rarity in rarities)) || (minimum_condition && !supports_condition))
+		return null
+	params["minimum_quality"] = minimum_quality
+	params["minimum_rarity"] = minimum_rarity
+	params["minimum_condition"] = minimum_condition
 	if(!title)
 		title = "Contract #[next_cyberpunk_contract_id]"
 	if(!target)
@@ -173,12 +453,15 @@
 	contract.contract_type = contract_type
 	contract.target_text = target
 	contract.creator_ckey = creator.ckey
-	contract.creator_name = funding_business ? funding_business.name : (creator.real_name || creator.name)
+	contract.creator_name = funding_corporation?.name || funding_business?.name || creator.real_name || creator.name
+	contract.source_corporation = funding_corporation?.id
 	contract.creator_account_id = creator_account.account_id
-	contract.creator_character_key = funding_business ? "business:[funding_business.id]" : get_cyberpunk_contract_character_key(creator, creator_account)
+	contract.creator_character_key = funding_corporation ? "corp:[funding_corporation.id]" : (funding_business ? "business:[funding_business.id]" : get_cyberpunk_contract_participant_key(creator, creator_account))
 	contract.creator_business_id = funding_business?.id || 0
 	contract.assigned_contractor_name = assigned_contractor
-	contract.assigned_contractor_key = ckey(assigned_contractor)
+	contract.assigned_contractor_key = normalize_cyberpunk_contract_name(assigned_contractor)
+	contract.recipient_corporation = recipient["corporation"]
+	contract.recipient_subsidiary = recipient["subsidiary"]
 	contract.payment = payment
 	contract.deposit = deposit
 	contract.penalty = penalty
@@ -186,7 +469,7 @@
 	contract.legal = is_legal
 	contract.public_contract = text2num(params["public_contract"]) ? TRUE : FALSE
 	contract.creator_confirm_required = text2num(params["creator_confirm_required"]) ? TRUE : FALSE
-	contract.required_amount = uses_amount ? max(1, round(text2num(params["required_amount"]) || 1)) : 1
+	contract.required_amount = uses_amount ? clamp(round(text2num(params["required_amount"]) || 1), 1, 100) : 1
 	contract.required_percent = uses_threshold ? clamp(round(text2num(params["required_percent"]) || 75), 0, 100) : 75
 	contract.direct_access_code = uppertext(random_string(8, GLOB.hex_characters))
 	contract.due_time = world.time + clamp(round(text2num(params["duration_minutes"]) || 30), 1, 180) MINUTES
@@ -206,17 +489,19 @@
 		params["sabotage_mode"] = "damage"
 	if(!is_guard)
 		params["partial_guard_payment"] = 0
-	if(!uses_quality)
-		params["minimum_quality"] = 0
-		params["minimum_rarity"] = 0
 	contract.setup_default_condition(params)
+	if(is_delivery && (funding_business || funding_corporation))
+		var/datum/cyberpunk_contract_condition/delivery/delivery = locate() in contract.completion_conditions
+		delivery.orderer_ref = WEAKREF(creator)
 	if(reserved_item)
 		for(var/datum/cyberpunk_contract_condition/delivery/condition as anything in contract.completion_conditions)
-			if(!condition.matches_type(reserved_item) || !condition.item_meets_quality(reserved_item) || condition.get_item_amount(reserved_item) < condition.required_amount)
+			if(!condition.matches_type(reserved_item) || !condition.item_meets_requirements(reserved_item) || condition.get_item_amount(reserved_item) < condition.required_amount)
 				creator_account.adjust_money(payment, "Invalid contract cargo refund")
 				qdel(contract)
 				return null
-	contract.add_history("created by [contract.creator_name]; [payment][MONEY_SYMBOL] reserved from [funding_business ? "business" : "personal"] budget")
+	contract.add_history("created by [contract.creator_name]; [payment][MONEY_SYMBOL] reserved from [funding_corporation ? "corporate" : (funding_business ? "business" : "personal")] budget")
+	if(contract.recipient_corporation)
+		contract.add_history("Адресат → [recipient["name"]]")
 	if(assigned_contractor)
 		contract.add_history("assigned contractor: [assigned_contractor]")
 		contract.status = CYBERPUNK_CONTRACT_OFFERED

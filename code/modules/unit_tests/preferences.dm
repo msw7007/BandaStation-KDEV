@@ -82,8 +82,10 @@
 	preferences.path = null
 	var/datum/preference_middleware/jobs/editor = locate() in preferences.middleware
 	var/datum/job/agent = SSjob.get_job("Benn Agent")
-	var/datum/job/specialist = SSjob.get_job("Benn Ripper Specialist")
-	TEST_ASSERT(editor && agent && specialist, "CP13 role settings require the live middleware and both jobs.")
+	var/datum/job/other_agent = SSjob.get_job("Ryaznov Agent")
+	TEST_ASSERT(editor && agent && other_agent, "CP13 role settings require the live middleware and both jobs.")
+	TEST_ASSERT_EQUAL(agent.spawn_positions, 12, "The merged corporate agent should have twelve available starting positions.")
+	TEST_ASSERT_EQUAL(agent.cyberpunk_role_professional_skill_points, 4, "The merged agent should receive the averaged professional bonus.")
 
 	preferences.character_setup_attributes = list(ATTRIBUTE_STRENGTH = 4, ATTRIBUTE_INTELLIGENCE = 4)
 	preferences.character_setup_perks = list("[SKILL_SURGERY]" = list("1" = 1))
@@ -91,12 +93,8 @@
 	for(var/index in 1 to 2)
 		TEST_ASSERT(editor.adjust_role_attribute(list("job" = agent.title, "attribute" = ATTRIBUTE_INTELLIGENCE, "delta" = -1)), "Agent should be able to refund a point from the inherited Intelligence.")
 		TEST_ASSERT(editor.adjust_role_attribute(list("job" = agent.title, "attribute" = ATTRIBUTE_STRENGTH, "delta" = 1)), "Agent should be able to spend the point on Strength.")
-		TEST_ASSERT(editor.adjust_role_attribute(list("job" = specialist.title, "attribute" = ATTRIBUTE_STRENGTH, "delta" = -1)), "Specialist should be able to refund inherited Strength.")
-		TEST_ASSERT(editor.adjust_role_attribute(list("job" = specialist.title, "attribute" = ATTRIBUTE_INTELLIGENCE, "delta" = 1)), "Specialist should be able to spend the point on Intelligence.")
-	// The specialist initially inherits +2 Intelligence from the job.
-	for(var/index in 1 to 2)
-		TEST_ASSERT(editor.adjust_role_attribute(list("job" = specialist.title, "attribute" = ATTRIBUTE_INTELLIGENCE, "delta" = -1)), "Role bonused attributes can also be redistributed.")
-		TEST_ASSERT(editor.adjust_role_attribute(list("job" = specialist.title, "attribute" = ATTRIBUTE_PERCEPTION, "delta" = 1)), "Role bonused points should remain in the same build.")
+		TEST_ASSERT(editor.adjust_role_attribute(list("job" = other_agent.title, "attribute" = ATTRIBUTE_STRENGTH, "delta" = -1)), "The other agent should be able to refund inherited Strength.")
+		TEST_ASSERT(editor.adjust_role_attribute(list("job" = other_agent.title, "attribute" = ATTRIBUTE_INTELLIGENCE, "delta" = 1)), "The other agent should be able to spend the point on Intelligence.")
 
 	TEST_ASSERT(editor.adjust_role_perk(list("job" = agent.title, "skill" = "[SKILL_SURGERY]", "perk_index" = 1, "delta" = -1)), "A role can refund a rank bought in biometrics.")
 	TEST_ASSERT(editor.adjust_role_perk(list("job" = agent.title, "skill" = "[SKILL_CHEMISTRY]", "perk_index" = 1, "delta" = 1)), "A role can spend its points on another skill.")
@@ -109,17 +107,17 @@
 	preferences.apply_character_setup_to_mind(character.mind)
 	preferences.apply_character_role_setup_to_human(character, agent)
 	TEST_ASSERT_EQUAL(character.mind.get_attribute_base_value(ATTRIBUTE_STRENGTH), 6, "Agent override must replace Strength at spawn.")
-	TEST_ASSERT_EQUAL(character.mind.get_attribute_base_value(ATTRIBUTE_INTELLIGENCE), 2, "Agent override must replace Intelligence at spawn.")
+	TEST_ASSERT_EQUAL(character.mind.get_attribute_base_value(ATTRIBUTE_INTELLIGENCE), 3, "Agent override must replace Intelligence at spawn.")
 	TEST_ASSERT_EQUAL(character.mind.get_character_perk_rank(SKILL_SURGERY, 1), 0, "A refunded inherited perk must remain empty on the agent.")
 	TEST_ASSERT_EQUAL(character.mind.get_character_perk_rank(SKILL_CHEMISTRY, 1), 1, "The agent's new perk must survive the save and spawn.")
-	preferences.apply_character_role_setup_to_human(character, specialist)
-	TEST_ASSERT_EQUAL(character.mind.get_attribute_base_value(ATTRIBUTE_STRENGTH), 2, "Specialist must load its own Strength setup.")
-	TEST_ASSERT_EQUAL(character.mind.get_attribute_base_value(ATTRIBUTE_INTELLIGENCE), 6, "Specialist must load its own Intelligence setup.")
+	preferences.apply_character_role_setup_to_human(character, other_agent)
+	TEST_ASSERT_EQUAL(character.mind.get_attribute_base_value(ATTRIBUTE_STRENGTH), 3, "The other agent must load its own Strength setup.")
+	TEST_ASSERT_EQUAL(character.mind.get_attribute_base_value(ATTRIBUTE_INTELLIGENCE), 6, "The other agent must load its own Intelligence setup.")
 	TEST_ASSERT_EQUAL(preferences.character_setup_attributes[ATTRIBUTE_STRENGTH], 4, "The shared biometric setup must stay independent.")
 	TEST_ASSERT_EQUAL(preferences.character_setup_attributes[ATTRIBUTE_INTELLIGENCE], 4, "The shared biometric setup must stay independent.")
 
 	preferences.exp[agent.title] = 600
-	preferences.exp[specialist.title] = 6000
+	preferences.exp[other_agent.title] = 6000
 	TEST_ASSERT(preferences.is_character_role_newcomer(agent), "Ten hours exactly must keep the newcomer flag.")
 	TEST_ASSERT(!editor.set_role_newcomer(list("job" = agent.title, "active" = FALSE)), "The server must reject early opt-out.")
 	preferences.exp[agent.title] = 601

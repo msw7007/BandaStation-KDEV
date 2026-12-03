@@ -5,6 +5,7 @@ import { useBackend } from 'tgui/backend';
 import {
   Button,
   KeyListener,
+  Section,
   Stack,
   TrackOutsideClicks,
 } from 'tgui-core/components';
@@ -26,6 +27,10 @@ type Keybinding = {
 };
 
 type Keybindings = Record<string, Record<string, Keybinding>>;
+
+type KeybindingsPageProps = {
+  focusedBinding?: string;
+};
 
 type KeybindingsPageState = {
   keybindings?: Keybindings;
@@ -225,7 +230,10 @@ function getKeybindingNodes(
     })
     .filter((node) => node !== null);
 }
-export class KeybindingsPage extends Component<any, KeybindingsPageState> {
+export class KeybindingsPage extends Component<
+  KeybindingsPageProps,
+  KeybindingsPageState
+> {
   cancelNextKeyUp?: number;
   keybindingOnClicks: Record<string, (() => void)[]> = {};
   lastKeybinds?: PreferencesMenuData['keybindings'];
@@ -372,7 +380,7 @@ export class KeybindingsPage extends Component<any, KeybindingsPageState> {
     }
 
     if (lastKeyboardEvent === undefined) {
-      return 'Set New / ESC to Clear';
+      return 'Нажми клавишу / Esc — очистить';
     }
 
     return formatKeyboardEvent(lastKeyboardEvent);
@@ -411,13 +419,37 @@ export class KeybindingsPage extends Component<any, KeybindingsPageState> {
     }
 
     const keybindingEntries = Object.entries(keybindings);
+    const keyListener = (
+      <KeyListener onKeyDown={this.handleKeyDown} onKeyUp={this.handleKeyUp} />
+    );
+    const focusedBinding = this.props.focusedBinding;
+    if (focusedBinding) {
+      const binding = Object.values(keybindings).find(
+        (entries) => entries[focusedBinding],
+      )?.[focusedBinding];
+      return (
+        <Section fill title="Настройка клавиши">
+          {keyListener}
+          {binding ? (
+            <Stack vertical>
+              {getKeybindingNodes(
+                { [focusedBinding]: binding },
+                undefined,
+                this.state.selectedKeybindings ?? {},
+                (id, slot) => this.getTypingHotkey(id, slot),
+                (id, slot) => this.getKeybindingOnClick(id, slot),
+              )}
+            </Stack>
+          ) : (
+            'Действие отсутствует в настройках управления.'
+          )}
+        </Section>
+      );
+    }
+
     return (
       <>
-        <KeyListener
-          onKeyDown={this.handleKeyDown}
-          onKeyUp={this.handleKeyUp}
-        />
-
+        {keyListener}
         <Stack fill vertical>
           <TabbedMenu
             buttons={

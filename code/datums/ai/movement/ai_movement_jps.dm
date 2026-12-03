@@ -4,6 +4,7 @@
 /datum/ai_movement/jps
 	max_pathing_attempts = 20
 	var/maximum_length = AI_MAX_PATH_LENGTH
+	var/repath_interval = 0.5 SECONDS
 	///how we deal with diagonal movement, whether we try to avoid them or follow through with them
 	var/diagonal_flags = DIAGONAL_REMOVE_CLUNKY
 
@@ -25,7 +26,7 @@
 	var/datum/move_loop/has_target/jps/loop = GLOB.move_manager.jps_move(moving,
 		current_movement_target,
 		delay,
-		repath_delay = 0.5 SECONDS,
+		repath_delay = repath_interval,
 		simulated_only = !HAS_TRAIT(controller.pawn, TRAIT_SPACEWALK),
 		max_path_length = maximum_length,
 		minimum_distance = controller.get_minimum_distance(),

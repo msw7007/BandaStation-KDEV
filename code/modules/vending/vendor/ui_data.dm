@@ -114,6 +114,8 @@
 	.["corporateChip"] = get_cyberpunk_service_chip_offer()
 	.["corporateAid"] = get_cyberpunk_local_aid(user)
 	.["canOrderStock"] = can_order_cyberpunk_starlight_stock(user)
+	if(cyberpunk_business_id || cyberpunk_corporate_vendor_id)
+		.["canConfigureAssortment"] = can_configure_cyberpunk_assortment(user)
 	.["subscriptionStock"] = can_buy_cyberpunk_subscription_stock(user)
 	.["starlightContractTurnIn"] = can_submit_cyberpunk_starlight_contract(user)
 	.["diagnostics"] = get_cyberpunk_vendor_diagnostic_offer(user)
@@ -158,6 +160,8 @@
 		return
 
 	switch(action)
+		if("configure_assortment")
+			return configure_cyberpunk_assortment(ui.user)
 		if("set_corporate_markup")
 			var/mob/living/customer = ui.user
 			if(!can_change_cyberpunk_corporate_markup(customer))

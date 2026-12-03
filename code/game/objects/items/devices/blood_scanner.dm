@@ -23,16 +23,16 @@
 	var/mob/living/carbon/poked_guy = interacting_with
 	var/obj/item/bodypart/poked_bit = poked_guy.get_bodypart(check_zone(user.zone_selected))
 	if(!poked_bit)
-		return
+		return ITEM_INTERACT_BLOCKING
 	user.visible_message(span_notice("[user] pricks [poked_guy] with [src]."), span_notice("You begin scanning [poked_guy] with [src]."), ignored_mobs = poked_guy)
 	to_chat(poked_guy, span_notice("[user] slides the needle of [src] into your [poked_bit] and begins pressing buttons."))
-	var/success = do_after(user, 2 SECONDS, poked_guy)
+	var/success = do_after(user, 2 SECONDS, poked_guy, stamina_cost_per_second = 0)
 	if(success)
 		scan_blood(scanner = user, scanned_person = poked_guy)
 	else
 		if(prob(25))
 			regret(stabber = user, stabbed = poked_guy, to_stab = poked_bit)
-		return
+		return ITEM_INTERACT_BLOCKING
 
 	return ITEM_INTERACT_SUCCESS
 
@@ -43,13 +43,13 @@
 	var/obj/item/bodypart/poked_bit = poked_guy.get_bodypart(check_zone(user.zone_selected))
 	user.visible_message(span_notice("[user] pricks [poked_guy] with [src]."), span_notice("You begin scanning [poked_guy] with [src]."), ignored_mobs = poked_guy)
 	to_chat(poked_guy, span_notice("[user] slides the needle of [src] into your [poked_bit] and begins pressing buttons."))
-	var/success = do_after(user, 2 SECONDS, poked_guy)
+	var/success = do_after(user, 2 SECONDS, poked_guy, stamina_cost_per_second = 0)
 	if(success)
 		chemscan(user, poked_guy, reagent_types_to_check = /datum/reagent/medicine)
 	else
 		if(prob(25))
 			regret(stabber = user, stabbed = poked_guy, to_stab = poked_bit)
-		return
+		return ITEM_INTERACT_BLOCKING
 
 	return ITEM_INTERACT_SUCCESS
 

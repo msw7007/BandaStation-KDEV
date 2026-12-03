@@ -360,7 +360,7 @@
 		return
 	tool.play_tool_sound(src)
 	var/analyze_time = 5 SECONDS * user.get_cyberpunk_analysis_time_multiplier()
-	if(analyze_time > 0 && !do_after(user, analyze_time, target = src))
+	if(analyze_time > 0 && !do_after(user, analyze_time, target = src, stamina_cost_per_second = 0))
 		return TRUE
 	mark_cyberpunk_analyzed(user)
 	for(var/diagnostic_line in user.get_cyberpunk_machine_diagnostic_data(src))

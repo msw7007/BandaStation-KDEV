@@ -82,7 +82,8 @@
 /obj/machinery/vending/proc/canLoadItem(obj/item/loaded_item, mob/user, send_message = TRUE)
 	PROTECTED_PROC(TRUE)
 
-	if(!length(loaded_item.contents) && (products[loaded_item.type] || premium[loaded_item.type] || contraband[loaded_item.type]))
+	var/item_type = loaded_item.type
+	if(!length(loaded_item.contents) && (products?[item_type] || premium?[item_type] || contraband?[item_type]))
 		return TRUE
 	if(send_message)
 		to_chat(user, span_warning("[src] does not accept [loaded_item]!"))

@@ -115,7 +115,7 @@
 
 /// Handles mood given by nutrition
 /datum/mood/proc/update_nutrition_moodlets()
-	if(HAS_TRAIT(mob_parent, TRAIT_NOHUNGER))
+	if(HAS_TRAIT(mob_parent, TRAIT_NOHUNGER) || (!mob_parent.uses_cyberpunk_survival_needs() && cyberpunk_uses_city_comms()))
 		clear_mood_event(MOOD_CATEGORY_NUTRITION)
 		return FALSE
 

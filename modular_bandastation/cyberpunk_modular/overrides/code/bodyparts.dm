@@ -478,25 +478,38 @@
 		return
 	if(from_damage && owner.roll_cyberpunk_endurance_ignore_damage_pain())
 		return
-	pain = round(max(pain + amount, 0), DAMAGE_PRECISION)
+	set_bodypart_pain(round(max(pain + amount, 0), DAMAGE_PRECISION))
+
+/obj/item/bodypart/proc/set_bodypart_pain(new_pain)
+	if(!isnull(owner?.bodypart_life_pain) && (src in owner.bodypart_life_limbs))
+		owner.bodypart_life_pain += new_pain - pain
+	pain = new_pain
 
 /obj/item/bodypart/proc/handle_bodypart_pain(seconds_per_tick)
 	if(!owner)
 		return FALSE
 	var/target_pain = get_damage() * 0.5
 	var/painkiller_strength = owner.get_medical_painkiller_strength()
-	if(owner.stat >= UNCONSCIOUS || owner.IsSleeping() || painkiller_strength >= PAINKILLER_INSTANT)
-		pain = 0
-		target_pain = 0
+	var/new_pain = pain
+	if(painkiller_strength >= PAINKILLER_INSTANT)
+		new_pain = 0
 	else if(painkiller_strength >= PAINKILLER_STRONG)
-		pain = max(0, pain - 5 * seconds_per_tick)
+		new_pain = max(0, pain - 5 * seconds_per_tick)
 	else if(painkiller_strength >= PAINKILLER_WEAK)
-		pain = max(get_damage() * 0.1, pain - 3 * seconds_per_tick)
+		new_pain = max(get_damage() * 0.1, pain - 3 * seconds_per_tick)
 	else if(pain > target_pain)
-		pain = max(target_pain, pain - 1 * seconds_per_tick)
+		new_pain = max(target_pain, pain - 1 * seconds_per_tick)
 	else if(pain < target_pain)
-		pain = min(target_pain, pain + 1 * seconds_per_tick)
-	var/total_pain = owner.get_total_pain()
+		new_pain = min(target_pain, pain + 1 * seconds_per_tick)
+	if(new_pain != pain)
+		set_bodypart_pain(new_pain)
+
+	var/total_pain = owner.bodypart_life_pain
+	// Keep exact rounding and odds at medical thresholds. The rolling sum skips work below them.
+	if(isnull(total_pain))
+		total_pain = owner.get_total_pain()
+	else if(total_pain >= 100 - DAMAGE_PRECISION)
+		total_pain = round(owner.sum_pain(owner.bodypart_life_limbs), DAMAGE_PRECISION)
 	if(total_pain >= 100 && COOLDOWN_FINISHED(owner, cyberpunk_pain_collapse_cd))
 		COOLDOWN_START(owner, cyberpunk_pain_collapse_cd, PAIN_CHECK_INTERVAL)
 		if(prob(max(total_pain - 150, 0)))
@@ -1441,7 +1454,7 @@
 				draw_color = color_overrides[override_priority]
 		return
 	if(should_draw_greyscale)
-		draw_color = species_color || (skin_tone ? skintone2hex(skin_tone) : null)
+		draw_color = cp13_pelt_color() || species_color || (skin_tone ? skintone2hex(skin_tone) : null)
 
 /obj/item/bodypart/add_color_override(new_color, color_priority)
 	LAZYSET(color_overrides, "[color_priority]", new_color)
@@ -1527,6 +1540,14 @@
 	if(is_dimorphic) // Does this type of limb have sexual dimorphism?
 		used_state = "[limb_id]_[body_zone]_[limb_gender]"
 
+	var/pelt_color = cp13_pelt_color()
+	var/bare_body = pelt_color && body_zone != BODY_ZONE_HEAD && HAS_TRAIT(owner, "cp13_pelt_taken")
+	var/draw_limb_id = limb_id
+	if(bare_body)
+		draw_limb_id = SPECIES_HUMAN
+		used_icon = DEFAULT_BODYPART_ICON_ORGANIC
+		used_state = body_zone == BODY_ZONE_CHEST ? "[draw_limb_id]_[body_zone]_[limb_gender]" : "[draw_limb_id]_[body_zone]"
+
 	var/image/limb = image(used_icon, used_state, -BODYPARTS_LAYER, dir = image_dir)
 	var/image/aux = null
 
@@ -1535,7 +1556,7 @@
 	. += limb
 
 	if(aux_zone) //Hand shit
-		aux = image(limb.icon, "[limb_id]_[aux_zone]", -aux_layer, dir = image_dir)
+		aux = image(limb.icon, "[draw_limb_id]_[aux_zone]", -aux_layer, dir = image_dir)
 		. += aux
 
 	if(dropped && dmg_overlay_type)
@@ -1562,6 +1583,10 @@
 		limb.color = "[draw_color]"
 		if(aux_zone)
 			aux.color = "[draw_color]"
+	if(bare_body && body_zone == BODY_ZONE_CHEST && limb_id == "resomi")
+		var/image/resomi_tail = image('icons/bandastation/mob/species/resomi/bare_tail.dmi', "tail_[limb_gender]", -BODY_BEHIND_LAYER, dir = image_dir)
+		resomi_tail.color = draw_color
+		. += resomi_tail
 
 	var/atom/location = loc || owner || src
 	if(blocks_emissive != EMISSIVE_BLOCK_NONE)
@@ -1600,6 +1625,8 @@
 
 	// Draw external organs like horns and frills
 	for(var/datum/bodypart_overlay/overlay as anything in bodypart_overlays)
+		if(pelt_color && (istype(overlay, /datum/bodypart_overlay/simple/body_marking) || istype(overlay, /datum/bodypart_overlay/mutant/vulpkanin_tail_markings) || istype(overlay, /datum/bodypart_overlay/mutant/tajaran_tail_markings)))
+			continue
 		if(!overlay.can_draw_on_bodypart(src, owner, is_husked))
 			continue
 

@@ -31,6 +31,10 @@ GLOBAL_LIST_INIT(skill_types, valid_subtypesof(/datum/skill))
 	if(!isnull(new_rank_descriptions))
 		rank_descriptions = new_rank_descriptions
 
+/datum/skill_perk/Destroy()
+	owner = null
+	return ..()
+
 /datum/skill_perk/proc/normalize_rank(value)
 	if(!isnum(value))
 		value = text2num("[value]")
@@ -364,6 +368,10 @@ GLOBAL_LIST_INIT(skill_types, valid_subtypesof(/datum/skill))
 	span_nicegreen("I'm losing my [name] expertise ...."),
 	span_nicegreen("I feel like I'm losing my mastery of [name]."),
 	span_nicegreen("I feel as though my legendary [name] skills have deteriorated. I'll need more intense training to recover my lost skills.") )
+
+/datum/skill/Destroy()
+	QDEL_LIST(perks)
+	return ..()
 
 /**
  * level_gained: Gives skill levelup messages to the user

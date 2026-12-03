@@ -333,6 +333,8 @@ INITIALIZE_IMMEDIATE(/obj/item/organ)
 	return damage < maxHealth
 
 /obj/item/organ/proc/get_chromity_overheat_floor()
+	if(!chromity_overheat && !chromity_active_overheat_floor)
+		return 0
 	if(!can_use_chrome_effects())
 		return 0
 	return chromity_overheat + chromity_active_overheat_floor
@@ -413,7 +415,12 @@ INITIALIZE_IMMEDIATE(/obj/item/organ)
 		return
 	if(from_damage && owner.roll_cyberpunk_endurance_ignore_damage_pain())
 		return
-	pain = round(max(pain + amount * pain_multiplier, 0), DAMAGE_PRECISION)
+	set_organ_pain(round(max(pain + amount * pain_multiplier, 0), DAMAGE_PRECISION))
+
+/obj/item/organ/proc/set_organ_pain(new_pain)
+	if(!isnull(owner?.bodypart_life_pain) && (src in owner.organs))
+		owner.bodypart_life_pain += new_pain - pain
+	pain = new_pain
 
 /obj/item/organ/proc/get_cyberpunk_implant_cooldown_multiplier()
 	if(!owner || !is_implant_functional())
@@ -446,17 +453,19 @@ INITIALIZE_IMMEDIATE(/obj/item/organ)
 		return
 	var/target_pain = damage * 0.5 * pain_multiplier
 	var/painkiller_strength = owner.get_medical_painkiller_strength()
-	if(owner.stat >= UNCONSCIOUS || owner.IsSleeping() || painkiller_strength >= PAINKILLER_INSTANT)
-		pain = 0
-		target_pain = 0
+	var/new_pain = pain
+	if(painkiller_strength >= PAINKILLER_INSTANT)
+		new_pain = 0
 	else if(painkiller_strength >= PAINKILLER_STRONG)
-		pain = max(0, pain - 5 * seconds_per_tick)
+		new_pain = max(0, pain - 5 * seconds_per_tick)
 	else if(painkiller_strength >= PAINKILLER_WEAK)
-		pain = max(damage * 0.1 * pain_multiplier, pain - 3 * seconds_per_tick)
+		new_pain = max(damage * 0.1 * pain_multiplier, pain - 3 * seconds_per_tick)
 	else if(pain > target_pain)
-		pain = max(target_pain, pain - 1 * seconds_per_tick)
+		new_pain = max(target_pain, pain - 1 * seconds_per_tick)
 	else if(pain < target_pain)
-		pain = min(target_pain, pain + 1 * seconds_per_tick)
+		new_pain = min(target_pain, pain + 1 * seconds_per_tick)
+	if(new_pain != pain)
+		set_organ_pain(new_pain)
 
 /obj/item/organ/proc/apply_surgical_resection(target_damage)
 	if(IS_ROBOTIC_ORGAN(src))

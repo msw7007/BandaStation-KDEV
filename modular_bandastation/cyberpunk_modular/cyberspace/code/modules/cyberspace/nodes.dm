@@ -207,6 +207,16 @@
 	session.ui_interact(hacker)
 	return session
 
+/datum/cyberspace_node/proc/start_object_ice_hack(mob/living/hacker, atom/movable/target)
+	if(!hacker || QDELETED(target) || !is_cyberspace_ice_hack_target(target))
+		return FALSE
+	if(has_object_access(hacker, target, "use"))
+		to_chat(hacker, span_notice("You already have access to [target]."))
+		return FALSE
+	var/datum/cyber_ice_hack_session/session = new(hacker, get_object_ice(target), target, hacker.get_cyber_hacking_skill())
+	session.ui_interact(hacker)
+	return TRUE
+
 /datum/cyberspace_node/proc/has_access(mob/living/user, datum/cyberspace_cryptokey/provided_key = null, required_right = "view")
 	if(get_ice().is_breached())
 		return TRUE
@@ -344,18 +354,18 @@
 		return TRUE
 	return FALSE
 
-/datum/cyberspace_node/proc/perform_cyber_attack(mob/living/user, atom/visual_anchor)
+/datum/cyberspace_node/proc/perform_cyber_attack(mob/living/user, atom/visual_anchor, atom/movable/target_object)
 	if(!user)
 		return FALSE
 	var/damage = get_cyber_attack_damage(user)
-	var/atom/movable/target_object = get_visual_anchor_object(visual_anchor)
+	var/atom/target = target_object || visual_anchor || anchor
 	var/datum/cyber_ice/target_ice = target_object ? get_object_ice(target_object) : get_ice()
 	target_ice.apply_reserve_damage(damage)
 	roll_connection_alarm(user, visual_anchor, FALSE)
 	if(target_ice.is_breached())
-		to_chat(user, span_notice("[visual_anchor || anchor] digital protection breaks open."))
+		to_chat(user, span_notice("[target] digital protection breaks open."))
 	else
-		to_chat(user, span_notice("You damage [visual_anchor || anchor] digital protection by [damage]. Reserve left: [target_ice.current_reserve]."))
+		to_chat(user, span_notice("You damage [target] digital protection by [damage]. Reserve left: [target_ice.current_reserve]."))
 	return TRUE
 
 /datum/cyberspace_node/proc/should_suppress_damage_alarm(mob/living/user)
@@ -368,7 +378,7 @@
 		return trace.linked_object_ref?.resolve()
 	return null
 
-/datum/cyberspace_node/proc/start_cyberspace_attack(mob/living/user, atom/visual_anchor)
+/datum/cyberspace_node/proc/start_cyberspace_attack(mob/living/user, atom/visual_anchor, atom/movable/target_object)
 	if(!user?.cyberspace_session || !visual_anchor)
 		return FALSE
 	if(!cyberspace_node_requires_adjacent(user, visual_anchor))
@@ -376,21 +386,23 @@
 	var/datum/cyberspace_session/session = user.cyberspace_session
 	if(session.attack_token)
 		return session.cancel_cyber_attack()
-	var/atom/movable/target_object = get_visual_anchor_object(visual_anchor)
-	if(target_object ? has_object_access(user, target_object) : has_access(user))
-		to_chat(user, span_notice("[visual_anchor] is already open to you."))
+	target_object ||= get_visual_anchor_object(visual_anchor)
+	var/atom/target = target_object || visual_anchor
+	if(target_object ? has_object_access(user, target_object, "use") : has_access(user))
+		to_chat(user, span_notice("[target] is already open to you."))
 		return FALSE
 	if(!session.start_cyber_attack(visual_anchor))
 		return FALSE
 	var/current_token = session.attack_token
-	to_chat(user, span_notice("You start a direct cyberspace attack against [visual_anchor]."))
-	if(!do_after(user, get_cyber_attack_time(user), target = visual_anchor, timed_action_flags = IGNORE_USER_LOC_CHANGE|IGNORE_TARGET_LOC_CHANGE|IGNORE_HELD_ITEM, hidden = TRUE))
-		if(session.is_current_cyber_attack(current_token))
-			session.cancel_cyber_attack()
+	to_chat(user, span_notice("You start a direct cyberspace attack against [target]."))
+	var/completed = do_after(user, get_cyber_attack_time(user), target = visual_anchor, timed_action_flags = IGNORE_USER_LOC_CHANGE|IGNORE_TARGET_LOC_CHANGE|IGNORE_HELD_ITEM, hidden = TRUE)
+	if(QDELETED(session) || !session.finish_cyber_attack(current_token))
 		return FALSE
-	if(!session.finish_cyber_attack(current_token))
+	if(!completed || QDELETED(src) || !cyberspace_node_requires_adjacent(user, visual_anchor))
 		return FALSE
-	return perform_cyber_attack(user, visual_anchor)
+	if(target_object && (QDELETED(target_object) || !has_object(target_object)))
+		return FALSE
+	return perform_cyber_attack(user, visual_anchor, target_object)
 
 /datum/cyberspace_node/proc/start_cyberspace_connection(mob/living/user, atom/visual_anchor)
 	if(!user?.cyberspace_session || !visual_anchor)

@@ -7,6 +7,8 @@
 	var/protected_start_area
 	var/guard_started_at = 0
 	var/last_verified_at = 0
+	var/organization_presence_time = 0
+	var/organization_presence_sample = 0
 	var/partial_payment_enabled = FALSE
 	var/guard_kind = "target"
 	var/datum/weakref/contract_ref
@@ -73,6 +75,16 @@
 		var/total = max(1, contract.due_time - guard_started_at)
 		contract.fail("guard target lost", partial_payment_enabled ? clamp(elapsed / total, 0, 1) : 0)
 		return
+	if(contract.organization_contractor)
+		var/mob/living/guard = contract.organization_contractor.resolve()
+		var/atom/target = find_protected_target()
+		var/area/protected_area = guarded_area_ref?.resolve()
+		if(guard && guard.stat == CONSCIOUS && (protected_area ? get_area(guard) == protected_area : guard.z == target?.z && get_dist(guard, target) <= 3))
+			if(organization_presence_sample)
+				organization_presence_time += min(2 SECONDS, world.time - organization_presence_sample)
+			organization_presence_sample = world.time
+		else
+			organization_presence_sample = 0
 	last_verified_at = world.time
 	addtimer(CALLBACK(src, PROC_REF(monitor_guard)), 2 SECONDS)
 
@@ -129,7 +141,7 @@
 /datum/cyberpunk_contract_condition/guard/on_timeout(datum/cyberpunk_contract/contract)
 	if(contract.status != CYBERPUNK_CONTRACT_ACCEPTED)
 		return FALSE
-	if(target_safe())
+	if(target_safe() && (!contract.organization_contractor || organization_presence_time >= 1 MINUTES))
 		delivered_amount = required_amount
 		contract.delivered_amount = required_amount
 		return contract.complete("guard duty completed")

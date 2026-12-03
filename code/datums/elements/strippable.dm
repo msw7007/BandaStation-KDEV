@@ -296,7 +296,7 @@
 	if(is_cyberpunk_theft_exempt(item))
 		return TRUE
 	var/mob/living/living_source = source
-	if(living_source.stat != CONSCIOUS || living_source.IsSleeping() || living_source.IsUnconscious())
+	if(living_source.stat != CONSCIOUS || living_source.body_position == LYING_DOWN || living_source.IsSleeping() || living_source.IsUnconscious())
 		return TRUE
 
 	var/required_level = 0
@@ -392,7 +392,7 @@
 /// A utility function for `/datum/strippable_item`s to start unequipping an item from a mob.
 /proc/start_unequip_mob(obj/item/item, mob/source, mob/user, strip_delay, hidden = FALSE)
 	var/final_strip_delay = strip_delay || item.strip_delay
-	var/timed_action_flags = NONE
+	var/timed_action_flags = istype(item, /obj/item/mod/control) ? DO_AFTER_DEFER_STAMINA_COST : NONE
 	if(isliving(user) && !is_cyberpunk_theft_exempt(item))
 		var/mob/living/living_user = user
 		var/theft_speed_bonus = living_user.get_cyberpunk_skill_perk_bonus(SKILL_THEFT, 4)

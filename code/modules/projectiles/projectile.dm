@@ -363,6 +363,10 @@
 		var/mob/living/living_firer = firer
 		var/obj/item/fired_weapon = fired_from
 		fired_weapon.apply_cyberpunk_manufacturer_projectile_hit(living_target, living_firer, src, blocked)
+		if(isgun(fired_weapon) && (damage > 0 || stamina > 0) && blocked < 100)
+			if(damage > 0 && (damage_type == BRUTE || damage_type == BURN))
+				living_target.cyb_staff_injured_by(living_firer)
+			cyberpunk_city_witness_event("нападение", living_target, living_firer, living_target, severity = 3)
 	//CYBERPUNK BUILD - rebuild and delete before release
 
 	if(QDELETED(src) || deletion_queued) // in case one of the above signals deleted the projectile for whatever reason

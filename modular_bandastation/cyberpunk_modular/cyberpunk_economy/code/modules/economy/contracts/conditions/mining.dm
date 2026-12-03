@@ -16,9 +16,9 @@
 /datum/cyberpunk_contract_condition/mining/record_item(datum/cyberpunk_contract/contract, mob/living/user, obj/item/item)
 	if(!contract || !user || !item)
 		return FALSE
-	if(contract.status != CYBERPUNK_CONTRACT_ACCEPTED || !contract.can_act_as_contractor(user) || !matches_target_text(item) || !matches_type(item))
+	if(contract.status != CYBERPUNK_CONTRACT_ACCEPTED || !contract.can_act_as_contractor(user) || !matches_type(item) || (!target_type && !matches_target_text(item)))
 		return FALSE
-	if(!item_meets_quality(item))
+	if(!item_meets_requirements(item))
 		return FALSE
 	var/submitted_name = item.name
 	var/submitted_quality = get_item_quality(item)

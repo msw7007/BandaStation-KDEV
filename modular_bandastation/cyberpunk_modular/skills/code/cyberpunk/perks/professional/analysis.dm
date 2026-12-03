@@ -7,7 +7,7 @@
 
 /datum/skill_perk/professional/analysis/perk_2
 	name = "Information"
-	desc = "Diagnostics, DNA sequence hints and mutation understanding are {value}% more informative."
+	desc = "Diagnostics, DNA sequence hints and mutation understanding are {value}% more informative. Medical scans run {value}% faster and include reagents in the analyzer's Organs tab."
 	effectiveness_values = list(20, 40, 60, 80)
 
 /datum/skill_perk/professional/analysis/perk_3

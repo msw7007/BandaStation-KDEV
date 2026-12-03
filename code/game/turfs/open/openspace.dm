@@ -146,10 +146,15 @@
 	return FALSE
 
 /turf/open/openspace/CanAStarPass(to_dir, datum/can_pass_info/pass_info)
+	var/list/cache = pass_info.openspace_pass_cache
+	var/cached = cache?[src]
+	if(!isnull(cached))
+		return cached
 	var/atom/movable/our_movable = pass_info.requester_ref?.resolve()
-	if(our_movable && !our_movable.can_z_move(DOWN, src, null, ZMOVE_FALL_FLAGS)) //If we can't fall here (flying/lattice), it's fine to path through
-		return TRUE
-	return FALSE
+	// If we can't fall here (flying/lattice), it's fine to path through.
+	. = our_movable ? !our_movable.can_z_move(DOWN, src, null, ZMOVE_FALL_FLAGS) : FALSE
+	if(cache)
+		cache[src] = .
 
 /turf/open/openspace/replace_floor(turf/open/new_floor_path, flags)
 	if (!initial(new_floor_path.overfloor_placed))

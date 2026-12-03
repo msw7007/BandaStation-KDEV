@@ -222,28 +222,31 @@
 		adjust_organ_loss(slot, split_amount, required_organ_flag = ORGAN_ORGANIC)
 
 /mob/living/carbon/proc/get_total_pain()
+	return round(sum_pain(get_bodyparts(include_stumps = TRUE)), DAMAGE_PRECISION)
+
+/// Sum pain with the same limb order and stump handling as get_total_pain().
+/mob/living/carbon/proc/sum_pain(list/limbs)
 	. = 0
-	for(var/obj/item/bodypart/part as anything in get_bodyparts(include_stumps = TRUE))
-		. += part.pain
+	for(var/obj/item/bodypart/limb as anything in limbs)
+		. += limb.pain
 	for(var/obj/item/organ/organ as anything in organs)
 		. += organ.pain
-	return round(., DAMAGE_PRECISION)
 
 /mob/living/carbon/proc/get_medical_painkiller_strength()
 	if(stat >= UNCONSCIOUS || IsSleeping())
 		return PAINKILLER_INSTANT
-	if(!reagents)
-		return HAS_TRAIT(src, TRAIT_ANALGESIA) ? PAINKILLER_STRONG : PAINKILLER_NONE
-	if(reagents.has_reagent(/datum/reagent/medicine/adminordrazine, needs_metabolizing = TRUE))
-		return PAINKILLER_INSTANT
-	if(reagents.has_reagent(/datum/reagent/medicine/morphine, needs_metabolizing = TRUE) \
-		|| reagents.has_reagent(/datum/reagent/medicine/muscle_stimulant, needs_metabolizing = TRUE) \
-		|| reagents.has_reagent(/datum/reagent/medicine/mine_salve, needs_metabolizing = TRUE) \
-		|| reagents.has_reagent(/datum/reagent/determination, needs_metabolizing = TRUE))
-		return PAINKILLER_STRONG
-	if(reagents.has_reagent(/datum/reagent/medicine/granibitaluri, needs_metabolizing = TRUE))
-		return PAINKILLER_WEAK
-	return HAS_TRAIT(src, TRAIT_ANALGESIA) ? PAINKILLER_STRONG : PAINKILLER_NONE
+	var/strength = PAINKILLER_NONE
+	for(var/datum/reagent/reagent as anything in reagents?.reagent_list)
+		if(!reagent.metabolizing)
+			continue
+		switch(reagent.type)
+			if(/datum/reagent/medicine/adminordrazine)
+				return PAINKILLER_INSTANT
+			if(/datum/reagent/medicine/morphine, /datum/reagent/medicine/muscle_stimulant, /datum/reagent/medicine/mine_salve, /datum/reagent/determination)
+				strength = PAINKILLER_STRONG
+			if(/datum/reagent/medicine/granibitaluri)
+				strength = max(strength, PAINKILLER_WEAK)
+	return strength || (HAS_TRAIT(src, TRAIT_ANALGESIA) ? PAINKILLER_STRONG : PAINKILLER_NONE)
 
 /mob/living/carbon/proc/reduce_bodypart_infections(amount, maximum_reduction = 50, maximum_treatable = 50)
 	var/remaining = amount

@@ -47,6 +47,8 @@
 		return FALSE
 	var/atom/movable/thrown_thing
 	var/obj/item/held_item = get_active_held_item()
+	if(grab_state >= GRAB_TWOHANDED && (held_item == cyberpunk_grab_hold_item || held_item == cyberpunk_grab_power_hold_item))
+		held_item = null
 	// BANDAСТATION EDIT START — выбор глагола броска из ru_verbs.toml
 	var/list/base_verbs = list("throw", "toss", "hurl", "chuck", "fling")
 	var/chosen_verb = prob(0.5) ? "yeet" : pick(base_verbs)

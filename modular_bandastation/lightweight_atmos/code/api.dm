@@ -1,4 +1,4 @@
-/proc/spawn_gas_cloud(turf/T, effect_path, amount = 25, temperature = T20C, list/chemicals = null)
+/proc/spawn_gas_cloud(turf/T, effect_path, amount = 25, temperature = T20C, list/chemicals = null, minimum_new_amount = 0)
 	if(!isturf(T))
 		T = get_turf(T)
 	if(!isturf(T))
@@ -13,11 +13,11 @@
 		return null
 	if(T.density)
 		return null
-	var/obj/effect/gas_cloud/existing = locate(/obj/effect/gas_cloud) in T
-	if(existing?.can_merge(effect))
-		existing.merge(amount, temperature, chemicals)
-		return existing
-	if(length(SSgas_effects.active_clouds) >= LIGHTWEIGHT_ATMOS_MAX_CLOUDS)
+	for(var/obj/effect/gas_cloud/existing in T)
+		if(!QDELETED(existing) && existing.can_merge(effect))
+			existing.merge(amount, temperature, chemicals)
+			return existing
+	if(amount <= minimum_new_amount || length(SSgas_effects.active_clouds) >= LIGHTWEIGHT_ATMOS_MAX_CLOUDS)
 		return null
 	return new /obj/effect/gas_cloud(T, effect, amount, temperature, chemicals)
 

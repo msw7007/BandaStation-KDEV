@@ -574,7 +574,9 @@
 	if(!(item_flags & WEAPON_DESCRIPTION_INITIALIZED))
 		add_weapon_description()
 		item_flags |= WEAPON_DESCRIPTION_INITIALIZED
-	return ..()
+	. = ..()
+	if(has_cyberpunk_technical_report())
+		. += span_notice("<a href='?src=[REF(src)];cp13_module_action=inspect'>Технический осмотр</a> (Shift+ПКМ).")
 
 /obj/item/examine_more(mob/user)
 	. = ..()
@@ -715,7 +717,7 @@
 
 /obj/item/Click(location, control, params)
 	var/list/modifiers = params2list(params)
-	if(LAZYACCESS(modifiers, RIGHT_CLICK) && (item_flags & IN_STORAGE) && loc?.atom_storage)
+	if(LAZYACCESS(modifiers, RIGHT_CLICK) && !LAZYACCESS(modifiers, SHIFT_CLICK) && (item_flags & IN_STORAGE) && loc?.atom_storage)
 		var/datum/storage/storage = loc.atom_storage
 		if(storage.rotate_cyberpunk_grid_item(src, usr))
 			return TRUE
@@ -1066,9 +1068,6 @@
 	. = ..()
 	if(. || !user || anchored)
 		return
-	var/mob/living/living_user = user
-	if(istype(living_user) && can_hand_remove_cyberpunk_modules(living_user))
-		return hand_remove_cyberpunk_module(living_user)
 	return attempt_pickup(user)
 
 /obj/item/proc/attempt_pickup(mob/living/user, skip_grav = FALSE)
@@ -1326,6 +1325,8 @@
 		return FALSE
 	if(slot & (ITEM_SLOT_HANDCUFFED|ITEM_SLOT_LEGCUFFED)) // These aren't true slots, so avoid granting actions there
 		return FALSE
+	if(istype(action, /datum/action/item_action/cyberpunk_active_module))
+		return isliving(user) && ((slot & ITEM_SLOT_HANDS) || (istype(src, /obj/item/clothing) && (slot & slot_flags)))
 	if(!isnull(action_slots))
 		return (slot & action_slots)
 	else if (slot_flags)

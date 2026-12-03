@@ -1344,9 +1344,9 @@ GLOBAL_LIST_EMPTY(cyberpunk_credits_audio_clients)
 	if(old_mask)
 		target.cut_overlay(old_mask)
 		cyberpunk_daylight_tiles -= target
-	if(!isopenturf(target) || is_space_or_openspace(target) || (target.turf_flags & RESERVATION_TURF))
-		return
-	if(!cyberpunk_turf_has_open_sky(target))
+	if(!isopenturf(target) || is_space_or_openspace(target) || (target.turf_flags & RESERVATION_TURF) || !cyberpunk_area_uses_daylight(city_area) || !cyberpunk_turf_has_open_sky(target))
+		if(old_mask)
+			refresh_cyberpunk_daylight_wall_edges(target, null)
 		return
 	if(!cyberpunk_daylight_areas[city_area])
 		cyberpunk_daylight_areas[city_area] = list(city_area.base_lighting_color, city_area.base_lighting_alpha)
@@ -1367,13 +1367,22 @@ GLOBAL_LIST_EMPTY(cyberpunk_credits_audio_clients)
 		cyberpunk_daylight_overlays[index] = mask
 	target.add_overlay(mask)
 	cyberpunk_daylight_tiles[target] = mask
+	refresh_cyberpunk_daylight_wall_edges(target, mask)
+
+/datum/controller/subsystem/cyberpunk_round/proc/refresh_cyberpunk_daylight_wall_edges(turf/source_floor, mutable_appearance/floor_light)
+	var/turf/closed/wall/east_wall = get_step(source_floor, EAST)
+	if(istype(east_wall))
+		east_wall.set_cyberpunk_daylight_edge(WEST, floor_light)
+	var/turf/closed/wall/west_wall = get_step(source_floor, WEST)
+	if(istype(west_wall))
+		west_wall.set_cyberpunk_daylight_edge(EAST, floor_light)
 
 /// Reevaluate only the changed column, including any outdoor floors under the new roof.
 /datum/controller/subsystem/cyberpunk_round/proc/refresh_cyberpunk_daylight_column(turf/changed)
 	var/turf/target = changed
 	while(target)
 		var/area/city_area = get_area(target)
-		if(cyberpunk_area_uses_daylight(city_area))
+		if(cyberpunk_daylight_tiles[target] || cyberpunk_area_uses_daylight(city_area))
 			refresh_cyberpunk_daylight_tile(target, city_area)
 		target = GET_TURF_BELOW(target)
 
@@ -1417,6 +1426,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_credits_audio_clients)
 /datum/controller/subsystem/cyberpunk_round/proc/clear_cyberpunk_daylight()
 	for(var/turf/tile as anything in cyberpunk_daylight_tiles)
 		tile.cut_overlay(cyberpunk_daylight_tiles[tile])
+		refresh_cyberpunk_daylight_wall_edges(tile, null)
 		CHECK_TICK
 	cyberpunk_daylight_tiles.Cut()
 	for(var/area/city_area as anything in cyberpunk_daylight_areas)

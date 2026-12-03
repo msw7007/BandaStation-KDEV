@@ -56,7 +56,7 @@
 	if(action == "direct_lookup")
 		direct_contract_id = params["id"]
 		return TRUE
-	return cyberpunk_contracts_ui_act(action, params, ui.user)
+	return cyberpunk_contracts_ui_act(action, params, ui.user, ui)
 
 /datum/computer_file/program/contract_registry
 	filename = "contractregistry"
@@ -147,7 +147,7 @@
 	if(action == "direct_lookup")
 		direct_contract_id = params["id"]
 		return TRUE
-	return cyberpunk_contracts_ui_act(action, params, ui.user)
+	return cyberpunk_contracts_ui_act(action, params, ui.user, ui)
 
 /datum/cyberpunk_contract_registry_verb_ui/ui_state(mob/user)
 	return GLOB.always_state
@@ -205,6 +205,19 @@
 /datum/cyberpunk_skill_interface_verb_ui/ui_data(mob/user)
 	return cyberpunk_skill_interface_ui_data(user, diagnostic_access)
 
+/datum/cyberpunk_skill_interface_verb_ui/ui_static_data(mob/user)
+	var/static/list/skill_catalog
+	if(!skill_catalog)
+		skill_catalog = list()
+		for(var/skill_type in GLOB.skill_types)
+			var/datum/skill/skill_path = skill_type
+			if(initial(skill_path.abstract_type) == skill_type)
+				continue
+			var/datum/skill/skill = GetSkillRef(skill_type)
+			if(skill?.is_character_skill())
+				skill_catalog += list(skill.get_character_skill_static_data())
+	return list("skillCatalog" = skill_catalog)
+
 /datum/cyberpunk_skill_interface_verb_ui/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	. = ..()
 	if(.)
@@ -240,6 +253,66 @@
 	if(cyberpunk_corporations_ui_act(action, params, ui.user))
 		return TRUE
 	return cyberpunk_pc_interface_ui_act(action, params, ui.user)
+
+/datum/cyberpunk_picker_verb_ui
+	var/kind
+
+/datum/cyberpunk_picker_verb_ui/ui_state(mob/user)
+	return GLOB.always_state
+
+/datum/cyberpunk_picker_verb_ui/ui_data(mob/user)
+	return list("kind" = kind)
+
+/datum/cyberpunk_picker_verb_ui/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
+	if(..() || action != "picker_search")
+		return FALSE
+	return cyberpunk_picker_search(ui, params)
+
+/mob/living/proc/open_cyberpunk_picker(kind)
+	var/datum/cyberpunk_picker_verb_ui/picker = new
+	picker.kind = kind
+	var/datum/tgui/ui = new(src, picker, "CyberpunkPicker", "Поиск")
+	ui.open()
+
+/mob/living/verb/cyberpunk_picker_item_type()
+	set name = "Фильтр типа предмета"
+	set category = "IC"
+	open_cyberpunk_picker("item_type")
+
+/mob/living/verb/cyberpunk_picker_item_map()
+	set name = "Фильтр предмета на карте"
+	set category = "IC"
+	open_cyberpunk_picker("item_map")
+
+/mob/living/verb/cyberpunk_picker_inventory()
+	set name = "Фильтр предмета из инвентаря"
+	set category = "IC"
+	open_cyberpunk_picker("inventory")
+
+/mob/living/verb/cyberpunk_picker_mob_map()
+	set name = "Фильтр мобов на карте"
+	set category = "IC"
+	open_cyberpunk_picker("mob_map")
+
+/mob/living/verb/cyberpunk_picker_mob_role()
+	set name = "Фильтр мобов по роли"
+	set category = "IC"
+	open_cyberpunk_picker("mob_role")
+
+/mob/living/verb/cyberpunk_picker_mob_type()
+	set name = "Фильтр мобов по расе и виду"
+	set category = "IC"
+	open_cyberpunk_picker("mob_type")
+
+/mob/living/verb/cyberpunk_picker_machine_map()
+	set name = "Фильтр машин на карте"
+	set category = "IC"
+	open_cyberpunk_picker("machine_map")
+
+/mob/living/verb/cyberpunk_picker_machine_type()
+	set name = "Фильтр типов машин"
+	set category = "IC"
+	open_cyberpunk_picker("machine_type")
 
 /mob/living/verb/open_cyberpunk_contracts()
 	set name = "(НА УДАЛЕНИЕ) Контракты"
@@ -431,7 +504,7 @@
 	data["unconvertedExperience"] = user_mind?.unconverted_general_experience || 0
 	data["generalExperienceMax"] = ATTRIBUTE_LEVEL_POINT_EXPERIENCE
 	data["attributes"] = cyberpunk_skill_interface_build_attributes(allocation, user_mind, access_granted)
-	data["skills"] = cyberpunk_skill_interface_build_skills(allocation, user_mind, access_granted)
+	data["runtimeSkills"] = cyberpunk_skill_interface_build_skills(allocation, user_mind, access_granted)
 	data["skillchips"] = cyberpunk_skill_interface_build_skillchips(living_user)
 	data["implantMetrics"] = cyberpunk_skill_interface_build_implant_metrics(living_user, user_mind)
 	data["implants"] = cyberpunk_skill_interface_build_implants(living_user)
@@ -461,22 +534,13 @@
 		var/datum/skill/skill_datum = GetSkillRef(skill_type)
 		if(!skill_datum || !skill_datum.is_character_skill())
 			continue
-		var/list/perks = list()
 		var/list/runtime_perks = list()
 		if(skill_datum.uses_perks())
 			for(var/perk_index in 1 to length(skill_datum.perks))
-				var/datum/skill_perk/perk = skill_datum.get_perk(perk_index)
 				var/perk_rank = user_mind?.get_character_perk_rank(skill_type, perk_index) || 0
 				var/independent_perk = !skill_datum.requires_sequential_perks
 				var/can_increase = can_edit && (user_mind?.can_set_character_perk_rank(skill_type, perk_index, perk_rank + 1, FALSE, independent_perk, TRUE) || FALSE)
 				var/can_decrease = can_edit && perk_rank > (confirmed?.get_character_perk_rank(skill_type, perk_index) || 0) && user_mind.can_set_character_perk_rank(skill_type, perk_index, perk_rank - 1, FALSE, independent_perk)
-				perks += list(perk?.get_static_data() || list(
-					"index" = perk_index,
-					"name" = "Perk",
-					"description" = "",
-					"rank_descriptions" = list(),
-					"max_rank" = skill_datum.max_perk_rank,
-				))
 				runtime_perks["[perk_index]"] = list(
 					"rank" = perk_rank,
 					"can_increase" = can_increase,
@@ -501,44 +565,18 @@
 				disabled_reason = "До следующего уровня нужно ещё [ceil(experience_goal - converted_experience - pending_experience)] опыта этого навыка."
 			else if(!can_pay_points)
 				disabled_reason = "Нужно одно очко боя или одно общее очко навыка."
-		var/list/entry = list(
-			"id" = "[skill_type]",
-			"name" = skill_datum.name,
-			"title" = skill_datum.title,
-			"description" = skill_datum.desc,
-			"kind" = skill_datum.skill_kind,
-			"attributeId" = skill_datum.attribute_id,
-			"attribute_id" = skill_datum.attribute_id,
+		skills["[skill_type]"] = list(
 			"level" = level,
-			"levelName" = SSskills.character_level_names[clamp(level + 1, 1, length(SSskills.character_level_names))],
-			"maxLevel" = skill_datum.max_character_level,
-			"max_character_level" = skill_datum.max_character_level,
-			"max_perk_rank" = skill_datum.max_perk_rank,
-			"point_pool" = skill_datum.point_pool,
-			"requires_sequential_perks" = skill_datum.requires_sequential_perks,
-			"giga_perk_name" = skill_datum.giga_perk_name,
-			"giga_perk_desc" = skill_datum.giga_perk_desc,
-			"spentPoints" = user_mind?.get_character_skill_spent_points(skill_type) || 0,
 			"spent_points" = user_mind?.get_character_skill_spent_points(skill_type) || 0,
-			"convertedExperience" = converted_experience,
-			"pendingExperience" = pending_experience,
-			"experienceGoal" = experience_goal,
-			"perks" = perks,
-			"canIncrease" = can_increase_level,
-			"canDecrease" = can_decrease_level,
+			"converted_experience" = converted_experience,
+			"pending_experience" = pending_experience,
+			"experience_goal" = experience_goal,
+			"perks" = runtime_perks,
 			"can_increase" = can_increase_level,
 			"can_decrease" = can_decrease_level,
 			"editable" = can_edit && !!user_mind,
 			"disabled_reason" = disabled_reason,
-			"runtime_perks" = runtime_perks,
-			"weaponDamageBonus" = skill_datum.weapon_damage_bonus_per_level,
-			"weaponCooldownReduction" = skill_datum.weapon_cooldown_reduction_per_level,
-			"weaponDefenseBreakBonus" = skill_datum.weapon_defense_break_bonus_per_level,
-			"weapon_damage_bonus_per_level" = skill_datum.weapon_damage_bonus_per_level,
-			"weapon_cooldown_reduction_per_level" = skill_datum.weapon_cooldown_reduction_per_level,
-			"weapon_defense_break_bonus_per_level" = skill_datum.weapon_defense_break_bonus_per_level,
 		)
-		skills += list(entry)
 	return skills
 
 /proc/cyberpunk_skill_interface_build_skillchips(mob/living/living_user)
@@ -845,26 +883,31 @@
 	var/list/data = list()
 	var/mob/living/living_user = isliving(user) ? user : null
 	var/datum/bank_account/account = living_user?.get_bank_account()
-	var/user_character_key = SSeconomy.get_cyberpunk_contract_character_key(living_user, account)
+	var/user_character_key = SSeconomy.get_cyberpunk_contract_participant_key(living_user, account)
 	data["accountName"] = account?.account_holder
 	data["accountBalance"] = account?.account_balance || 0
 	data["userStats"] = SSeconomy.get_cyberpunk_contract_stats(user_character_key)
 	data["contracts"] = list()
 	data["offeredContracts"] = list()
 	data["ownedContracts"] = list()
+	data["organizationContracts"] = list()
+	data["managedBusinessContracts"] = list()
 	data["acceptedContracts"] = list()
 	data["directContract"] = null
 	data["terminalOptions"] = SSeconomy.get_cyberpunk_contract_terminal_options()
+	data["recipientOptions"] = SSeconomy.get_cyberpunk_contract_recipient_options()
 	data["reservableItems"] = list()
 	for(var/obj/item/item as anything in living_user?.get_all_gear())
 		if(!item || (item.item_flags & ABSTRACT))
 			continue
 		data["reservableItems"] += list(list(
 			"ref" = REF(item),
-			"name" = item.name,
+			"name" = item.declent_ru(NOMINATIVE),
 			"type" = "[item.type]",
 			"tier" = item.get_cyberpunk_item_tier(),
+			"amount" = isstack(item) ? item:get_amount() : 1,
 			"value" = item.get_cyberpunk_price(living_user),
+			"supportsCondition" = cyberpunk_contract_item_has_condition(item),
 		))
 	data["fundingOptions"] = list(list(
 		"id" = 0,
@@ -885,12 +928,16 @@
 		if(!contract || !contract.can_view(living_user))
 			continue
 		var/list/contract_data = contract.to_ui_data(living_user, TRUE)
-		if(contract.creator_character_key == user_character_key || contract.can_manage(living_user))
+		if(contract.is_personal_creator(living_user))
 			data["ownedContracts"] += list(contract_data)
-		if(contract.contractor_character_key == user_character_key)
+		else if(contract.creator_business_id && contract.can_manage(living_user))
+			data["managedBusinessContracts"] += list(contract_data)
+		if(contract.is_contractor(living_user))
 			data["acceptedContracts"] += list(contract_data)
-		if(contract.assigned_contractor_key == user_character_key && contract.status == "offered")
+		if(contract.can_refuse(living_user))
 			data["offeredContracts"] += list(contract_data)
+		if(contract.is_recipient_member(living_user) && contract.status in list(CYBERPUNK_CONTRACT_CREATED, CYBERPUNK_CONTRACT_ACCEPTED))
+			data["organizationContracts"] += list(contract_data)
 		if(contract.public_contract && contract.legal && contract.status == "created")
 			data["contracts"] += list(contract_data)
 	var/datum/cyberpunk_contract/direct_contract = SSeconomy.get_cyberpunk_contract(direct_contract_id)
@@ -952,7 +999,7 @@
 		data["contracts"] += list(contract.to_ui_data(living_user, TRUE))
 	return data
 
-/proc/cyberpunk_contracts_ui_act(action, list/params, mob/user)
+/proc/cyberpunk_contracts_ui_act(action, list/params, mob/user, datum/tgui/ui)
 	var/mob/living/living_user = isliving(user) ? user : null
 	if(!living_user)
 		return FALSE
@@ -961,12 +1008,18 @@
 		contract = SSeconomy.get_cyberpunk_contract(params["id"])
 
 	switch(action)
+		if("picker_search")
+			return cyberpunk_picker_search(ui, params)
 		if("create")
 			var/datum/cyberpunk_contract/new_contract = SSeconomy.create_cyberpunk_contract(living_user, params)
 			if(!new_contract)
 				to_chat(living_user, span_warning("Contract creation failed. Check your ID account and reserved payment."))
 				return TRUE
 			to_chat(living_user, span_notice("Contract #[new_contract.id] created."))
+			return TRUE
+		if("route")
+			if(!contract?.route_to(living_user, params["recipient_route"]))
+				to_chat(living_user, span_warning("Перенаправление недоступно."))
 			return TRUE
 		if("accept")
 			if(contract?.accept(living_user))
@@ -993,7 +1046,7 @@
 				to_chat(living_user, span_warning("Unable to abandon this contract."))
 			return TRUE
 		if("creator_complete")
-			if(contract?.can_manage(living_user) && contract.complete("creator confirmed completion"))
+			if(contract?.can_confirm_completion(living_user) && contract.complete("creator confirmed completion"))
 				to_chat(living_user, span_notice("Contract completed."))
 			else
 				to_chat(living_user, span_warning("Unable to complete this contract."))

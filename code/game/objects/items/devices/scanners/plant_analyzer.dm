@@ -134,7 +134,7 @@
 	if(!user.can_read(src))
 		return FALSE
 	var/duration = 4 SECONDS * user.get_cyberpunk_analysis_time_multiplier()
-	if(!do_after(user, duration, target = scan_target))
+	if(!do_after(user, duration, target = scan_target, stamina_cost_per_second = 0))
 		return FALSE
 	return !QDELETED(src) && !QDELETED(scan_target) && user.can_read(src)
 

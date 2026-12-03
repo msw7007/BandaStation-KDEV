@@ -163,16 +163,15 @@ GLOBAL_LIST_EMPTY(cyberpunk_role_device_targets)
 	)
 
 /atom/movable/proc/has_cyberpunk_direct_crypto_requirements()
-	if(!("cyberpunk_crypto_keys" in vars))
-		return FALSE
-	var/list/datum/cyberpunk_crypto_key/direct_keys = vars["cyberpunk_crypto_keys"]
-	return length(direct_keys) > 0
+	return length(cyberpunk_crypto_keys) > 0
 
 /atom/movable/proc/check_cyberpunk_crypto_access(mob/accessor, required_right = "use", for_role_grant = FALSE)
 	var/mob/living/living_accessor = accessor
 	if(!istype(living_accessor))
 		return FALSE
 	var/obj/machinery/machine = src
+	if(!for_role_grant && istype(machine) && machine.has_cyberpunk_employee_device_access(living_accessor, required_right))
+		return TRUE
 	if(!for_role_grant && istype(machine) && machine.has_cyberpunk_crypto_bypass(living_accessor))
 		return TRUE
 	if(cyberpunk_requires_device_key && !for_role_grant)
@@ -254,27 +253,17 @@ GLOBAL_LIST_EMPTY(cyberpunk_role_device_targets)
 	return user.has_cyberpunk_crypto_key(key, required_right) || user.held_or_neck_card_has_cyberpunk_crypto_key(key, required_right)
 
 /atom/movable/proc/has_cyberpunk_direct_crypto_key(mob/living/accessor, required_right = "use")
-	if(!("cyberpunk_crypto_keys" in vars))
+	if(!accessor)
 		return FALSE
-	var/list/datum/cyberpunk_crypto_key/direct_keys = vars["cyberpunk_crypto_keys"]
-	if(!length(direct_keys))
-		return FALSE
-	for(var/datum/cyberpunk_crypto_key/key_datum as anything in direct_keys)
-		if(!accessor)
-			return FALSE
+	for(var/datum/cyberpunk_crypto_key/key_datum as anything in cyberpunk_crypto_keys)
 		if(accessor.has_cyberpunk_crypto_key(key_datum, required_right) || accessor.held_or_neck_card_has_cyberpunk_crypto_key(key_datum, required_right))
 			return TRUE
 	return FALSE
 
 /atom/movable/proc/item_has_cyberpunk_direct_crypto_key(obj/item/item)
-	if(!("cyberpunk_crypto_keys" in vars))
+	if(!item)
 		return FALSE
-	var/list/datum/cyberpunk_crypto_key/direct_keys = vars["cyberpunk_crypto_keys"]
-	if(!length(direct_keys))
-		return FALSE
-	for(var/datum/cyberpunk_crypto_key/key_datum as anything in direct_keys)
-		if(!item)
-			return FALSE
+	for(var/datum/cyberpunk_crypto_key/key_datum as anything in cyberpunk_crypto_keys)
 		if(item.has_cyberpunk_crypto_key(key_datum, "use"))
 			return TRUE
 	return FALSE
@@ -288,6 +277,10 @@ GLOBAL_LIST_EMPTY(cyberpunk_role_device_targets)
 		return TRUE
 	var/corporation_id = cyberpunk_corporate_access_corporation_id(access_id)
 	var/access_level = cyberpunk_corporate_access_level(access_id)
+	if(corporation_id)
+		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.cyberpunk_corporations[corporation_id]
+		if(corporation?.has_technical_policy_access(src, access_level))
+			return TRUE
 	if(corporation_id && access_level != "head")
 		if(has_cyberpunk_crypto_exact_access(cyberpunk_corporation_access_id(corporation_id, "head")))
 			return TRUE

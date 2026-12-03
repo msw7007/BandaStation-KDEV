@@ -186,8 +186,10 @@
 		deaf_type = MSG_AUDIBLE
 
 	var/avoid_highlight = src == (speaker.GetSource() || speaker)
+	var/obj/effect/overlay/citylink_projection/citylink_projection = speaker
+	var/citylink_speech = istype(citylink_projection)
 	var/network_speech = !radio_freq && istype(speaker, /mob/eye/cyberspace_avatar)
-	var/physical_speech_through_link = !radio_freq && !network_speech && istype(client?.eye, /mob/eye/cyberspace_avatar)
+	var/physical_speech_through_link = !radio_freq && !network_speech && !citylink_speech && istype(client?.eye, /mob/eye/cyberspace_avatar)
 
 	var/is_custom_emote = message_mods[MODE_CUSTOM_SAY_ERASE_INPUT]
 	var/understood = TRUE
@@ -205,7 +207,7 @@
 		use_runechat = FALSE
 
 	var/message = ""
-	var/speech_hearing_state = get_speech_hearing_state(speaker, message_range, !!message_mods[WHISPER_MODE], radio_freq)
+	var/speech_hearing_state = citylink_speech ? SPEECH_HEARING_CLEAR : get_speech_hearing_state(speaker, message_range, !!message_mods[WHISPER_MODE], radio_freq)
 	if(!speech_hearing_state)
 		return FALSE
 	if(speech_hearing_state == SPEECH_HEARING_MUFFLED || physical_speech_through_link)
@@ -288,9 +290,13 @@
 			create_chat_message(speaker, message_language, raw_message, spans)
 
 	// Recompose message for AI hrefs, language incomprehension.
-	var/can_identify_speaker = can_identify_speech_source(speaker, message_range, radio_freq)
+	var/can_identify_speaker = citylink_speech || can_identify_speech_source(speaker, message_range, radio_freq)
 	message = compose_message(speaker, message_language, raw_message, radio_freq, radio_freq_name, radio_freq_color, spans, message_mods, can_identify_speaker)
-	if(!can_identify_speaker)
+	if(citylink_speech)
+		var/search_direction = citylink_projection.get_search_direction(src)
+		if(search_direction)
+			message = "[search_direction] [message]"
+	else if(!can_identify_speaker)
 		message = "[get_speech_direction_marker(speaker)] [message]"
 	var/show_message_success = show_message(message, network_speech ? null : MSG_AUDIBLE, deaf_message, deaf_type, avoid_highlight)
 

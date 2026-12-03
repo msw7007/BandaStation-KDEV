@@ -207,8 +207,9 @@ GLOBAL_LIST_INIT(skin_tone_names, list(
  * @param {iconstate} iconstate - The icon state of the cog. Default: "Cog"
  *
  * @param {mob} bar_override - Mob which should see the bar instead of the user
+ * @param {number} stamina_cost_per_second - Stamina spent per second while the action is active.
  */
-/proc/do_after(mob/user, delay, atom/target, timed_action_flags = NONE, progress = TRUE, datum/callback/extra_checks, interaction_key, max_interact_count = 1, hidden = FALSE, icon = 'icons/effects/progressbar.dmi', iconstate = "cog", mob/bar_override = null)
+/proc/do_after(mob/user, delay, atom/target, timed_action_flags = NONE, progress = TRUE, datum/callback/extra_checks, interaction_key, max_interact_count = 1, hidden = FALSE, icon = 'icons/effects/progressbar.dmi', iconstate = "cog", mob/bar_override = null, stamina_cost_per_second = STAMINA_COST_PROGRESS_TICK)
 	if(!user)
 		return FALSE
 	if(!isnum(delay))
@@ -293,7 +294,7 @@ GLOBAL_LIST_INIT(skin_tone_names, list(
 
 		if(progress && living_user && !(timed_action_flags & DO_AFTER_DEFER_STAMINA_COST) && world.time >= next_stamina_spend)
 			next_stamina_spend += 1 SECONDS
-			if(!living_user.spend_stamina(STAMINA_COST_PROGRESS_TICK, "progress"))
+			if(!living_user.spend_stamina(stamina_cost_per_second, "progress"))
 				. = FALSE
 				break
 

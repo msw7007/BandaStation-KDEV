@@ -126,10 +126,70 @@
 	..()
 	last_bumped = world.time
 
+/mob/living/carbon/human
+	/// Only this pedestrian may enter our tile during a city swap.
+	var/tmp/mob/living/carbon/human/cyberpunk_swap_partner
+	/// The partner that just displaced this NPC; don't immediately undo that swap.
+	var/tmp/datum/weakref/cyberpunk_displaced_by
+	COOLDOWN_DECLARE(cyberpunk_swap_back_cd)
+
+/mob/living/carbon/human/CanAllowThrough(atom/movable/mover, border_dir)
+	return ..() || (cyberpunk_swap_partner && mover == cyberpunk_swap_partner)
+
+/mob/living/carbon/human/proc/cyberpunk_can_swap_with(mob/living/carbon/human/pedestrian)
+	if(!(mobility_flags & MOBILITY_MOVE) || !(pedestrian.mobility_flags & MOBILITY_MOVE))
+		return FALSE
+	if(throwing || pedestrian.throwing || buckled || pedestrian.buckled || has_buckled_mobs() || pedestrian.has_buckled_mobs())
+		return FALSE
+	if(pulledby || pedestrian.pulledby || ismob(pulling) || ismob(pedestrian.pulling))
+		return FALSE
+	if(HAS_TRAIT(src, TRAIT_NOMOBSWAP) || HAS_TRAIT(pedestrian, TRAIT_NOMOBSWAP))
+		return FALSE
+	return !cyberpunk_passage_blocked_by_combat() && !pedestrian.cyberpunk_passage_blocked_by_combat()
+
+/mob/living/carbon/human/proc/cyberpunk_passage_blocked_by_combat()
+	return combat_mode
+
+/// Swap through normal movement so walls and move vetoes still apply to both pedestrians.
+/mob/living/carbon/human/proc/cyberpunk_try_pedestrian_swap(mob/living/carbon/human/pedestrian)
+	if(now_pushing || pedestrian.now_pushing || !cyberpunk_can_swap_with(pedestrian))
+		return FALSE
+	if(!client && !COOLDOWN_FINISHED(src, cyberpunk_swap_back_cd) && cyberpunk_displaced_by?.resolve() == pedestrian)
+		return FALSE
+	var/turf/start = loc
+	var/turf/destination = pedestrian.loc
+	if(!isturf(start) || !isturf(destination))
+		return FALSE
+	var/direction = get_dir(start, destination)
+	if(!(direction in GLOB.cardinals) || get_step(start, direction) != destination)
+		return FALSE
+
+	now_pushing = TRUE
+	pedestrian.now_pushing = TRUE
+	var/previous_direction = pedestrian.dir
+	cyberpunk_swap_partner = pedestrian
+	var/partner_entered = pedestrian.Move(start, REVERSE_DIR(direction))
+	cyberpunk_swap_partner = null
+	var/swapped = partner_entered && !QDELETED(src) && !QDELETED(pedestrian) && loc == start && pedestrian.loc == start && Move(destination, direction)
+	if(!QDELETED(pedestrian))
+		if(!swapped && pedestrian.loc == start)
+			pedestrian.forceMove(destination)
+		if(swapped && !pedestrian.client)
+			pedestrian.cyberpunk_displaced_by = WEAKREF(src)
+			COOLDOWN_START(pedestrian, cyberpunk_swap_back_cd, 1 SECONDS)
+		pedestrian.setDir(previous_direction)
+		pedestrian.now_pushing = FALSE
+	now_pushing = FALSE
+	// End a diagonal attempt after a swapped cardinal step, as the original blocked step returns false.
+	if(swapped)
+		moving_diagonally = 0
+	return swapped
+
 //Called when we bump onto a mob
 /mob/living/MobBump(mob/M)
-	//No bumping/swapping/pushing others if you are on walk intent
-	if(move_intent == MOVE_INTENT_WALK)
+	var/city_pedestrians = ishuman(src) && ishuman(M) && cyberpunk_uses_city_comms()
+	// City pedestrians can also swap at walking speed.
+	if(move_intent == MOVE_INTENT_WALK && !city_pedestrians)
 		return TRUE
 
 	if(SEND_SIGNAL(M, COMSIG_LIVING_PRE_MOB_BUMP, src) & COMPONENT_LIVING_BLOCK_PRE_MOB_BUMP)
@@ -169,6 +229,11 @@
 					if(!(world.time % 5))
 						to_chat(src, span_warning("[capitalize(L.declent_ru(NOMINATIVE))] сдерживает [P.declent_ru(ACCUSATIVE)], вы не можете протолкнуться сквозь."))
 					return TRUE
+
+	if(city_pedestrians)
+		var/mob/living/carbon/human/pedestrian = src
+		pedestrian.cyberpunk_try_pedestrian_swap(M)
+		return TRUE
 
 	if(moving_diagonally)//no mob swap during diagonal moves.
 		return TRUE
@@ -1017,27 +1082,26 @@
 	var/mob/living/user = usr
 	cyberpunk_open_npc_trade(user)
 
-/mob/living/verb/cyberpunk_make_test_vendor()
-	set name = "Make Test NPC Vendor"
-	set category = "IC"
-
-	var/turf/spawn_turf = get_step(src, dir) || get_turf(src)
+ADMIN_VERB(cyberpunk_make_test_vendor, R_DEBUG, "Make Test NPC Vendor", "Spawn an experimental vendor on the adjacent tile.", ADMIN_CATEGORY_DEBUG)
+	var/mob/living/admin_mob = user.mob
+	if(!istype(admin_mob) || !get_turf(admin_mob))
+		return
+	var/turf/spawn_turf = get_step(admin_mob, admin_mob.dir) || get_turf(admin_mob)
 	var/mob/living/carbon/human/cyberpunk_npc/vendor/npc = new(spawn_turf)
-	to_chat(src, span_notice("Spawned [npc] with full temporary vendor, trade, treatment, repair, designer and stylist services."))
-	npc.cyberpunk_open_npc_dialog(src)
+	npc.cyberpunk_vendor_stall_turf = spawn_turf
+	to_chat(user, span_notice("Spawned [npc] with temporary vendor services."))
+	npc.cyberpunk_open_npc_dialog(admin_mob)
 
-/mob/living/verb/cyberpunk_apply_test_vendor_profile()
-	set name = "Apply Test Vendor Profile"
-	set category = "IC"
-	set src in oview(1)
+ADMIN_VERB(cyberpunk_apply_test_vendor_profile, R_DEBUG, "Apply Test Vendor Profile", "Give a nearby NPC the experimental vendor profile.", ADMIN_CATEGORY_DEBUG, mob/living/target in oview(1))
+	if(QDELETED(target) || !user.mob?.Adjacent(target))
+		return
+	target.cyberpunk_setup_default_npc_vendor()
+	to_chat(user, span_notice("[target] now has a temporary NPC vendor profile."))
 
-	cyberpunk_setup_default_npc_vendor()
-	to_chat(usr, span_notice("[src] now has a temporary NPC vendor profile."))
-
-/mob/living/verb/cyberpunk_spawn_test_npc()
-	set name = "Spawn Test Cyberpunk NPC"
-	set category = "IC"
-
+ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn a test city NPC from its role.", ADMIN_CATEGORY_DEBUG)
+	var/mob/admin_mob = user.mob
+	if(!get_turf(admin_mob))
+		return
 	var/list/choices = list(
 		"general vendor" = /mob/living/carbon/human/cyberpunk_npc/vendor,
 		"food vendor" = /mob/living/carbon/human/cyberpunk_npc/vendor/food,
@@ -1059,13 +1123,16 @@
 		"Starlight specialist" = /mob/living/carbon/human/cyberpunk_npc/corporate_specialist/starlight,
 		"security test heavy" = /mob/living/carbon/human/cyberpunk_npc/security,
 	)
-	var/picked = tgui_input_list(src, "Spawn which temporary NPC?", "Cyberpunk NPC", choices)
-	if(!picked)
+	var/picked = tgui_input_list(user, "Spawn which temporary NPC?", "Cyberpunk NPC", choices)
+	if(!picked || !get_turf(admin_mob))
 		return
-	var/turf/spawn_turf = get_step(src, dir) || get_turf(src)
+	var/turf/spawn_turf = get_step(admin_mob, admin_mob.dir) || get_turf(admin_mob)
 	var/npc_type = choices[picked]
 	var/mob/living/carbon/human/cyberpunk_npc/npc = new npc_type(spawn_turf)
-	to_chat(src, span_notice("Spawned [npc] ([picked])."))
+	var/mob/living/carbon/human/cyberpunk_npc/vendor/vendor = npc
+	if(istype(vendor))
+		vendor.cyberpunk_vendor_stall_turf = spawn_turf
+	to_chat(user, span_notice("Spawned [npc] ([picked])."))
 
 /mob/living/verb/cyberpunk_create_test_wardrobe()
 	set name = "Create Test Wardrobe"
@@ -1092,24 +1159,86 @@
 	var/cyberpunk_ambient_speech_interval = 1 MINUTES
 	var/cyberpunk_next_ambient_speech = 0
 	var/cyberpunk_corporation_id
+	var/datum/cyberpunk_city_staff_slot/cyberpunk_staff_slot
+	var/cyberpunk_staff_channel
+	var/cyberpunk_staff_report_at = 0
+	var/cyberpunk_staff_last_health = 0
 
-/mob/living/carbon/human/cyberpunk_npc/Initialize(mapload)
+/mob/living/carbon/human/cyberpunk_npc/Initialize(mapload, staff_corporation, datum/cyberpunk_city_staff_slot/staff)
+	cyberpunk_staff_slot = staff
+	cyberpunk_corporation_id = staff_corporation || cyberpunk_corporation_id
 	. = ..()
-	set_species(/datum/species/human)
-	equip_to_slot_or_del(new /obj/item/clothing/under/color/grey(src), ITEM_SLOT_ICLOTHING, initial = TRUE)
-	equip_to_slot_or_del(new /obj/item/clothing/shoes/sneakers/black(src), ITEM_SLOT_FEET, initial = TRUE)
+	if(dna?.species?.type != /datum/species/human)
+		set_species(/datum/species/human, icon_update = FALSE)
+	cyberpunk_equip_staff_clothing()
+	var/list/access_ids
 	if(cyberpunk_corporation_id)
-		for(var/access_id in cyberpunk_corporation_role_accesses(cyberpunk_corporation_id, "specialist"))
-			add_cyberpunk_crypto_key(create_cyberpunk_crypto_access_key(access_id))
+		access_ids = cyberpunk_corporation_role_accesses(cyberpunk_corporation_id, staff?.role == "guard" ? "agent" : "specialist")
 	if(istype(src, /mob/living/carbon/human/cyberpunk_npc/security))
-		new /obj/item/restraints/handcuffs(src)
-		add_cyberpunk_crypto_key(create_cyberpunk_crypto_access_key("city:police"))
-		add_cyberpunk_crypto_key(create_cyberpunk_crypto_access_key("corp:heads"))
+		access_ids = list("city:police")
+		ai_controller?.set_blackboard_key(BB_CP_AI_ROLE_PROFILE, CP_AI_ROLE_POLICE)
+	if(length(access_ids))
+		var/obj/item/card/id/cyberpunk_access/id_card = new(src)
+		id_card.registered_name = real_name
+		id_card.assignment = "Служебный пропуск"
+		id_card.update_label()
+		if(equip_to_slot_or_del(id_card, ITEM_SLOT_ID, initial = TRUE))
+			grant_cyberpunk_role_keys(access_ids, card_only = TRUE)
+	if(staff)
+		cyberpunk_equip_staff()
 	if(cyberpunk_stationary_npc)
 		ADD_TRAIT(src, TRAIT_IMMOBILIZED, "cyberpunk_stationary_npc")
 		QDEL_NULL(ai_controller)
 	cyberpunk_setup_city_npc_profile()
 	update_body()
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_equip_staff_clothing()
+	var/role = cyberpunk_staff_slot?.role
+	if(!role)
+		if(istype(src, /mob/living/carbon/human/cyberpunk_npc/security))
+			role = "police"
+		else if(istype(src, /mob/living/carbon/human/cyberpunk_npc/corporate_specialist))
+			role = "specialist"
+		else if(istype(src, /mob/living/carbon/human/cyberpunk_npc/corporate_guard))
+			role = "guard"
+		else
+			equip_to_slot_or_del(new /obj/item/clothing/under/color/grey(src), ITEM_SLOT_ICLOTHING, initial = TRUE)
+			equip_to_slot_or_del(new /obj/item/clothing/shoes/sneakers/black(src), ITEM_SLOT_FEET, initial = TRUE)
+			return
+
+	var/uniform_type = cyberpunk_staff_uniform(cyberpunk_corporation_id, role, physique == FEMALE)
+	equip_to_slot_or_del(new uniform_type(src), ITEM_SLOT_ICLOTHING, initial = TRUE)
+	switch(role)
+		if("guard", "police")
+			equip_to_slot_or_del(new /obj/item/clothing/gloves/color/black(src), ITEM_SLOT_GLOVES, initial = TRUE)
+			equip_to_slot_or_del(new /obj/item/clothing/shoes/jackboots(src), ITEM_SLOT_FEET, initial = TRUE)
+			equip_to_slot_or_del(new /obj/item/storage/backpack/satchel/leather/cyberpunk_staff(src), ITEM_SLOT_BACK, initial = TRUE)
+			var/vest_type = /obj/item/clothing/suit/armor/vest/cyberpunk
+			if(role == "police")
+				vest_type = /obj/item/clothing/suit/armor/vest/cyberpunk/city_issue/police
+				equip_to_slot_or_del(new /obj/item/clothing/glasses/hud/security/cyberpunk_police(src), ITEM_SLOT_EYES, initial = TRUE)
+				equip_to_slot_or_del(new /obj/item/storage/belt/security/cyberpunk_police(src), ITEM_SLOT_BELT, initial = TRUE)
+				var/obj/item/clothing/under/police_uniform = w_uniform
+				if(istype(police_uniform))
+					var/obj/item/clothing/accessory/holster/holster = new /obj/item/clothing/accessory/holster/tacticool/cyberpunk_police(src)
+					if(!police_uniform.attach_accessory(holster))
+						qdel(holster)
+			else
+				switch(cyberpunk_corporation_id)
+					if(CYBERPUNK_CORP_BENN)
+						vest_type = /obj/item/clothing/suit/armor/vest/cyberpunk/city_issue/benn
+					if(CYBERPUNK_CORP_RYAZNOV)
+						vest_type = /obj/item/clothing/suit/armor/vest/cyberpunk/city_issue/ryaznov
+					if(CYBERPUNK_CORP_STARLIGHT)
+						vest_type = /obj/item/clothing/suit/armor/vest/cyberpunk/city_issue/starlight
+			equip_to_slot_or_del(new vest_type(src), ITEM_SLOT_OCLOTHING, initial = TRUE)
+		if("acting", "representative")
+			equip_to_slot_or_del(new /obj/item/clothing/gloves/color/white(src), ITEM_SLOT_GLOVES, initial = TRUE)
+			equip_to_slot_or_del(new /obj/item/clothing/shoes/laceup(src), ITEM_SLOT_FEET, initial = TRUE)
+			equip_to_slot_or_del(new /obj/item/clothing/glasses/sunglasses(src), ITEM_SLOT_EYES, initial = TRUE)
+			put_in_l_hand(new /obj/item/storage/briefcase/cyberpunk_representative(src))
+		else
+			equip_to_slot_or_del(new /obj/item/clothing/shoes/workboots/black(src), ITEM_SLOT_FEET, initial = TRUE)
 
 /mob/living/carbon/human/cyberpunk_npc/Destroy()
 	if(SScyberpunk_round?.cyberpunk_round_started_at && !SScyberpunk_round.cyberpunk_round_end_credits_started && !mind?.key)
@@ -1117,6 +1246,7 @@
 		if(credit)
 			SScyberpunk_round.cyberpunk_round_departed_extras += list(credit)
 	QDEL_NULL(cyberpunk_city_meal_account)
+	cyberpunk_staff_slot = null
 	return ..()
 
 /mob/living/carbon/human/cyberpunk_npc/attack_hand(mob/user, list/modifiers)
@@ -1128,6 +1258,16 @@
 
 /mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_has_active_threat()
 	return ai_controller?.blackboard_key_exists(BB_CP_THREAT_TARGET)
+
+/mob/living/carbon/human/cyberpunk_npc/cyberpunk_passage_blocked_by_combat()
+	. = ..()
+	if(. || client || !ai_controller)
+		return
+	var/datum/cyberpunk_law_case/incident = ai_controller.blackboard[BB_CP_LAW_CASE]
+	if(incident && world.time < incident.expires_at)
+		return incident.severity >= 2 && (incident.suspect || incident.officer_injured)
+	var/mob/living/threat = ai_controller.blackboard[BB_CP_THREAT_TARGET]
+	return istype(threat) && !QDELETED(threat) && threat.stat != DEAD && threat.z == z
 
 /// Click responses use ordinary speech. Unprompted chatter is shown only above the NPC.
 /mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_say_ambient_phrase(list/mob/living/listeners)
@@ -1239,6 +1379,8 @@
 		new /datum/cyberpunk_npc_shop_item("plush", "Plush toy", "Soft shelf toy.", /obj/item/toy/plush, "toys", 80, 15, 3),
 		new /datum/cyberpunk_npc_shop_item("jumpsuit", "Equipment", "Basic clothes.", /obj/item/clothing/under/color/grey, "equipment", 90, 20, 3),
 		new /datum/cyberpunk_npc_shop_item("grey_clothes", "Basic clothes", "Clean streetwear basics.", /obj/item/clothing/under/color/grey, "clothing", 90, 20, 5),
+		new /datum/cyberpunk_npc_shop_item("formal_shirt", "Белая рубашка с брюками", "Официальная одежда, которую можно перекрасить.", /obj/item/clothing/under/cyberpunk_formal/shirt, "clothing", 90, 20, 5),
+		new /datum/cyberpunk_npc_shop_item("formal_skirt", "Белая рубашка с юбкой", "Официальная одежда, которую можно перекрасить.", /obj/item/clothing/under/cyberpunk_formal/shirt/skirt, "clothing", 90, 20, 5),
 		new /datum/cyberpunk_npc_shop_item("black_sneakers", "Black sneakers", "Cheap walking shoes.", /obj/item/clothing/shoes/sneakers/black, "clothing", 60, 15, 5),
 		new /datum/cyberpunk_npc_shop_item("paper", "Paper", "Blank city paperwork.", /obj/item/paper, "misc", 5, 1, 20),
 		new /datum/cyberpunk_npc_shop_item("pen", "Pen", "Disposable writing tool.", /obj/item/pen, "misc", 10, 2, 12),
@@ -1266,7 +1408,7 @@
 	cyberpunk_ambient_phrase_key = "vendor"
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/cyberpunk_vendor_is_open()
-	return cyberpunk_vendor_active && !stat && !QDELETED(src) && isturf(loc) && !pulledby && !buckled && !HAS_TRAIT(src, TRAIT_RESTRAINED) && loc == cyberpunk_vendor_stall_turf && !ai_controller?.blackboard_key_exists(BB_CP_THREAT_TARGET) && !SScyberpunk_city_ai.cyberpunk_district_outage(cyberpunk_work_point)
+	return cyberpunk_vendor_active && SScyberpunk_city_ai.city_vendors_enabled && stat == CONSCIOUS && !IsSleeping() && !QDELETED(src) && isturf(loc) && !pulledby && !buckled && !HAS_TRAIT(src, TRAIT_RESTRAINED) && loc == cyberpunk_vendor_stall_turf && !ai_controller?.blackboard_key_exists(BB_CP_THREAT_TARGET) && !SScyberpunk_city_ai.cyberpunk_district_outage(cyberpunk_work_point)
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/cyberpunk_set_vendor_open(open)
 	cyberpunk_vendor_active = !!open
@@ -1380,7 +1522,7 @@
 /mob/living/carbon/human/cyberpunk_npc/corporate_specialist
 	real_name = "corporate specialist"
 	name = "corporate specialist"
-	ai_controller = /datum/ai_controller/basic_controller/simple/cyberpunk_city/corporate
+	ai_controller = /datum/ai_controller/basic_controller/simple/cyberpunk_city/corporate/staff
 	cyberpunk_vendor_profile = "corporate specialist"
 	cyberpunk_vendor_categories = list("parts", "water")
 	cyberpunk_ambient_phrase_key = "worker"
@@ -1406,6 +1548,12 @@
 	ai_controller = /datum/ai_controller/basic_controller/simple/cyberpunk_city/security
 	cyberpunk_vendor_profile = "security contractor"
 	cyberpunk_vendor_categories = list("equipment")
+	cyberpunk_ambient_phrase_key = "security"
+
+/mob/living/carbon/human/cyberpunk_npc/corporate_guard
+	real_name = "корпоративный охранник"
+	name = "корпоративный охранник"
+	ai_controller = /datum/ai_controller/basic_controller/simple/cyberpunk_city/security
 	cyberpunk_ambient_phrase_key = "security"
 
 /obj/effect/landmark/cyberpunk_npc_trader
@@ -2086,14 +2234,16 @@
 		result_icon.Insert(direction_icon, target_icon_state, direction_map[key], 1)
 	return has_content ? result_icon : null
 
-/proc/cyberpunk_bake_item_pixel_icon(payload, icon/base_icon)
+/proc/cyberpunk_bake_item_pixel_icon(payload, icon/base_icon, target_state)
 	RETURN_TYPE(/icon)
 	var/icon/layer_icon = cyberpunk_bake_sparse_pixel_layer(payload)
-	if(!base_icon)
-		return layer_icon
-	var/icon/result_icon = icon(base_icon)
-	if(layer_icon)
-		result_icon.Blend(layer_icon, ICON_OVERLAY)
+	if(!base_icon && !layer_icon)
+		return null
+	var/icon/combined_icon = base_icon ? icon(base_icon) : layer_icon
+	if(base_icon && layer_icon)
+		combined_icon.Blend(layer_icon, ICON_OVERLAY)
+	var/icon/result_icon = icon()
+	result_icon.Insert(combined_icon, target_state, SOUTH, 1)
 	return result_icon
 
 /proc/cyberpunk_base_hair_icon(base_hair_name)
@@ -2239,12 +2389,9 @@
 		items += list(list(
 			"ref" = REF(clothing),
 			"name" = clothing.name,
-			"typePath" = "[clothing.type]",
 			"active" = clothing == get_active_held_item(),
 			"modular" = clothing.cyberpunk_is_modular_clothing(),
 			"greyscaleColors" = clothing.greyscale_colors || "",
-			"iconState" = clothing.cyberpunk_base_icon_state || clothing.icon_state || "",
-			"wornIconState" = clothing.cyberpunk_base_worn_icon_state || worn_state || "",
 			"itemPreview" = icon2base64(item_preview_icon),
 			"wornPreviews" = worn_previews,
 			"itemPayload" = cyberpunk_icon_to_sparse_pixel_payload(item_preview_icon),
@@ -2261,8 +2408,6 @@
 	design["id"] = params["id"] || design["id"]
 	design["name"] = copytext_char(trim("[params["name"] || clothing.name]"), 1, MAX_NAME_LEN)
 	design["kind"] = "clothing"
-	design["icon_state"] = copytext_char(trim("[params["iconState"] || clothing.icon_state]"), 1, 96)
-	design["worn_icon_state"] = copytext_char(trim("[params["wornIconState"] || design["worn_icon_state"]]"), 1, 96)
 	design["greyscale_colors"] = copytext_char(trim("[params["greyscaleColors"] || clothing.greyscale_colors || ""]"), 1, 256)
 	design["item_icon"] = copytext_char("[params["itemIcon"] || ""]", 1, CYBERPUNK_STYLE_DESIGNER_MAX_PAYLOAD)
 	design["directions"] = cyberpunk_style_designer_directions_from_params(params)
@@ -2281,6 +2426,7 @@
 	var/list/design = clothing.cyberpunk_capture_wardrobe_design()
 	if(!cyberpunk_store_visual_design(/datum/preference/cyberpunk_wardrobe_designs, design))
 		return "Unable to write wardrobe data."
+	clothing.eject_cyberpunk_module_cell(src)
 	qdel(clothing)
 	return "Wardrobe design stored ([length(designs) + 1]/[limit]). Hardware modules and inserts were not preserved."
 
@@ -2371,13 +2517,25 @@
 
 /datum/cyberpunk_style_designer_ui/ui_data(mob/user)
 	var/mob/living/living_user = user
-	var/list/hair_designs = istype(living_user) ? living_user.cyberpunk_read_visual_designs(/datum/preference/cyberpunk_custom_hair_designs) : list()
-	var/list/wardrobe_designs = istype(living_user) ? living_user.cyberpunk_read_visual_designs(/datum/preference/cyberpunk_wardrobe_designs) : list()
-	var/list/round_wardrobe_items = istype(living_user) ? (living_user.cyberpunk_round_wardrobe_items || list()) : list()
+	var/hair_mode = mode == CYBERPUNK_STYLE_DESIGNER_HAIR
+	var/wardrobe_mode = mode == CYBERPUNK_STYLE_DESIGNER_WARDROBE
+	var/list/hair_designs = hair_mode && istype(living_user) ? living_user.cyberpunk_read_visual_designs(/datum/preference/cyberpunk_custom_hair_designs) : list()
+	var/list/wardrobe_designs = !hair_mode && istype(living_user) ? living_user.cyberpunk_read_visual_designs(/datum/preference/cyberpunk_wardrobe_designs) : list()
+	var/list/round_wardrobe_items = wardrobe_mode && istype(living_user) ? (living_user.cyberpunk_round_wardrobe_items || list()) : list()
+	if(wardrobe_mode)
+		var/list/records = list()
+		for(var/list/design as anything in wardrobe_designs)
+			records += list(list(
+				"id" = design["id"],
+				"name" = design["name"],
+				"kind" = design["kind"],
+				"material_signature" = design["material_signature"],
+			))
+		wardrobe_designs = records
 	var/mob/living/carbon/human/human = user
 	var/list/current_hair_previews = list()
 	var/list/current_hair_payloads = list()
-	if(istype(human))
+	if(hair_mode && istype(human))
 		var/datum/sprite_accessory/hair/hair_accessory = SSaccessories.hairstyles_list[human.hairstyle]
 		if(istype(hair_accessory))
 			if(istype(hair_accessory, /datum/sprite_accessory/hair/cyberpunk_custom))
@@ -2401,9 +2559,9 @@
 		"hairDesigns" = hair_designs,
 		"wardrobeDesigns" = wardrobe_designs,
 		"roundWardrobeItems" = round_wardrobe_items,
-		"wardrobeLimit" = istype(living_user) ? living_user.cyberpunk_wardrobe_limit() : 1,
+		"wardrobeLimit" = wardrobe_mode && istype(living_user) ? living_user.cyberpunk_wardrobe_limit() : 1,
 		"wardrobeCount" = length(wardrobe_designs),
-		"clothingItems" = istype(living_user) ? living_user.cyberpunk_get_designable_clothing_ui() : list(),
+		"clothingItems" = mode == CYBERPUNK_STYLE_DESIGNER_CLOTHING && istype(living_user) ? living_user.cyberpunk_get_designable_clothing_ui() : list(),
 		"currentHair" = istype(human) ? human.hairstyle : "",
 		"currentHairColor" = istype(human) ? human.hair_color : "",
 		"currentHairPreviews" = current_hair_previews,
@@ -2679,6 +2837,8 @@
 		sleep_icon.RemoveInvisibility(INVISIBILITY_SOURCE_SLEEP_HUD_BUTTON)
 	else
 		sleep_icon.SetInvisibility(INVISIBILITY_ABSTRACT, INVISIBILITY_SOURCE_SLEEP_HUD_BUTTON)
+	if(sleep_icon.cp13_frame)
+		sleep_icon.cp13_frame.invisibility = sleep_icon.invisibility
 	return TRUE
 
 //Recursive function to find everything a mob is holding. Really shitty proc tbh.
@@ -3248,21 +3408,6 @@
 		throw_at(singularity, 14, 3, src, TRUE)
 	else if(!src.mob_negates_gravity())
 		step_towards(src, singularity)
-
-/mob/living/get_temperature(datum/gas_mixture/environment)
-	var/loc_temp = environment ? environment.temperature : T0C
-	if(isobj(loc))
-		var/obj/oloc = loc
-		var/obj_temp = oloc.return_temperature()
-		if(obj_temp != null)
-			loc_temp = obj_temp
-	else if(isspaceturf(get_turf(src)))
-		var/turf/heat_turf = get_turf(src)
-		loc_temp = heat_turf.temperature
-	if(ismovable(loc))
-		var/atom/movable/occupied_space = loc
-		loc_temp = ((1 - occupied_space.contents_thermal_insulation) * loc_temp) + (occupied_space.contents_thermal_insulation * bodytemperature)
-	return loc_temp
 
 /// Checks if this mob can be actively tracked by cameras / AI.
 /// Can optionally be passed a user, which is the mob who is tracking src.
@@ -4369,69 +4514,10 @@
 	. = ..()
 	if(isnull(.))
 		return
-	if(stat in list(SOFT_CRIT, HARD_CRIT, UNCONSCIOUS, DEAD))
-		//CYBERPUNK BUILD - rebuild and delete before release
+	if(. == SOFT_CRIT && stat >= UNCONSCIOUS)
+		add_traits(list(TRAIT_HANDS_BLOCKED, TRAIT_INCAPACITATED, TRAIT_FLOORED), STAT_TRAIT)
+	if(stat == SOFT_CRIT || stat == HARD_CRIT || stat == UNCONSCIOUS || stat == DEAD)
 		SSeconomy.record_cyberpunk_contract_elimination(src)
-		//CYBERPUNK BUILD - rebuild and delete before release
-
-	if(. <= UNCONSCIOUS || new_stat >= UNCONSCIOUS)
-		update_eyes()
-
-	switch(.) //Previous stat.
-		if(CONSCIOUS)
-			if(stat >= UNCONSCIOUS)
-				ADD_TRAIT(src, TRAIT_IMMOBILIZED, TRAIT_KNOCKEDOUT)
-				add_traits(list(TRAIT_HANDS_BLOCKED, TRAIT_INCAPACITATED, TRAIT_FLOORED), STAT_TRAIT)
-		if(SOFT_CRIT)
-			if(stat >= UNCONSCIOUS)
-				ADD_TRAIT(src, TRAIT_IMMOBILIZED, TRAIT_KNOCKEDOUT) //adding trait sources should come before removing to avoid unnecessary updates
-				add_traits(list(TRAIT_HANDS_BLOCKED, TRAIT_INCAPACITATED, TRAIT_FLOORED), STAT_TRAIT)
-			if(pulledby)
-				REMOVE_TRAIT(src, TRAIT_IMMOBILIZED, PULLED_WHILE_SOFTCRIT_TRAIT)
-		if(UNCONSCIOUS)
-			if(stat != HARD_CRIT)
-				cure_blind(UNCONSCIOUS_TRAIT)
-		if(HARD_CRIT)
-			if(stat != UNCONSCIOUS)
-				cure_blind(UNCONSCIOUS_TRAIT)
-			REMOVE_TRAIT(src, TRAIT_DEAF, STAT_TRAIT)
-		if(DEAD)
-			REMOVE_TRAIT(src, TRAIT_DEAF, STAT_TRAIT)
-			remove_from_dead_mob_list()
-			add_to_alive_mob_list()
-	switch(stat) //Current stat.
-		if(CONSCIOUS)
-			if(. >= UNCONSCIOUS)
-				REMOVE_TRAIT(src, TRAIT_IMMOBILIZED, TRAIT_KNOCKEDOUT)
-			remove_traits(list(TRAIT_HANDS_BLOCKED, TRAIT_INCAPACITATED, TRAIT_FLOORED, TRAIT_CRITICAL_CONDITION), STAT_TRAIT)
-			log_combat(src, src, "regained consciousness")
-		if(SOFT_CRIT)
-			if(pulledby)
-				ADD_TRAIT(src, TRAIT_IMMOBILIZED, PULLED_WHILE_SOFTCRIT_TRAIT) //adding trait sources should come before removing to avoid unnecessary updates
-			if(. >= UNCONSCIOUS)
-				REMOVE_TRAIT(src, TRAIT_IMMOBILIZED, TRAIT_KNOCKEDOUT)
-			ADD_TRAIT(src, TRAIT_CRITICAL_CONDITION, STAT_TRAIT)
-			log_combat(src, src, "entered soft crit")
-		if(UNCONSCIOUS)
-			if(. != HARD_CRIT)
-				become_blind(UNCONSCIOUS_TRAIT)
-			if(health <= crit_threshold && !HAS_TRAIT(src, TRAIT_NOSOFTCRIT))
-				ADD_TRAIT(src, TRAIT_CRITICAL_CONDITION, STAT_TRAIT)
-			else
-				REMOVE_TRAIT(src, TRAIT_CRITICAL_CONDITION, STAT_TRAIT)
-			log_combat(src, src, "lost consciousness")
-		if(HARD_CRIT)
-			if(. != UNCONSCIOUS)
-				become_blind(UNCONSCIOUS_TRAIT)
-			ADD_TRAIT(src, TRAIT_CRITICAL_CONDITION, STAT_TRAIT)
-			ADD_TRAIT(src, TRAIT_DEAF, STAT_TRAIT)
-			log_combat(src, src, "entered hard crit")
-		if(DEAD)
-			REMOVE_TRAIT(src, TRAIT_CRITICAL_CONDITION, STAT_TRAIT)
-			ADD_TRAIT(src, TRAIT_DEAF, STAT_TRAIT)
-			remove_from_alive_mob_list()
-			add_to_dead_mob_list()
-			log_combat(src, src, "died")
 
 ///Reports the event of the change in value of the buckled variable.
 /mob/living/set_buckled(new_buckled)

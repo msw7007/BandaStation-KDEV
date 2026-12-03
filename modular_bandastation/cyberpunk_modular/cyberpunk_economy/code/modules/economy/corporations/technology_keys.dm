@@ -175,6 +175,7 @@
 	add_history("[source]: [source_corporation.name] [technology["name"]] progress [stolen_technology_progress[progress_key]]%")
 	if(stolen_technology_progress[progress_key] >= 100)
 		stolen_technologies[technology_id] = source_corporation_id
+		last_technology_acquired_at = world.time
 		clear_foreign_technology_progress(technology_id)
 		technology_discount_points -= technology_id
 		add_history("copied foreign technology: [technology["name"]] from [source_corporation.name]")
@@ -381,9 +382,20 @@
 	var/obj/item/cyberdemon_disk/inserted_corporate_data_disk
 	var/corporate_technology_download_busy = FALSE
 
+/obj/machinery/rnd/server/proc/cyb_can_use_archive(mob/living/user)
+	if(!istype(user))
+		return FALSE
+	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_corporation()
+	if(!length(cyberpunk_crypto_keys) && !corporation)
+		return TRUE
+	if(corporation && !user.is_projected_into_cyberspace() && user.Adjacent(src))
+		var/access_id = cyberpunk_corporation_access_id(corporation.id, "specialist")
+		if(user.has_cyberpunk_crypto_access(access_id))
+			return TRUE
+	return has_cyberpunk_crypto_access(user)
+
 /obj/machinery/rnd/server/attack_hand(mob/user, list/modifiers)
-	var/mob/living/living_user = user
-	if(length(cyberpunk_crypto_keys) && (!istype(living_user) || !has_cyberpunk_crypto_access(living_user)))
+	if(!cyb_can_use_archive(user))
 		to_chat(user, span_warning("[src] rejects your corporate cryptokey handshake."))
 		return TRUE
 	ui_interact(user)
@@ -391,7 +403,13 @@
 
 /obj/machinery/rnd/server/attackby(obj/item/attacking_item, mob/user, list/modifiers, list/attack_modifiers)
 	if(istype(attacking_item, /obj/item/cyberdemon_disk))
-		return insert_corporate_data_disk(attacking_item, user)
+		if(cyb_can_use_archive(user))
+			return insert_corporate_data_disk(attacking_item, user)
+		to_chat(user, span_warning("Для доступа к архиву нужен действующий корпоративный криптоключ."))
+		return ITEM_INTERACT_BLOCKING
+	if(get_cyberpunk_corporation() && istype(attacking_item, /obj/item/disk))
+		to_chat(user, span_warning("В архивный разъём подходит кибердиск (demon disk)."))
+		return ITEM_INTERACT_BLOCKING
 	return ..()
 
 /obj/machinery/rnd/server/click_alt(mob/user)
@@ -488,6 +506,8 @@
 	return GLOB.default_state
 
 /obj/machinery/rnd/server/ui_interact(mob/user, datum/tgui/ui)
+	if(!cyb_can_use_archive(user))
+		return
 	ui = SStgui.try_update_ui(user, src, ui)
 	if(!ui)
 		ui = new(user, src, "CyberpunkCorporateResearchServer", name)
@@ -522,7 +542,7 @@
 	if(.)
 		return
 	var/mob/living/user = ui.user
-	if(!istype(user))
+	if(!cyb_can_use_archive(user))
 		return FALSE
 	switch(action)
 		if("download_memory")
@@ -532,8 +552,6 @@
 			INVOKE_ASYNC(src, PROC_REF(download_corporate_technology_key), user, params["technology_id"], TRUE)
 			return TRUE
 		if("upload_disk_key")
-			if(length(cyberpunk_crypto_keys) && !has_cyberpunk_crypto_access(user))
-				return FALSE
 			return upload_corporate_technology_key(user, params["key_code"])
 		if("eject_disk")
 			return eject_corporate_data_disk(user)

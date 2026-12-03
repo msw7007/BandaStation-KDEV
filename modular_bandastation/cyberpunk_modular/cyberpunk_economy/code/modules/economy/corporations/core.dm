@@ -1,4 +1,5 @@
 //CYBERPUNK CORPORATIONS - corporation datum and core economy/research logic.
+#define CYBERPUNK_EDICT_SWITCH_COST 25000
 /datum/cyberpunk_corporation
 	var/id = ""
 	var/name = "Corporation"
@@ -12,6 +13,7 @@
 	var/shares_available = 300
 	var/experience = 0
 	var/research_points = 0
+	var/last_technology_acquired_at = 0
 	var/influence = 0
 	var/tax_debt = 0
 	var/tax_paid = 0
@@ -21,6 +23,15 @@
 	var/agents_available = 2
 	var/agent_recovery_time = 5 MINUTES
 	var/list/employees = list()
+	var/list/former_employees = list()
+	var/list/former_employee_accounts = list()
+	var/list/technical_access_votes = list()
+	var/list/contract_passes = list()
+	var/payroll_enabled = TRUE
+	var/supply_enabled = FALSE
+	var/supply_auto_enabled = FALSE
+	var/supply_check_at = 0
+	var/list/supply_candidates
 	var/list/subsidiaries = list()
 	var/list/research_data = list()
 	var/list/unlocked_technologies = list()
@@ -36,6 +47,9 @@
 	var/list/technology_discount_points = list()
 	var/list/edicts = list()
 	var/list/history = list()
+	var/next_external_import_id = 0
+	var/list/datum/cyberpunk_external_import_order/external_import_orders
+	var/list/datum/cyberpunk_external_import_order/external_import_history
 
 /datum/cyberpunk_corporation/New(corporation_id)
 	. = ..()
@@ -108,6 +122,164 @@
 /datum/cyberpunk_corporation/proc/add_history(message)
 	LAZYADD(history, "[round_timestamp()] - [message]")
 
+/// Technical access is a live grant on the personnel record. Nothing is written to exportable memory.
+/datum/cyberpunk_corporation/proc/get_employee_key(mob/living/employee)
+	return employee?.mind ? REF(employee.mind) : null
+
+/datum/cyberpunk_corporation/proc/get_employee(mob/living/employee)
+	var/employee_key = get_employee_key(employee)
+	return employee_key ? employees[employee_key] : null
+
+/datum/cyberpunk_corporation/proc/has_employee_access(mob/living/employee, clearance)
+	var/list/record = get_employee(employee)
+	return !!(record && (record["clearance"] & clearance))
+
+/datum/cyberpunk_corporation/proc/has_contract_visit(mob/living/visitor)
+	var/visitor_key = get_employee_key(visitor)
+	var/list/passes = visitor_key ? contract_passes[visitor_key] : null
+	for(var/contract_id in passes)
+		if(passes[contract_id] > world.time)
+			return TRUE
+	return FALSE
+
+/datum/cyberpunk_corporation/proc/update_contract_visit(visitor_key, contract_id, expires_at)
+	var/list/passes = contract_passes[visitor_key]
+	if(!passes)
+		passes = list()
+		contract_passes[visitor_key] = passes
+	passes[contract_id] = expires_at
+	addtimer(CALLBACK(src, PROC_REF(expire_contract_visit), visitor_key, contract_id, expires_at), max(1, expires_at - world.time))
+
+/datum/cyberpunk_corporation/proc/expire_contract_visit(visitor_key, contract_id, expires_at)
+	var/list/passes = contract_passes[visitor_key]
+	if(passes?[contract_id] != expires_at)
+		return
+	passes -= contract_id
+	if(!length(passes))
+		contract_passes -= visitor_key
+
+/datum/cyberpunk_corporation/proc/has_technical_policy_access(mob/living/employee, policy)
+	var/list/record = get_employee(employee)
+	if(!record)
+		return FALSE
+	switch(policy)
+		if("head")
+			return record["class"] == "representative" && (record["clearance"] & CYBERPUNK_CORP_MANAGEMENT)
+		if("management")
+			return !!(record["clearance"] & CYBERPUNK_CORP_MANAGEMENT)
+		if("agent")
+			return record["class"] in list("agent", "representative")
+		if("specialist", "technical")
+			return !!(record["clearance"] & CYBERPUNK_CORP_TECHNICAL)
+		if("basic", "visit")
+			return !!(record["clearance"] & CYBERPUNK_CORP_VISIT)
+		if("guest")
+			return !!(record["clearance"] & CYBERPUNK_CORP_GUEST)
+	return FALSE
+
+/datum/cyberpunk_corporation/proc/personnel_clearance(mob/living/manager)
+	var/list/record = get_employee(manager)
+	if(record?["class"] == "representative" && (record["clearance"] & CYBERPUNK_CORP_MANAGEMENT))
+		return CYBERPUNK_CORP_ALL_ACCESS
+	if(record?["class"] == "agent")
+		return record["clearance"] & (CYBERPUNK_CORP_VISIT | CYBERPUNK_CORP_GUEST)
+	return 0
+
+/datum/cyberpunk_corporation/proc/near_personnel_terminal(mob/living/candidate, atom/origin)
+	var/turf/terminal_turf = get_turf(origin)
+	var/turf/person_turf = get_turf(candidate)
+	return terminal_turf && person_turf && terminal_turf.z == person_turf.z && get_dist(terminal_turf, person_turf) <= 20
+
+/datum/cyberpunk_corporation/proc/get_hire_candidates(mob/living/manager, atom/origin)
+	var/list/candidates = list()
+	if(!personnel_clearance(manager) || !origin)
+		return candidates
+	for(var/mob/living/person as anything in GLOB.player_list)
+		if(!person.client || person.stat == DEAD || !person.mind || get_employee(person) || !near_personnel_terminal(person, origin))
+			continue
+		if(!person.get_bank_account())
+			continue
+		var/turf/location = get_turf(person)
+		var/datum/job/job = person.mind.assigned_role
+		candidates += list(list(
+			"id" = REF(person),
+			"label" = person.real_name,
+			"detail" = "[job?.title || "Горожанин"] · [get_area_name(location)]",
+		))
+	return candidates
+
+/datum/cyberpunk_corporation/proc/hire_employee(mob/living/manager, atom/origin, candidate_ref)
+	if(!istext(candidate_ref))
+		return FALSE
+	var/mob/living/person = locate(candidate_ref) in GLOB.player_list
+	var/clearance = personnel_clearance(manager)
+	if(!clearance || !istype(person) || !person.client || person.stat == DEAD || !person.mind || !person.get_bank_account() || get_employee(person) || !near_personnel_terminal(person, origin))
+		return FALSE
+	former_employees -= get_employee_key(person)
+	if(!register_employee(person, "Сотрудник", PAYCHECK_LOWER, give_service_chip = FALSE, appointment = TRUE))
+		return FALSE
+	var/list/record = get_employee(person)
+	record["clearance"] = clearance & CYBERPUNK_CORP_VISIT
+	former_employee_accounts -= "[record["accountId"]]"
+	add_history("[manager.real_name] hired [person.real_name]")
+	to_chat(person, span_notice("Вы приняты в [name]."))
+	return TRUE
+
+/datum/cyberpunk_corporation/proc/change_employee_access(mob/living/manager, atom/origin, employee_key, clearance, enabled)
+	if(!istext(employee_key))
+		return FALSE
+	var/list/employee = employees[employee_key]
+	if(!employee || !(clearance in list(CYBERPUNK_CORP_VISIT, CYBERPUNK_CORP_GUEST, CYBERPUNK_CORP_TECHNICAL, CYBERPUNK_CORP_MANAGEMENT)))
+		return FALSE
+	if(employee["class"] == "representative" && employee_key != get_employee_key(manager))
+		return FALSE
+	var/allowed = personnel_clearance(manager)
+	if(!allowed)
+		return FALSE
+	if(!(allowed & clearance))
+		var/list/manager_record = get_employee(manager)
+		if(clearance != CYBERPUNK_CORP_TECHNICAL || !enabled || manager_record?["class"] != "agent" || !near_personnel_terminal(manager, origin))
+			return FALSE
+		var/list/votes = technical_access_votes[employee_key]
+		if(!votes)
+			votes = list()
+			technical_access_votes[employee_key] = votes
+		votes[get_employee_key(manager)] = world.time + 5 MINUTES
+		var/valid_votes = 0
+		var/representative_present = FALSE
+		for(var/mob/living/person as anything in GLOB.player_list)
+			if(!person.client || person.stat != CONSCIOUS || !near_personnel_terminal(person, origin))
+				continue
+			var/list/record = get_employee(person)
+			if(record?["class"] == "representative")
+				representative_present = TRUE
+			else if(record?["class"] == "agent" && votes[get_employee_key(person)] > world.time)
+				valid_votes++
+		var/required_votes = representative_present ? 3 : 2
+		if(valid_votes < required_votes)
+			to_chat(manager, span_notice("Подпись принята. Подписей [valid_votes] из [required_votes]."))
+			return TRUE
+	if(clearance == CYBERPUNK_CORP_TECHNICAL)
+		technical_access_votes -= employee_key
+	if(enabled)
+		employee["clearance"] |= clearance
+	else
+		employee["clearance"] &= ~clearance
+	add_history("[manager.real_name] changed technical credential for [employee["name"]]")
+	return TRUE
+
+/datum/cyberpunk_corporation/proc/pay_employee_bonus(mob/living/manager, employee_key, amount)
+	if(!istext(employee_key) || !has_technical_policy_access(manager, "head") || !isnum(amount) || amount != round(amount) || amount < 1 || amount > 100000)
+		return FALSE
+	var/datum/bank_account/recipient = find_employee_account(employee_key)
+	var/datum/bank_account/account = get_account()
+	if(!recipient || !account || !recipient.transfer_money(account, amount, "Премия [name]"))
+		return FALSE
+	add_history("[manager.real_name] paid a bonus of [amount] to [recipient.account_holder]")
+	record_profit_entry("employee bonus", -amount, -amount, 0, "expense")
+	recipient.bank_card_talk("Премия от [name]. Зачислено [amount][MONEY_SYMBOL].")
+	return TRUE
+
 /datum/cyberpunk_corporation/proc/get_access_id()
 	return cyberpunk_corporation_access_id(id)
 
@@ -121,14 +293,9 @@
 	var/mob/living/living_user = user
 	if(!istype(living_user))
 		return FALSE
-	if(source_terminal?.corporation_id == id && !source_terminal.cyberpunk_public_access)
-		return source_terminal.check_cyberpunk_crypto_access(living_user, "settings")
 	if(id == CYBERPUNK_CORP_GOVERNMENT)
 		return living_user.has_cyberpunk_crypto_access("government:all") || living_user.has_cyberpunk_crypto_access("city:council")
-	if(living_user.has_cyberpunk_crypto_access("government:all") || living_user.has_cyberpunk_crypto_access("corp:heads"))
-		return TRUE
-	var/access_id = get_head_access_id()
-	return !!(access_id && living_user.has_cyberpunk_crypto_access(access_id))
+	return has_technical_policy_access(living_user, "head") || living_user.has_cyberpunk_crypto_exact_access("government:all")
 
 /datum/cyberpunk_corporation/proc/can_vote_council(mob/user)
 	var/mob/living/living_user = user
@@ -141,23 +308,28 @@
 			return TRUE
 	return FALSE
 
-/datum/cyberpunk_corporation/proc/register_employee(mob/living/user, role = "employee", wage = null)
+/datum/cyberpunk_corporation/proc/register_employee(mob/living/user, role = null, wage = null, give_service_chip = TRUE, appointment = FALSE)
 	if(!user)
 		return FALSE
 	var/datum/bank_account/account = user.get_bank_account()
-	var/character_key = SSeconomy.get_cyberpunk_contract_character_key(user, account)
-	if(!character_key)
+	var/character_key = get_employee_key(user)
+	if(!character_key || former_employees[character_key])
+		return FALSE
+	var/datum/job/job = user.mind.assigned_role
+	var/role_class = appointment ? "employee" : job?.get_cyberpunk_role_class()
+	if(!appointment && job?.get_cyberpunk_corporation_id() != id)
 		return FALSE
 	var/list/employee = employees[character_key]
 	if(!employee)
 		employee = list(
 			"key" = character_key,
 			"name" = user.real_name || user.name,
-			"role" = role,
+			"role" = role || user.mind?.assigned_role?.title || "employee",
 			"wage" = isnull(wage) ? 0 : max(0, round(wage)),
 			"accountId" = account?.account_id,
 			"lastSeen" = round_timestamp(),
-			"accessGranted" = FALSE,
+			"class" = role_class,
+			"clearance" = role_class == "representative" ? CYBERPUNK_CORP_ALL_ACCESS : (CYBERPUNK_CORP_VISIT | CYBERPUNK_CORP_GUEST | ((appointment || role_class == "agent") ? 0 : CYBERPUNK_CORP_TECHNICAL)),
 		)
 		employees[character_key] = employee
 	else
@@ -167,7 +339,7 @@
 			employee["wage"] = max(0, round(wage))
 		employee["accountId"] = account?.account_id || employee["accountId"]
 		employee["lastSeen"] = round_timestamp()
-	if(id != CYBERPUNK_CORP_GOVERNMENT && !user.get_cyberpunk_service_chip(id))
+	if(give_service_chip && id != CYBERPUNK_CORP_GOVERNMENT && !user.get_cyberpunk_service_chip(id))
 		var/obj/item/implant/cyberpunk_service/chip = new
 		chip.corporation_id = id
 		if(!chip.implant(user, null, silent = TRUE))
@@ -185,58 +357,30 @@
 			return stored_account
 	for(var/mob/living/person as anything in GLOB.player_list)
 		var/datum/bank_account/account = person.get_bank_account()
-		if(SSeconomy.get_cyberpunk_contract_character_key(person, account) == employee_key)
+		if(get_employee_key(person) == employee_key)
 			employee["accountId"] = account?.account_id
 			employee["lastSeen"] = round_timestamp()
 			return account
 	return null
 
-/datum/cyberpunk_corporation/proc/set_employee_terms(employee_key, wage = null, role = null)
-	employee_key = trim("[employee_key]")
-	var/list/employee = employees[employee_key]
-	if(!employee)
+/datum/cyberpunk_corporation/proc/remove_employee(employee_key, mob/living/manager)
+	if(!istext(employee_key) || !has_technical_policy_access(manager, "head"))
 		return FALSE
-	if(!isnull(wage))
-		employee["wage"] = max(0, round(wage))
-	if(!isnull(role))
-		employee["role"] = reject_bad_text(role, max_length = 48, ascii_only = FALSE) || employee["role"]
-	add_history("employee terms updated for [employee["name"]]: [employee["role"]], [employee["wage"] || 0][MONEY_SYMBOL]")
-	return TRUE
-
-/datum/cyberpunk_corporation/proc/remove_employee(employee_key)
-	employee_key = trim("[employee_key]")
 	var/list/employee = employees[employee_key]
-	if(!employee)
+	if(!employee || employee["class"] == "representative")
 		return FALSE
-	add_history("employee removed: [employee["name"]]")
+	add_history("[manager.real_name] dismissed [employee["name"]]")
 	employees -= employee_key
+	former_employees[employee_key] = TRUE
+	if(employee["accountId"])
+		former_employee_accounts["[employee["accountId"]]"] = TRUE
+	technical_access_votes -= employee_key
 	return TRUE
 
-/datum/cyberpunk_corporation/proc/grant_employee_access(employee_key)
-	employee_key = trim("[employee_key]")
-	var/list/employee = employees[employee_key]
-	if(!employee)
+/datum/cyberpunk_corporation/proc/process_payroll()
+	if(id == CYBERPUNK_CORP_GOVERNMENT || !payroll_enabled)
 		return FALSE
-	var/access_id = get_basic_access_id()
-	if(!access_id)
-		return FALSE
-	for(var/mob/living/person as anything in GLOB.player_list)
-		var/datum/bank_account/account = person.get_bank_account()
-		if(SSeconomy.get_cyberpunk_contract_character_key(person, account) != employee_key)
-			continue
-		if(!person.grant_cyberpunk_role_keys(list(access_id)))
-			return FALSE
-		employee["accessGranted"] = TRUE
-		employee["lastSeen"] = round_timestamp()
-		add_history("basic corporate access granted to [employee["name"]]")
-		to_chat(person, span_notice("Выданы ключи базового доступа [name]."))
-		return TRUE
-	return FALSE
-
-/datum/cyberpunk_corporation/proc/process_payroll(force = FALSE)
-	if(id == CYBERPUNK_CORP_GOVERNMENT)
-		return FALSE
-	if(!force && world.time < last_payroll_at + CYBERPUNK_CORP_PAYROLL_INTERVAL)
+	if(world.time < last_payroll_at + CYBERPUNK_CORP_PAYROLL_INTERVAL)
 		return FALSE
 	last_payroll_at = world.time
 	if(!length(employees))
@@ -624,6 +768,7 @@
 		return FALSE
 	research_points -= technology["cost"]
 	unlocked_technologies[technology_id] = TRUE
+	last_technology_acquired_at = world.time
 	technology_discount_points -= technology_id
 	clear_foreign_technology_progress(technology_id)
 	var/technology_name = technology["name"]
@@ -631,17 +776,54 @@
 	research_web?.sync_research()
 	return TRUE
 
-/datum/cyberpunk_corporation/proc/choose_edict(edict_id)
+/// Use the same prerequisites, point balance, and technology effects as the player program.
+/datum/cyberpunk_corporation/proc/process_research_and_edicts(round_started_at)
+	if(!round_started_at || !(id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT)))
+		return
+	if(research_points > 0 && world.time >= max(round_started_at, last_technology_acquired_at) + 10 MINUTES)
+		var/list/selection
+		for(var/list/technology as anything in get_cyberpunk_technology_nodes_ui())
+			if(technology["canUnlock"] && (!selection || technology["cost"] < selection["cost"]))
+				selection = technology
+		if(selection && unlock_technology(selection["id"]))
+			add_history("NPC specialists chose [selection["name"]]")
+	if(world.time < round_started_at + 30 MINUTES || length(active_edicts) >= level)
+		return
+	for(var/mob/living/person as anything in GLOB.player_list)
+		if(!person.client || person.stat == DEAD)
+			continue
+		var/datum/job/job = person.mind?.assigned_role
+		if((job?.get_cyberpunk_corporation_id() == id && job.get_cyberpunk_role_class() == "representative") || get_employee(person)?["class"] == "representative")
+			return
+	var/list/choices = list()
+	var/next_level = level + 1
+	for(var/list/edict as anything in edicts)
+		var/edict_level = edict["level"] || 1
+		if(edict_level > level || edict_level > next_level || active_edicts["[edict_level]"])
+			continue
+		if(edict_level < next_level)
+			choices.Cut()
+			next_level = edict_level
+		choices += edict["id"]
+	if(length(choices))
+		choose_edict(pick(choices), get_corporate_workstation())
+
+/datum/cyberpunk_corporation/proc/choose_edict(edict_id, atom/announcer, expected_edict, allow_switch = FALSE)
 	for(var/list/edict as anything in edicts)
 		if(edict["id"] != edict_id)
 			continue
 		var/edict_level = edict["level"] || 1
-		if(level < edict_level || active_edicts["[edict_level]"])
+		var/current_edict = active_edicts["[edict_level]"]
+		if(level < edict_level || current_edict == edict_id || current_edict != expected_edict)
+			return FALSE
+		if(current_edict && (!allow_switch || !charge_funds(CYBERPUNK_EDICT_SWITCH_COST, "edict reorientation")))
 			return FALSE
 		active_edicts["[edict_level]"] = edict_id
 		refresh_cyberpunk_edict_vendors()
 		var/edict_name = edict["name"]
 		add_history("activated level [edict_level] edict: [edict_name]")
+		if(announcer)
+			broadcast_edict(edict_name, announcer)
 		return TRUE
 	return FALSE
 
@@ -903,13 +1085,16 @@
 	for(var/list/edict as anything in edicts)
 		var/edict_level = edict["level"] || 1
 		var/edict_id = edict["id"]
+		var/current_edict = active_edicts["[edict_level]"]
 		edict_records += list(list(
 			"id" = edict_id,
 			"name" = edict["name"],
 			"level" = edict_level,
 			"description" = edict["description"],
-			"active" = active_edicts["[edict_level]"] == edict_id,
-			"locked" = level < edict_level || (active_edicts["[edict_level]"] && active_edicts["[edict_level]"] != edict_id),
+			"active" = current_edict == edict_id,
+			"locked" = level < edict_level,
+			"currentEdict" = current_edict,
+			"switchCost" = current_edict && current_edict != edict_id ? CYBERPUNK_EDICT_SWITCH_COST : 0,
 		))
 	var/list/subsidiary_records = list()
 	for(var/datum/cyberpunk_corporate_subsidiary/subsidiary as anything in subsidiaries)
@@ -939,7 +1124,11 @@
 		"serviceChip" = !isnull(living_user?.get_cyberpunk_service_chip(id)),
 		"agentPool" = agent_pool,
 		"agentsAvailable" = agents_available,
-		"employees" = get_employee_records_ui(),
+		"employees" = personnel_clearance(living_user) ? get_employee_records_ui() : list(),
+		"personnelClearance" = personnel_clearance(living_user),
+		"payrollEnabled" = payroll_enabled,
+		"supplyEnabled" = supply_enabled,
+		"supplyAutoEnabled" = supply_auto_enabled,
 		"researchData" = is_government ? list() : data_records,
 		"technologies" = is_government ? list() : get_cyberpunk_technology_nodes_ui(),
 		"edicts" = is_government ? list() : edict_records,
@@ -953,7 +1142,7 @@
 		"services" = is_government ? list() : get_available_services_ui(),
 		"serviceRequests" = is_government ? list() : SScyberpunk_corporations.get_cyberpunk_corporate_service_requests_ui(id),
 		"cargoTracking" = get_starlight_tracking_ui(living_user),
-		"contracts" = SScyberpunk_corporations.get_cyberpunk_corporate_contracts_ui(id),
+		"contracts" = SScyberpunk_corporations.get_cyberpunk_corporate_contracts_ui(id, living_user),
 		"vendors" = get_cyberpunk_corporate_vendors_ui(),
 		"profitRecords" = get_profit_records_ui(),
 		"taxMonitor" = id == CYBERPUNK_CORP_GOVERNMENT ? SScyberpunk_corporations.get_cyberpunk_government_tax_monitor_ui() : null,
@@ -962,3 +1151,30 @@
 		"stolenProgress" = get_stolen_progress_ui(),
 		"history" = history,
 	)
+
+/datum/cyberpunk_corporation/proc/broadcast_edict(edict_name, atom/announcer)
+	var/channel
+	switch(id)
+		if(CYBERPUNK_CORP_BENN)
+			channel = RADIO_CHANNEL_MEDICAL
+		if(CYBERPUNK_CORP_RYAZNOV)
+			channel = RADIO_CHANNEL_ENGINEERING
+		if(CYBERPUNK_CORP_STARLIGHT)
+			channel = RADIO_CHANNEL_SUPPLY
+	if(!channel)
+		return
+	var/obj/item/radio/corporate_announcement/radio = new(get_turf(announcer))
+	radio.name = name
+	radio.use_command = TRUE
+	radio.channels = list()
+	radio.channels[channel] = TRUE
+	LAZYSET(radio.secure_radio_connections, channel, add_radio(radio, GLOB.default_radio_channels[channel]))
+	radio.talk_into(radio, "Вступил в силу эдикт «[edict_name]».", channel)
+	QDEL_IN(radio, 5 SECONDS)
+
+/obj/item/radio/corporate_announcement
+	name = "корпоративная радиостанция"
+	subspace_transmission = TRUE
+	broadcasting = FALSE
+
+#undef CYBERPUNK_EDICT_SWITCH_COST

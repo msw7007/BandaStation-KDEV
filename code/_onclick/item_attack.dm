@@ -280,11 +280,15 @@
 
 	if(get(src, /mob/living) == user) // telekinesis.
 		user.do_attack_animation(target_mob)
+	var/health_before_hit = target_mob.health
 	if(target_mob.attacked_by(src, user, modifiers, attack_modifiers) == ATTACK_FAILED)
 		return TRUE
 	//CYBERPUNK BUILD - rebuild and delete before release
 	if(final_force > 0)
 		apply_cyberpunk_active_wear(user, target_mob)
+		if(target_mob.health < health_before_hit && damtype != STAMINA)
+			target_mob.cyb_staff_injured_by(user)
+		cyberpunk_city_witness_event("нападение", target_mob, user, target_mob)
 		apply_cyberpunk_style_action_status(user)
 		apply_cyberpunk_melee_module_effects(target_mob, user)
 		apply_cyberpunk_manufacturer_melee_post(target_mob, user, final_force)

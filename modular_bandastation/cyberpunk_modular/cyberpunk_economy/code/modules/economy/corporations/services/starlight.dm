@@ -114,7 +114,7 @@
 		finish(FALSE)
 		return
 	destination = dropoff
-	var/obj/vehicle/ridden/cyberpunk/avi/courier = new(pickup)
+	var/obj/vehicle/ridden/cyberpunk/avi/automated/delivery_drone/courier = new(pickup)
 	courier.cyberpunk_route_corporation_id = CYBERPUNK_CORP_STARLIGHT
 	courier.cyberpunk_priority_delivery = priority_delivery
 	if(!courier.start_cyberpunk_avi_delivery(pickup, destination, list(cargo)))

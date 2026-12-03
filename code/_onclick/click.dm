@@ -126,6 +126,11 @@
 		if (LAZYACCESS(modifiers, ALT_CLICK))
 			alt_shift_click_on(A)
 			return
+		if(LAZYACCESS(modifiers, RIGHT_CLICK) && isliving(src) && isitem(A))
+			var/obj/item/item = A
+			var/mob/living/inspector = src
+			if(item.try_show_cyberpunk_technical_report(inspector))
+				return
 		ShiftClickOn(A)
 		return
 	if(LAZYACCESS(modifiers, ALT_CLICK) && LAZYACCESS(modifiers, MIDDLE_CLICK))

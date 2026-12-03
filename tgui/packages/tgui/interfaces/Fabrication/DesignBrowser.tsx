@@ -1,6 +1,7 @@
 import { sortBy } from 'es-toolkit';
 import type { ReactNode } from 'react';
 import {
+  Box,
   Dimmer,
   Icon,
   Section,
@@ -147,7 +148,6 @@ export const DesignBrowser = <T extends Design = Design>(
     }
 
     setSelectedCategory(newCategory);
-    setSearchText('');
   };
 
   // Build a root category from the designs.
@@ -205,6 +205,18 @@ export const DesignBrowser = <T extends Design = Design>(
     }
   }
 
+  const activeCategory = root.subcategories[selectedCategory] ?? root;
+  const categoryTitle =
+    activeCategory === root ? 'Все дизайны' : activeCategory.title;
+  const query = searchText.trim().toLowerCase();
+  const searchResults = query
+    ? Object.values(activeCategory.descendants).filter(
+        (design) =>
+          design.name.toLowerCase().includes(query) ||
+          design.original_name?.toLowerCase().includes(query),
+      )
+    : [];
+
   return (
     <Stack fill>
       {/* Left Column */}
@@ -220,7 +232,7 @@ export const DesignBrowser = <T extends Design = Design>(
                   <div
                     className={classes([
                       'FabricatorTabs__Tab',
-                      selectedCategory === ALL_CATEGORY &&
+                      activeCategory === root &&
                         'FabricatorTabs__Tab--active',
                     ])}
                     onClick={() => onCategorySelected(ALL_CATEGORY)}
@@ -241,7 +253,8 @@ export const DesignBrowser = <T extends Design = Design>(
                     <DesignBrowserTab
                       key={category.title}
                       category={category}
-                      selectedCategory={selectedCategory}
+                      maxDepth={query ? 0 : undefined}
+                      selectedCategory={activeCategory.title}
                       setSelectedCategory={onCategorySelected}
                     />
                   ))}
@@ -256,11 +269,9 @@ export const DesignBrowser = <T extends Design = Design>(
       <Stack.Item grow>
         <Section
           title={
-            searchText.length > 0
-              ? `Результаты поиска: "${searchText}"`
-              : selectedCategory === ALL_CATEGORY
-                ? 'Все дизайны'
-                : selectedCategory
+            query
+              ? `${categoryTitle} · Поиск «${searchText.trim()}»`
+              : categoryTitle
           }
           fill
         >
@@ -271,37 +282,34 @@ export const DesignBrowser = <T extends Design = Design>(
                   expensive
                   query={searchText}
                   onSearch={setSearchText}
-                  placeholder={'Поиск по всем дизайнам...'}
+                  placeholder={
+                    activeCategory === root
+                      ? 'Поиск по всем дизайнам...'
+                      : 'Поиск в категории...'
+                  }
                 />
               </Section>
             </Stack.Item>
             <Stack.Item grow style={{ overflowY: 'auto', overflowX: 'hidden' }}>
               <Section fill>
-                {searchText.length > 0 ? (
-                  <VirtualList>
-                    {sortBy(Object.values(root.descendants), [
-                      (design: T) => design.name,
-                    ])
-                      // BANDASTATION EDIT START - Design Translate
-                      .filter(
+                {query ? (
+                  searchResults.length ? (
+                    <VirtualList>
+                      {sortBy(searchResults, [(design: T) => design.name]).map(
                         (design) =>
-                          design.name
-                            .toLowerCase()
-                            .includes(searchText.toLowerCase()) ||
-                          (design.original_name || design.name)
-                            .toLowerCase()
-                            .includes(searchText.toLowerCase()),
-                        // BANDASTATION EDIT END
-                      )
-                      .map((design) =>
-                        buildRecipeElement(
-                          design,
-                          availableMaterials || {},
-                          onPrintDesign || NOOP,
-                        ),
+                          buildRecipeElement(
+                            design,
+                            availableMaterials || {},
+                            onPrintDesign || NOOP,
+                          ),
                       )}
-                  </VirtualList>
-                ) : selectedCategory === ALL_CATEGORY ? (
+                    </VirtualList>
+                  ) : (
+                    <Box color="label">
+                      В этой категории ничего не найдено.
+                    </Box>
+                  )
+                ) : activeCategory === root ? (
                   <VirtualList>
                     {sortBy(Object.values(root.descendants), [
                       (design: T) => design.name,
@@ -314,15 +322,13 @@ export const DesignBrowser = <T extends Design = Design>(
                     )}
                   </VirtualList>
                 ) : (
-                  root.subcategories[selectedCategory] && (
-                    <CategoryView
-                      category={root.subcategories[selectedCategory]}
-                      categoryButtons={categoryButtons}
-                      availableMaterials={availableMaterials}
-                      onPrintDesign={onPrintDesign}
-                      buildRecipeElement={buildRecipeElement}
-                    />
-                  )
+                  <CategoryView
+                    category={activeCategory}
+                    categoryButtons={categoryButtons}
+                    availableMaterials={availableMaterials}
+                    onPrintDesign={onPrintDesign}
+                    buildRecipeElement={buildRecipeElement}
+                  />
                 )}
               </Section>
             </Stack.Item>

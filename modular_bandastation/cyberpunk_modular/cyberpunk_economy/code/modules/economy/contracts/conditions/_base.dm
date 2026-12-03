@@ -17,6 +17,7 @@
 	var/required_percent = 75
 	var/minimum_quality = 0
 	var/minimum_rarity = 0
+	var/minimum_condition = 0
 
 
 /datum/cyberpunk_contract_condition/proc/configure_from_contract(datum/cyberpunk_contract/contract, list/params)
@@ -30,7 +31,7 @@
 		var/new_area = reject_bad_text(params["target_area"], max_length = 64, ascii_only = FALSE)
 		if(new_area)
 			target_area_text = new_area
-		var/new_type = reject_bad_text(params["target_type"], max_length = 96, ascii_only = TRUE)
+		var/new_type = reject_bad_text(params["target_type"], max_length = 256, ascii_only = TRUE)
 		if(new_type)
 			var/type_path = text2path(new_type)
 			if(ispath(type_path, /atom))
@@ -40,8 +41,9 @@
 		target_y = round(text2num(params["target_y"]))
 		target_z = round(text2num(params["target_z"]))
 		coordinate_radius = max(0, round(text2num(params["target_radius"])))
-		minimum_quality = max(0, round(text2num(params["minimum_quality"])))
-		minimum_rarity = max(0, round(text2num(params["minimum_rarity"])))
+		minimum_quality = max(0, round(text2num("[params["minimum_quality"]]")))
+		minimum_rarity = max(0, round(text2num("[params["minimum_rarity"]]")))
+		minimum_condition = clamp(round(text2num("[params["minimum_condition"]]")), 0, 100)
 
 
 /datum/cyberpunk_contract_condition/proc/to_ui_data()
@@ -61,6 +63,7 @@
 		"requiredPercent" = required_percent,
 		"minimumQuality" = minimum_quality,
 		"minimumRarity" = minimum_rarity,
+		"minimumCondition" = minimum_condition,
 	)
 
 
@@ -77,8 +80,7 @@
 		return FALSE
 	if(!target_text)
 		return TRUE
-	var/normalized_target = lowertext(target_text)
-	return findtext(lowertext(target.name), normalized_target) || findtext(lowertext("[target.type]"), normalized_target)
+	return findtext(target.name, target_text) || findtext("[target.type]", target_text) || findtext(target.declent_ru(NOMINATIVE), target_text)
 
 
 /datum/cyberpunk_contract_condition/proc/matches_area(atom/target)
@@ -151,25 +153,82 @@
 /datum/cyberpunk_contract_condition/proc/get_item_quality(obj/item/item)
 	if(!item)
 		return 0
-	if("quality" in item.vars)
-		return item.vars["quality"] || 0
-	if("resource_quality" in item.vars)
-		return item.vars["resource_quality"] || 0
-	if("cyberpunk_quality" in item.vars)
-		return item.vars["cyberpunk_quality"] || 0
-	return 0
+	if(item.resource_quality)
+		return round(100 * item.resource_quality / RESOURCE_QUALITY_EXCELLENT)
+	return item.cyberpunk_quality
 
 
 /datum/cyberpunk_contract_condition/proc/get_item_rarity(obj/item/item)
 	if(!item)
 		return 0
-	if(isnum(item.vars["rarity"]))
+	if(("rarity" in item.vars) && isnum(item.vars["rarity"]))
 		return item.vars["rarity"]
-	if(isnum(item.vars["resource_rarity"]))
+	if(("resource_rarity" in item.vars) && isnum(item.vars["resource_rarity"]))
 		return item.vars["resource_rarity"]
-	var/list/rarities = list("trash" = 0, "common" = 1, "uncommon" = 2, "rare" = 3, "epic" = 4, "legendary" = 5)
-	return rarities[item.cyberpunk_rarity] || 0
+	return cyberpunk_contract_rarity_rank(item.cyberpunk_rarity)
 
 
-/datum/cyberpunk_contract_condition/proc/item_meets_quality(obj/item/item)
+/proc/cyberpunk_contract_rarity_rank(rarity)
+	var/static/list/rarities = list("trash" = 0, "common" = 1, "uncommon" = 2, "rare" = 3, "epic" = 4, "legendary" = 5)
+	return rarities[rarity] || 0
+
+
+/// Filled drinks are ordered for their contents, while empty containers can be ordered for their durability.
+/proc/cyberpunk_contract_type_has_condition(obj/item/item_type)
+	if(!ispath(item_type, /obj/item) || ispath(item_type, /obj/item/stack) || ispath(item_type, /obj/item/food))
+		return FALSE
+	if(ispath(item_type, /obj/item/reagent_containers))
+		var/obj/item/reagent_containers/container_type = item_type
+		if(length(initial(container_type.list_reagents)))
+			return FALSE
+	return initial(item_type.uses_integrity) && initial(item_type.max_integrity) > 0
+
+
+/proc/cyberpunk_contract_item_has_condition(obj/item/item)
+	return item?.uses_integrity && item.max_integrity > 0 && cyberpunk_contract_type_has_condition(item.type)
+
+
+/// Type requirements are shared by the picker and contract creation. Matching can include subtypes.
+/proc/cyberpunk_contract_item_requirements(item_type)
+	if(!ispath(item_type, /obj/item))
+		return null
+	var/static/list/cache = list()
+	if(cache[item_type])
+		return cache[item_type]
+
+	var/static/list/crafted_types
+	if(isnull(crafted_types))
+		crafted_types = list()
+		for(var/datum/crafting_recipe/recipe as anything in GLOB.crafting_recipes + GLOB.cooking_recipes)
+			if(ispath(recipe.result, /obj/item))
+				crafted_types[recipe.result] = TRUE
+		for(var/design_id in SSresearch.techweb_designs)
+			var/datum/design/design = SSresearch.techweb_designs[design_id]
+			if(ispath(design?.build_path, /obj/item))
+				crafted_types[design.build_path] = TRUE
+
+	var/supports_quality = FALSE
+	var/supports_condition = FALSE
+	var/default_quality
+	var/list/rarities = list()
+	for(var/obj/item/candidate as anything in valid_typesof(item_type))
+		var/quality = initial(candidate.cyberpunk_quality)
+		if(isnull(default_quality))
+			default_quality = quality
+		supports_quality ||= (quality != default_quality || initial(candidate.resource_quality) || crafted_types[candidate] \
+			|| ispath(candidate, /obj/item/stack/ore) || ispath(candidate, /obj/item/stack/sheet) || length(initial(candidate.cyberpunk_module_slots)))
+		supports_condition ||= cyberpunk_contract_type_has_condition(candidate)
+		rarities |= cyberpunk_contract_rarity_rank(get_cyberpunk_effective_rarity_for_type(candidate))
+	var/list/requirements = list(
+		"quality" = supports_quality,
+		"condition" = supports_condition,
+		"rarities" = length(rarities) > 1 ? rarities : list(),
+	)
+	cache[item_type] = requirements
+	return requirements
+
+
+/datum/cyberpunk_contract_condition/proc/item_meets_requirements(obj/item/item)
+	if(minimum_condition && (!cyberpunk_contract_item_has_condition(item) || item.get_cyberpunk_item_condition_percent() < minimum_condition))
+		return FALSE
 	return get_item_quality(item) >= minimum_quality && get_item_rarity(item) >= minimum_rarity

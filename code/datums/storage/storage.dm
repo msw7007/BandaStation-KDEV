@@ -345,6 +345,18 @@
 	stored_item.cyberpunk_grid_y = placement[2]
 	return TRUE
 
+/// Assign grid cells to contents created directly inside the container.
+/datum/storage/proc/place_unpositioned_cyberpunk_grid_items()
+	if(!cyberpunk_grid_width || !cyberpunk_grid_height)
+		return 0
+	var/unplaced_count = 0
+	for(var/obj/item/stored_item in real_location)
+		if(stored_item.cyberpunk_grid_x && stored_item.cyberpunk_grid_y)
+			continue
+		if(!place_cyberpunk_grid_item(stored_item))
+			unplaced_count++
+	return unplaced_count
+
 /datum/storage/proc/reflow_cyberpunk_grid()
 	if(!cyberpunk_grid_width || !cyberpunk_grid_height)
 		return
@@ -730,6 +742,7 @@ GLOBAL_LIST_EMPTY(cached_storage_typecaches)
 /datum/storage/proc/attempt_insert(obj/item/to_insert, mob/user, override = FALSE, force = STORAGE_NOT_LOCKED, messages = TRUE)
 	SHOULD_NOT_SLEEP(TRUE)
 
+	place_unpositioned_cyberpunk_grid_items()
 	if(!can_insert(to_insert, user, messages = messages, force = force))
 		return FALSE
 	if(SEND_SIGNAL(parent, COMSIG_ATOM_PRE_STORED_ITEM, to_insert, user, force, messages) & BLOCK_STORAGE_INSERT)
@@ -1446,7 +1459,8 @@ GLOBAL_LIST_EMPTY(cached_storage_typecaches)
 	//CYBERPUNK BUILD - rebuild and delete before release
 	if(cyberpunk_grid_width && cyberpunk_grid_height)
 		columns = cyberpunk_grid_width
-		rows = cyberpunk_grid_height
+		var/unplaced_count = place_unpositioned_cyberpunk_grid_items()
+		rows = cyberpunk_grid_height + CEILING(unplaced_count / columns, 1)
 	//CYBERPUNK BUILD - rebuild and delete before release
 
 	for (var/mob/ui_user as anything in storage_interfaces)

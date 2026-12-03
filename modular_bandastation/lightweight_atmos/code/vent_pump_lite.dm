@@ -108,14 +108,31 @@
 	var/area/outside = get_area(candidate)
 	return isopenturf(candidate) && !is_vacuum_turf(candidate) && !is_water_turf(candidate) && outside?.is_outdoor_air()
 
+/// A weak outdoor discharge disperses within one gas tick unless it can feed an existing cloud.
+/proc/release_lightweight_vent_exhaust(turf/outside, datum/gas_effect/effect, amount, temperature, list/chemicals)
+	if(!effect || !is_lightweight_air_endpoint(outside) || outside.density)
+		return FALSE
+	var/outdoor_decay = effect.decay_rate * effect.outdoor_decay_multiplier * (SSgas_effects.wait / (1 SECONDS))
+	var/minimum_amount = LIGHTWEIGHT_ATMOS_CLOUD_FLOOR + outdoor_decay
+	if(spawn_gas_cloud(outside, effect.type, amount, temperature, chemicals, minimum_new_amount = minimum_amount))
+		return TRUE
+	return amount <= minimum_amount
+
 /proc/transfer_lightweight_vent_cloud(obj/effect/gas_cloud/cloud, turf/destination, requested_amount)
 	var/transferred = min(requested_amount, cloud.amount)
-	if(transferred <= LIGHTWEIGHT_ATMOS_CLOUD_FLOOR || !destination || destination == cloud.loc)
+	if(transferred <= 0 || !destination || destination == cloud.loc)
+		return 0
+	var/area/destination_area = get_area(destination)
+	var/outdoor_discharge = destination_area?.is_outdoor_air()
+	if(!outdoor_discharge && transferred <= LIGHTWEIGHT_ATMOS_CLOUD_FLOOR)
 		return 0
 	var/list/chemicals = cloud.chemicals?.Copy()
 	for(var/chemical in chemicals)
 		chemicals[chemical] *= transferred / cloud.amount
-	if(!spawn_gas_cloud(destination, cloud.effect.type, transferred, cloud.temperature, chemicals))
+	if(outdoor_discharge)
+		if(!release_lightweight_vent_exhaust(destination, cloud.effect, transferred, cloud.temperature, chemicals))
+			return 0
+	else if(!spawn_gas_cloud(destination, cloud.effect.type, transferred, cloud.temperature, chemicals))
 		return 0
 	var/old_amount = cloud.amount
 	cloud.amount -= transferred
@@ -170,4 +187,5 @@
 	var/exhaust_co2 = source.co2_level * fraction
 	source.scrub_co2(exhaust_co2)
 	if(exhaust_co2 > 0)
-		spawn_gas_cloud(outside, /datum/gas_effect/co2, exhaust_co2 * GAS_EFFECT_PER_TICK_MAX, source.environment_temperature)
+		var/datum/gas_effect/co2 = SSgas_effects.get_effect_singleton(/datum/gas_effect/co2)
+		release_lightweight_vent_exhaust(outside, co2, exhaust_co2 * GAS_EFFECT_PER_TICK_MAX, source.environment_temperature)

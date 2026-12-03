@@ -366,50 +366,85 @@ DOLL_HIT_COLORS = {
     "nose": (17, 1, 10), "mouth": (17, 1, 11), "abdomen": (17, 1, 12),
     "groin": (17, 1, 13),
 }
+# Keep the visible aim points smaller than their clickable regions.
+DOLL_FACE_MARKERS = {
+    "eyes": ((13, 7), (17, 7)),
+    "ears": ((10, 8), (20, 8)),
+    "nose": ((15, 8),),
+    "mouth": ((15, 13),),
+    "neck": ((15, 14), (15, 15)),
+}
+DOLL_AIM_INK = (105, 226, 249, 255)
+DOLL_AIM_SHADOW = (28, 64, 76, 192)
 
 
 def doll_hit_zone(part, x, y):
     if part == "head":
-        if y >= 10:
+        if y >= 14:
             return "neck"
-        if 3 <= y <= 8 and (x <= 11 or x >= 20):
+        if 6 <= y <= 9 and x in (11, 19):
             return "ears"
-        if 3 <= y <= 4:
+        if 6 <= y <= 7 and (12 <= x <= 14 or 16 <= x <= 18):
             return "eyes"
-        if 5 <= y <= 6:
+        if 7 <= y <= 9 and 13 <= x <= 17:
             return "nose"
-        if 7 <= y <= 9:
+        if 11 <= y <= 13 and 12 <= x <= 18:
             return "mouth"
     if part == "chest":
-        if y >= 27:
+        if y >= 28:
             return "groin"
-        if y >= 20:
+        if y >= 22:
             return "abdomen"
     return part
 
 
-def doll_selection(mask):
+def doll_face_shadow(zone):
+    points = DOLL_FACE_MARKERS[zone]
+    shadow = set()
+    for x, y in points:
+        shadow.update(((x, y - 1), (x, y + 1)))
+        if zone == "ears":
+            shadow.add((x + (-1 if x < DOLL_SIZE[0] // 2 else 1), y))
+        else:
+            shadow.update(((x - 1, y), (x + 1, y)))
+    return shadow.difference(points)
+
+
+def doll_interior(mask):
     padded = np.pad(mask, 1)
-    interior = padded[:-2, 1:-1] & padded[2:, 1:-1] & padded[1:-1, :-2] & padded[1:-1, 2:]
+    return mask & padded[:-2, 1:-1] & padded[2:, 1:-1] & padded[1:-1, :-2] & padded[1:-1, 2:]
+
+
+def doll_selection(mask, zone=None):
     selected = np.zeros((*mask.shape, 4), dtype=np.uint8)
-    selected[mask & ~interior] = (255, 64, 70, 255)
+    points = DOLL_FACE_MARKERS.get(zone)
+    if points:
+        for x, y in doll_face_shadow(zone):
+            selected[y, x] = DOLL_AIM_SHADOW
+        for x, y in points:
+            assert mask[y, x], f"Aim point ({x}, {y}) is outside its hit zone."
+            selected[y, x] = DOLL_AIM_INK
+    else:
+        interior = doll_interior(mask)
+        selected[interior & ~doll_interior(interior)] = DOLL_AIM_SHADOW
+        selected[mask & ~interior] = DOLL_AIM_INK
     return Image.fromarray(selected)
 
 
 def health_doll_states(source_dir):
-    """Build the six aligned parts, their status layers, and the clickable silhouette."""
+    """Build the combined HUD from the approved, separated Midnight silhouette."""
     size = DOLL_SIZE
     files = {
         "head": "head-neck", "chest": "torso-groin", "l_arm": "left-arm",
         "r_arm": "right-arm", "l_leg": "left-leg", "r_leg": "right-leg",
     }
     cuts = {
-        "head": [(12, 3), (17, 6)], "chest": [(12, 15), (19, 19)],
-        "l_arm": [(27, 17), (25, 21)], "r_arm": [(4, 17), (6, 21)],
-        "l_leg": [(23, 35), (20, 39)], "r_leg": [(8, 35), (11, 39)],
+        "head": [(12, 7), (17, 10)], "chest": [(12, 19), (17, 23)],
+        "l_arm": [(24, 22), (22, 25)], "r_arm": [(6, 22), (8, 25)],
+        "l_leg": [(17, 36), (19, 40)], "r_leg": [(13, 36), (11, 40)],
     }
     inks = {
-        "healthy": (48, 216, 126),
+        "numb": (141, 157, 167),
         "hurt": (255, 210, 67),
         "severe": (255, 98, 92),
         "missing": (33, 33, 37),
@@ -431,7 +466,7 @@ def health_doll_states(source_dir):
             hit = doll_hit_zone(zone, x, y)
             hit_mask.putpixel((int(x), int(y)), (*DOLL_HIT_COLORS[hit], 255))
 
-        states[f"{zone}_numb"] = part
+        states[f"{zone}_healthy"] = part
         luma = pixels[opaque, :3].mean(axis=1)
         light = np.clip((luma - 13) / 165, 0, 1)[:, None]
         for state, ink in inks.items():
@@ -458,14 +493,26 @@ def health_doll_states(source_dir):
         cut_pixels[~opaque] = 0
         assert np.count_nonzero(cut_pixels[:, :, 3]) >= 2, zone
         states[f"{zone}_cut"] = Image.fromarray(cut_pixels)
-    assert silhouette.getbbox() == (0, 0, *size), "The visible doll must reach all four canvas edges."
+    left, top, right, bottom = silhouette.getbbox()
+    assert 0 < left < right < size[0] and 0 < top < bottom < size[1], "The silhouette needs space around its edges."
+    # Keep the ear hit pixels mouse-visible without drawing them on the silhouette.
+    external_hits = {
+        "ears": set(DOLL_FACE_MARKERS["ears"]) | doll_face_shadow("ears"),
+    }
+    aim_surface = silhouette.copy()
+    for zone, points in external_hits.items():
+        for x, y in points:
+            assert not occupied[y, x], f"{zone} hit point ({x}, {y}) overlaps the body."
+            hit_mask.putpixel((x, y), (*DOLL_HIT_COLORS[zone], 255))
+            aim_surface.putpixel((x, y), (0, 0, 0, 1))
+    states["aim_surface"] = aim_surface
     hit_pixels = np.asarray(hit_mask)[:, :, :3]
     for zone, color in DOLL_HIT_COLORS.items():
         precise = np.all(hit_pixels == color, axis=2)
         assert precise.any(), f"Missing targeting area: {zone}"
         state = f"{zone}_selected"
         if state not in states:
-            states[state] = doll_selection(precise)
+            states[state] = doll_selection(precise, zone)
     return states
 
 

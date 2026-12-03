@@ -19,6 +19,49 @@
 	SSmobs.ignite()
 	return ..()
 
+/datum/unit_test/carbon_life_organ_updates_once/Run()
+	SSmobs.pause()
+	var/mob/living/carbon/human/patient = allocate(/mob/living/carbon/human/consistent)
+	var/obj/item/organ/heart/life_counter/heart = allocate(/obj/item/organ/heart/life_counter)
+	heart.Insert(patient, special = TRUE, movement_flags = DELETE_IF_REPLACED)
+
+	patient.Life(SSMOBS_DT)
+	TEST_ASSERT_EQUAL(heart.life_updates, 1, "An organ must receive exactly one update per carbon Life pass.")
+
+	ADD_TRAIT(patient, TRAIT_STASIS, TRAIT_SOURCE_UNIT_TESTS)
+	patient.Life(SSMOBS_DT)
+	TEST_ASSERT_EQUAL(heart.life_updates, 1, "Stasis must skip normal organ processing.")
+
+/datum/unit_test/carbon_life_organ_updates_once/Destroy()
+	SSmobs.ignite()
+	return ..()
+
+/obj/item/organ/heart/life_counter
+	var/life_updates = 0
+
+/obj/item/organ/heart/life_counter/on_life(seconds_per_tick)
+	life_updates++
+	return ..()
+
+/datum/unit_test/carbon_life_pain_threshold/Run()
+	var/mob/living/carbon/human/patient = allocate(/mob/living/carbon/human/consistent)
+	var/list/limbs = patient.get_bodyparts(include_stumps = TRUE)
+	var/obj/item/bodypart/first_limb = limbs[1]
+	var/obj/item/organ/heart/heart = patient.get_organ_slot(ORGAN_SLOT_HEART)
+	TEST_ASSERT_NOTNULL(heart, "The fixture must have a heart.")
+
+	heart.set_organ_pain(99)
+	first_limb.set_bodypart_pain(2.5)
+	patient.handle_bodyparts(2)
+	TEST_ASSERT(COOLDOWN_FINISHED(patient, cyberpunk_pain_collapse_cd), "The collapse check must use the pain after the first limb update.")
+
+	first_limb.set_bodypart_pain(0)
+	first_limb.set_brute_dam(4)
+	patient.handle_bodyparts(2)
+	TEST_ASSERT(!COOLDOWN_FINISHED(patient, cyberpunk_pain_collapse_cd), "New limb pain must push the rolling total above the collapse threshold.")
+	TEST_ASSERT_NULL(patient.bodypart_life_pain, "The rolling sum must expire at the end of the bodypart pass.")
+	TEST_ASSERT_NULL(patient.bodypart_life_limbs, "The bodypart pass must release its limb snapshot.")
+
 /datum/unit_test/on_mob_end_metabolize/Run()
 	SSmobs.pause()
 

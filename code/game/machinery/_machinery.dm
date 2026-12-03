@@ -2640,12 +2640,6 @@
 /obj/machinery/cyberpunk_wardrobe/ui_interact(mob/user, datum/tgui/ui)
 	var/datum/cyberpunk_style_designer_ui/interface = new("wardrobe")
 	interface.ui_interact(user, ui)
-
-/obj/machinery/cyberpunk_wardrobe/attack_hand(mob/living/user, list/modifiers)
-	. = ..()
-	if(.)
-		return
-	ui_interact(user)
 	return TRUE
 
 /obj/machinery/cyberpunk_wardrobe/attackby(obj/item/weapon, mob/user, list/modifiers, list/attack_modifiers)

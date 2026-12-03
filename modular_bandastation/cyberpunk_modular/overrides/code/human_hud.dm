@@ -63,6 +63,8 @@
 #define CP13_HUD_MOOD_LOCATION "EAST-1:0,SOUTH+2:14"
 #define CP13_HUD_CARD_WIDTH 24
 #define CP13_HUD_CARD_GAP 2
+#define CP13_HUD_ACTIONS_PER_ROW 6
+#define CP13_HUD_ACTION_LIMIT (2 * CP13_HUD_ACTIONS_PER_ROW)
 #define CP13_HUD_STATUS_LIMIT 8
 
 /datum/hud/human
@@ -267,7 +269,7 @@
 	var/mob/living/carbon/human/owner = mymob
 	var/atom/movable/screen/cp13_vital_meter/meter = screen_objects["cp13_stamina_meter"]
 	if(istype(owner) && !QDELETED(meter))
-		meter.set_meter(owner.stat == DEAD ? 0 : owner.stamina, owner.max_stamina)
+		meter.set_meter(owner.stat == DEAD ? 0 : owner.stamina, owner.get_cyberpunk_stamina_limit())
 
 /mob/living/carbon/human/update_stamina_hud(shown_stamina_loss)
 	. = ..()
@@ -334,7 +336,7 @@
 	if(!istype(owner) || usr != owner)
 		return
 	var/stamina = owner.stat == DEAD ? 0 : round(owner.stamina)
-	openToolTip(owner, src, params, title = "[name] [stamina]/[round(owner.max_stamina)]", content = {"
+	openToolTip(owner, src, params, title = "[name] [stamina]/[round(owner.get_cyberpunk_stamina_limit())]", content = {"
 		Запас сил [round(owner.energy_pool)]/[round(owner.max_energy_pool)]<br>
 		Вода [round(owner.hydration)] · Отдых [round(owner.tireness)]<br>
 		Нагрев [round(owner.chromity_overheat, 0.1)]/[round(owner.get_effective_chromity(), 0.1)]
@@ -357,7 +359,7 @@
 	name = "Состояние тела и выбор цели"
 	desc = "ЛКМ выбирает зону. ПКМ осматривает свои раны."
 	icon = CP13_HUD_DOLL
-	icon_state = "silhouette"
+	icon_state = "aim_surface"
 	overlay_icon = CP13_HUD_DOLL
 	selected_overlay_plane = ABOVE_HUD_PLANE
 	screen_loc = CP13_HUD_DOLL_LOCATION
@@ -384,11 +386,13 @@
 	if(hovered_aim_zone == zone)
 		return
 	hovered_aim_zone = zone
+	update_appearance(UPDATE_OVERLAYS)
 	SSmouse_entered.hovers[owner_client] = src
 
 /atom/movable/screen/zone_sel/cp13/MouseExited(location, control, params)
-	if(usr == get_mob())
+	if(usr == get_mob() && hovered_aim_zone)
 		hovered_aim_zone = null
+		update_appearance(UPDATE_OVERLAYS)
 	return ..()
 
 /atom/movable/screen/zone_sel/cp13/get_tip_name()
@@ -431,6 +435,15 @@
 		if(BODY_ZONE_PRECISE_R_FOOT)
 			zone = BODY_ZONE_R_LEG
 	return "[zone]_selected"
+
+/atom/movable/screen/zone_sel/cp13/update_overlays()
+	. = ..()
+	var/mob/owner = hud?.mymob
+	if(!hovered_aim_zone || !owner)
+		return
+	var/hover_state = get_overlay_state(hovered_aim_zone)
+	if(hover_state != get_overlay_state(owner.zone_selected))
+		. += mutable_appearance(overlay_icon, hover_state, offset_spokesman = src, plane = selected_overlay_plane, alpha = 153)
 
 /atom/movable/screen/healthdoll/cp13
 	name = "Состояние тела"
@@ -508,7 +521,7 @@
 		HUD_MOB_MOVE_INTENT = "WEST+1:6,SOUTH:5",
 		HUD_MOB_CP13_JUMP = "WEST+2:6,SOUTH:21",
 		HUD_MOB_CP13_STEALTH = "WEST+2:6,SOUTH:5",
-		HUD_MOB_FLOOR_CHANGER = "WEST+3:6,SOUTH:5",
+		HUD_MOB_FLOOR_CHANGER = "EAST-2:6,SOUTH:5",
 		HUD_MOB_THROW = "CENTER-1:16,SOUTH+1:5",
 		HUD_MOB_SWAPHAND_2 = "CENTER-1:0,SOUTH+1:5",
 		HUD_MOB_INTENTS = "CENTER:0,SOUTH+1:5",
@@ -632,13 +645,13 @@
 	listed_actions.refresh_actions()
 
 /datum/hud/human/proc/cp13_action_location(index)
-	if(index < 1 || index > 8)
+	if(index < 1 || index > CP13_HUD_ACTION_LIMIT)
 		return null
-	var/column = (index - 1) % 2
-	var/row = round(((index - 1) % 4) / 2)
-	var/stride = CP13_HUD_CARD_WIDTH + CP13_HUD_CARD_GAP
-	var/offset_x = index <= 4 ? -48 - 2 * stride : 80 + CP13_HUD_CARD_GAP
-	return "CENTER:[offset_x + column * stride],SOUTH:[5 + row * (16 + CP13_HUD_CARD_GAP)]"
+	var/column = round(((index - 1) % CP13_HUD_ACTIONS_PER_ROW) / 2)
+	var/row = round((index - 1) / CP13_HUD_ACTIONS_PER_ROW)
+	var/distance = 64 + CP13_HUD_CARD_GAP + column * (CP13_HUD_CARD_WIDTH + CP13_HUD_CARD_GAP)
+	var/offset_x = index % 2 ? 16 - distance - CP13_HUD_CARD_WIDTH : 16 + distance
+	return "CENTER:[offset_x],SOUTH:[5 + row * (16 + CP13_HUD_CARD_GAP)]"
 
 /datum/hud/human/position_action(atom/movable/screen/movable/action_button/button, position)
 	. = ..()
@@ -951,7 +964,7 @@
 	if(usr != owner || !istype(owner) || owner.incapacitated)
 		return
 	if(owner.gloves)
-		owner.gloves.show_cyberpunk_modular_radial(owner)
+		owner.gloves.try_show_cyberpunk_technical_report(owner)
 
 /atom/movable/screen/drop/cp13
 	cp13_frame_shape = "square"
@@ -1127,15 +1140,15 @@
 		cp13_action_frame()
 
 /datum/action_group/listed/cp13
-	column_max = 8
-	max_rows = 1
+	column_max = CP13_HUD_ACTIONS_PER_ROW
+	max_rows = 2
 
 /datum/action_group/listed/cp13/ButtonNumberToScreenCoords(number, landing = FALSE)
 	var/datum/hud/human/owner_hud = owner
-	if(number < 8)
+	if(number < CP13_HUD_ACTION_LIMIT)
 		return owner_hud.cp13_action_location(number + 1)
 	var/datum/action_group/palette/cp13/overflow = owner.palette_actions
-	return overflow?.cp13_overflow_location(number - 8)
+	return overflow?.cp13_overflow_location(number - CP13_HUD_ACTION_LIMIT)
 
 /datum/action_group/listed/cp13/refresh_actions()
 	if(!owner || QDELING(owner))
@@ -1162,20 +1175,20 @@
 	return "CENTER:[-104 + (number % column_max) * (CP13_HUD_CARD_WIDTH + CP13_HUD_CARD_GAP)],SOUTH+2:[8 + row * (16 + CP13_HUD_CARD_GAP)]"
 
 /datum/action_group/palette/cp13/ButtonNumberToScreenCoords(number, landing = FALSE)
-	return cp13_overflow_location(max(0, length(owner.listed_actions.actions) - 8) + number)
+	return cp13_overflow_location(max(0, length(owner.listed_actions.actions) - CP13_HUD_ACTION_LIMIT) + number)
 
 /datum/action_group/palette/cp13/refresh_actions()
 	if(!owner || QDELING(owner))
 		return
 	var/datum/action_group/listed/listed = owner.listed_actions
-	var/listed_overflow = max(0, length(listed.actions) - 8)
+	var/listed_overflow = max(0, length(listed.actions) - CP13_HUD_ACTION_LIMIT)
 	var/count = listed_overflow + length(actions)
 	row_offset = clamp(row_offset, 0, max(0, ROUND_UP(count / column_max) - max_rows))
 	var/atom/movable/screen/button_palette/palette = owner.screen_objects[HUD_MOB_TOGGLE_PALETTE]
 	palette.screen_loc = null
-	for(var/index in 9 to length(listed.actions))
+	for(var/index in CP13_HUD_ACTION_LIMIT + 1 to length(listed.actions))
 		var/atom/movable/screen/movable/action_button/button = listed.actions[index]
-		button.screen_loc = cp13_overflow_location(index - 9)
+		button.screen_loc = cp13_overflow_location(index - CP13_HUD_ACTION_LIMIT - 1)
 	for(var/index in 1 to length(actions))
 		var/atom/movable/screen/movable/action_button/button = actions[index]
 		button.screen_loc = ButtonNumberToScreenCoords(index - 1)
@@ -1257,19 +1270,20 @@
 	if(selector.screen_loc != doll.screen_loc)
 		return Fail("Damage and selection must share one screen position.", __FILE__, __LINE__)
 	var/list/target_samples = list(
-		list(16, 47, BODY_ZONE_HEAD),
-		list(16, 44, BODY_ZONE_PRECISE_EYES),
-		list(11, 42, BODY_ZONE_PRECISE_EARS),
-		list(22, 42, BODY_ZONE_PRECISE_EARS),
-		list(16, 42, BODY_ZONE_PRECISE_NOSE),
-		list(16, 40, BODY_ZONE_PRECISE_MOUTH),
-		list(16, 37, BODY_ZONE_PRECISE_NECK),
-		list(16, 32, BODY_ZONE_CHEST),
-		list(16, 25, BODY_ZONE_PRECISE_ABDOMEN),
-		list(5, 26, BODY_ZONE_R_ARM),
-		list(28, 26, BODY_ZONE_L_ARM),
-		list(11, 11, BODY_ZONE_R_LEG),
-		list(22, 11, BODY_ZONE_L_LEG),
+		list(16, 44, BODY_ZONE_HEAD),
+		list(14, 41, BODY_ZONE_PRECISE_EYES),
+		list(18, 41, BODY_ZONE_PRECISE_EYES),
+		list(11, 40, BODY_ZONE_PRECISE_EARS),
+		list(21, 40, BODY_ZONE_PRECISE_EARS),
+		list(16, 40, BODY_ZONE_PRECISE_NOSE),
+		list(16, 38, BODY_ZONE_PRECISE_MOUTH),
+		list(16, 35, BODY_ZONE_PRECISE_NECK),
+		list(16, 30, BODY_ZONE_CHEST),
+		list(16, 24, BODY_ZONE_PRECISE_ABDOMEN),
+		list(7, 25, BODY_ZONE_R_ARM),
+		list(25, 25, BODY_ZONE_L_ARM),
+		list(13, 12, BODY_ZONE_R_LEG),
+		list(19, 12, BODY_ZONE_L_LEG),
 		list(16, 19, BODY_ZONE_PRECISE_GROIN),
 	)
 	var/mob/old_usr = usr
@@ -1288,11 +1302,17 @@
 	if(selector.get_tip_name() != ru_parse_zone(BODY_ZONE_PRECISE_EYES))
 		return Fail("The hover label must name the exact target.", __FILE__, __LINE__)
 	var/list/selection_overlays = selector.update_overlays()
-	if(!length(selection_overlays))
-		return Fail("The targeting silhouette must render a selection outline.", __FILE__, __LINE__)
-	var/mutable_appearance/outline = selection_overlays[length(selection_overlays)]
+	if(length(selection_overlays) < 2)
+		return Fail("The targeting silhouette must render the selection and a hover preview.", __FILE__, __LINE__)
+	var/mutable_appearance/outline = selection_overlays[length(selection_overlays) - 1]
 	if(outline.icon_state != "groin_selected" || outline.plane != ABOVE_HUD_PLANE)
-		return Fail("The red outline must use the HUD overlay plane and the selected zone.", __FILE__, __LINE__)
+		return Fail("The outline must use the HUD overlay plane and the selected zone.", __FILE__, __LINE__)
+	var/mutable_appearance/hover_preview = selection_overlays[length(selection_overlays)]
+	if(hover_preview.icon_state != "eyes_selected" || hover_preview.plane != ABOVE_HUD_PLANE || hover_preview.alpha >= outline.alpha)
+		return Fail("The exact aim preview must use the HUD overlay plane at a lower opacity.", __FILE__, __LINE__)
+	selector.hovered_aim_zone = BODY_ZONE_PRECISE_GROIN
+	if(length(selector.update_overlays()) != length(selection_overlays) - 1)
+		return Fail("Hovering the selected zone must not duplicate its overlay.", __FILE__, __LINE__)
 
 /datum/unit_test/cp13_screentip_bounds/Run()
 	var/mob/living/carbon/human/consistent/human = allocate(__IMPLIED_TYPE__)
@@ -1376,7 +1396,8 @@
 		control.cp13_frame_hovered = FALSE
 		control.cp13_refresh_frame()
 	var/list/test_actions = list()
-	for(var/index in 1 to 9)
+	var/list/expected_action_columns = list(-74, 82, -100, 108, -126, 134)
+	for(var/index in 1 to 13)
 		var/datum/action/action = new(dummy)
 		action.name = "CP13 action [index]"
 		action.Grant(dummy)
@@ -1390,9 +1411,11 @@
 		var/mutable_appearance/frame = new(button.underlays[1])
 		if(frame.plane != button.plane || (frame.appearance_flags & (RESET_TRANSFORM|KEEP_APART)) != (RESET_TRANSFORM|KEEP_APART))
 			return Fail("Action frame must stay unscaled on the HUD plane", __FILE__, __LINE__)
-		if(index <= 8)
-			if(button.screen_loc != owner_hud.cp13_action_location(index))
-				return Fail("Action must occupy its native quick slot", __FILE__, __LINE__)
+		if(index <= 12)
+			var/offset_x = expected_action_columns[1 + (index - 1) % 6]
+			var/offset_y = index <= 6 ? 5 : 23
+			if(button.screen_loc != "CENTER:[offset_x],SOUTH:[offset_y]")
+				return Fail("Quick slots must alternate outward from the center, filling the lower row first", __FILE__, __LINE__)
 		else
 			if(!isnull(button.screen_loc))
 				return Fail("Overflow must stay hidden until expanded", __FILE__, __LINE__)
@@ -1410,9 +1433,9 @@
 	scale_action.build_button_icon(scale_button, UPDATE_BUTTON_ICON, TRUE)
 	var/atom/movable/screen/button_palette/palette = owner_hud.screen_objects[HUD_MOB_TOGGLE_PALETTE]
 	palette.set_expanded(TRUE)
-	var/datum/action/ninth = test_actions[9]
-	var/atom/movable/screen/movable/action_button/ninth_button = ninth.viewers[owner_hud]
-	if(isnull(ninth_button.screen_loc))
+	var/datum/action/overflow = test_actions[13]
+	var/atom/movable/screen/movable/action_button/overflow_button = overflow.viewers[owner_hud]
+	if(isnull(overflow_button.screen_loc))
 		return Fail("Listed overflow must open even with an empty native palette", __FILE__, __LINE__)
 	var/datum/action/first = test_actions[1]
 	first.Remove(dummy)
@@ -1424,17 +1447,20 @@
 		qdel(action)
 	if(length(owner_hud.listed_actions.actions))
 		return Fail("Removing the last action must clear the action group", __FILE__, __LINE__)
-	for(var/index in 1 to 8)
+	for(var/index in 1 to CP13_HUD_ACTION_LIMIT)
 		if(owner_hud.screen_objects["cp13_quick_[index]"])
 			return Fail("Empty action slots must not create placeholder screen objects", __FILE__, __LINE__)
 	var/list/left_pocket = screen_loc_to_offset(owner_hud.screen_objects[HUD_KEY_ITEM_SLOT(ITEM_SLOT_LPOCKET)].screen_loc, "15x15")
 	var/list/right_pocket = screen_loc_to_offset(owner_hud.screen_objects[HUD_KEY_ITEM_SLOT(ITEM_SLOT_RPOCKET)].screen_loc, "15x15")
-	for(var/index in 1 to 8)
+	var/list/floor_control = screen_loc_to_offset(owner_hud.screen_objects[HUD_MOB_FLOOR_CHANGER].screen_loc, "15x15")
+	for(var/index in 1 to CP13_HUD_ACTION_LIMIT)
 		var/list/position = screen_loc_to_offset(owner_hud.cp13_action_location(index), "15x15")
-		if(index <= 4 && position[1] + 24 > left_pocket[1] - 2)
+		if(index % 2 && position[1] + CP13_HUD_CARD_WIDTH > left_pocket[1] - CP13_HUD_CARD_GAP)
 			return Fail("Expanded action cards must retain a gutter before the left pocket", __FILE__, __LINE__)
-		if(index > 4 && position[1] < right_pocket[1] + 32 + 2)
+		if(!(index % 2) && position[1] < right_pocket[1] + 32 + CP13_HUD_CARD_GAP)
 			return Fail("Expanded action cards must retain a gutter after the right pocket", __FILE__, __LINE__)
+		if(!(index % 2) && position[1] + CP13_HUD_CARD_WIDTH > floor_control[1] - CP13_HUD_CARD_GAP)
+			return Fail("Action cards must clear the floor control in the default view", __FILE__, __LINE__)
 	owner_hud.cp13_sync_status_cards()
 	if(length(owner_hud.cp13_status_cards))
 		return Fail("No status effects must mean no status cards", __FILE__, __LINE__)
@@ -1501,4 +1527,6 @@
 #undef CP13_HUD_STATUS_CARDS
 #undef CP13_HUD_CARD_WIDTH
 #undef CP13_HUD_CARD_GAP
+#undef CP13_HUD_ACTIONS_PER_ROW
+#undef CP13_HUD_ACTION_LIMIT
 #undef CP13_HUD_STATUS_LIMIT

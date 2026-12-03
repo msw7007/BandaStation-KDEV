@@ -446,6 +446,8 @@
 	if(!contract && contract_id)
 		contract = SSeconomy?.get_cyberpunk_contract(contract_id)
 	if(contract)
+		if(contract.organization_contractor && istype(cargo_item))
+			contract.record_organization_delivery(living_pawn, cargo_item)
 		contract.add_history("[living_pawn.real_name || living_pawn.name] AI delivery reached [receiver]")
 		contract.check_nearby_target(living_pawn)
 
@@ -455,6 +457,16 @@
 	else
 		controller.cyberpunk_complete_city_task("cargo delivered")
 	return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
+
+/datum/ai_movement/jps/cyberpunk_city
+	maximum_length = AI_MAX_PATH_LENGTH * 4
+	repath_interval = 1.5 SECONDS
+
+/datum/ai_behavior/travel_towards/cyberpunk_city
+	new_movement_type = /datum/ai_movement/jps/cyberpunk_city
+
+/datum/ai_behavior/travel_towards/cyberpunk_city/adjacent
+	required_distance = 1
 
 /datum/ai_behavior/cyberpunk_use_z_transition
 	action_cooldown = 1 SECONDS
@@ -495,17 +507,28 @@
 /datum/ai_controller/proc/cyberpunk_work_city_task(elapsed_seconds)
 	var/mob/living/living_pawn = pawn
 	var/atom/target = blackboard[BB_CP_ROUTE_TARGET]
-	if(target && !cyberpunk_city_adjacent(target))
+	if(target && !cyb_city_work_target_reached(target))
 		set_blackboard_key(BB_CP_CITY_TASK_STATE, CP_AI_TASK_ROUTE_TO_TARGET)
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
 	if(phantom_body)
 		phantom_body.forceMove(cyberpunk_city_turf())
+	if(blackboard[BB_CP_STAFF_DUTY])
+		return cyb_perform_specialist_duty()
+	var/datum/cyberpunk_contract/organization_job = blackboard[BB_CP_CONTRACT_REF]
+	if(organization_job?.is_organization_resource_job())
+		if(organization_job.collect_organization_resource(living_pawn, target))
+			cyberpunk_complete_city_task("Ресурс сдан")
+			return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
+		cyberpunk_fail_city_task("Ресурс недоступен")
+		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
 	if(blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_CITY_SCHEDULE)
-		cyberpunk_complete_city_task("arrived at scheduled activity")
+		return AI_BEHAVIOR_DELAY | (cyberpunk_do_scheduled_activity() ? AI_BEHAVIOR_SUCCEEDED : AI_BEHAVIOR_FAILED)
+	if(blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_EMERGENCY_RESPONSE && blackboard[BB_CP_STAFF_DISPATCH] && cyb_staff_work_dispatch(living_pawn, get_turf(target)))
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
 	if(!blackboard[BB_CP_CITY_WORK_STARTED])
 		set_blackboard_key(BB_CP_CITY_WORK_STARTED, TRUE)
-		set_blackboard_key(BB_CP_CITY_TASK_FINISH_AT, world.time + (blackboard[BB_CP_CITY_TASK_DURATION] || (30 SECONDS)))
+		if(!organization_job?.organization_contractor)
+			set_blackboard_key(BB_CP_CITY_TASK_FINISH_AT, world.time + (blackboard[BB_CP_CITY_TASK_DURATION] || (30 SECONDS)))
 		return AI_BEHAVIOR_DELAY
 	if(blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_REPAIR)
 		var/atom/repair_target = target
@@ -523,12 +546,21 @@
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
 
 	var/finish_at = blackboard[BB_CP_CITY_TASK_FINISH_AT]
-	var/obj/machinery/computer/corporate_data_terminal/data_terminal = target
-	var/work_seconds = max(0, elapsed_seconds - max(0, world.time - finish_at) / (1 SECONDS))
-	if(work_seconds > 0 && istype(living_pawn) && istype(data_terminal) && blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_WORK)
-		data_terminal.record_ai_theory_tick(living_pawn, work_seconds)
+	var/obj/machinery/machine = target
+	var/mob/living/carbon/human/cyberpunk_npc/researcher = living_pawn
+	var/research_work = istype(researcher) && researcher.cyberpunk_staff_slot?.role == "specialist" && istype(machine) && machine.get_cyberpunk_staff_research_company() == researcher.cyberpunk_corporation_id && blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_WORK
+	if(research_work)
+		if(!machine.is_operational)
+			cyberpunk_fail_city_task("Research terminal went offline")
+			return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
+		var/work_started_at = finish_at - (blackboard[BB_CP_CITY_TASK_DURATION] || (30 SECONDS))
+		var/next_theory = max(blackboard["cp_staff_next_theory_at"], work_started_at + 15 SECONDS)
+		if(world.time >= next_theory && world.time <= finish_at)
+			set_blackboard_key("cp_staff_next_theory_at", world.time + 15 SECONDS)
+			if(machine.record_ai_theory_tick(living_pawn) && blackboard[BB_CP_STAFF_POST])
+				cyberpunk_staff_activity("research", "Приступаю к работе у терминала.")
 	if(finish_at && world.time < finish_at)
-		if(target && !istype(data_terminal) && cyberpunk_has_capability(CP_AI_CAP_USE_TERMINAL))
+		if(target && !research_work && cyberpunk_has_capability(CP_AI_CAP_USE_TERMINAL))
 			if(phantom_body)
 				cyberpunk_materialize_phantom("work requires physical interaction")
 			else

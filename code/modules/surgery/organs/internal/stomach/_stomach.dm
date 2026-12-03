@@ -66,7 +66,7 @@
 	//Manage species digestion
 	if(ishuman(owner))
 		var/mob/living/carbon/human/humi = owner
-		if(!(organ_flags & ORGAN_FAILING))
+		if(!(organ_flags & ORGAN_FAILING) && (humi.uses_cyberpunk_survival_needs() || !cyberpunk_uses_city_comms()))
 			handle_hunger(humi, seconds_per_tick)
 
 	var/mob/living/carbon/body = owner

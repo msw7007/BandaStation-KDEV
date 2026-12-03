@@ -161,7 +161,7 @@
 	name = "Corporate Agent"
 	},
 /obj/effect/landmark/start{
-	name = "Police Officer"
+	name = "Спецназ"
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/business)
@@ -1768,6 +1768,7 @@
 /area/cyberpunk/debug/test_ground)
 "cU" = (
 /obj/item/clothing/suit/armor/vest/cyberpunk/anti_energy,
+/obj/item/stock_parts/power_store/cell,
 /obj/item/clothing/suit/armor/vest/cyberpunk,
 /obj/item/clothing/suit/armor/cyberpunk/wood,
 /obj/item/clothing/suit/armor/cyberpunk/starlight_response,
@@ -2272,13 +2273,13 @@
 /area/cyberpunk/city/corporate/starlight)
 "eg" = (
 /obj/effect/landmark/start{
-	name = "Starlight Logistics Specialist"
+	name = "Starlight Agent"
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/starlight)
 "eh" = (
 /obj/effect/landmark/start{
-	name = "Starlight Logistics Specialist"
+	name = "Starlight Agent"
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/starlight)
@@ -2509,13 +2510,13 @@
 	name = "Benn Agent"
 	},
 /obj/effect/landmark/start{
-	name = "Benn Ripper Specialist"
+	name = "Benn Agent"
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/benn)
 "ff" = (
 /obj/effect/landmark/start{
-	name = "Ryaznov Engineering Specialist"
+	name = "Ryaznov Agent"
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/ryaznov)
@@ -2554,13 +2555,13 @@
 /area/cyberpunk/city/public_service/clinic)
 "fn" = (
 /obj/effect/landmark/start{
-	name = "Benn Ripper Specialist"
+	name = "Benn Agent"
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/benn)
 "fo" = (
 /obj/effect/landmark/start{
-	name = "Ryaznov Engineering Specialist"
+	name = "Ryaznov Agent"
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/ryaznov)
@@ -3352,7 +3353,6 @@
 /turf/closed/wall,
 /area/cyberpunk/city/corporate/starlight)
 "hV" = (
-/obj/machinery/computer/corporate_terminal/starlight,
 /obj/structure/cable,
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/starlight)
@@ -3372,12 +3372,10 @@
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/starlight)
 "hZ" = (
-/obj/machinery/computer/corporate_data_terminal/starlight,
 /obj/structure/cable,
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/starlight)
 "ia" = (
-/obj/machinery/computer/rdconsole/starlight,
 /obj/structure/cable,
 /obj/machinery/light/directional/north,
 /turf/open/floor/iron,
@@ -3617,7 +3615,6 @@
 /turf/closed/wall,
 /area/cyberpunk/city/corporate/ryaznov)
 "iG" = (
-/obj/machinery/computer/corporate_terminal/benn,
 /obj/structure/cable,
 /turf/open/floor/iron/white,
 /area/cyberpunk/city/corporate/benn)
@@ -3637,18 +3634,15 @@
 /turf/open/floor/iron/white,
 /area/cyberpunk/city/corporate/benn)
 "iK" = (
-/obj/machinery/computer/corporate_data_terminal/benn,
 /obj/structure/cable,
 /turf/open/floor/iron/white,
 /area/cyberpunk/city/corporate/benn)
 "iL" = (
-/obj/machinery/computer/rdconsole/benn,
 /obj/structure/cable,
 /obj/machinery/light/directional/north,
 /turf/open/floor/iron/white,
 /area/cyberpunk/city/corporate/benn)
 "iM" = (
-/obj/machinery/computer/corporate_terminal/ryaznov,
 /obj/structure/cable,
 /turf/open/floor/iron/dark,
 /area/cyberpunk/city/corporate/ryaznov)
@@ -3668,12 +3662,10 @@
 /turf/open/floor/iron/dark,
 /area/cyberpunk/city/corporate/ryaznov)
 "iQ" = (
-/obj/machinery/computer/corporate_data_terminal/ryaznov,
 /obj/structure/cable,
 /turf/open/floor/iron/dark,
 /area/cyberpunk/city/corporate/ryaznov)
 "iR" = (
-/obj/machinery/computer/rdconsole/ryaznov,
 /obj/structure/cable,
 /obj/machinery/light/directional/north,
 /turf/open/floor/iron/dark,
@@ -4630,6 +4622,758 @@
 /obj/structure/cable,
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/benn)
+
+"jG" = (
+/obj/effect/landmark/cyberpunk_import_pad/starlight,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+
+"jH" = (
+/obj/effect/landmark/cyberpunk_import_pad/benn,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+
+"jI" = (
+/obj/effect/landmark/cyberpunk_import_pad/ryaznov,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+
+"jJ" = (
+/obj/effect/landmark/cyberpunk_city_point/staff{
+	role_key = "guard:benn"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+"jK" = (
+/obj/effect/landmark/cyberpunk_city_point/staff{
+	role_key = "guard:starlight"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight)
+"jL" = (
+/obj/effect/landmark/cyberpunk_city_point/staff{
+	role_key = "guard:ryaznov"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov)
+"jM" = (
+/obj/effect/landmark/cyberpunk_city_point/staff{
+	role_key = "police"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/civic/police)
+"jN" = (
+/obj/effect/landmark/cyberpunk_city_point/staff{
+	role_key = "specialist:benn"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+"jO" = (
+/obj/effect/landmark/cyberpunk_city_point/staff{
+	role_key = "specialist:starlight"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight)
+"jP" = (
+/obj/effect/landmark/cyberpunk_city_point/staff{
+	role_key = "specialist:ryaznov"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov)
+
+"jQ" = (
+/turf/open/floor/vault/rock,
+/area/cyberpunk/city/corporate/starlight)
+"jR" = (
+/turf/open/floor/vault/rock,
+/area/cyberpunk/city/corporate/starlight)
+"jS" = (
+/obj/effect/landmark/cyberpunk_city_point/staff_xenobio,
+/mob/living/basic/slime,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn)
+"jT" = (
+/obj/effect/landmark/cyberpunk_city_point/staff_genetics,
+/obj/machinery/computer/dna_console,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn)
+"jU" = (
+/turf/closed/wall,
+/area/cyberpunk/city/civic/police)
+"jV" = (
+/obj/effect/landmark/cyberpunk_city_point/custody,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/civic/police)
+"jW" = (
+/obj/machinery/door/airlock/security{
+	name = "Камера временного содержания";
+	req_access = list("city:police")
+	},
+/obj/machinery/light/floor,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/civic/police)
+"jX" = (
+/obj/effect/landmark/cyberpunk_city_point/staff_infrastructure,
+/obj/machinery/atmospherics/pipe/smart/manifold4w/cyan/visible,
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/ryaznov)
+"jY" = (
+/obj/effect/landmark/cyberpunk_city_point/police_handoff,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"jZ" = (
+/obj/effect/landmark/cyberpunk_city_point/staff_infrastructure,
+/obj/structure/cable,
+/turf/open/floor/plating,
+/area/cyberpunk/city/corporate/ryaznov)
+"ka" = (
+/obj/effect/landmark/cyberpunk_city_point/staff_mining_pad,
+/obj/effect/landmark/cyberpunk_import_pad/starlight,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+
+"kb" = (
+/obj/machinery/recharger,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+
+"kc" = (
+/obj/machinery/recharger,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight)
+
+"kd" = (
+/obj/machinery/recharger,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/civic/police)
+
+"ke" = (
+/obj/machinery/recharger,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov)
+
+"kf" = (
+/obj/machinery/door/airlock/glass{
+	name = "Benn: вход в вольер";
+	req_access = list("corp:benn:specialist")
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn)
+
+"kg" = (
+/obj/machinery/door/airlock/glass{
+	name = "Полиция: вход в приёмную";
+	req_access = list("city:police")
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/civic/police)
+
+"kh" = (
+/obj/machinery/modular_computer/preset/cargochat/cargo{
+	dir = 8
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/conference)
+"ki" = (
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/conference)
+"kj" = (
+/obj/machinery/light/floor{
+	allow_break_on_init = 0
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/conference)
+"kk" = (
+/obj/machinery/rnd/production/techfab/department/cargo,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/conference)
+"kl" = (
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/conference)
+"km" = (
+/obj/machinery/vending/wardrobe/cargo_wardrobe,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/conference)
+"ko" = (
+/obj/machinery/computer/cargo,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/conference)
+"kp" = (
+/obj/structure/cable,
+/obj/machinery/light/directional/north,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/conference)
+"kq" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Бэнь — химия и аптека"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+"kr" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Бэнь — приём и лечение"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+"ks" = (
+/obj/machinery/door/airlock/cyberpunk_corporate/guest{
+	name = "Старлайт — приём заказов"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/conference)
+"kt" = (
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lobby)
+"ku" = (
+/obj/effect/landmark/start{
+	name = "Benn Representative"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lobby)
+"kv" = (
+/obj/effect/landmark/start{
+	name = "Benn Agent"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lobby)
+"kw" = (
+/obj/effect/landmark/start{
+	name = "Benn Agent"
+	},
+/obj/effect/landmark/start{
+	name = "Benn Agent"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lobby)
+"kx" = (
+/obj/machinery/light/floor{
+	allow_break_on_init = 0
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lobby)
+"kz" = (
+/obj/machinery/door/airlock/cyberpunk_corporate/visit{
+	name = "benn: вестибюль"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lobby)
+"kA" = (
+/turf/closed/wall,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"kB" = (
+/obj/structure/cable,
+/obj/machinery/power/apc/auto_name/directional/north{
+	areastring = "/area/cyberpunk/city/business/lot_09/test_warehouse";
+	name = "АПЦ стенда · склад поставщика";
+	desc = "Открой и переключи «Главный выключатель», чтобы обесточить контрольное помещение и вернуть питание.";
+	auto_name = 0;
+	locked = 0
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"kC" = (
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"kD" = (
+/obj/structure/sign/departments/cargo{
+	name = "ТЕСТ 2 · Склад Старлайт";
+	dir = 8;
+	desc = "За дверью слева площадка 3×3, терминал и автомат. Образцы на стеллаже у северной стены. В коридоре два АПЦ с разными подписями."
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"kE" = (
+/obj/effect/landmark/start{
+	name = "Starlight Agent"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"kF" = (
+/obj/effect/landmark/start{
+	name = "Starlight Agent"
+	},
+/obj/effect/landmark/start{
+	name = "Starlight Representative"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"kH" = (
+/obj/machinery/light/floor{
+	allow_break_on_init = 0
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"kI" = (
+/obj/machinery/door/airlock/cyberpunk_corporate/visit{
+	name = "starlight: вестибюль"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"kJ" = (
+/obj/machinery/recharger,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lobby)
+"kK" = (
+/obj/machinery/recharger,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"kL" = (
+/obj/structure/cable,
+/obj/machinery/power/apc/auto_name/directional/north,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lobby)
+"kM" = (
+/obj/machinery/light/floor,
+/obj/structure/cable/multilayer/multiz,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lobby)
+"kN" = (
+/obj/structure/stairs/cyberpunk_auto/north,
+/turf/open/floor/iron/stairs,
+/area/cyberpunk/city/corporate/benn/lobby)
+"kO" = (
+/obj/effect/landmark/cyberpunk_city_point/staff{
+	role_key = "guard:benn"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lobby)
+"kP" = (
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lobby)
+"kQ" = (
+/turf/closed/wall,
+/area/cyberpunk/city/corporate/benn/lobby)
+"kR" = (
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/obj/machinery/power/apc/auto_name/directional/north{
+	name = "АПЦ крыла Старлайт";
+	desc = "Питает основную зону крыла. Тестовый склад обслуживает соседний АПЦ с отдельной подписью.";
+	auto_name = 0
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"kS" = (
+/obj/structure/cable/multilayer/multiz,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"kT" = (
+/obj/structure/stairs/cyberpunk_auto/north,
+/turf/open/floor/iron/stairs,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"kU" = (
+/obj/effect/landmark/cyberpunk_city_point/staff{
+	role_key = "guard:starlight"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"kV" = (
+/obj/effect/landmark/cyberpunk_city_point/staff_clinic,
+/obj/machinery/stasis,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"kW" = (
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"kX" = (
+/obj/structure/cable,
+/obj/machinery/power/smes/super/full,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lobby)
+"kY" = (
+/obj/structure/cable,
+/obj/machinery/power/terminal{
+	dir = 1
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lobby)
+"kZ" = (
+/obj/machinery/sleeper/bioscanner{
+	name = "СБС — биосканер Бэнь"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lobby)
+"la" = (
+/obj/structure/cable,
+/obj/machinery/power/smes/super/full,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"lb" = (
+/obj/structure/cable,
+/obj/machinery/power/terminal{
+	dir = 1
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"lc" = (
+/obj/machinery/door/airlock/cyberpunk_corporate/visit{
+	name = "Старлайт — вход и грузовой проход"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/lobby)
+"ld" = (
+/obj/structure/cable,
+/obj/machinery/power/smes/super/full,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"le" = (
+/obj/structure/cable,
+/obj/machinery/power/terminal{
+	dir = 1
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"lf" = (
+/obj/effect/landmark/cyberpunk_city_point/staff_infrastructure,
+/obj/structure/cable,
+/turf/open/floor/plating,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"lg" = (
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"lh" = (
+/obj/effect/landmark/start{
+	name = "Ryaznov Agent"
+	},
+/obj/effect/landmark/start{
+	name = "Ryaznov Representative"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"li" = (
+/obj/effect/landmark/start{
+	name = "Ryaznov Agent"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"lj" = (
+/obj/machinery/light/floor{
+	allow_break_on_init = 0
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"lk" = (
+/obj/machinery/door/airlock/cyberpunk_corporate/visit{
+	name = "ryaznov: вестибюль"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"ll" = (
+/obj/structure/cable,
+/obj/machinery/power/apc/auto_name/directional/north,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"lm" = (
+/obj/machinery/light/floor,
+/obj/structure/cable/multilayer/multiz,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"ln" = (
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"lo" = (
+/obj/structure/stairs/cyberpunk_auto/north,
+/turf/open/floor/iron/stairs,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"lp" = (
+/obj/effect/landmark/cyberpunk_city_point/staff{
+	role_key = "guard:ryaznov"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"lq" = (
+/obj/machinery/recharger,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"lr" = (
+/turf/closed/wall,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"ls" = (
+/obj/machinery/door/airlock/cyberpunk_corporate/guest{
+	name = "Рязнов — энергетика и ремонт"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov/conference)
+"lt" = (
+/obj/machinery/atmospherics/components/unary/passive_vent{
+	dir = 4;
+	name = "killroom vent"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/ryaznov/conference)
+"lu" = (
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/ryaznov/conference)
+"lv" = (
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/ryaznov/conference)
+"lw" = (
+/obj/machinery/light/floor{
+	allow_break_on_init = 0
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/ryaznov/conference)
+"ly" = (
+/obj/structure/tank_dispenser,
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/ryaznov/conference)
+"lz" = (
+/obj/machinery/atmospherics/components/unary/thermomachine/freezer/on{
+	dir = 8;
+	initialize_directions = 4;
+	name = "euthanization chamber freezer";
+	on = 0
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/ryaznov/conference)
+"lA" = (
+/obj/machinery/recharger,
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/ryaznov/conference)
+"lB" = (
+/obj/effect/landmark/cyberpunk_city_point/staff_infrastructure,
+/obj/machinery/atmospherics/pipe/smart/manifold4w/cyan/visible,
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/ryaznov/conference)
+"lD" = (
+/obj/item/crowbar/ryaznov_prybar,
+/obj/item/multitool/ryaznov_gridkey,
+/obj/item/wrench/ryaznov_torque,
+/obj/item/weldingtool/ryaznov_rivet,
+/obj/item/cyberpunk_machine_module/vendor_security_cage,
+/obj/item/cyberpunk_machine_module/vending_cyberspace_relay,
+/obj/item/cyberpunk_machine_module/vending_contract_terminal,
+/obj/item/cyberpunk_machine_module/turret_targeting_limiter,
+/obj/item/cyberpunk_machine_module/service_bus,
+/obj/item/cyberpunk_machine_module/security_response_core,
+/obj/item/cyberpunk_machine_module/salvage_router,
+/obj/item/cyberpunk_machine_module/reinforced_frame,
+/obj/item/cyberpunk_machine_module/production_overclocker,
+/obj/item/cyberpunk_machine_module/power_governor,
+/obj/item/cyberpunk_machine_module/network_filter,
+/obj/item/cyberpunk_machine_module/medical_sterile_bus,
+/obj/item/cyberpunk_machine_module/material_optimizer,
+/obj/item/cyberpunk_machine_module/generator_fuel_controller,
+/obj/item/cyberpunk_machine_module/emergency_battery,
+/obj/item/cyberpunk_machine_module/door_servo_matrix,
+/obj/item/cyberpunk_machine_module/corporate_vending_bus,
+/obj/item/cyberpunk_machine_module/chem_yield_regulator,
+/obj/item/cyberpunk_machine_module/chem_reaction_accelerator,
+/obj/item/cyberpunk_machine_module/charger_regulator,
+/obj/item/cyberpunk_machine_module/camera_signal_booster,
+/obj/item/cyberpunk_machine_module/business_vending_bus,
+/obj/item/cyberpunk_machine_module/arc_suppressor,
+/obj/item/cyberpunk_machine_module/apc_efficiency_core,
+/obj/structure/closet/crate{
+	name = "Инженерия — модули и фирменный инструмент"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/ryaznov/conference)
+"lE" = (
+/obj/machinery/autolathe,
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/ryaznov/conference)
+"lF" = (
+/obj/structure/closet/secure_closet/engineering_welding{
+	locked = 0
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/ryaznov/conference)
+"lG" = (
+/obj/structure/closet/secure_closet/engineering_electrical{
+	locked = 0
+	},
+/obj/structure/cable,
+/obj/machinery/light/directional/north,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/ryaznov/conference)
+"lH" = (
+/obj/machinery/shower/directional/east,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/conference)
+"lI" = (
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/conference)
+"lJ" = (
+/obj/machinery/light/floor{
+	allow_break_on_init = 0
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/conference)
+"lK" = (
+/obj/machinery/vending/subtype_vendor,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/conference)
+"lL" = (
+/obj/structure/table/optable,
+/obj/effect/spawner/surgery_tray/full,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/conference)
+"lM" = (
+/obj/item/organ/cyberimp/brain/neural_interface,
+/obj/item/organ/cyberimp/brain/operating_system/sandevistan/t3,
+/obj/item/organ/cyberimp/brain/operating_system/sandevistan/t2,
+/obj/item/organ/cyberimp/brain/operating_system/sandevistan,
+/obj/item/organ/cyberimp/brain/operating_system/eagle/t3,
+/obj/item/organ/cyberimp/brain/operating_system/eagle/t2,
+/obj/item/organ/cyberimp/brain/operating_system/eagle,
+/obj/item/organ/cyberimp/brain/operating_system/cyberdeck,
+/obj/item/organ/cyberimp/brain/operating_system/berserk/t3,
+/obj/item/organ/cyberimp/brain/operating_system/berserk/t2,
+/obj/item/organ/cyberimp/brain/operating_system/berserk,
+/obj/structure/closet/crate{
+	name = "Имплантация — нейроинтерфейсы и операционные системы"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/conference)
+"lN" = (
+/obj/machinery/computer/operating{
+	dir = 1
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/conference)
+"lO" = (
+/obj/effect/landmark/cyberpunk_city_point/staff_clinic,
+/obj/machinery/stasis,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/conference)
+"lP" = (
+/mob/living/carbon/human,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/conference)
+"lQ" = (
+/obj/structure/cable,
+/obj/machinery/light/directional/north,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/conference)
+"lR" = (
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/conference)
+"lS" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Бэнь — генетика"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+"lT" = (
+/obj/machinery/door/airlock/cyberpunk_corporate/guest{
+	name = "Бэнь — операционная"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/conference)
+"lU" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Рязнов — сборка мехов"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov)
+"lV" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Рязнов — робототехника"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov)
+"lW" = (
+/obj/effect/landmark/cyberpunk_city_point/staff_robotics,
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/ryaznov)
+"lX" = (
+/obj/effect/landmark/cyberpunk_city_point/staff_clinic,
+/obj/machinery/stasis,
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/ryaznov)
+"lY" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Бэнь — ксенобиология"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+"lZ" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Рязнов — электроника и сеть"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov)
+"ma" = (
+/turf/open/floor/vault/rock,
+/area/cyberpunk/city/corporate/starlight)
+
+"mb" = (
+/obj/machinery/telecomms/allinone/cyberpunk_city,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
 
 (1,1,1) = {"
 aa
@@ -6595,10 +7339,10 @@ lC
 ex
 vL
 dM
-eb
-dS
-dS
-dR
+kh
+ki
+ki
+kj
 dM
 dE
 dG
@@ -6637,10 +7381,10 @@ lC
 lC
 ey
 dM
-ec
-dS
-dU
-dS
+kk
+ki
+kl
+ki
 ZM
 dE
 dK
@@ -6679,10 +7423,10 @@ lC
 lC
 lC
 dM
-ed
-dS
-dS
-dS
+km
+ki
+ki
+ki
 ZM
 dE
 dG
@@ -6696,7 +7440,7 @@ dG
 dI
 dG
 dE
-dE
+jH
 ZK
 fW
 fB
@@ -6721,10 +7465,10 @@ Xr
 lC
 lC
 dM
-ee
-dS
-dS
-dS
+ko
+ki
+ki
+ki
 ZM
 dE
 dG
@@ -6763,12 +7507,12 @@ HP
 nt
 lC
 dM
-dS
-dS
-dS
-dS
+ki
+ki
+ki
+ki
 dM
-dE
+ka
 dG
 dH
 dG
@@ -6805,10 +7549,10 @@ lC
 lC
 JB
 dM
-ef
-dS
-dU
-dS
+kp
+ki
+kl
+ki
 dM
 dE
 dK
@@ -6827,13 +7571,13 @@ eE
 eE
 eE
 fQ
-fL
+kq
 eE
 eE
 eE
 eE
 fd
-eX
+kr
 eE
 eE
 eE
@@ -6849,7 +7593,7 @@ dM
 dM
 dM
 dZ
-dV
+ks
 dM
 dM
 dE
@@ -6866,34 +7610,34 @@ dG
 dE
 dE
 eE
-eL
-eL
-eL
-eL
-eL
-eL
-fv
-fn
-fe
-eL
-eT
-eL
-eF
+kt
+kt
+kt
+kt
+kt
+kt
+ku
+kv
+kw
+kt
+kx
+kt
+kz
 dW
 dE
 dE
-dM
-WQ
-dS
-dS
-Oj
-dS
-eh
-eg
-ea
-dR
-dS
-dN
+kA
+kB
+kC
+kC
+kD
+kC
+kE
+kE
+kF
+kH
+kC
+kI
 dE
 dG
 dG
@@ -6908,34 +7652,34 @@ dG
 dE
 dE
 eE
-eL
-eL
-eL
-eL
-eL
-eL
-eL
-eL
-eL
-eL
-eL
-eL
-eF
+kt
+kt
+kt
+kt
+kJ
+kt
+kt
+kt
+kt
+kt
+kt
+kt
+kz
 dE
 dE
 dE
-dM
-dS
-dS
-dS
-dS
-dS
-dS
-dS
-dS
-dS
-dS
-dN
+kA
+kC
+kC
+kC
+kC
+kC
+kC
+kK
+kC
+kC
+kC
+kI
 dE
 dG
 dH
@@ -6950,34 +7694,34 @@ dG
 dL
 dE
 eE
-fZ
-fR
-eL
-fM
-fI
-eY
-eL
-eL
-eL
-eY
-eL
-eL
-eE
+kL
+kM
+kt
+kN
+kO
+kP
+kt
+kt
+kt
+kP
+kt
+kt
+kQ
 dL
 dE
 dE
-dM
-oF
-et
-dS
-dS
-en
-ei
-dS
-dS
-dU
-dS
-dM
+kA
+kR
+kS
+kC
+kC
+kT
+kU
+kC
+kV
+kW
+kC
+kA
 dE
 dK
 dG
@@ -6992,34 +7736,34 @@ dG
 dE
 dE
 eE
-ga
-fS
-eL
-fM
-fI
-eL
-eL
-eL
-ZY
-eL
-eL
-eL
-eE
+kX
+kY
+kt
+kN
+kO
+kt
+kt
+kt
+kZ
+kt
+kt
+kt
+kQ
 dE
 dE
 dE
-dM
-eB
-eu
-dS
-dS
-en
-ei
-dS
-dS
-dS
-dS
-dM
+kA
+la
+lb
+kC
+kC
+kT
+kU
+kC
+kC
+kC
+kC
+kA
 dE
 dG
 dI
@@ -7053,8 +7797,8 @@ dE
 dM
 dM
 dM
-eq
-eq
+lc
+lc
 dM
 dM
 dM
@@ -7116,7 +7860,7 @@ dH
 dH
 dH
 dL
-dE
+mb
 dE
 dE
 dL
@@ -7244,19 +7988,19 @@ dG
 dE
 dE
 ZL
-gb
-fT
-eM
-eM
-eM
-eM
-fw
-fo
-ff
-eM
-eU
-eM
-eH
+ld
+le
+lf
+lg
+lg
+lg
+lh
+li
+li
+lg
+lj
+lg
+lk
 dW
 dE
 dE
@@ -7286,19 +8030,19 @@ dG
 dL
 dE
 ZL
-gc
-fU
-eM
-eM
-eM
-eZ
-eM
-eM
-eM
-eZ
-eM
-eM
-eH
+ll
+lm
+lg
+lg
+lg
+ln
+lg
+lg
+lg
+ln
+lg
+lg
+lk
 dL
 dE
 dE
@@ -7328,19 +8072,19 @@ dG
 dE
 dE
 ZL
-eM
-eM
-eM
-fN
-fJ
-eM
-eM
-eM
-eM
-eM
-eM
-eM
-eG
+lg
+lg
+lg
+lo
+lp
+lq
+lg
+lg
+lg
+lg
+lg
+lg
+lr
 dE
 dE
 dE
@@ -7370,19 +8114,19 @@ dG
 dE
 dE
 eG
-eM
-eM
-eM
-fN
-fJ
-eM
-eM
-eM
-eM
-eM
-eM
-eM
-eG
+lg
+lg
+lg
+lo
+lp
+lg
+lg
+lg
+lg
+lg
+lg
+lg
+lr
 dE
 dE
 dE
@@ -7421,7 +8165,7 @@ eG
 eG
 eG
 fg
-fa
+ls
 eG
 eG
 eG
@@ -7456,16 +8200,16 @@ dE
 eG
 gd
 fF
+jM
 fE
-fE
-fE
+jM
 fD
 eG
-fp
-eQ
-fb
-eV
-eN
+lt
+lu
+lv
+lw
+ly
 eG
 dL
 dE
@@ -7499,15 +8243,15 @@ eG
 ge
 fE
 fE
-fE
+jM
 fE
 fE
 eG
-fq
-eQ
-eQ
-eQ
-eO
+lz
+lu
+lu
+lu
+lA
 eG
 dE
 dE
@@ -7539,17 +8283,17 @@ dE
 dE
 eG
 gf
-fE
+jM
 fE
 Pv
 fE
-fE
+jM
 eG
-fr
-eQ
-eQ
-eQ
-eP
+lB
+lu
+lu
+lu
+lD
 eG
 dE
 dE
@@ -7578,20 +8322,20 @@ dG
 dJ
 dG
 dE
-dE
-eG
+jY
+kg
 gg
+kd
+jM
 fE
 fE
-fE
-fE
-fE
+Gx
 eG
-fs
-eQ
-eQ
-eQ
-eQ
+lE
+lu
+lu
+lu
+lu
 eG
 dE
 dE
@@ -7620,20 +8364,20 @@ dG
 dG
 dG
 dL
-dE
+jI
 eG
 fE
 fF
 fE
-fE
-fE
-fF
+jM
+jU
+jW
 eG
-ft
-eQ
-fb
-eQ
-eQ
+lF
+lu
+lv
+lu
+lu
 eG
 dL
 dE
@@ -7665,17 +8409,17 @@ dE
 dE
 eG
 gh
+jM
 fE
+jU
 fE
-Gx
-fE
-fE
+jV
 eG
-fu
-eQ
-eQ
-eQ
-eQ
+lG
+lu
+lu
+lu
+lu
 eG
 dE
 dE
@@ -8260,11 +9004,11 @@ fB
 fB
 fG
 eE
-hi
-fB
-fB
-fB
-fG
+lH
+lI
+lI
+lI
+lJ
 eE
 gi
 gi
@@ -8295,18 +9039,18 @@ gi
 gi
 gi
 eE
-hG
+jT
 fC
 fB
 fB
 fB
 fC
 eE
-hj
-fB
-gY
-fB
-fB
+lK
+lI
+lL
+lI
+lI
 eE
 gi
 gi
@@ -8344,11 +9088,11 @@ fB
 fB
 fB
 eE
-hk
-fB
-gZ
-fB
-fB
+lM
+lI
+lN
+lI
+lI
 eE
 gi
 gi
@@ -8386,11 +9130,11 @@ fB
 fB
 fB
 eE
-fB
-fB
-ha
-fB
-fB
+lI
+lO
+lP
+lI
+lI
 eE
 gi
 gi
@@ -8428,11 +9172,11 @@ fB
 fB
 Gg
 eE
-fB
-fB
-fB
-fB
-fB
+lI
+lI
+lI
+lI
+lI
 eE
 gi
 gi
@@ -8470,11 +9214,11 @@ fB
 Al
 fC
 eE
-hl
-fB
-fC
-fB
-fB
+lQ
+lI
+lR
+lI
+lI
 eE
 gi
 gi
@@ -8508,13 +9252,13 @@ eE
 eE
 eE
 hC
-hy
+lS
 eE
 eE
 eE
 eE
 hg
-hb
+lT
 eE
 eE
 eE
@@ -8734,8 +9478,8 @@ gi
 dM
 dM
 dM
-eq
-eq
+lc
+lc
 dM
 dM
 dM
@@ -9097,12 +9841,12 @@ eG
 eG
 eG
 hB
-hx
+lU
 eG
 eG
 eG
 hh
-hd
+lV
 eG
 eG
 eG
@@ -9143,7 +9887,7 @@ eQ
 hu
 eG
 hm
-eQ
+lW
 fb
 eQ
 eV
@@ -9269,7 +10013,7 @@ eQ
 eQ
 eG
 hp
-eQ
+lX
 hf
 eQ
 eQ
@@ -9941,7 +10685,7 @@ fB
 fB
 fG
 eE
-iG
+fB
 fB
 fB
 fG
@@ -9957,7 +10701,7 @@ id
 id
 ib
 dM
-hV
+dS
 dS
 dR
 hN
@@ -10103,13 +10847,13 @@ gi
 gi
 eE
 fB
-jb
-iY
+jS
+kf
 fB
 fB
 fB
 eE
-iK
+fB
 lx
 fB
 fB
@@ -10125,7 +10869,7 @@ id
 id
 id
 dM
-hZ
+dS
 WW
 dS
 jw
@@ -10151,7 +10895,7 @@ fB
 fB
 fC
 eE
-iL
+hl
 fB
 fC
 fB
@@ -10167,7 +10911,7 @@ id
 id
 ic
 dM
-ia
+ef
 dS
 dU
 dS
@@ -10189,7 +10933,7 @@ eE
 eE
 eE
 iZ
-iW
+lY
 eE
 eE
 eE
@@ -10319,7 +11063,7 @@ eL
 eL
 eY
 eL
-fI
+jN
 hz
 eY
 eL
@@ -10334,7 +11078,7 @@ et
 dS
 dS
 dU
-ei
+jO
 gH
 dS
 dU
@@ -10361,7 +11105,7 @@ eL
 eL
 eL
 eL
-fI
+jN
 hz
 eL
 eL
@@ -10376,7 +11120,7 @@ eu
 dS
 dS
 dS
-ei
+jO
 gH
 dS
 dS
@@ -10697,7 +11441,7 @@ eM
 eM
 eM
 eM
-fJ
+jP
 hA
 eM
 eM
@@ -10739,7 +11483,7 @@ eM
 eM
 eM
 eM
-fJ
+jP
 hA
 eM
 eM
@@ -10778,7 +11522,7 @@ eG
 eG
 eG
 iX
-iV
+lZ
 eG
 eG
 eG
@@ -10823,7 +11567,7 @@ eQ
 eV
 iS
 eG
-iM
+eQ
 eQ
 fb
 eV
@@ -10991,7 +11735,7 @@ eQ
 eQ
 fb
 eG
-iQ
+eQ
 MI
 fb
 eQ
@@ -11033,7 +11777,7 @@ eQ
 eQ
 eQ
 eG
-iR
+hq
 eQ
 eQ
 eQ
@@ -11217,9 +11961,9 @@ gi
 gi
 gi
 gi
-gi
-gi
-gi
+ma
+ma
+ma
 gi
 gi
 gi
@@ -11259,9 +12003,9 @@ gi
 gi
 gi
 gi
-gi
-gi
-gi
+ma
+ma
+ma
 gi
 gi
 gi
@@ -11301,9 +12045,9 @@ gi
 gi
 gi
 gi
-gi
-gi
-gi
+ma
+ma
+ma
 gi
 gi
 gi

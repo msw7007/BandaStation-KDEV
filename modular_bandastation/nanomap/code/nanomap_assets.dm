@@ -19,3 +19,17 @@
 		"Wawastation_nanomap_z1.png" = 'icons/_nanomaps/Wawastation_nanomap_z1.png',
 		"Wawastation_nanomap_z2.png" = 'icons/_nanomaps/Wawastation_nanomap_z2.png',
 	)
+
+/datum/asset/simple/cyberpunk_dispatch_maps
+	assets = list(
+		"Cyberpunk Test_dispatch_z1.png" = 'icons/_nanomaps/Cyberpunk Test_dispatch_z1.png',
+		"Cyberpunk Test_dispatch_z2.png" = 'icons/_nanomaps/Cyberpunk Test_dispatch_z2.png',
+		"Cyberpunk Test_dispatch_z3.png" = 'icons/_nanomaps/Cyberpunk Test_dispatch_z3.png',
+		"Cyberpunk Test_dispatch_z4.png" = 'icons/_nanomaps/Cyberpunk Test_dispatch_z4.png',
+		"Bright City_dispatch_z1.png" = 'icons/_nanomaps/Bright City_dispatch_z1.png',
+		"Bright City_dispatch_z2.png" = 'icons/_nanomaps/Bright City_dispatch_z2.png',
+		"Bright City_dispatch_z3.png" = 'icons/_nanomaps/Bright City_dispatch_z3.png',
+		"Bright City_dispatch_z4.png" = 'icons/_nanomaps/Bright City_dispatch_z4.png',
+		"Bright City_dispatch_z5.png" = 'icons/_nanomaps/Bright City_dispatch_z5.png',
+		"Bright City_dispatch_z6.png" = 'icons/_nanomaps/Bright City_dispatch_z6.png',
+	)

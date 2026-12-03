@@ -181,6 +181,7 @@
 /datum/mind
 	var/citylink_key
 	var/list/citylink_contacts
+	var/datum/weakref/citylink_active_search
 	var/datum/weakref/citylink_peer
 	var/citylink_pending_until
 	var/citylink_incoming = FALSE
@@ -240,8 +241,9 @@
 	return !QDELETED(src) && owner?.get_citylink_interface() == src
 
 /obj/item/organ/cyberimp/brain/neural_interface/proc/make_citylink_visual()
-	var/obj/effect/overlay/projection = make_link_visual_generic(citylink_modlink, PROC_REF(on_citylink_overlay_change))
+	var/obj/effect/overlay/citylink_projection/projection = make_link_visual_generic(citylink_modlink, PROC_REF(on_citylink_overlay_change), /obj/effect/overlay/citylink_projection, list())
 	projection.name = "Голограмма Ситилинка ([owner.real_name])"
+	projection.sender_ref = WEAKREF(owner)
 	return projection
 
 /obj/item/organ/cyberimp/brain/neural_interface/proc/receive_citylink_visual(atom/movable/projection)
@@ -272,7 +274,17 @@
 	var/obj/effect/overlay/projection = citylink_modlink?.visual
 	if(speaker != owner || radio_freq || QDELETED(active_call) || QDELETED(projection) || !active_call.can_continue_call())
 		return
-	projection.say(raw_message, spans = spans, sanitize = FALSE, language = message_language, message_range = 3, message_mods = message_mods)
+	projection.say(raw_message, spans = spans?.Copy() || list(), sanitize = FALSE, language = message_language, message_range = 3, message_mods = message_mods?.Copy() || list())
+
+/obj/effect/overlay/citylink_projection
+	var/datum/weakref/sender_ref
+
+/obj/effect/overlay/citylink_projection/proc/get_search_direction(mob/living/listener)
+	var/datum/cyberpunk_citylink_location/search = listener.mind?.citylink_active_search?.resolve()
+	var/mob/living/carbon/sender = sender_ref?.resolve()
+	if(sender && search?.viewer?.resolve() == listener && search.contact?.resolve() == sender)
+		return listener.get_speech_direction_marker(sender)
+	return ""
 
 /datum/action/item_action/organ_action/citylink
 	name = "Ситилинк"
@@ -432,18 +444,20 @@
 			return TRUE
 
 /obj/item/organ/cyberimp/brain/neural_interface/proc/return_to_citylink_map(mob/living/carbon/subscriber, mob/living/carbon/contact, turf/position)
-	var/datum/cyberpunk_citylink_location/marker = new(subscriber, contact.real_name, position)
+	var/datum/cyberpunk_citylink_location/marker = new(subscriber, contact, position)
 	marker.ui_interact(subscriber)
 
 /datum/cyberpunk_citylink_location
 	var/datum/weakref/viewer
+	var/datum/weakref/contact
 	var/person_name
 	var/list/position
 	var/map_image
 
-/datum/cyberpunk_citylink_location/New(mob/living/carbon/subscriber, person, turf/target)
+/datum/cyberpunk_citylink_location/New(mob/living/carbon/subscriber, mob/living/carbon/person, turf/target)
 	viewer = WEAKREF(subscriber)
-	person_name = person
+	contact = WEAKREF(person)
+	person_name = person.real_name
 	position = cyberpunk_overmap_location(target)
 	if(is_station_level(target.z))
 		var/datum/minimap/city_map = get_minimap_for_z(target.z)
@@ -461,7 +475,11 @@
 	if(viewer?.resolve() != user)
 		return
 	ui = new(user, src, "CyberpunkCitylinkLocation", "Ситилинк — положение")
-	ui.open()
+	if(!ui.open())
+		qdel(ui)
+		qdel(src)
+		return
+	user.mind.citylink_active_search = WEAKREF(src)
 	ui.set_autoupdate(FALSE)
 
 /datum/cyberpunk_citylink_location/ui_data(mob/user)
@@ -470,4 +488,6 @@
 	return list()
 
 /datum/cyberpunk_citylink_location/ui_close(mob/user)
+	if(user.mind?.citylink_active_search?.resolve() == src)
+		user.mind.citylink_active_search = null
 	qdel(src)

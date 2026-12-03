@@ -408,6 +408,8 @@
 	if(air_contents.return_pressure() > TANK_FRAGMENT_PRESSURE)
 		explosion_info += TANK_MERGE_OVERPRESSURE
 
+/obj/item/tank/var/list/cyb_witnessed_radio_activation
+
 /obj/item/tank/proc/explosion_information()
 	return list(TANK_RESULTS_REACTION = reaction_info, TANK_RESULTS_MISC = explosion_info)
 

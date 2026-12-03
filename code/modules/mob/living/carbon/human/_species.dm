@@ -1023,6 +1023,10 @@ GLOBAL_LIST_EMPTY(features_by_species)
 		log_combat(user, target, "punched")
 	if(damage_done > 0 && !kicking && !biting)
 		user.apply_cyberpunk_precise_unarmed_pain(target, affecting, damage_done)
+	if(damage_done > 0)
+		if(damage_done > 0 && attack_type != STAMINA)
+			target.cyb_staff_injured_by(user)
+		cyberpunk_city_witness_event("нападение", target, user, target)
 	if(kicking && (damage_done > 0 || is_cyberpunk_kick))
 		if(damage_done > 0)
 			user.try_cyberpunk_fast_unarmed_prepare_free_hand_attack()
@@ -1206,13 +1210,12 @@ GLOBAL_LIST_EMPTY(features_by_species)
 
 	humi.adjust_coretemperature(skin_core_change)
 
-	// get the enviroment details of where the mob is standing
-	var/datum/gas_mixture/environment = lightweight_atmos_scan_gasmix(humi)
-	if(!environment) // if there is no environment (nullspace) drop out here.
+	var/turf/environment_turf = get_turf(humi)
+	if(!environment_turf)
 		return
 
-	// Get the temperature of the environment for area
-	var/area_temp = humi.get_temperature(environment)
+	// Skin exchange only needs the temperature. The regular Life scan still handles gases and pressure.
+	var/area_temp = humi.get_temperature(temperature_override = get_lightweight_atmos_temperature(environment_turf))
 
 	// Get the insulation value based on the area's temp
 	var/thermal_protection = humi.get_insulation_protection(area_temp)

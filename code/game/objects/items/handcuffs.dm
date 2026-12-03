@@ -100,6 +100,8 @@
 		victim.balloon_alert(user, "can't be handcuffed!")
 		return
 
+	cyberpunk_city_witness_event("связывание", victim, user, victim, severity = 3)
+
 	victim.visible_message(
 		span_danger("[user] is trying to put [src] on [victim]!"),
 		span_userdanger("[user] is trying to put [src] on you!"),

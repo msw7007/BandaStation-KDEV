@@ -106,18 +106,18 @@
 
 	//We are now going to move
 	var/add_delay = mob.cached_multiplicative_slowdown
+	var/step_time = world.time
+	// Preserve fractional movement speed by counting from the previous deadline when possible.
+	var/delay_origin = old_move_delay + world.tick_lag > step_time ? old_move_delay : step_time
 	var/glide_delay = add_delay
 	if(NSCOMPONENT(direct) && EWCOMPONENT(direct))
 		glide_delay = FLOOR(glide_delay * sqrt(2), world.tick_lag)
-	mob.set_glide_size(DELAY_TO_GLIDE_SIZE(glide_delay)) // set it now in case of pulled objects
-	//If the move was recent, count using old_move_delay
-	//We want fractional behavior and all
-	if(old_move_delay + world.tick_lag > world.time)
-		//Yes this makes smooth movement stutter if add_delay is too fractional
-		//Yes this is better then the alternative
-		move_delay = old_move_delay
-	else
-		move_delay = world.time
+	var/sync_step_glide = cyberpunk_uses_city_comms()
+	if(sync_step_glide)
+		// Movement input runs on whole ticks, even when the next deadline is fractional.
+		glide_delay = CEILING((delay_origin + glide_delay) - step_time, world.tick_lag)
+	mob.set_glide_size(DELAY_TO_GLIDE_SIZE(glide_delay)) // Set it before moving any pulled objects.
+	move_delay = delay_origin
 
 	//Basically an optional override for our glide size
 	//Sometimes you want to look like you're moving with a delay you don't actually have yet
@@ -129,13 +129,10 @@
 	if((direct & (direct - 1)) && mob.loc == new_loc) //moved diagonally successfully
 		add_delay = FLOOR(add_delay * sqrt(2), world.tick_lag)
 
-	var/after_glide = 0
-	if(visual_delay)
-		after_glide = visual_delay
-	else
-		after_glide = DELAY_TO_GLIDE_SIZE(add_delay)
-
-	mob.set_glide_size(after_glide)
+	var/step_glide_delay = sync_step_glide ? CEILING((delay_origin + add_delay) - step_time, world.tick_lag) : add_delay
+	var/after_glide = visual_delay ? visual_delay : DELAY_TO_GLIDE_SIZE(step_glide_delay)
+	if(!sync_step_glide || mob.glide_size != after_glide)
+		mob.set_glide_size(after_glide)
 
 	move_delay += add_delay
 	if(.) // If mob is null here, we deserve the runtime

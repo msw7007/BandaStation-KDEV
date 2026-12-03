@@ -95,6 +95,7 @@ Behavior that's still missing from this component that original food items had t
 
 	if(isitem(parent))
 		RegisterSignal(parent, COMSIG_ITEM_ATTACK, PROC_REF(UseFromHand))
+		RegisterSignals(parent, list(COMSIG_ITEM_INTERACTING_WITH_ATOM, COMSIG_ITEM_INTERACTING_WITH_ATOM_SECONDARY), PROC_REF(consume_from_hand))
 		RegisterSignal(parent, COMSIG_ITEM_USED_AS_INGREDIENT, PROC_REF(used_to_customize))
 
 	else if(isturf(parent) || isstructure(parent))
@@ -112,6 +113,8 @@ Behavior that's still missing from this component that original food items had t
 		COMSIG_ATOM_ENTERED,
 		COMSIG_FOOD_INGREDIENT_ADDED,
 		COMSIG_ITEM_ATTACK,
+		COMSIG_ITEM_INTERACTING_WITH_ATOM,
+		COMSIG_ITEM_INTERACTING_WITH_ATOM_SECONDARY,
 		COMSIG_ITEM_USED_AS_INGREDIENT,
 		COMSIG_OOZE_EAT_ATOM,
 		COMSIG_ATOM_EXAMINE,
@@ -308,6 +311,12 @@ Behavior that's still missing from this component that original food items had t
 
 	return TryToEat(M, user)
 
+/datum/component/edible/proc/consume_from_hand(obj/item/source, mob/living/user, atom/target)
+	SIGNAL_HANDLER
+	if(user.combat_mode || !isliving(target))
+		return NONE
+	return TryToEat(target, user) ? ITEM_INTERACT_SUCCESS : NONE
+
 /datum/component/edible/proc/TryToEatIt(datum/source, mob/user)
 	SIGNAL_HANDLER
 
@@ -396,7 +405,10 @@ Behavior that's still missing from this component that original food items had t
 		else
 			time_to_eat *= (fullness / NUTRITION_LEVEL_FAT) * EAT_TIME_VORACIOUS_FULL_MULT // takes longer to eat the more well fed you are
 	if(eater == feeder)//If you're eating it yourself.
-		if(eat_time > 0 && !do_after(feeder, time_to_eat, eater, timed_action_flags = food_flags & FOOD_FINGER_FOOD ? IGNORE_USER_LOC_CHANGE | IGNORE_TARGET_LOC_CHANGE : NONE)) //Gotta pass the minimal eat time
+		var/eating_flags = DO_AFTER_DEFER_STAMINA_COST
+		if(food_flags & FOOD_FINGER_FOOD)
+			eating_flags |= IGNORE_USER_LOC_CHANGE | IGNORE_TARGET_LOC_CHANGE
+		if(eat_time > 0 && !do_after(feeder, time_to_eat, eater, timed_action_flags = eating_flags))
 			return
 		if(IsFoodGone(owner, feeder))
 			return
@@ -462,7 +474,7 @@ Behavior that's still missing from this component that original food items had t
 			if(eater.is_blind())
 				to_chat(eater, span_userdanger("Вы слишком сыты, чтобы съесть то, что вам предлагают!"))
 			return
-		if(!do_after(feeder, delay = time_to_eat, target = eater)) //Wait 3-ish seconds before you can feed
+		if(!do_after(feeder, delay = time_to_eat, target = eater, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST))
 			return
 		if(IsFoodGone(owner, feeder))
 			return

@@ -786,7 +786,7 @@
 
 /obj/item/organ/cyberimp/brain/surgical_processor/on_mob_insert(mob/living/carbon/organ_owner, special, movement_flags)
 	. = ..()
-	organ_owner.add_surgery_speed_mod(REF(src), surgery_speed_multiplier * get_corporate_synergy_multiplier(), INFINITY)
+	organ_owner.add_surgery_speed_mod(REF(src), surgery_speed_multiplier * get_corporate_synergy_multiplier(), null)
 
 /obj/item/organ/cyberimp/brain/surgical_processor/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
 	. = ..()

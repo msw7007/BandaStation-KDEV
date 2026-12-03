@@ -141,7 +141,7 @@
 	effectiveness_values = list(20, 30, 40)
 	effectiveness_by_key = list(
 		"value_1" = list(20, 30, 40),
-		"value_2" = list(50, 75, 100),
+		"value_2" = list(25, 50, 75),
 	)
 
 // Cyberpunk build: compatibility perk 4 is speed, not raw implant strength.

@@ -1,13 +1,16 @@
 //CYBERPUNK CORPORATIONS - corporation-funded contract integration.
 
-/datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_corporate_contracts_ui(corporation_id)
+/datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_corporate_contracts_ui(corporation_id, mob/living/viewer)
 	corporation_id = cyberpunk_normalize_corporation_id(corporation_id)
 	var/list/contracts = list()
 	for(var/contract_id in SSeconomy.cyberpunk_contracts)
 		var/datum/cyberpunk_contract/contract = SSeconomy.cyberpunk_contracts[contract_id]
 		if(contract?.source_corporation != corporation_id)
 			continue
-		contracts += list(contract.to_ui_data(null, FALSE))
+		var/list/entry = contract.to_ui_data(viewer, FALSE)
+		entry["canCancel"] = contract.can_manage(viewer) && (contract.status in list(CYBERPUNK_CONTRACT_CREATED, CYBERPUNK_CONTRACT_OFFERED, CYBERPUNK_CONTRACT_ACCEPTED))
+		entry["canConfirm"] = contract.creator_confirm_required && contract.can_confirm_completion(viewer)
+		contracts += list(entry)
 	return contracts
 
 /proc/pick_cyberpunk_generated_contract_item_type()
@@ -189,3 +192,21 @@
 	request.add_history("outsourced as contract #[contract.id]")
 	add_history("outsourced service request #[request.id] as contract #[contract.id]")
 	return contract
+
+
+/datum/cyberpunk_corporation/proc/get_contract_lobby()
+	var/atom/workstation = get_corporate_workstation()
+	var/turf/nearest
+	var/distance = INFINITY
+	for(var/area/cyberpunk/city/corporate/zone in GLOB.areas)
+		if(zone.cyberpunk_corporation_id != id || zone.cyberpunk_corporate_clearance != CYBERPUNK_CORP_VISIT)
+			continue
+		for(var/turf/open/floor/site in zone)
+			if(site.is_blocked_turf(exclude_mobs = TRUE))
+				continue
+			var/site_distance = workstation ? abs(site.x - workstation.x) + abs(site.y - workstation.y) + 30 * abs(site.z - workstation.z) : 0
+			if(site_distance >= distance)
+				continue
+			nearest = site
+			distance = site_distance
+	return nearest

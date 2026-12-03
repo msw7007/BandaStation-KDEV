@@ -105,6 +105,26 @@
  */
 /datum/ai_planning_subtree/cyberpunk_city_task/SelectBehaviors(datum/ai_controller/controller, seconds_per_tick)
 	var/static/datum/cyberpunk_goap_planner/city_task_planner = new
+	var/mob/living/carbon/human/cyberpunk_npc/staff = controller.pawn
+	if(istype(staff) && !staff.cyberpunk_staff_slot)
+		var/mob/living/attacker = controller.blackboard[BB_CP_THREAT_TARGET]
+		if(istype(attacker) && controller.blackboard[BB_CP_THREAT_LEVEL] == 1 && staff.Adjacent(attacker) && !staff.is_blind())
+			controller.queue_behavior(/datum/ai_behavior/cyberpunk_civilian_defend)
+			return SUBTREE_RETURN_FINISH_PLANNING
+	if(controller.blackboard[BB_CP_PANIC_UNTIL] > world.time)
+		controller.queue_behavior(/datum/ai_behavior/cyberpunk_civilian_panic)
+		return SUBTREE_RETURN_FINISH_PLANNING
+	if(istype(staff) && staff.cyberpunk_staff_slot)
+		var/atom/threat = controller.blackboard[BB_CP_THREAT_TARGET]
+		if(staff.cyberpunk_staff_slot.role == "specialist" && !QDELETED(threat))
+			if(threat.z == staff.z && get_dist(threat, staff) <= 8)
+				controller.set_blackboard_key(BB_BASIC_MOB_FLEE_TARGET, threat)
+				controller.queue_behavior(/datum/ai_behavior/cyberpunk_civilian_panic)
+				return SUBTREE_RETURN_FINISH_PLANNING
+			controller.clear_blackboard_key(BB_CP_THREAT_TARGET)
+			controller.clear_blackboard_key(BB_CP_THREAT_LEVEL)
+			controller.clear_blackboard_key(BB_BASIC_MOB_FLEE_TARGET)
+		controller.cyberpunk_plan_staff_work()
 	var/task = controller.blackboard[BB_CP_CITY_TASK]
 	if(!task)
 		return
@@ -117,17 +137,22 @@
 	var/list/actions
 
 /datum/cyberpunk_goap_planner/proc/queue_next_action(datum/ai_controller/controller)
+	var/action = next_action(controller)
+	if(action)
+		queue_action(controller, action)
+	else
+		controller.queue_behavior(/datum/ai_behavior/cyberpunk_fail_task, "no city GOAP plan")
+
+/datum/cyberpunk_goap_planner/proc/next_action(datum/ai_controller/controller)
 	normalize_task(controller)
 
 	var/task_state = controller.blackboard[BB_CP_CITY_TASK_STATE]
 	if(task_state == CP_AI_TASK_ROUTE_TO_Z_TRANSITION)
 		set_current_action(controller, "route_to_z_transition")
-		queue_action(controller, "route_to_z_transition")
-		return
+		return "route_to_z_transition"
 	if(task_state == CP_AI_TASK_USE_Z_TRANSITION)
 		set_current_action(controller, "use_z_transition")
-		queue_action(controller, "use_z_transition")
-		return
+		return "use_z_transition"
 
 	var/list/world_state = build_world_state(controller)
 	var/signature = state_signature(world_state)
@@ -138,12 +163,11 @@
 		controller.set_blackboard_key(BB_CP_GOAP_PLAN_SIGNATURE, signature)
 	if(!length(action_plan))
 		controller.clear_blackboard_key(BB_CP_GOAP_CURRENT_ACTION)
-		controller.queue_behavior(/datum/ai_behavior/cyberpunk_fail_task, "no city GOAP plan")
-		return
+		return null
 
 	var/current_action = action_plan[1]
 	set_current_action(controller, current_action)
-	queue_action(controller, current_action)
+	return current_action
 
 /datum/cyberpunk_goap_planner/proc/normalize_task(datum/ai_controller/controller)
 	var/task = controller.blackboard[BB_CP_CITY_TASK]
@@ -151,6 +175,16 @@
 	if(!controller.blackboard[BB_CP_CARGO_SOURCE] && cargo && is_delivery_task(task))
 		controller.set_blackboard_key(BB_CP_CARGO_SOURCE, cargo)
 		controller.set_blackboard_key(BB_CP_ROUTE_SOURCE, cargo)
+	if(task == CP_AI_TASK_GUARD && controller.blackboard[BB_CP_STAFF_POST] && controller.blackboard[BB_CP_CARGO_STATUS] == CP_AI_CARGO_CARRIED)
+		var/mob/living/carbon/detainee = cargo
+		var/mob/living/escort = controller.pawn
+		if(istype(detainee) && detainee.handcuffed && !controller.cyberpunk_has_city_cargo() && isturf(detainee.loc) && (!detainee.pulledby || detainee.pulledby == escort))
+			if(escort.pulling == detainee)
+				escort.stop_pulling()
+			for(var/key in list(BB_CP_ROUTE_Z_EDGE, BB_CP_ROUTE_Z_TRANSITION, BB_CP_ROUTE_Z_REJECTED, BB_CP_ROUTE_PHASE))
+				controller.clear_blackboard_key(key)
+			controller.set_blackboard_key(BB_CP_CARGO_STATUS, CP_AI_CARGO_WAITING)
+			controller.set_blackboard_key(BB_CP_CITY_TASK_STATE, CP_AI_TASK_ROUTE_TO_SOURCE)
 
 /datum/cyberpunk_goap_planner/proc/is_delivery_task(task)
 	return task in list(CP_AI_TASK_DELIVERY, CP_AI_TASK_CONTRACT, CP_AI_TASK_CARGO, CP_AI_TASK_GUARD)
@@ -225,7 +259,11 @@
 
 	state["task_exists"] = TRUE
 	state["delivery_task"] = is_delivery_task(task)
-	state["work_task"] = !state["delivery_task"]
+	state["lunch_task"] = task == CP_AI_TASK_CITY_SCHEDULE && controller.blackboard[BB_CP_SCHEDULE_ACTIVITY] == "lunch"
+	state["work_task"] = !state["delivery_task"] && !state["lunch_task"]
+	if(state["lunch_task"])
+		state["lunch_bought"] = task_state == CP_AI_TASK_RETURNING
+		state["at_work_after_lunch"] = return_point && !QDELETED(return_point) && controller.cyberpunk_city_turf() == get_turf(return_point)
 	state["source_needed"] = state["delivery_task"] && !!source
 	state["target_needed"] = state["delivery_task"] || !!target
 	state["cargo_needed"] = state["delivery_task"]
@@ -235,7 +273,7 @@
 	state["return_exists"] = !!return_point && !QDELETED(return_point)
 	state["no_return"] = !return_point || QDELETED(return_point)
 	state["at_source"] = source && !QDELETED(source) && controller.cyberpunk_city_adjacent(source)
-	state["at_target"] = target && !QDELETED(target) && controller.cyberpunk_city_adjacent(target)
+	state["at_target"] = target && !QDELETED(target) && controller.cyb_city_work_target_reached(target)
 	state["at_return"] = return_point && !QDELETED(return_point) && controller.cyberpunk_city_adjacent(return_point)
 	state["has_cargo"] = controller.cyberpunk_has_city_cargo()
 	state["delivered"] = controller.blackboard[BB_CP_CARGO_STATUS] == CP_AI_CARGO_DELIVERED
@@ -272,6 +310,10 @@
 		new /datum/cyberpunk_goap_action("complete_task", list("delivery_task" = TRUE, "delivered" = TRUE, "at_return" = TRUE), list("complete" = TRUE), 0),
 		new /datum/cyberpunk_goap_action("complete_task", list("delivery_task" = TRUE, "delivered" = TRUE, "no_return" = TRUE), list("complete" = TRUE), 0),
 		new /datum/cyberpunk_goap_action("route_to_target", list("work_task" = TRUE, "target_needed" = TRUE, "target_exists" = TRUE, "traffic_clear" = TRUE, "at_target" = FALSE), list("at_target" = TRUE), 4),
+		new /datum/cyberpunk_goap_action("route_to_target", list("lunch_task" = TRUE, "target_exists" = TRUE, "lunch_bought" = FALSE, "at_target" = FALSE), list("at_target" = TRUE, "at_work_after_lunch" = FALSE), 4),
+		new /datum/cyberpunk_goap_action("schedule_buy_lunch", list("lunch_task" = TRUE, "target_exists" = TRUE, "lunch_bought" = FALSE, "at_target" = TRUE), list("lunch_bought" = TRUE), 1),
+		new /datum/cyberpunk_goap_action("schedule_return_to_work", list("lunch_task" = TRUE, "lunch_bought" = TRUE, "return_exists" = TRUE, "at_work_after_lunch" = FALSE), list("at_work_after_lunch" = TRUE), 4),
+		new /datum/cyberpunk_goap_action("complete_task", list("lunch_task" = TRUE, "lunch_bought" = TRUE, "at_work_after_lunch" = TRUE), list("complete" = TRUE), 0),
 		new /datum/cyberpunk_goap_action("work_task", list("work_task" = TRUE, "target_needed" = TRUE, "target_exists" = TRUE, "at_target" = TRUE), list("worked" = TRUE), 1),
 		new /datum/cyberpunk_goap_action("work_task", list("work_task" = TRUE, "target_needed" = FALSE), list("worked" = TRUE), 1),
 		new /datum/cyberpunk_goap_action("complete_task", list("work_task" = TRUE, "worked" = TRUE), list("complete" = TRUE), 0),
@@ -284,11 +326,7 @@
 
 /datum/cyberpunk_goap_planner/proc/state_signature(list/state)
 	var/list/parts = list()
-	var/list/keys = list()
 	for(var/key in state)
-		keys += key
-	keys = sort_list(keys)
-	for(var/key in keys)
 		parts += "[key]=[state[key]]"
 	return jointext(parts, ";")
 
@@ -320,7 +358,7 @@
 			else if(cyberpunk_city_find_climb_obstacle(controller.pawn, source))
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_climb_obstacle, BB_CP_CARGO_SOURCE)
 			else
-				controller.queue_behavior(/datum/ai_behavior/travel_towards/adjacent, BB_CP_CARGO_SOURCE)
+				controller.queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city/adjacent, BB_CP_CARGO_SOURCE)
 
 		if("pickup_cargo")
 			controller.queue_behavior(/datum/ai_behavior/cyberpunk_pickup_cargo)
@@ -335,14 +373,14 @@
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_fail_task, "target missing")
 			else if(target_turf && target_route_pawn_turf && target_turf.z != target_route_pawn_turf.z && controller.cyberpunk_prepare_z_transition(CP_AI_TASK_ROUTE_TO_TARGET))
 				return SUBTREE_RETURN_FINISH_PLANNING
-			else if(controller.cyberpunk_city_adjacent(target))
+			else if(controller.cyb_city_work_target_reached(target))
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_set_task_state, controller.blackboard[BB_CP_CARGO] ? CP_AI_TASK_DROPOFF : CP_AI_TASK_WORKING)
-			else if(controller.blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_CITY_SCHEDULE)
-				controller.queue_behavior(/datum/ai_behavior/travel_towards, BB_CP_ROUTE_TARGET)
+			else if(controller.blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_CITY_SCHEDULE || controller.cyb_city_work_requires_exact_target(target))
+				controller.queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city, BB_CP_ROUTE_TARGET)
 			else if(cyberpunk_city_find_climb_obstacle(controller.pawn, target))
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_climb_obstacle, controller.blackboard[BB_CP_CARGO_RECEIVER] ? BB_CP_CARGO_RECEIVER : BB_CP_ROUTE_TARGET)
 			else
-				controller.queue_behavior(/datum/ai_behavior/travel_towards/adjacent, controller.blackboard[BB_CP_CARGO_RECEIVER] ? BB_CP_CARGO_RECEIVER : BB_CP_ROUTE_TARGET)
+				controller.queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city/adjacent, controller.blackboard[BB_CP_CARGO_RECEIVER] ? BB_CP_CARGO_RECEIVER : BB_CP_ROUTE_TARGET)
 
 		if("route_to_z_transition")
 			var/atom/transition = controller.blackboard[BB_CP_ROUTE_Z_TRANSITION]
@@ -351,7 +389,7 @@
 			else if(get_turf(controller.pawn) == get_turf(transition))
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_set_task_state, CP_AI_TASK_USE_Z_TRANSITION)
 			else
-				controller.queue_behavior(/datum/ai_behavior/travel_towards, BB_CP_ROUTE_Z_TRANSITION)
+				controller.queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city, BB_CP_ROUTE_Z_TRANSITION)
 
 		if("use_z_transition")
 			controller.queue_behavior(/datum/ai_behavior/cyberpunk_use_z_transition)
@@ -359,8 +397,18 @@
 		if("dropoff_cargo")
 			controller.queue_behavior(/datum/ai_behavior/cyberpunk_deliver_cargo)
 
-		if("work_task")
+		if("work_task", "schedule_buy_lunch")
 			controller.queue_behavior(/datum/ai_behavior/cyberpunk_work_task)
+
+		if("schedule_return_to_work")
+			var/turf/workplace = get_turf(controller.blackboard[BB_CP_ROUTE_RETURN_POINT])
+			var/turf/current_turf = get_turf(controller.pawn)
+			if(!workplace)
+				controller.queue_behavior(/datum/ai_behavior/cyberpunk_fail_task, "workplace missing")
+			else if(current_turf && workplace.z != current_turf.z && controller.cyberpunk_prepare_z_transition(CP_AI_TASK_RETURNING))
+				return
+			else
+				controller.queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city, BB_CP_ROUTE_RETURN_POINT)
 
 		if("return_to_point")
 			var/atom/return_point = controller.blackboard[BB_CP_ROUTE_RETURN_POINT]
@@ -373,7 +421,7 @@
 			else if(cyberpunk_city_find_climb_obstacle(controller.pawn, return_point))
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_climb_obstacle, BB_CP_ROUTE_RETURN_POINT)
 			else
-				controller.queue_behavior(/datum/ai_behavior/travel_towards/adjacent, BB_CP_ROUTE_RETURN_POINT)
+				controller.queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city/adjacent, BB_CP_ROUTE_RETURN_POINT)
 
 		if("complete_task")
 			if(task_state == CP_AI_TASK_RETURNING)
@@ -413,6 +461,9 @@
 	var/mob/living/living_pawn = controller.pawn
 	if(!istype(living_pawn) || living_pawn.stat == DEAD)
 		return
+	var/mob/living/carbon/human/cyberpunk_npc/staff = living_pawn
+	if(istype(staff) && staff.cyberpunk_staff_slot)
+		return controller.cyb_plan_law_response(staff) ? SUBTREE_RETURN_FINISH_PLANNING : null
 	var/atom/threat = controller.blackboard[BB_CP_THREAT_TARGET]
 	var/mob/living/checked_threat = threat
 	if(QDELETED(threat) || (istype(checked_threat) && checked_threat.stat == DEAD))

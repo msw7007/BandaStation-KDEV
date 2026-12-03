@@ -64,7 +64,7 @@
 		return NONE
 	var/datum/cyberpunk_item_module/module = create_module_datum()
 	var/install_delay = 2 SECONDS * (user ? user.get_cyberpunk_item_module_time_multiplier(target_item) : 1)
-	if(!do_after(user, install_delay, target = target_item))
+	if(!do_after(user, install_delay, target = target_item, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST))
 		qdel(module)
 		return ITEM_INTERACT_BLOCKING
 	if(!target_item.install_cyberpunk_module(module, user))

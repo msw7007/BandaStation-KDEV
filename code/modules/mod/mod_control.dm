@@ -448,7 +448,7 @@
 			return NONE
 
 /obj/item/mod/control/proc/attempt_strip_deploy(atom/owner, mob/user, message)
-	if(!do_after(user, strip_delay, owner))
+	if(!do_after(user, strip_delay, owner, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST))
 		return
 	owner.visible_message(
 		span_warning("[user] [message]s [owner]'s [src]."),
@@ -458,7 +458,7 @@
 	quick_deploy(user)
 
 /obj/item/mod/control/proc/attempt_strip_activate(atom/owner, mob/user)
-	if(!do_after(user, strip_delay, owner))
+	if(!do_after(user, strip_delay, owner, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST))
 		return
 	owner.visible_message(
 		span_warning("[user] presses [owner]'s [src]'s power button."),

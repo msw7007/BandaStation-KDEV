@@ -114,7 +114,10 @@
 	return ..()
 
 /obj/effect/cyberspace_avatar_shell/Click(location, control, params)
-	attack_hand(usr, params2list(params))
+	var/list/modifiers = params2list(params)
+	if(LAZYACCESS(modifiers, MIDDLE_CLICK))
+		return ..()
+	attack_hand(usr, modifiers)
 	return TRUE
 
 /obj/effect/cyberspace_avatar_shell/attack_hand(mob/user, list/modifiers)
@@ -273,6 +276,9 @@
 	next_passive_net_data = world.time + CYBERSPACE_PASSIVE_NET_DATA_INTERVAL
 	if(mode == CYBERSPACE_MODE_AVATAR)
 		relax_physical_body()
+		// Terminals and vending relays offload some of the work from the neural interface.
+		var/overheat_interval = ismachinery(entry_source) ? (30 SECONDS) : (10 SECONDS)
+		addtimer(CALLBACK(src, PROC_REF(apply_passive_overheat), overheat_interval), overheat_interval, TIMER_DELETE_ME)
 	body.grant_cyberspace_return_action()
 	layer.sync_imprints(force = TRUE)
 	if(mode == CYBERSPACE_MODE_ENGRAM)
@@ -321,9 +327,8 @@
 			on_engram_anchor_destroyed(anchor, power_loss = TRUE)
 			return
 	layer?.sync_imprints()
-	var/current_distance = get_nearest_safe_origin_distance(avatar)
 	handle_body_overheat_cooling()
-	handle_distance_strain(current_distance)
+	handle_distance_strain()
 	handle_engram_freedom()
 	handle_free_engram_growth()
 	handle_passive_net_data()
@@ -419,6 +424,8 @@
 		if(mode == CYBERSPACE_MODE_ENGRAM && free_engram && !istype(get_turf(avatar), /turf/open/indestructible/cyberspace/veil))
 			return max(1, (avatar?.move_delay || 1) * get_free_engram_outside_delay_multiplier())
 		return avatar?.move_delay || 1
+	if(istype(get_turf(avatar), /turf/open/indestructible/cyberspace/veil))
+		return avatar.move_delay
 	var/turf/safe_origin = get_safe_origin_turf()
 	if(safe_origin && get_dist(avatar, safe_origin) > get_safe_distance())
 		return max(1, (avatar.move_delay || 1) * CYBERSPACE_AVATAR_STRAIN_MOVE_DELAY_MULTIPLIER)
@@ -426,6 +433,8 @@
 
 /datum/cyberspace_session/proc/can_avatar_move_to(turf/destination)
 	if(mode != CYBERSPACE_MODE_AVATAR || !avatar || !destination)
+		return TRUE
+	if(istype(destination, /turf/open/indestructible/cyberspace/veil))
 		return TRUE
 	// Connected nodes extend the safe origins; they do not remove the distance limit.
 	if(!length(get_safe_origin_turfs()))
@@ -466,7 +475,11 @@
 		var/obj/item/organ/brain = body.get_organ_slot(ORGAN_SLOT_BRAIN)
 		brain?.apply_organ_damage(1)
 
-/datum/cyberspace_session/proc/handle_distance_strain(current_distance)
+/datum/cyberspace_session/proc/handle_distance_strain()
+	if(mode == CYBERSPACE_MODE_AVATAR && istype(get_turf(avatar), /turf/open/indestructible/cyberspace/veil))
+		avatar_distance_grace_ticks = 0
+		return FALSE
+	var/current_distance = get_nearest_safe_origin_distance(avatar)
 	if(current_distance <= get_safe_distance())
 		avatar_distance_grace_ticks = 0
 		return FALSE
@@ -477,6 +490,13 @@
 		return FALSE
 	apply_distance_strain(current_distance)
 	return TRUE
+
+/datum/cyberspace_session/proc/apply_passive_overheat(interval)
+	if(!active || QDELETED(body) || QDELETED(avatar) || body.stat == DEAD)
+		return
+	if(body.has_neural_implant())
+		body.adjust_chromity_overheat(1)
+	addtimer(CALLBACK(src, PROC_REF(apply_passive_overheat), interval), interval, TIMER_DELETE_ME)
 
 /datum/cyberspace_session/proc/handle_body_overheat_cooling()
 	if(!body)

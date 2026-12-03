@@ -86,6 +86,7 @@
 	cyberpunk_district_kind = "world"
 	var/cyberpunk_corporate_protected = FALSE
 	var/cyberpunk_corporate_public = FALSE
+	var/cyberpunk_corporate_clearance = CYBERPUNK_CORP_TECHNICAL
 	var/cyberpunk_corporation_id
 
 /area/cyberpunk/city
@@ -571,6 +572,51 @@
 	cyberpunk_district_name = "Территория Старлайт"
 	cyberpunk_world_owner = "starlight"
 	cyberpunk_corporation_id = "starlight"
+
+/area/cyberpunk/city/corporate/benn/lobby
+	name = "Вестибюль"
+	cyberpunk_corporate_clearance = CYBERPUNK_CORP_VISIT
+	requires_power = FALSE
+
+/area/cyberpunk/city/corporate/benn/conference
+	name = "Конференц-зал"
+	cyberpunk_corporate_clearance = CYBERPUNK_CORP_GUEST
+	requires_power = FALSE
+
+/area/cyberpunk/city/corporate/benn/management
+	name = "Представительство"
+	cyberpunk_corporate_clearance = CYBERPUNK_CORP_MANAGEMENT
+	requires_power = FALSE
+
+/area/cyberpunk/city/corporate/ryaznov/lobby
+	name = "Вестибюль"
+	cyberpunk_corporate_clearance = CYBERPUNK_CORP_VISIT
+	requires_power = FALSE
+
+/area/cyberpunk/city/corporate/ryaznov/conference
+	name = "Конференц-зал"
+	cyberpunk_corporate_clearance = CYBERPUNK_CORP_GUEST
+	requires_power = FALSE
+
+/area/cyberpunk/city/corporate/ryaznov/management
+	name = "Представительство"
+	cyberpunk_corporate_clearance = CYBERPUNK_CORP_MANAGEMENT
+	requires_power = FALSE
+
+/area/cyberpunk/city/corporate/starlight/lobby
+	name = "Вестибюль"
+	cyberpunk_corporate_clearance = CYBERPUNK_CORP_VISIT
+	requires_power = FALSE
+
+/area/cyberpunk/city/corporate/starlight/conference
+	name = "Конференц-зал"
+	cyberpunk_corporate_clearance = CYBERPUNK_CORP_GUEST
+	requires_power = FALSE
+
+/area/cyberpunk/city/corporate/starlight/management
+	name = "Представительство"
+	cyberpunk_corporate_clearance = CYBERPUNK_CORP_MANAGEMENT
+	requires_power = FALSE
 
 /area/cyberpunk/city/government
 	name = "Правительство"

@@ -47,6 +47,7 @@
 	dir = WEST
 
 /obj/structure/stairs/cyberpunk_auto
+	can_astar_pass = CANASTARPASS_ALWAYS_PROC
 	force_open_above = TRUE
 
 /obj/structure/stairs/cyberpunk_auto/north
@@ -63,6 +64,25 @@
 
 /obj/structure/stairs/cyberpunk_auto/isTerminator()
 	return TRUE
+
+/obj/structure/stairs/cyberpunk_auto/CanAStarPass(to_dir, datum/can_pass_info/pass_info)
+	. = ..()
+	if(!.)
+		return
+	var/mob/living/carbon/human/cyberpunk_npc/npc = pass_info?.requester_ref?.resolve()
+	if(!istype(npc) || npc.client || !npc.ai_controller)
+		return TRUE
+	var/datum/ai_controller/controller = npc.ai_controller
+	var/list/phantom_edge = controller.blackboard[BB_CP_PHANTOM_Z_EDGE]
+	if(controller.phantom_body && phantom_edge?["entry"] == loc && phantom_edge["link"] == src)
+		return TRUE
+	if(get_turf(controller.current_movement_target) != loc)
+		return FALSE
+	var/list/route_edge = controller.blackboard[BB_CP_ROUTE_Z_EDGE]
+	if(route_edge?["entry"] == loc && route_edge["link"] == src)
+		return TRUE
+	var/datum/cyberpunk_law_case/incident = controller.blackboard[BB_CP_LAW_CASE]
+	return incident?.z_edge?["entry"] == loc && incident.z_edge["link"] == src
 
 /obj/structure/stairs/cyberpunk_auto/Initialize(mapload)
 	. = ..()
@@ -325,6 +345,10 @@
 		return
 	var/turf/target = get_step_multiz(src, dir|UP)
 	if(istype(target) && !climber.can_z_move(DOWN, target, z_move_flags = ZMOVE_FALL_FLAGS)) //Don't throw them into a tile that will just dump them back down.
+		var/mob/living/carbon/human/cyberpunk_npc/escort = climber
+		var/mob/living/carbon/detainee = climber.pulling
+		if(istype(escort) && escort.cyberpunk_staff_slot && istype(detainee) && detainee.handcuffed && escort.ai_controller?.blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_GUARD && escort.ai_controller.blackboard[BB_CP_CARGO] == detainee)
+			return climber.zMove(target = target, z_move_flags = ZMOVE_STAIRS_FLAGS | ZMOVE_INCLUDE_PULLED)
 		climber.zMove(target = target, z_move_flags = ZMOVE_STAIRS_FLAGS)
 		/// Moves anything that's being dragged by src or anything buckled to it to the stairs turf.
 		climber.pulling?.move_from_pull(climber, loc, climber.glide_size)

@@ -14,9 +14,9 @@ const roleNameText: Record<string, string> = {
   'Council Member': 'Член совета',
   'Government Officer': 'Правительство',
   'Police Officer': 'Офицер полиции',
-  'Benn Agent': 'Оперативник Бэнь',
+  'Benn Agent': 'Агент Бэнь',
   'Ryaznov Agent': 'Агент Рязнов',
-  'Starlight Agent': 'Боец Старлайт',
+  'Starlight Agent': 'Агент Старлайт',
   'Benn Ripper Specialist': 'Специалист Бэнь',
   'Ryaznov Engineering Specialist': 'Инженер Рязнов',
   'Starlight Logistics Specialist': 'Мастер Старлайт',
@@ -29,12 +29,13 @@ const roleNameText: Record<string, string> = {
 };
 
 const roleClassText: Record<string, string> = {
-  agent: 'Корпоративный оперативник',
+  agent: 'Корпоративный агент',
   council: 'Совет города',
   government: 'Правительство',
   mercenary: 'Наемная работа',
   netrunner: 'Сетевая роль',
   officer: 'Силовая структура',
+  special_response: 'Спецподразделение',
   specialist: 'Профильный специалист',
 };
 

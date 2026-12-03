@@ -1,5 +1,9 @@
 // CYBERPUNK MODULARITY - moved out of code/game/objects/items.dm for architecture clarity.
 
+/obj/item
+	/// The portable cell serving all active modules installed in this item.
+	var/datum/weakref/cyberpunk_module_cell_ref
+
 /obj/item/proc/normalize_cyberpunk_item_baseline()
 	cyberpunk_quality = clamp(round(cyberpunk_quality || 100), 1, 200)
 	normalize_cyberpunk_inventory_footprint()
@@ -927,11 +931,48 @@
 	return module_by_choice[pick]
 
 /obj/item/proc/can_hand_remove_cyberpunk_modules(mob/user)
-	if(!user || !length(cyberpunk_modules))
+	if(!user || !length(cyberpunk_modules) || (loc != user && !isturf(loc)))
 		return FALSE
 	if(is_cyberpunk_modular_weapon())
 		return !cyberpunk_weapon_assembled
-	return !!cyberpunk_equipment_form
+	return TRUE
+
+/obj/item/proc/get_cyberpunk_module_cell()
+	var/obj/item/stock_parts/power_store/cell/cell = cyberpunk_module_cell_ref?.resolve()
+	return cell?.loc == src ? cell : null
+
+/obj/item/proc/has_cyberpunk_powered_module()
+	for(var/datum/cyberpunk_item_module/module as anything in cyberpunk_modules)
+		if(module.has_active_ability())
+			return TRUE
+	return FALSE
+
+/obj/item/proc/try_install_cyberpunk_module_cell(mob/living/user)
+	if(get_cyberpunk_module_cell() || !has_cyberpunk_powered_module())
+		return FALSE
+	var/obj/item/stock_parts/power_store/cell/cell = user.get_active_held_item()
+	if(!istype(cell))
+		to_chat(user, span_warning("Возьмите переносную батарейку в активную руку."))
+		return FALSE
+	if(!user.transferItemToLoc(cell, src))
+		return FALSE
+	cyberpunk_module_cell_ref = WEAKREF(cell)
+	refresh_cyberpunk_module_actions()
+	return TRUE
+
+/obj/item/proc/eject_cyberpunk_module_cell(mob/living/user)
+	var/obj/item/stock_parts/power_store/cell/cell = get_cyberpunk_module_cell()
+	if(!cell)
+		return FALSE
+	cyberpunk_module_cell_ref = null
+	if(!user.put_in_hands(cell))
+		cell.forceMove(drop_location())
+	refresh_cyberpunk_module_actions()
+	return TRUE
+
+/obj/item/proc/refresh_cyberpunk_module_actions()
+	for(var/datum/cyberpunk_item_module/module as anything in cyberpunk_modules)
+		module.active_action?.build_all_button_icons(UPDATE_BUTTON_STATUS)
 
 /obj/item/proc/get_cyberpunk_module_item_type(datum/cyberpunk_item_module/module)
 	if(!module)
@@ -976,63 +1017,92 @@
 	to_chat(user, span_notice("You remove [module_name] from [src]."))
 	return TRUE
 
-/obj/item/proc/hand_remove_cyberpunk_module(mob/living/user)
-	if(!can_hand_remove_cyberpunk_modules(user))
-		return FALSE
-	var/datum/cyberpunk_item_module/module = select_cyberpunk_module(user, FALSE, TRUE)
-	if(!module)
-		return TRUE
-	return eject_cyberpunk_module(module, user)
+/obj/item/proc/has_cyberpunk_technical_report()
+	return cyberpunk_equipment_form || cyberpunk_weapon_form || length(cyberpunk_modules) || get_cyberpunk_module_cell()
 
-/obj/item/proc/show_cyberpunk_modular_radial(mob/user)
-	if(!cyberpunk_equipment_form && !cyberpunk_weapon_form && !length(cyberpunk_modules))
+/obj/item/proc/try_show_cyberpunk_technical_report(mob/living/user)
+	if(!has_cyberpunk_technical_report() || !user.can_perform_action(src, interaction_flags_click | SILENT_ADJACENCY))
 		return FALSE
-	var/list/options = list(
-		"Inspect modules" = image(icon = 'icons/obj/devices/circuitry_n_data.dmi', icon_state = "component"),
-		"Show stats" = image(icon = 'icons/obj/devices/scanner.dmi', icon_state = "scanmode"),
+
+	var/list/manufacturers = corp_align_choices()
+	var/manufacturer_id = cyberpunk_normalize_manufacturer_id(get_cyberpunk_manufacturer())
+	var/manufacturer_label = manufacturers[manufacturer_id] || get_cyberpunk_manufacturer()
+	var/list/report = list(
+		"<b>Технический осмотр · [html_encode(declent_ru(NOMINATIVE))]</b>",
+		"Производитель основы — <b>[html_encode(manufacturer_label)]</b>",
+		"Состояние [get_cyberpunk_item_condition_percent()]% · Качество [cyberpunk_quality]% · T[get_cyberpunk_item_tier()]",
 	)
-	var/has_active = FALSE
-	for(var/datum/cyberpunk_item_module/module as anything in cyberpunk_modules)
-		if(module?.has_active_ability())
-			has_active = TRUE
-			break
-	if(has_active)
-		options["Activate module"] = image(icon = 'icons/obj/devices/circuitry_n_data.dmi', icon_state = "integrated_circuit")
 	if(cyberpunk_weapon_form)
-		options["Weapon state"] = image(icon = 'icons/obj/weapons/guns/projectiles.dmi', icon_state = "revolver")
-	if(cyberpunk_equipment_form)
-		options["Protection"] = image(icon = 'icons/obj/clothing/suits/armor.dmi', icon_state = "armor")
-	var/choice = show_radial_menu(user, src, options, radius = 42, require_near = TRUE, tooltips = TRUE)
-	switch(choice)
-		if("Inspect modules")
-			var/datum/cyberpunk_item_module/picked_module = select_cyberpunk_module(user)
-			if(!picked_module)
-				to_chat(user, span_notice("[src] has no installed modules."))
+		var/bonus_percent = round(100 * (get_cyberpunk_synergy_multiplier(user) - 1))
+		var/neural_manufacturer = user.has_neural_implant() ? user.get_neural_manufacturer() : null
+		var/neural_label = neural_manufacturer ? (manufacturers[cyberpunk_normalize_manufacturer_id(neural_manufacturer)] || neural_manufacturer) : "нет активного"
+		report += "Нейроинтерфейс — [html_encode(neural_label)] · Синергия <b>+[bonus_percent]%</b>"
+		report += "[cyberpunk_weapon_assembled ? "Собрано" : "Разобрано"] · [html_encode(get_cyberpunk_weapon_material_name())] · Профиль [get_cyberpunk_weapon_profile_name()] · Блок [get_cyberpunk_guard_value()]"
+		var/list/missing_modules = get_missing_cyberpunk_weapon_modules()
+		if(length(missing_modules))
+			report += "Не хватает модулей — [missing_modules.Join(", ")]"
+	if(uses_integrity)
+		report += "Прочность [round(get_integrity())]/[max_integrity]"
+	var/list/armor_report = get_cyberpunk_armor_report()
+	if(length(armor_report))
+		report += "Защита — [armor_report.Join(", ")]"
+	var/obj/item/stock_parts/power_store/cell/cell = get_cyberpunk_module_cell()
+	if(cell || has_cyberpunk_powered_module())
+		var/power_line = cell ? "Батарейка — [round(cell.charge)]/[cell.maxcharge] Дж" : "Батарейка — отсутствует"
+		if(loc == user || isturf(loc))
+			var/power_action = cell ? "eject_cell" : "install_cell"
+			power_line += " · <a href='?src=[REF(src)];cp13_module_action=[power_action]'>[cell ? "Извлечь батарейку" : "Установить батарейку"]</a>"
+		report += power_line
+	if(length(cyberpunk_modules))
+		report += "<b>Установленные модули</b>"
+		var/can_remove = can_hand_remove_cyberpunk_modules(user)
+		for(var/datum/cyberpunk_item_module/module as anything in cyberpunk_modules)
+			var/module_label = manufacturers[cyberpunk_normalize_manufacturer_id(module.manufacturer)] || module.manufacturer
+			var/module_href = "?src=[REF(src)];cp13_module=[REF(module)];cp13_module_action"
+			var/line = "[html_encode(module.name)] · T[module.module_tier] · [html_encode(module_label)] · Эффективность [round(module.get_effective_scale() * 100)]%"
+			if(module.has_active_ability())
+				line += " · <a href='[module_href]=activate' title='[html_encode(module.active_ability_description)]'>Активировать [html_encode(module.active_ability_name)]</a> · [module.get_active_charge_cost()] Дж"
+			if(can_remove)
+				line += " · <a href='[module_href]=remove'>Снять</a>"
+			report += line
+	to_chat(user, boxed_message(report.Join("<br>")))
+	return TRUE
+
+/obj/item/Topic(href, list/href_list)
+	. = ..()
+	var/action = href_list["cp13_module_action"]
+	if(. || !action)
+		return
+	var/mob/living/user = usr
+	if(!istype(user) || !user.client || QDELETED(src))
+		return TRUE
+	if(action == "inspect")
+		if(!try_show_cyberpunk_technical_report(user))
+			to_chat(user, span_warning("Осмотр недоступен. Проверьте, что предмет рядом."))
+		return TRUE
+	if(!user.can_perform_action(src, interaction_flags_click | FORBID_TELEKINESIS_REACH))
+		return TRUE
+	if(action == "install_cell" || action == "eject_cell")
+		if((loc != user && !isturf(loc)) || !user.can_perform_action(src, interaction_flags_click | NEED_HANDS | FORBID_TELEKINESIS_REACH))
+			return TRUE
+		if(action == "install_cell" ? try_install_cyberpunk_module_cell(user) : eject_cyberpunk_module_cell(user))
+			try_show_cyberpunk_technical_report(user)
+		return TRUE
+	var/datum/cyberpunk_item_module/module = locate(href_list["cp13_module"])
+	if(!istype(module) || QDELETED(module) || !(module in cyberpunk_modules))
+		to_chat(user, span_warning("Этот модуль уже снят. Откройте свежий осмотр предмета."))
+		return TRUE
+	switch(action)
+		if("activate")
+			if(module.active_action?.owner != user)
+				to_chat(user, span_warning("Наденьте предмет или возьмите его в руку, чтобы активировать модуль."))
+			else if(module.active_action.Trigger(user))
+				try_show_cyberpunk_technical_report(user)
+		if("remove")
+			if(!can_hand_remove_cyberpunk_modules(user) || !user.can_perform_action(src, interaction_flags_click | NEED_HANDS | FORBID_TELEKINESIS_REACH))
 				return TRUE
-			to_chat(user, span_notice("[picked_module.name] T[picked_module.module_tier]: slot [picked_module.module_slot], manufacturer [picked_module.manufacturer], effect scale [round(picked_module.get_effective_scale() * 100)]%[picked_module.has_active_ability() ? ", active: [picked_module.active_ability_name]" : ""]."))
-			return TRUE
-		if("Show stats")
-			var/list/diagnostics = get_cyberpunk_diagnostic_data(user)
-			if(length(diagnostics))
-				to_chat(user, span_notice(diagnostics.Join("<br>")))
-			else
-				to_chat(user, span_notice("[src] has no modular diagnostics."))
-			return TRUE
-		if("Activate module")
-			var/datum/cyberpunk_item_module/active_module = select_cyberpunk_module(user, TRUE)
-			var/mob/living/living_user = user
-			if(!active_module || !istype(living_user))
-				return TRUE
-			active_module.activate(src, living_user)
-			return TRUE
-		if("Weapon state")
-			var/list/missing_modules = get_missing_cyberpunk_weapon_modules()
-			to_chat(user, span_notice("[src]: [cyberpunk_weapon_assembled ? "assembled" : "unassembled"] [get_cyberpunk_effective_weapon_form()], material [get_cyberpunk_weapon_material_name()][length(missing_modules) ? ", missing [missing_modules.Join(", ")]" : ""]."))
-			return TRUE
-		if("Protection")
-			var/list/armor_report = get_cyberpunk_armor_report()
-			to_chat(user, span_notice("[src]: [cyberpunk_equipment_form], material [get_cyberpunk_equipment_material_name()], protection [length(armor_report) ? armor_report.Join(", ") : "none"]."))
-			return TRUE
+			if(eject_cyberpunk_module(module, user))
+				try_show_cyberpunk_technical_report(user)
 	return TRUE
 
 /obj/item/proc/get_cyberpunk_installed_module_count(slot_id)
@@ -1327,6 +1397,7 @@
 				qdel(module)
 				continue
 			LAZYADD(cyberpunk_modules, module)
+			module.add_active_action(src)
 		recalculate_cyberpunk_weapon_stats()
 	normalize_cyberpunk_item_tier_and_rarity()
 
@@ -1337,7 +1408,7 @@
 		to_chat(user, span_warning("Put [src] on a table before locking its frame."))
 		return TRUE
 	if(cyberpunk_weapon_assembled)
-		if(!do_after(user, 2 SECONDS, target = src))
+		if(!do_after(user, 2 SECONDS, target = src, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST))
 			return TRUE
 		cyberpunk_weapon_assembled = FALSE
 		to_chat(user, span_notice("You unlock [src]'s frame. Its modules can now be changed."))
@@ -1346,7 +1417,7 @@
 	if(length(missing))
 		to_chat(user, span_warning("[src] is missing required modules: [missing.Join(", ")]."))
 		return TRUE
-	if(!do_after(user, 3 SECONDS, target = src))
+	if(!do_after(user, 3 SECONDS, target = src, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST))
 		return TRUE
 	cyberpunk_weapon_assembled = TRUE
 	recalculate_cyberpunk_weapon_stats()
@@ -1363,7 +1434,7 @@
 	if(!module)
 		return TRUE
 	var/remove_delay = 2 SECONDS * (user ? user.get_cyberpunk_item_module_time_multiplier(src) : 1)
-	if(!do_after(user, remove_delay, target = src))
+	if(!do_after(user, remove_delay, target = src, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST))
 		return TRUE
 	var/module_name = module.name
 	if(remove_cyberpunk_module(module, user))
@@ -1587,6 +1658,7 @@
 				qdel(module)
 				continue
 			LAZYADD(cyberpunk_modules, module)
+			module.add_active_action(src)
 		recalculate_cyberpunk_equipment_stats()
 	normalize_cyberpunk_item_tier_and_rarity()
 
@@ -1598,9 +1670,9 @@
 	name = "[get_cyberpunk_equipment_material_name()] [cyberpunk_equipment_form]"
 
 /obj/item/click_alt_secondary(mob/user)
-	if(!cyberpunk_equipment_form && !cyberpunk_weapon_form && !length(cyberpunk_modules))
+	if(!isliving(user) || !has_cyberpunk_technical_report())
 		return ..()
-	return show_cyberpunk_modular_radial(user) ? CLICK_ACTION_SUCCESS : CLICK_ACTION_BLOCKING
+	return try_show_cyberpunk_technical_report(user) ? CLICK_ACTION_SUCCESS : CLICK_ACTION_BLOCKING
 
 /obj/item/proc/add_cyberpunk_module_active(datum/cyberpunk_item_module/module, list/armor_delta, slowdown_delta, duration)
 	if(!module)
@@ -1615,8 +1687,8 @@
 
 /obj/item/proc/clear_cyberpunk_module_active(datum/cyberpunk_item_module/module)
 	if(module)
-		cyberpunk_active_module_armor -= module
-		cyberpunk_active_module_slowdown -= module
+		LAZYREMOVE(cyberpunk_active_module_armor, module)
+		LAZYREMOVE(cyberpunk_active_module_slowdown, module)
 	else
 		cyberpunk_active_module_armor = null
 		cyberpunk_active_module_slowdown = null
@@ -1668,7 +1740,7 @@
 	if(!module)
 		return ITEM_INTERACT_BLOCKING
 	var/remove_delay = 2 SECONDS * (user ? user.get_cyberpunk_item_module_time_multiplier(src) : 1)
-	if(!do_after(user, remove_delay, target = src))
+	if(!do_after(user, remove_delay, target = src, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST))
 		return ITEM_INTERACT_BLOCKING
 	var/module_name = module.name
 	if(remove_cyberpunk_module(module, user))
@@ -1732,6 +1804,7 @@
 			to_chat(user, span_notice("You replace [replaced_name] in [src]."))
 	LAZYADD(cyberpunk_modules, module)
 	module.on_install(src, user)
+	module.add_active_action(src)
 	normalize_cyberpunk_item_tier_and_rarity()
 	return TRUE
 

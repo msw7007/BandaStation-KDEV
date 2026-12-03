@@ -83,15 +83,15 @@ const PrintDialog = (props: PrintDialogProps) => {
   return (
     <Dimmer>
       <Section
-        title="Print"
-        backgroundColor="primary"
+        title="Печать"
+        className="StyleGuide__blockShell"
         maxHeight="50%"
         maxWidth="90%"
         left="5%"
       >
         <Stack fill justify="space-between">
           <Stack.Item maxWidth="70%">
-            <Section title="Formats">
+            <Section title="Формат" className="StyleGuide__innerPanel">
               <Stack vertical overflowY="scroll">
                 {printTypes.map((type, i) => {
                   const { displayText } = type;
@@ -156,7 +156,7 @@ const PrintDialog = (props: PrintDialogProps) => {
               </Stack.Item>
               <Stack.Item>
                 <LabeledList>
-                  <LabeledList.Item label="X Offset">
+                  <LabeledList.Item label="Смещение X">
                     <Slider
                       tickWhileDragging
                       minValue={image_width > width ? -maxOffsetX : minOffsetX}
@@ -167,7 +167,7 @@ const PrintDialog = (props: PrintDialogProps) => {
                       }
                     />
                   </LabeledList.Item>
-                  <LabeledList.Item label="Y Offset">
+                  <LabeledList.Item label="Смещение Y">
                     <Slider
                       tickWhileDragging
                       minValue={
@@ -192,11 +192,11 @@ const PrintDialog = (props: PrintDialogProps) => {
                         onConfirm(name, printType, offsetX, offsetY)
                       }
                     >
-                      Print
+                      Печать
                     </Button>
                   </Stack.Item>
                   <Stack.Item>
-                    <Button onClick={onCancel}>Cancel</Button>
+                    <Button onClick={onCancel}>Отмена</Button>
                   </Stack.Item>
                 </Stack>
               </Stack.Item>
@@ -215,7 +215,10 @@ export const NtosFileManager = (props) => {
   const [printingFromUsb, setPrintingFromUsb] = useState(false);
   return (
     <NtosWindow>
-      <NtosWindow.Content scrollable>
+      <NtosWindow.Content
+        scrollable
+        className="CyberpunkPanel StyleGuide CorporateInterface"
+      >
         {!!toPrint && (
           <PrintDialog
             printTypes={printTypes}
@@ -239,7 +242,8 @@ export const NtosFileManager = (props) => {
             }}
           />
         )}
-        <Section>
+        <div className="StyleGuide__blockShell CorporateInterface__wide">
+          <div className="StyleGuide__blockTitle">Файлы компьютера</div>
           <FileTable
             files={files}
             usbconnected={usbconnected}
@@ -255,9 +259,10 @@ export const NtosFileManager = (props) => {
             onToggleSilence={(file) => act('PRG_togglesilence', { name: file })}
             onPrint={setToPrint}
           />
-        </Section>
+        </div>
         {usbconnected && (
-          <Section title="Data Disk">
+          <div className="StyleGuide__blockShell CorporateInterface__wide">
+            <div className="StyleGuide__blockTitle">Диск данных</div>
             <FileTable
               usbmode
               files={usbfiles}
@@ -276,7 +281,7 @@ export const NtosFileManager = (props) => {
                 setPrintingFromUsb(true);
               }}
             />
-          </Section>
+          </div>
         )}
       </NtosWindow.Content>
     </NtosWindow>
@@ -309,16 +314,25 @@ const FileTable = (props: FileTableProps) => {
   return (
     <Table>
       <Table.Row header>
-        <Table.Cell>File</Table.Cell>
-        <Table.Cell collapsing>Type</Table.Cell>
-        <Table.Cell collapsing>Size</Table.Cell>
+        <Table.Cell>Файл</Table.Cell>
+        <Table.Cell collapsing>Тип</Table.Cell>
+        <Table.Cell collapsing>Размер</Table.Cell>
+        <Table.Cell collapsing>Действия</Table.Cell>
       </Table.Row>
+      {!files.length && (
+        <Table.Row>
+          <Table.Cell className="StyleGuide__placeholder">
+            Папка пуста.
+          </Table.Cell>
+        </Table.Row>
+      )}
       {files.map((file) => (
-        <Table.Row key={file.name} className="candystripe">
+        <Table.Row key={file.name}>
           <Table.Cell>
             {!file.undeletable ? (
               <Button.Input
                 fluid
+                className="StyleGuide__textInput"
                 value={file.name}
                 onCommit={(value) => onRename(file.name, value)}
               />
@@ -329,12 +343,16 @@ const FileTable = (props: FileTableProps) => {
           <Table.Cell>{file.type}</Table.Cell>
           <Table.Cell>{file.size}</Table.Cell>
           <Table.Cell collapsing>
-            {!!file.alert_able && (
+            {!!file.alert_able && onToggleSilence && (
               <Button
                 icon={file.alert_silenced ? 'bell-slash' : 'bell'}
                 color={file.alert_silenced ? 'red' : 'default'}
-                tooltip={file.alert_silenced ? 'Unmute Alerts' : 'Mute Alerts'}
-                onClick={() => onToggleSilence!(file.name)}
+                tooltip={
+                  file.alert_silenced
+                    ? 'Включить уведомления'
+                    : 'Отключить уведомления'
+                }
+                onClick={() => onToggleSilence(file.name)}
               />
             )}
             {!file.undeletable && (
@@ -343,20 +361,20 @@ const FileTable = (props: FileTableProps) => {
                   icon="trash"
                   confirmIcon="times"
                   confirmContent=""
-                  tooltip="Delete"
+                  tooltip="Удалить"
                   onClick={() => onDelete(file.name)}
                 />
                 {!!usbconnected &&
                   (usbmode ? (
                     <Button
                       icon="download"
-                      tooltip="Download"
+                      tooltip="Скопировать на компьютер"
                       onClick={() => onUpload(file.name)}
                     />
                   ) : (
                     <Button
                       icon="upload"
-                      tooltip="Upload"
+                      tooltip="Скопировать на диск"
                       onClick={() => onUpload(file.name)}
                     />
                   ))}
@@ -365,7 +383,7 @@ const FileTable = (props: FileTableProps) => {
             {!!file.printable && (
               <Button
                 icon="print"
-                tooltip="Print"
+                tooltip="Печать"
                 onClick={() => onPrint(file)}
               />
             )}

@@ -42,9 +42,9 @@
 			connect_techweb(science_web)
 	stored_research.techweb_servers |= src
 	var/corporation_id = SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(get_cyberspace_manufacturer(src))
-	var/access_id = cyberpunk_corporation_access_id(corporation_id)
+	var/access_id = cyberpunk_corporation_access_id(corporation_id, "specialist")
 	if(access_id)
-		add_cyberpunk_crypto_key(create_cyberpunk_crypto_access_key(access_id))
+		req_access = list(access_id)
 	name += " [num2hex(rand(1,65535), -1)]" //gives us a random four-digit hex number as part of the name. Y'know, for fluff.
 
 /obj/machinery/rnd/server/Destroy()

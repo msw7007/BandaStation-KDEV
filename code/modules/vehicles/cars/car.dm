@@ -1862,10 +1862,14 @@
 	var/turf/avi_dropoff_turf
 	var/turf/avi_exit_turf
 	var/list/avi_cargo = list()
+	var/cyberpunk_staff_flight = FALSE
+	var/cyberpunk_staff_unload_ore = FALSE
 	var/avi_started_at = 0
 	var/avi_timeout = 5 MINUTES
 	var/list/avi_route_path
 	var/list/avi_route_edge
+	/// Candidate transitions for the current altitude leg, reused across horizontal path retries.
+	var/list/avi_route_flight_edges
 	var/list/avi_route_rejected
 	var/turf/avi_route_destination
 	var/turf/avi_route_cruise
@@ -1878,12 +1882,50 @@
 	COOLDOWN_DECLARE(avi_z_route_retry)
 	COOLDOWN_DECLARE(avi_blocked_route_retry)
 
+/// Physical AI aircraft leave the depot with half a tank of usable fuel.
+/obj/vehicle/ridden/cyberpunk/avi/automated
+	icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/vehicles/cargo_avi.dmi'
+	icon_state = "cargo_avi"
+	cyberpunk_base_max_fuel = 360
+	animate_movement = NO_STEPS
+	pixel_x = 0
+	pixel_y = 0
+	pixel_z = 0
+	/// The compact cargo sprite displayed by delivery drones while freight is inside.
+	var/avi_loaded_icon_state
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/Initialize(mapload)
+	. = ..()
+	reagents.add_reagent(/datum/reagent/fuel/diesel, max_fuel * 0.5)
+	fuel = get_cyberpunk_clean_fuel_amount()
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/Entered(atom/movable/arrived, atom/old_loc, list/atom/old_locs)
+	. = ..()
+	if(avi_loaded_icon_state && (arrived in avi_cargo))
+		icon_state = avi_loaded_icon_state
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/Exited(atom/movable/gone, direction)
+	. = ..()
+	if(!avi_loaded_icon_state || !(gone in avi_cargo))
+		return
+	for(var/atom/movable/cargo as anything in avi_cargo)
+		if(cargo != gone && !QDELETED(cargo) && cargo.loc == src)
+			return
+	icon_state = "delivery_drone"
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/delivery_drone
+	name = "дрон-доставщик"
+	icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/vehicles/delivery_drone.dmi'
+	icon_state = "delivery_drone"
+	avi_loaded_icon_state = "delivery_drone_loaded"
+
 /obj/vehicle/ridden/cyberpunk/avi/Destroy(force)
 	STOP_PROCESSING(SSobj, src)
 	finish_starlight_delivery()
 	avi_route_generation++
 	avi_route_path = null
 	avi_route_edge = null
+	avi_route_flight_edges = null
 	avi_route_rejected = null
 	avi_route_destination = null
 	avi_route_cruise = null
@@ -1959,7 +2001,8 @@
 			avi_cargo -= cargo
 			continue
 		cargo.forceMove(src)
-	visible_message(span_notice("[src] secures its cargo."))
+	var/loading_message = cyberpunk_staff_flight ? "[src] принимает пассажира." : "[src] secures its cargo."
+	visible_message(span_notice(loading_message))
 
 /obj/vehicle/ridden/cyberpunk/avi/proc/cyberpunk_avi_unload_cargo()
 	if(get_turf(src) != avi_dropoff_turf)
@@ -1971,12 +2014,17 @@
 			continue
 		if(cargo.loc == src)
 			cargo.forceMove(avi_dropoff_turf)
+			if(cyberpunk_staff_unload_ore && isliving(cargo))
+				var/mob/living/miner = cargo
+				for(var/obj/item/stack/ore/batch in miner.held_items.Copy())
+					miner.dropItemToGround(batch)
 			if(cyberpunk_route_corporation_id == CYBERPUNK_CORP_STARLIGHT)
 				SScyberpunk_corporations.record_starlight_delivered_cargo(cargo)
 			delivered_cargo += cargo
 	avi_cargo.Cut()
 	finish_starlight_delivery(delivered_cargo)
-	visible_message(span_notice("[src] unloads its cargo."))
+	var/unloading_message = cyberpunk_staff_flight ? "[src] высаживает пассажира." : "[src] unloads its cargo."
+	visible_message(span_notice(unloading_message))
 	return TRUE
 
 /obj/vehicle/ridden/cyberpunk/avi/proc/cyberpunk_avi_step_towards(turf/target)
@@ -1992,6 +2040,7 @@
 		avi_route_climb_attempted = FALSE
 		avi_route_path = null
 		avi_route_edge = null
+		avi_route_flight_edges = null
 		avi_route_rejected = null
 		avi_route_leg = null
 		avi_route_pending = FALSE
@@ -2000,6 +2049,7 @@
 	if(current == avi_route_cruise)
 		avi_route_cruise = null
 		avi_route_edge = null
+		avi_route_flight_edges = null
 		avi_route_rejected = null
 		avi_route_leg = null
 	var/turf/path_target = avi_route_cruise || target
@@ -2007,8 +2057,9 @@
 		return TRUE
 	if(length(avi_route_path))
 		var/turf/next = avi_route_path[1]
-		if(next?.z == z && get_dist(current, next) <= 1 && cyberpunk_avi_can_occupy(next))
-			if(Move(next, get_dir(src, next)))
+		if(next?.z == current.z && get_dist(current, next) <= 1 && cyberpunk_avi_can_occupy(next))
+			Move(next, get_dir(src, next))
+			if(get_turf(src) == next)
 				avi_route_path.Cut(1, 2)
 			else
 				avi_route_path = null
@@ -2026,6 +2077,9 @@
 		var/direction = avi_route_edge["up"] ? UP : DOWN
 		if(!cyberpunk_avi_can_occupy(exit) || !can_z_move(direction, current, exit, z_move_flags = ZMOVE_FLIGHT_FLAGS) || !zMove(direction, exit, z_move_flags = ZMOVE_FLIGHT_FLAGS))
 			LAZYSET(avi_route_rejected, cyberpunk_service_z_edge_key(avi_route_edge), TRUE)
+		else
+			avi_route_flight_edges = null
+			avi_route_rejected = null
 		avi_route_edge = null
 		avi_route_leg = null
 		return TRUE
@@ -2033,12 +2087,16 @@
 	if(current.z != path_target.z)
 		if(current == avi_failed_z_route_origin && !COOLDOWN_FINISHED(src, avi_z_route_retry))
 			return TRUE
-		var/list/edges = list()
-		cyberpunk_service_flight_edges(src, current, edges)
-		cyberpunk_service_flight_edges(src, path_target, edges)
-		avi_route_edge = cyberpunk_service_z_next_edge(current, path_target, edges, avi_route_rejected)
+		if(isnull(avi_route_flight_edges))
+			avi_route_flight_edges = list()
+			var/list/scanned = list()
+			cyberpunk_service_flight_edges(src, current, avi_route_flight_edges, scanned)
+			cyberpunk_service_flight_edges(src, path_target, avi_route_flight_edges, scanned)
+		avi_route_edge = cyberpunk_service_z_next_edge(current, path_target, avi_route_flight_edges, avi_route_rejected)
 		if(!avi_route_edge)
-			// Give the passage time to reopen before scanning both ends again.
+			// Give the passages time to reopen before retrying the full search.
+			avi_route_flight_edges = null
+			avi_route_rejected = null
 			avi_failed_z_route_origin = current
 			COOLDOWN_START(src, avi_z_route_retry, 5 SECONDS)
 			return TRUE
@@ -2057,7 +2115,7 @@
 		return TRUE
 	var/turf/before = get_turf(src)
 	var/advanced = cyberpunk_avi_step_towards(target)
-	if(advanced && get_turf(src) != before && spend_starlight_extra_route_step())
+	if(advanced && animate_movement != NO_STEPS && get_turf(src) != before && spend_starlight_extra_route_step())
 		cyberpunk_avi_step_towards(target)
 	return advanced
 
@@ -2066,17 +2124,21 @@
 		return
 	avi_route_pending = FALSE
 	avi_route_path = path
-	if(!length(path))
-		COOLDOWN_START(src, avi_blocked_route_retry, 1 SECONDS)
-	if(!length(path) && avi_route_edge)
+	if(length(path))
+		return
+	if(avi_route_edge)
 		LAZYSET(avi_route_rejected, cyberpunk_service_z_edge_key(avi_route_edge), TRUE)
 		avi_route_edge = null
-	else if(!length(path) && !avi_route_cruise && !avi_route_climb_attempted && avi_route_destination?.z == z)
+		return
+	if(!avi_route_cruise && !avi_route_climb_attempted && avi_route_destination?.z == z)
 		avi_route_climb_attempted = TRUE
 		var/turf/cruise_target = get_step_multiz(avi_route_destination, UP)
 		if(cyberpunk_avi_can_occupy(cruise_target))
 			avi_route_cruise = cruise_target
 			avi_route_leg = null
+			return
+	// Before retrying the same search, give the obstruction time to clear.
+	COOLDOWN_START(src, avi_blocked_route_retry, 5 SECONDS)
 
 /obj/vehicle/ridden/cyberpunk/avi/proc/cyberpunk_avi_try_move_or_climb(turf/target)
 	if(target?.z == z && get_dist(src, target) <= 1 && cyberpunk_avi_can_occupy(target))
@@ -2116,7 +2178,8 @@
 /obj/vehicle/ridden/cyberpunk/cargo
 	name = "Starlight cargo mule"
 	desc = "A slow modular cargo rideable with stronger body parts."
-	icon_state = "atv"
+	icon = 'icons/mob/silicon/aibots.dmi'
+	icon_state = "mulebot1"
 	max_fuel = 240
 	fuel = 240
 	base_move_delay = 1.8
@@ -3110,10 +3173,7 @@
 	var/max_tile_steps_per_tick = 1
 	var/pixel_animation_time = 0.2 SECONDS
 	var/cy_smooth_camera_follow = TRUE
-	// car_test is a 48x64 canvas; its opaque body occupies x=6..42, y=1..63.
-	// Use the same pivot as the visual transform, including during turns.
-	var/cy_collision_center_offset_x = 24
-	var/cy_collision_center_offset_y = 32
+	// The opaque body of car_test measures 36x62 pixels around its center.
 	var/cy_collision_half_width = 18
 	var/cy_collision_half_height = 31
 	/// Internal turf registration must not reset the continuous world position.
@@ -3163,8 +3223,8 @@
 	recalculate_vehicle_body()
 	set_glide_size(MAX_GLIDE_SIZE)
 	animate_movement = NO_STEPS
-	cy_world_px = (x - 1) * 32 + pixel_x
-	cy_world_py = (y - 1) * 32 + pixel_y
+	cy_world_px = (x - 1) * ICON_SIZE_X + pixel_x
+	cy_world_py = (y - 1) * ICON_SIZE_Y + pixel_y
 	cy_set_forward_from_dir(dir || NORTH)
 	cy_accel_x = cy_forward_x
 	cy_accel_y = cy_forward_y
@@ -3315,10 +3375,6 @@
 	if(relative_control != uses_relative_control)
 		cy_reset_driver_input()
 		relative_control = uses_relative_control
-	if(!relative_control && cyberpunk_overmap_try_map_edge(user, direction, 2))
-		clear_control_vector()
-		cy_set_velocity_from_dir(dir, 0)
-		return TRUE
 	if(fuel <= 0)
 		if(COOLDOWN_FINISHED(src, enginesound_cooldown))
 			COOLDOWN_START(src, enginesound_cooldown, 1 SECONDS)
@@ -3372,7 +3428,6 @@
 		var/forward_x = cy_forward_x
 		cy_forward_x = forward_x * cos(turn_angle) + cy_forward_y * sin(turn_angle)
 		cy_forward_y = cy_forward_y * cos(turn_angle) - forward_x * sin(turn_angle)
-		update_visual_dir()
 	control_x = cy_forward_x * throttle
 	control_y = cy_forward_y * throttle
 
@@ -3402,11 +3457,14 @@
 	var/engine_health = get_part_health_fraction("engine")
 	var/turf_grip = get_current_turf_grip_multiplier()
 	var/max_speed = base_max_speed * speed_multiplier * corporate_vehicle_multiplier * get_starlight_archive_speed_multiplier() * get_vehicle_stat_multiplier("speed") * turf_grip * (0.35 + engine_health * 0.65) * (0.55 + hull_health * 0.45)
+	var/pedestrian_yield_speed = max_speed * 0.1
 	var/acceleration = base_acceleration * corporate_vehicle_multiplier * get_vehicle_stat_multiplier("acceleration") * (0.25 + engine_health * 0.75)
 	var/maneuver = base_maneuver * maneuver_multiplier * corporate_vehicle_multiplier * get_vehicle_stat_multiplier("maneuver") * (0.35 + drivetrain_health * 0.65)
 	var/traction = base_traction * reaction_multiplier * corporate_vehicle_multiplier * get_vehicle_stat_multiplier("traction") * turf_grip * (0.3 + drivetrain_health * 0.7)
 	var/grip_switch = base_grip_switch * corporate_vehicle_multiplier * get_vehicle_stat_multiplier("grip_switch") * (0.35 + drivetrain_health * 0.65)
 	var/brake = base_brake * brake_multiplier * corporate_vehicle_multiplier * get_vehicle_stat_multiplier("brake") * (0.3 + drivetrain_health * 0.7)
+	var/pre_input_velocity_x = cy_velocity_x
+	var/pre_input_velocity_y = cy_velocity_y
 	var/pre_input_speed = cy_get_speed()
 	var/parking_factor = clamp(pre_input_speed / max(parking_speed_threshold, 1), 0, 1)
 	var/low_speed_acceleration_factor = parking_acceleration_multiplier + (1 - parking_acceleration_multiplier) * parking_factor
@@ -3436,7 +3494,6 @@
 	if(has_input)
 		if(!reverse_request)
 			cy_approach_forward_vector(control_x, control_y, clamp(maneuver * seconds_per_tick * 0.35, 0, 1))
-			update_visual_dir()
 		if(cy_reverse_drive)
 			cy_accel_x = -cy_forward_x
 			cy_accel_y = -cy_forward_y
@@ -3556,7 +3613,8 @@
 	var/old_px = cy_world_px
 	var/old_py = cy_world_py
 	var/parking_maneuver = current_speed <= parking_speed_threshold && !drift_active
-	var/atom/collided = cy_move_pixels(cy_velocity_x * seconds_per_tick, cy_velocity_y * seconds_per_tick, target_rotation, parking_maneuver)
+	var/yield_to_pedestrians = current_speed <= pedestrian_yield_speed
+	var/atom/collided = cy_move_pixels(cy_velocity_x * seconds_per_tick, cy_velocity_y * seconds_per_tick, target_rotation, parking_maneuver, yield_to_pedestrians)
 	var/move_x = cy_world_px - old_px
 	var/move_y = cy_world_py - old_py
 
@@ -3566,7 +3624,8 @@
 		handle_vehicle_movement_visuals()
 	cy_apply_world_pixel_position()
 	if(collided)
-		cy_on_pixel_collision(collided, cy_velocity_to_dir(), pre_input_speed)
+		var/closing_speed = current_speed > 0 ? vector_dot(pre_input_velocity_x, pre_input_velocity_y, cy_velocity_x, cy_velocity_y) / current_speed : 0
+		cy_on_pixel_collision(collided, cy_velocity_to_dir(), closing_speed, yield_to_pedestrians)
 
 /obj/vehicle/sealed/car/cyberpunk/proc/handle_vehicle_movement_visuals()
 	if(current_speed < 16 || world.time < last_skid_time + 4)
@@ -3759,6 +3818,8 @@
 	var/visual_rotation_clockwise = cy_visual_current_rotation
 	if(visual_rotation_clockwise)
 		visual_transform.Turn(visual_rotation_clockwise)
+	// Center the 48x64 canvas on the 32x32 turf and rotate around the center of the body.
+	visual_transform.Translate((ICON_SIZE_X - 48) * 0.5, (ICON_SIZE_Y - 64) * 0.5)
 	return visual_transform
 
 /obj/vehicle/sealed/car/cyberpunk/handle_internal_lifeform(mob/lifeform_inside_me, breath_request)
@@ -3792,12 +3853,7 @@
 	animate(occupant.client, pixel_x = 0, pixel_y = 0, time = 1, flags = ANIMATION_END_NOW)
 
 /// Sweep both translation and rotation. At parking speed, keep a clear part of a blocked maneuver.
-/obj/vehicle/sealed/car/cyberpunk/proc/cy_move_pixels(move_x, move_y, target_rotation, parking_maneuver = FALSE)
-	var/move_direction = (move_x > 0 ? EAST : move_x < 0 ? WEST : NONE) | (move_y > 0 ? NORTH : move_y < 0 ? SOUTH : NONE)
-	if(move_direction && cyberpunk_overmap_try_map_edge(get_primary_driver(), move_direction, 2))
-		clear_control_vector()
-		cy_set_velocity_from_dir(dir, 0)
-		return null
+/obj/vehicle/sealed/car/cyberpunk/proc/cy_move_pixels(move_x, move_y, target_rotation, parking_maneuver = FALSE, yield_to_pedestrians = FALSE)
 	var/start_px = cy_world_px
 	var/start_py = cy_world_py
 	var/start_rotation = cy_visual_current_rotation
@@ -3807,34 +3863,99 @@
 	// Bound work even if an admin or a modifier supplies an extreme velocity.
 	var/processed_steps = min(steps, 32)
 	var/list/obstacles = cy_collect_collision_obstacles(move_x * processed_steps / steps, move_y * processed_steps / steps)
+	var/list/mob/living/soft_contacts = yield_to_pedestrians ? list() : null
+	var/list/map_bounds = cyberpunk_overmap_get_map_bounds(get_turf(src))
 	for(var/step_index in 1 to processed_steps)
 		var/fraction = step_index / steps
 		var/next_px = start_px + move_x * fraction
 		var/next_py = start_py + move_y * fraction
 		var/next_rotation = SIMPLIFY_DEGREES(start_rotation + rotation_delta * fraction)
-		var/atom/collided = cy_find_pixel_collision(next_px, next_py, next_rotation, obstacles)
-		if(collided)
-			if(parking_maneuver && abs(rotation_delta) > 0.01)
-				var/atom/translation_blocker = cy_find_pixel_collision(next_px, next_py, cy_visual_current_rotation, obstacles)
-				if(!translation_blocker && (next_px != cy_world_px || next_py != cy_world_py))
-					// Back out with the existing heading if the turning bumper catches a corner.
-					cy_world_px = next_px
-					cy_world_py = next_py
-					cy_align_steering_to_body()
-					return null
+		if(map_bounds)
+			var/exit_direction = cy_get_map_exit_direction(map_bounds, next_px, next_py, next_rotation, move_x, move_y)
+			if(exit_direction)
+				cy_apply_world_pixel_position()
+				cyberpunk_overmap_try_map_edge(get_primary_driver(), exit_direction, 1)
+				cy_reset_driver_input()
+				cy_set_velocity_from_dir(NONE, 0)
+				current_speed = 0
+				return null
+
+		soft_contacts?.Cut()
+		var/atom/collided = cy_find_pixel_collision(next_px, next_py, next_rotation, obstacles, parking_maneuver, soft_contacts)
+		var/translated_only = FALSE
+		if(collided && parking_maneuver && abs(rotation_delta) > 0.01)
+			soft_contacts?.Cut()
+			var/atom/translation_blocker = cy_find_pixel_collision(next_px, next_py, cy_visual_current_rotation, obstacles, TRUE, soft_contacts)
+			if(!translation_blocker && (next_px != cy_world_px || next_py != cy_world_py))
+				// Back out with the existing heading if the turning bumper catches a corner.
+				next_rotation = cy_visual_current_rotation
+				translated_only = TRUE
+				collided = null
+			else
 				if(!cy_find_pixel_collision(cy_world_px, cy_world_py, next_rotation, obstacles))
 					cy_visual_current_rotation = next_rotation
 				return translation_blocker || collided
+		if(collided)
 			return collided
+		for(var/mob/living/pedestrian as anything in soft_contacts)
+			if(!cy_nudge_pedestrian(pedestrian, next_px, next_py, next_rotation))
+				return pedestrian
 		cy_world_px = next_px
 		cy_world_py = next_py
 		cy_visual_current_rotation = next_rotation
+		if(translated_only)
+			cy_align_steering_to_body()
+			return null
 	return null
+
+/// Check the swept chassis against the actual edge, including the front bumper.
+/obj/vehicle/sealed/car/cyberpunk/proc/cy_get_map_exit_direction(list/bounds, test_px, test_py, rotation, move_x, move_y)
+	var/rotation_cos = abs(cos(rotation))
+	var/rotation_sin = abs(sin(rotation))
+	var/extent_x = rotation_cos * cy_collision_half_width + rotation_sin * cy_collision_half_height
+	var/extent_y = rotation_sin * cy_collision_half_width + rotation_cos * cy_collision_half_height
+	var/center_x = test_px + ICON_SIZE_X * 0.5
+	var/center_y = test_py + ICON_SIZE_Y * 0.5
+	var/exit_direction = NONE
+	if(move_x < 0 && center_x - extent_x < (bounds[MAP_MINX] - 1) * ICON_SIZE_X)
+		exit_direction |= WEST
+	else if(move_x > 0 && center_x + extent_x > bounds[MAP_MAXX] * ICON_SIZE_X)
+		exit_direction |= EAST
+	if(move_y < 0 && center_y - extent_y < (bounds[MAP_MINY] - 1) * ICON_SIZE_Y)
+		exit_direction |= SOUTH
+	else if(move_y > 0 && center_y + extent_y > bounds[MAP_MAXY] * ICON_SIZE_Y)
+		exit_direction |= NORTH
+	return exit_direction
+
+/// Take a single safe step outside the space the car is about to occupy.
+/obj/vehicle/sealed/car/cyberpunk/proc/cy_nudge_pedestrian(mob/living/pedestrian, test_px, test_py, rotation)
+	if(pedestrian.anchored || pedestrian.buckled)
+		return FALSE
+	var/center_x = test_px + ICON_SIZE_X * 0.5
+	var/center_y = test_py + ICON_SIZE_Y * 0.5
+	var/half_width = pedestrian.bound_width * 0.5
+	var/half_height = pedestrian.bound_height * 0.5
+	var/pedestrian_offset_x = pedestrian.bound_x + half_width
+	var/pedestrian_offset_y = pedestrian.bound_y + half_height
+	var/away = angle2dir_cardinal(delta_to_angle((pedestrian.x - 1) * ICON_SIZE_X + pedestrian_offset_x - center_x, (pedestrian.y - 1) * ICON_SIZE_Y + pedestrian_offset_y - center_y))
+	var/rotation_cos = cos(rotation)
+	var/rotation_sin = sin(rotation)
+	for(var/step_direction in list(away, turn(away, 90), turn(away, -90)))
+		var/turf/destination = get_step(pedestrian, step_direction)
+		if(!destination || destination.density || destination == loc)
+			continue
+		var/destination_x = (destination.x - 1) * ICON_SIZE_X + pedestrian_offset_x
+		var/destination_y = (destination.y - 1) * ICON_SIZE_Y + pedestrian_offset_y
+		if(cy_overlaps_rectangle(center_x, center_y, rotation_cos, rotation_sin, destination_x, destination_y, half_width, half_height))
+			continue
+		if(step(pedestrian, step_direction))
+			return TRUE
+	return FALSE
 
 /// Gather nearby obstacles once per sweep, not once per corner or substep.
 /obj/vehicle/sealed/car/cyberpunk/proc/cy_collect_collision_obstacles(move_x = 0, move_y = 0)
-	var/center_x = cy_world_px + cy_collision_center_offset_x
-	var/center_y = cy_world_py + cy_collision_center_offset_y
+	var/center_x = cy_world_px + ICON_SIZE_X * 0.5
+	var/center_y = cy_world_py + ICON_SIZE_Y * 0.5
 	var/radius = sqrt(cy_collision_half_width ** 2 + cy_collision_half_height ** 2)
 	var/min_x = FLOOR((min(center_x, center_x + move_x) - radius) / ICON_SIZE_X, 1) + 1
 	var/max_x = FLOOR((max(center_x, center_x + move_x) + radius) / ICON_SIZE_X, 1) + 1
@@ -3854,54 +3975,75 @@
 	return obstacles
 
 /// Returns the actual obstacle, so impact effects use the contacted object.
-/obj/vehicle/sealed/car/cyberpunk/proc/cy_find_pixel_collision(test_px, test_py, rotation, list/obstacles)
+/obj/vehicle/sealed/car/cyberpunk/proc/cy_find_pixel_collision(test_px, test_py, rotation, list/obstacles, allow_retreat = FALSE, list/mob/living/soft_contacts)
 	var/rotation_cos = cos(rotation)
 	var/rotation_sin = sin(rotation)
 	var/extent_x = abs(rotation_cos) * cy_collision_half_width + abs(rotation_sin) * cy_collision_half_height
 	var/extent_y = abs(rotation_sin) * cy_collision_half_width + abs(rotation_cos) * cy_collision_half_height
-	var/center_x = test_px + cy_collision_center_offset_x
-	var/center_y = test_py + cy_collision_center_offset_y
+	var/center_x = test_px + ICON_SIZE_X * 0.5
+	var/center_y = test_py + ICON_SIZE_Y * 0.5
+	var/can_retreat = allow_retreat && rotation == cy_visual_current_rotation && (test_px != cy_world_px || test_py != cy_world_py)
 	if(center_x - extent_x < 0 || center_y - extent_y < 0 || center_x + extent_x > world.maxx * ICON_SIZE_X || center_y + extent_y > world.maxy * ICON_SIZE_Y)
 		return get_turf(src)
 	for(var/atom/obstacle as anything in obstacles)
 		if(QDELETED(obstacle) || !obstacle.density || obstacle.z != z)
 			continue
-		if(istype(obstacle, /obj/vehicle/sealed/car/cyberpunk))
-			var/obj/vehicle/sealed/car/cyberpunk/other_car = obstacle
-			if(cy_overlaps_rectangle(center_x, center_y, rotation_cos, rotation_sin, other_car.cy_world_px + other_car.cy_collision_center_offset_x, other_car.cy_world_py + other_car.cy_collision_center_offset_y, other_car.cy_collision_half_width, other_car.cy_collision_half_height, cos(other_car.cy_visual_current_rotation), sin(other_car.cy_visual_current_rotation)) && !obstacle.CanPass(src, get_dir(obstacle, src)))
-				return obstacle
-			continue
-		var/obstacle_x = (obstacle.x - 1) * ICON_SIZE_X
-		var/obstacle_y = (obstacle.y - 1) * ICON_SIZE_Y
-		var/half_width = ICON_SIZE_X / 2
-		var/half_height = ICON_SIZE_Y / 2
-		if(ismovable(obstacle))
+		var/half_width = ICON_SIZE_X * 0.5
+		var/half_height = ICON_SIZE_Y * 0.5
+		var/obstacle_x = (obstacle.x - 1) * ICON_SIZE_X + half_width
+		var/obstacle_y = (obstacle.y - 1) * ICON_SIZE_Y + half_height
+		var/obstacle_cos = 1
+		var/obstacle_sin = 0
+		var/obj/vehicle/sealed/car/cyberpunk/other_car = obstacle
+		if(istype(other_car))
+			obstacle_x = other_car.cy_world_px + ICON_SIZE_X * 0.5
+			obstacle_y = other_car.cy_world_py + ICON_SIZE_Y * 0.5
+			half_width = other_car.cy_collision_half_width
+			half_height = other_car.cy_collision_half_height
+			obstacle_cos = cos(other_car.cy_visual_current_rotation)
+			obstacle_sin = sin(other_car.cy_visual_current_rotation)
+		else if(ismovable(obstacle))
 			var/atom/movable/movable_obstacle = obstacle
-			obstacle_x += movable_obstacle.bound_x
-			obstacle_y += movable_obstacle.bound_y
-			half_width = movable_obstacle.bound_width / 2
-			half_height = movable_obstacle.bound_height / 2
-		if(cy_overlaps_rectangle(center_x, center_y, rotation_cos, rotation_sin, obstacle_x + half_width, obstacle_y + half_height, half_width, half_height) && !obstacle.CanPass(src, get_dir(obstacle, src)))
-			return obstacle
+			half_width = movable_obstacle.bound_width * 0.5
+			half_height = movable_obstacle.bound_height * 0.5
+			obstacle_x = (obstacle.x - 1) * ICON_SIZE_X + movable_obstacle.bound_x + half_width
+			obstacle_y = (obstacle.y - 1) * ICON_SIZE_Y + movable_obstacle.bound_y + half_height
+		var/penetration = cy_rectangle_penetration(center_x, center_y, rotation_cos, rotation_sin, obstacle_x, obstacle_y, half_width, half_height, obstacle_cos, obstacle_sin)
+		if(penetration <= 0.001 || obstacle.CanPass(src, get_dir(obstacle, src)))
+			continue
+		if(soft_contacts && isliving(obstacle))
+			soft_contacts += obstacle
+			continue
+		if(can_retreat)
+			var/previous_x = cy_world_px + ICON_SIZE_X * 0.5
+			var/previous_y = cy_world_py + ICON_SIZE_Y * 0.5
+			var/previous_penetration = cy_rectangle_penetration(previous_x, previous_y, rotation_cos, rotation_sin, obstacle_x, obstacle_y, half_width, half_height, obstacle_cos, obstacle_sin)
+			if(previous_penetration > 0.001 && penetration <= previous_penetration && (center_x - obstacle_x) ** 2 + (center_y - obstacle_y) ** 2 > (previous_x - obstacle_x) ** 2 + (previous_y - obstacle_y) ** 2)
+				continue
+		return obstacle
 	return null
+
+/// Touching edges are allowed; a small tolerance avoids cardinal-angle jitter.
+/obj/vehicle/sealed/car/cyberpunk/proc/cy_overlaps_rectangle(center_x, center_y, rotation_cos, rotation_sin, other_x, other_y, other_half_width, other_half_height, other_cos = 1, other_sin = 0)
+	return cy_rectangle_penetration(center_x, center_y, rotation_cos, rotation_sin, other_x, other_y, other_half_width, other_half_height, other_cos, other_sin) > 0.001
 
 /// Separating-axis test for the car's rotated body and a second rectangle.
 /// Positive visual rotations in BYOND are clockwise: local X is (cos, -sin).
-/obj/vehicle/sealed/car/cyberpunk/proc/cy_overlaps_rectangle(center_x, center_y, rotation_cos, rotation_sin, other_x, other_y, other_half_width, other_half_height, other_cos = 1, other_sin = 0)
+/obj/vehicle/sealed/car/cyberpunk/proc/cy_rectangle_penetration(center_x, center_y, rotation_cos, rotation_sin, other_x, other_y, other_half_width, other_half_height, other_cos, other_sin)
 	var/delta_x = other_x - center_x
 	var/delta_y = other_y - center_y
 	var/alignment = abs(rotation_cos * other_cos + rotation_sin * other_sin)
 	var/cross_alignment = abs(rotation_sin * other_cos - rotation_cos * other_sin)
-	// Touching edges are allowed; a small tolerance avoids cardinal-angle jitter.
-	if(abs(delta_x * rotation_cos - delta_y * rotation_sin) >= cy_collision_half_width + other_half_width * alignment + other_half_height * cross_alignment - 0.001)
-		return FALSE
-	if(abs(delta_x * rotation_sin + delta_y * rotation_cos) >= cy_collision_half_height + other_half_width * cross_alignment + other_half_height * alignment - 0.001)
-		return FALSE
-	if(abs(delta_x * other_cos - delta_y * other_sin) >= other_half_width + cy_collision_half_width * alignment + cy_collision_half_height * cross_alignment - 0.001)
-		return FALSE
-	if(abs(delta_x * other_sin + delta_y * other_cos) >= other_half_height + cy_collision_half_width * cross_alignment + cy_collision_half_height * alignment - 0.001)
-		return FALSE
-	return TRUE
+	var/overlap = cy_collision_half_width + other_half_width * alignment + other_half_height * cross_alignment - abs(delta_x * rotation_cos - delta_y * rotation_sin)
+	if(overlap <= 0.001)
+		return 0
+	overlap = min(overlap, cy_collision_half_height + other_half_width * cross_alignment + other_half_height * alignment - abs(delta_x * rotation_sin + delta_y * rotation_cos))
+	if(overlap <= 0.001)
+		return 0
+	overlap = min(overlap, other_half_width + cy_collision_half_width * alignment + cy_collision_half_height * cross_alignment - abs(delta_x * other_cos - delta_y * other_sin))
+	if(overlap <= 0.001)
+		return 0
+	return min(overlap, other_half_height + cy_collision_half_width * cross_alignment + cy_collision_half_height * alignment - abs(delta_x * other_sin + delta_y * other_cos))
 
 /// A blocked sweep can leave the requested heading ahead of the actual chassis.
 /obj/vehicle/sealed/car/cyberpunk/proc/cy_align_steering_to_body()
@@ -3909,16 +4051,17 @@
 	cy_forward_x = sin(heading)
 	cy_forward_y = cos(heading)
 
-/obj/vehicle/sealed/car/cyberpunk/proc/cy_on_pixel_collision(atom/collided, direction, pre_input_speed)
+/obj/vehicle/sealed/car/cyberpunk/proc/cy_on_pixel_collision(atom/collided, direction, closing_speed, yield_to_pedestrians = FALSE)
 	var/speed = cy_get_speed()
 	if(speed <= parking_speed_threshold)
 		cy_align_steering_to_body()
-	// Acceleration from rest into a solid obstacle is not a fresh crash.
-	if(speed < 1 || (pre_input_speed < cy_crash_damage_threshold && speed <= parking_speed_threshold && !isliving(collided)))
+	// Throttle applied while blocked must not create another impact.
+	if(speed < cy_crash_damage_threshold || closing_speed < cy_crash_damage_threshold || (yield_to_pedestrians && isliving(collided)))
 		cy_set_velocity_from_dir(NONE, 0)
 		current_speed = 0
 		return
 	current_speed = speed
+	clear_control_vector()
 	handle_vehicle_collision(collided, direction, speed)
 
 #ifdef UNIT_TESTS
@@ -3932,28 +4075,38 @@
 	var/obj/structure/closet/crate/obstacle = allocate(/obj/structure/closet/crate, locate(start.x, start.y + 2, start.z))
 	if(car.cy_find_pixel_collision(start_px, start_py, 0, list(obstacle)))
 		return Fail("The unrotated car must fit just below an obstacle at its bumper", __FILE__, __LINE__)
-	if(car.cy_find_pixel_collision(start_px, start_py + 4, 0, list(obstacle)) != obstacle)
+	if(car.cy_find_pixel_collision(start_px, start_py + 18, 0, list(obstacle)) != obstacle)
 		return Fail("The front bumper must collide before the old 16x16 origin box reaches the obstacle", __FILE__, __LINE__)
-	if(car.cy_find_pixel_collision(start_px, start_py + 100, 0, list(obstacle)))
+	if(car.cy_find_pixel_collision(start_px, start_py + 120, 0, list(obstacle)))
 		return Fail("The sweep endpoint should be clear for the tunnelling regression", __FILE__, __LINE__)
-	if(car.cy_move_pixels(0, 100, 0) != obstacle || car.cy_world_py > start_py + 1)
+	if(car.cy_move_pixels(0, 120, 0) != obstacle || car.cy_world_py > start_py + 17)
 		return Fail("Fast movement must stop at the first obstacle and return that exact object", __FILE__, __LINE__)
-	car.cy_world_py = start_py + 1
-	if(car.cy_find_pixel_collision(start_px, start_py + 0.75, 5, list(obstacle)) != obstacle)
+	car.cy_world_py = start_py + 17
+	if(car.cy_find_pixel_collision(start_px, start_py + 16.75, 5, list(obstacle)) != obstacle)
 		return Fail("The retreat test must have a blocked turn at the bumper", __FILE__, __LINE__)
-	if(car.cy_move_pixels(0, -0.25, 5, TRUE) || car.cy_world_py >= start_py + 1 || car.cy_visual_current_rotation != 0)
+	if(car.cy_move_pixels(0, -0.25, 5, TRUE) || car.cy_world_py >= start_py + 17 || car.cy_visual_current_rotation != 0)
 		return Fail("A car near a wall must be able to back out with its current heading", __FILE__, __LINE__)
+	car.cy_world_py = start_py + 20
+	if(car.cy_move_pixels(0, 1, 0, TRUE) != obstacle || car.cy_world_py != start_py + 20)
+		return Fail("The parking sweep must not drive deeper into an obstacle", __FILE__, __LINE__)
+	if(car.cy_move_pixels(0, -1, 0, TRUE) || car.cy_world_py != start_py + 19)
+		return Fail("A car already overlapping an obstacle must be able to retreat before the overlap clears", __FILE__, __LINE__)
 	car.cy_forward_x = 1
 	car.cy_forward_y = 0
-	car.cy_set_velocity_from_dir(NORTH, 8)
-	car.cy_on_pixel_collision(obstacle, NORTH, 0)
+	var/integrity = car.atom_integrity
+	for(var/attempt in 1 to 3)
+		car.cy_set_velocity_from_dir(NORTH, 8)
+		car.cy_on_pixel_collision(obstacle, NORTH, 0)
 	if(car.cy_get_speed() || car.cy_forward_x || car.cy_forward_y != 1)
 		return Fail("Parking contact must stop the car and restore the chassis heading", __FILE__, __LINE__)
+	if(car.atom_integrity != integrity)
+		return Fail("Repeated throttle while blocked must not damage the car", __FILE__, __LINE__)
 	car.cy_world_py = start_py
+	car.cy_world_px = start_px + 3
 	obstacle.forceMove(locate(start.x - 1, start.y, start.z))
-	if(car.cy_find_pixel_collision(start_px, start_py, 0, list(obstacle)))
+	if(car.cy_find_pixel_collision(car.cy_world_px, start_py, 0, list(obstacle)))
 		return Fail("An obstacle beside the upright body must not block clear space", __FILE__, __LINE__)
-	if(car.cy_find_pixel_collision(start_px, start_py, 90, list(obstacle)) != obstacle)
+	if(car.cy_find_pixel_collision(car.cy_world_px, start_py, 90, list(obstacle)) != obstacle)
 		return Fail("The collision rectangle must rotate with the car", __FILE__, __LINE__)
 	if(car.cy_move_pixels(0, 0, 90) != obstacle || car.cy_visual_current_rotation >= 90)
 		return Fail("Turning in place must retain the last pose that clears the obstacle", __FILE__, __LINE__)
@@ -3962,7 +4115,13 @@
 	if(car.cy_overlaps_rectangle(0, 0, cos(45), sin(45), 30, 30, 1, 1))
 		return Fail("Empty corners of a rotated body's axis-aligned bounds must remain passable", __FILE__, __LINE__)
 	qdel(obstacle)
+	car.cy_world_px = start_px
 	car.cy_visual_current_rotation = 0
+	var/list/map_bounds = list(start.x - 2, start.y - 2, start.z, start.x + 2, start.y + 2, start.z)
+	if(car.cy_get_map_exit_direction(map_bounds, start_px, start_py + 49, 0, 0, 1))
+		return Fail("An exit must not open while the bumper is still inside the map", __FILE__, __LINE__)
+	if(car.cy_get_map_exit_direction(map_bounds, start_px, start_py + 49.25, 0, 0, 1) != NORTH)
+		return Fail("The bumper crossing the physical map boundary must open the correct exit", __FILE__, __LINE__)
 	var/obj/vehicle/sealed/car/cyberpunk/other_car = allocate(/obj/vehicle/sealed/car/cyberpunk, locate(start.x + 2, start.y, start.z))
 	STOP_PROCESSING(SSfastprocess, other_car)
 	other_car.cy_world_px = start_px + 44
@@ -3973,6 +4132,15 @@
 	car.forceMove(locate(start.x, start.y - 1, start.z))
 	if(car.cy_world_py != (car.y - 1) * ICON_SIZE_Y + car.pixel_y)
 		return Fail("External relocation must synchronize the car's collision position", __FILE__, __LINE__)
+	qdel(other_car)
+	var/turf/pedestrian_start = locate(car.x, car.y + 2, car.z)
+	var/mob/living/carbon/human/pedestrian = allocate(/mob/living/carbon/human, pedestrian_start)
+	start_py = car.cy_world_py
+	if(car.cy_move_pixels(0, 20, 0) != pedestrian || get_turf(pedestrian) != pedestrian_start)
+		return Fail("A pedestrian in the path must be a collision at driving speed", __FILE__, __LINE__)
+	car.cy_world_py = start_py
+	if(car.cy_move_pixels(0, 20, 0, TRUE, TRUE) || get_turf(pedestrian) == pedestrian_start || pedestrian.throwing)
+		return Fail("A slowly moving car must nudge a pedestrian aside without throwing them", __FILE__, __LINE__)
 #endif
 
 /obj/vehicle/sealed/car/cyberpunk/proc/cy_set_forward_from_dir(direction)

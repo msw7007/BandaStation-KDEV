@@ -661,3 +661,10 @@
 #define SILICON_OVERRIDE "silicon_override"
 #define CHAMELEON_OVERRIDE "chameleon_override"
 #define ID_READ_FAILURE "id_read_failure"
+
+// Independent clearances carried by the corporate employment record.
+#define CYBERPUNK_CORP_VISIT (1<<0)
+#define CYBERPUNK_CORP_GUEST (1<<1)
+#define CYBERPUNK_CORP_TECHNICAL (1<<2)
+#define CYBERPUNK_CORP_MANAGEMENT (1<<3)
+#define CYBERPUNK_CORP_ALL_ACCESS (CYBERPUNK_CORP_VISIT | CYBERPUNK_CORP_GUEST | CYBERPUNK_CORP_TECHNICAL | CYBERPUNK_CORP_MANAGEMENT)

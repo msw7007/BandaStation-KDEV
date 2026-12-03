@@ -51,11 +51,22 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	initial_supply = list(/obj/item/flashlight/starlight_beacon = 12, /obj/item/cyberpunk_delivery_beacon = 12)
 
 /obj/vehicle/ridden/cyberpunk/avi/warehouse/corporate_supply
+	parent_type = /obj/vehicle/ridden/cyberpunk/avi/warehouse/restock_drone
 	name = "дрон пополнения корпоративного автомата"
 	var/datum/weakref/vendor_ref
 	var/datum/weakref/product_ref
 	var/datum/weakref/freight_ref
 	var/use_depot_quality = TRUE
+
+/obj/vehicle/ridden/cyberpunk/avi/warehouse/corporate_supply/advance_avi_route(turf/target)
+	var/turf/origin = get_turf(src)
+	. = ..()
+	if(. && target && origin != get_turf(src) && spend_starlight_extra_route_step())
+		addtimer(CALLBACK(src, PROC_REF(advance_corporate_drone), target, avi_state), 1 SECONDS, TIMER_UNIQUE)
+
+/obj/vehicle/ridden/cyberpunk/avi/warehouse/corporate_supply/proc/advance_corporate_drone(turf/target, expected_state)
+	if(avi_state == expected_state && !throwing && target.z == z && target != get_turf(src))
+		cyberpunk_avi_step_towards(target)
 
 /obj/vehicle/ridden/cyberpunk/avi/warehouse/corporate_supply/cyberpunk_avi_unload_cargo()
 	var/obj/structure/closet/crate/freight = freight_ref?.resolve()
@@ -118,6 +129,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 /obj/machinery/vending/proc/launch_cyberpunk_corporate_supply(turf/loading, turf/landing, datum/data/vending_product/product, obj/structure/closet/crate/freight, from_depot = TRUE)
 	var/obj/vehicle/ridden/cyberpunk/avi/warehouse/corporate_supply/courier = new(loading)
 	courier.cyberpunk_route_corporation_id = cyberpunk_corporate_vendor_id
+	courier.cyberpunk_priority_delivery = cyberpunk_corporate_vendor_id == CYBERPUNK_CORP_STARLIGHT
 	courier.use_depot_quality = from_depot
 	if(!courier.start_cyberpunk_avi_delivery(loading, landing, list(freight)))
 		qdel(courier)
@@ -443,7 +455,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 			return FALSE
 
 	var/duration = 6 SECONDS * (service == "medical" ? user.get_cyberpunk_medical_scan_time_multiplier(user) : user.get_cyberpunk_analysis_time_multiplier())
-	if(!do_after(user, duration, target = src) || QDELETED(src) || !user.can_perform_action(src, FORBID_TELEKINESIS_REACH))
+	if(!do_after(user, duration, target = src, stamina_cost_per_second = 0) || QDELETED(src) || !user.can_perform_action(src, FORBID_TELEKINESIS_REACH))
 		return FALSE
 
 	offer = get_cyberpunk_vendor_diagnostic_offer(user)
@@ -795,7 +807,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 /datum/cyberpunk_corporation/var/list/guardian_response_until = list()
 
 /datum/cyberpunk_corporation/proc/dispatch_guardian_response(mob/living/protected, mob/living/attacker)
-	var/character_key = SSeconomy.get_cyberpunk_contract_character_key(protected, protected.get_bank_account())
+	var/character_key = SSeconomy.get_cyberpunk_contract_participant_key(protected, protected.get_bank_account())
 	if(!character_key || guardian_response_until[character_key] > world.time)
 		return FALSE
 	if(!is_service_employee(protected, character_key) && !is_subscribed(protected))
@@ -870,7 +882,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 /datum/cyberpunk_corporation/proc/broadcast_service_alarm(atom/target, reason)
 	add_history("Service beacon: [reason] at [AREACOORD(target)]")
 	for(var/mob/living/person in GLOB.player_list)
-		if(employees[SSeconomy.get_cyberpunk_contract_character_key(person, person.get_bank_account())])
+		if(employees[SSeconomy.get_cyberpunk_contract_participant_key(person, person.get_bank_account())])
 			to_chat(person, span_warning("[name] service beacon: [reason], [get_area_name(target, TRUE)] ([target.x], [target.y], [target.z])."))
 
 /obj/item/implant/cyberpunk_service/activate()
@@ -1134,6 +1146,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 /datum/cyberpunk_corporation/proc/record_vendor_sale(obj/machinery/vending/vendor, amount, product_label)
 	amount = max(0, round(amount))
 	var/vendor_key = "\ref[vendor]"
+	LAZYSET(supply_candidates, vendor_key, TRUE)
 	var/list/sales = vendor_sales[vendor_key]
 	if(!sales)
 		sales = list("name" = vendor.name, "sales" = 0, "revenue" = 0, "lastProduct" = null)
@@ -1160,4 +1173,137 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 			vendor_data["revenue"] = max(vendor_data["revenue"] || 0, sales["revenue"] || 0)
 			vendor_data["lastProduct"] = sales["lastProduct"]
 		vendors += list(vendor_data)
+	return vendors
+
+
+/// Only machines marked by a purchase are considered by the five-minute automatic pass.
+/datum/cyberpunk_corporation/proc/process_supply_candidates()
+	if(!supply_enabled || !supply_auto_enabled || world.time < supply_check_at)
+		return
+	supply_check_at = world.time + 5 MINUTES
+	var/list/candidates = supply_candidates
+	supply_candidates = null
+	for(var/vendor_key in candidates)
+		request_vendor_restock(vendor_key)
+
+/datum/cyberpunk_corporation/proc/request_vendor_restock(vendor_key)
+	if(!supply_enabled)
+		return FALSE
+	var/datum/weakref/vendor_ref = vendor_registry[vendor_key]
+	var/obj/machinery/vending/vendor = vendor_ref?.resolve()
+	if(!vendor || vendor.get_cyberpunk_supply_corporation() != src)
+		return FALSE
+	var/queued = FALSE
+	for(var/datum/data/vending_product/product as anything in vendor.product_records)
+		var/target = vendor.get_cyberpunk_supply_capacity(product)
+		if(product.amount >= target)
+			continue
+		LAZYSET(vendor.cyberpunk_supply_targets, product, target)
+		queued = TRUE
+	if(queued)
+		vendor.process_cyberpunk_corporate_supply()
+	return queued
+
+/obj/machinery/vending/proc/get_cyberpunk_supply_capacity(datum/data/vending_product/product)
+	if(product.cyberpunk_custom_assortment)
+		return product.max_amount
+	return CEILING(product.max_amount * get_cyberpunk_corporate_stock_multiplier(), 1)
+
+/obj/machinery/vending/proc/has_cyberpunk_assortment_shortage()
+	for(var/datum/data/vending_product/product as anything in product_records)
+		if(product.amount < get_cyberpunk_supply_capacity(product))
+			return TRUE
+	return FALSE
+
+/obj/machinery/vending/proc/can_configure_cyberpunk_assortment(mob/living/user)
+	if(!istype(user) || !is_operational || !user.can_perform_action(src, FORBID_TELEKINESIS_REACH))
+		return FALSE
+	if(cyberpunk_business_id && has_business_vending_module())
+		var/datum/cyberpunk_business/business = SScyberpunk_property.get_cyberpunk_business(cyberpunk_business_id)
+		return business?.get_business_area() == get_area(src) && business.has_access(user, CYBERPUNK_BUSINESS_ACCESS_STOCK)
+	if(cyberpunk_corporate_vendor_id && has_corporate_vending_module())
+		var/datum/cyberpunk_corporation/corporation = get_cyberpunk_supply_corporation()
+		return corporation?.has_technical_policy_access(user, "head")
+	return FALSE
+
+/obj/machinery/vending/proc/find_cyberpunk_assortment_product(item_type)
+	for(var/datum/data/vending_product/product as anything in product_records + coin_records + hidden_records)
+		if(product.product_path == item_type)
+			return product
+	return null
+
+/// An item in hand identifies the product; stock still comes from the depot or warehouse.
+/obj/machinery/vending/proc/configure_cyberpunk_assortment(mob/living/user)
+	if(!can_configure_cyberpunk_assortment(user))
+		return FALSE
+	var/obj/item/sample = user.get_active_held_item()
+	if(QDELETED(sample) || (sample.item_flags & (ABSTRACT|DROPDEL)) || (sample.flags_1 & HOLOGRAM_1) || sample.cyberpunk_contract_id)
+		to_chat(user, span_warning("Возьми образец товара в активную руку."))
+		return TRUE
+	var/item_type = sample.type
+	var/datum/data/vending_product/product = find_cyberpunk_assortment_product(item_type)
+	if(product && !product.cyberpunk_custom_assortment)
+		to_chat(user, span_warning("Эта позиция входит в заводской ассортимент."))
+		return TRUE
+	var/unit_price = tgui_input_number(user, "Цена единицы товара в кредитах", name, product?.price || default_price || 1, 100000, 1)
+	if(isnull(unit_price) || QDELETED(src) || !can_configure_cyberpunk_assortment(user))
+		return TRUE
+	var/capacity = tgui_input_number(user, "Максимальный запас товара. Ноль убирает пустую позицию.", name, product?.max_amount || 4, 100, 0)
+	if(isnull(capacity) || QDELETED(src) || !can_configure_cyberpunk_assortment(user) || QDELETED(sample) || user.get_active_held_item() != sample)
+		return TRUE
+	product = find_cyberpunk_assortment_product(item_type)
+	if(product && !product.cyberpunk_custom_assortment)
+		return TRUE
+	if(capacity == 0)
+		if(!product)
+			return TRUE
+		if(product.amount || cyberpunk_supply_courier?.resolve() || cyberpunk_refill_in_progress?.resolve())
+			to_chat(user, span_warning("Убрать можно пустую позицию, когда автомат закончит принимать поставку."))
+			return TRUE
+		LAZYREMOVE(cyberpunk_supply_targets, product)
+		product_records -= product
+		qdel(product)
+		update_static_data_for_all_viewers()
+		to_chat(user, span_notice("Товар убран из ассортимента."))
+		return TRUE
+	if(!product)
+		var/custom_count = 0
+		for(var/datum/data/vending_product/existing as anything in product_records)
+			if(existing.cyberpunk_custom_assortment)
+				custom_count++
+		if(custom_count >= 16)
+			to_chat(user, span_warning("Достигнут лимит пользовательских позиций."))
+			return TRUE
+		product = new
+		product.name = capitalize(declent_ru_initial(initial(sample.name), NOMINATIVE, initial(sample.name)))
+		product.product_path = item_type
+		product.age_restricted = initial(sample.age_restricted)
+		product.cyberpunk_custom_assortment = TRUE
+		product_records += product
+	product.price = clamp(round(unit_price), 1, 100000)
+	product.max_amount = max(product.amount, clamp(round(capacity), 1, 100))
+	product.cyberpunk_base_amount = product.max_amount
+	update_static_data_for_all_viewers()
+	to_chat(user, span_notice("Ассортимент обновлён. Пополни запас через снабжение корпорации или склад бизнеса."))
+	return TRUE
+
+/datum/cyberpunk_corporation/proc/get_supply_vendors_ui()
+	var/list/vendors = list()
+	for(var/vendor_key in vendor_registry)
+		var/datum/weakref/vendor_ref = vendor_registry[vendor_key]
+		var/obj/machinery/vending/vendor = vendor_ref?.resolve()
+		if(!vendor || vendor.get_cyberpunk_supply_corporation() != src)
+			continue
+		var/list/products = list()
+		for(var/datum/data/vending_product/product as anything in vendor.product_records)
+			products += list(list("id" = REF(product), "name" = product.name, "stock" = product.amount, "capacity" = vendor.get_cyberpunk_supply_capacity(product)))
+		vendors += list(list(
+			"id" = vendor_key,
+			"name" = vendor.name,
+			"area" = get_area_name(vendor, TRUE),
+			"candidate" = !!LAZYACCESS(supply_candidates, vendor_key),
+			"pending" = length(vendor.cyberpunk_supply_targets) > 0,
+			"canRefill" = vendor.has_cyberpunk_assortment_shortage(),
+			"products" = products,
+		))
 	return vendors

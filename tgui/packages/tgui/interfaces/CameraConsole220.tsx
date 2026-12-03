@@ -16,12 +16,14 @@ import { createSearch } from 'tgui-core/string';
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
 import { type MapData, NanoMap } from './common/NanoMap';
+import { CyberpunkDispatch, type StaffDispatchData } from './common/CyberpunkDispatch';
 
 type Data = {
   activeCamera: Camera & { status: BooleanLike };
   cameras: Camera[];
   can_spy: BooleanLike;
   councilEmergency?: CouncilEmergency;
+  staffDispatch?: StaffDispatchData;
   mapRef: string;
   network: string[];
   mapData: MapData;
@@ -110,6 +112,7 @@ export const CameraConsole220 = (props) => {
 };
 
 export const CameraContent = (props) => {
+  const { act, data } = useBackend<Data>();
   const [searchText, setSearchText] = useState('');
   const [tab, setTab] = useState('Map');
   const decideTab = (tab) => {
@@ -123,6 +126,8 @@ export const CameraContent = (props) => {
         );
       case 'Map':
         return <CameraMapSelector />;
+      case 'Dispatch':
+        return data.staffDispatch && <CyberpunkDispatch data={data.staffDispatch} act={act} />;
       default:
         return "WE SHOULDN'T BE HERE!";
     }
@@ -150,6 +155,15 @@ export const CameraContent = (props) => {
               >
                 Список
               </Tabs.Tab>
+              {!!data.staffDispatch && (
+                <Tabs.Tab
+                  icon="location-arrow"
+                  selected={tab === 'Dispatch'}
+                  onClick={() => setTab('Dispatch')}
+                >
+                  Наряды
+                </Tabs.Tab>
+              )}
             </Tabs>
           </Stack.Item>
           <Stack.Item grow>{decideTab(tab)}</Stack.Item>

@@ -748,6 +748,9 @@
 		return FALSE
 	if(!deck.can_run_demons(caster))
 		return FALSE
+	if(effect == CYBER_DEMON_EFFECT_SCAN && (physical_world || !get_neural_scan_target(target)))
+		to_chat(caster, span_warning("Для сканирования выбери слепок или аватар в Киберсети."))
+		return FALSE
 	var/distance = get_deployment_distance(caster, target, physical_world)
 	if(distance > network_range)
 		to_chat(caster, span_warning("The target is beyond [demon_name]'s network range."))
@@ -792,6 +795,23 @@
 		to_chat(caster, span_warning("[demon_name] loses its target outside the network range."))
 		return FALSE
 	to_chat(caster, span_notice("[demon_name] activates."))
+	if(effect == CYBER_DEMON_EFFECT_SCAN)
+		to_chat(caster, span_notice("Сканирование началось и займёт [DisplayTimeText(CYBER_DEMON_SCAN_DURATION)]."))
+		addtimer(CALLBACK(src, PROC_REF(finish_neural_scan), caster_ref, target_ref, current_power), CYBER_DEMON_SCAN_DURATION, TIMER_DELETE_ME)
+		return TRUE
+	return apply_activated_deployment(caster, target, current_power, physical_world)
+
+/datum/cyberspace_demon/proc/finish_neural_scan(datum/weakref/caster_ref, datum/weakref/target_ref, current_power)
+	var/mob/living/caster = caster_ref?.resolve()
+	if(!caster)
+		return FALSE
+	var/atom/target = target_ref?.resolve()
+	if(!caster.is_projected_into_cyberspace() || !target || get_deployment_distance(caster, target, FALSE) > network_range)
+		to_chat(caster, span_warning("Связь с целью потеряна. Сканирование прервано."))
+		return FALSE
+	return apply_activated_deployment(caster, target, current_power, FALSE)
+
+/datum/cyberspace_demon/proc/apply_activated_deployment(mob/living/caster, atom/target, current_power, physical_world)
 	var/success = apply_effect(caster, target, current_power, physical_world)
 	if(success)
 		apply_botanist_followups(caster, target, current_power, physical_world)
@@ -1103,7 +1123,50 @@
 		return FALSE
 	return apply_primary_effect(caster, target, current_power, physical_world, FALSE)
 
+/datum/cyberspace_demon/proc/get_neural_scan_target(atom/target)
+	var/obj/effect/cyberspace_imprint_shell/imprint = target
+	if(istype(imprint))
+		return imprint.body_ref?.resolve()
+	var/obj/effect/cyberspace_avatar_shell/avatar_shell = target
+	if(istype(avatar_shell))
+		target = avatar_shell.avatar_ref?.resolve()
+	var/mob/eye/cyberspace_avatar/avatar = target
+	return istype(avatar) && avatar.session?.active ? avatar.body_ref?.resolve() : null
+
+/datum/cyberspace_demon/proc/scan_neural_profile(mob/living/caster, mob/living/target_body, announce)
+	if(!target_body?.has_neural_implant() || target_body.stat == DEAD)
+		if(announce)
+			to_chat(caster, span_warning("Нейроинтерфейс цели не отвечает на сканирование."))
+		return FALSE
+	if(is_blocked_by_key(target_body))
+		if(announce)
+			to_chat(caster, span_warning("Ключ цели блокирует сканирование."))
+		return FALSE
+
+	var/list/implants = list()
+	var/mob/living/carbon/carbon_body = target_body
+	if(istype(carbon_body))
+		for(var/obj/item/organ/organ as anything in carbon_body.organs)
+			if(!(organ.organ_flags & ORGAN_HIDDEN) && (istype(organ, /obj/item/organ/cyberimp) || IS_ROBOTIC_ORGAN(organ)))
+				implants += html_encode(organ.name)
+		var/obj/item/organ/brain/brain = carbon_body.get_organ_slot(ORGAN_SLOT_BRAIN)
+		if(brain && !(brain.organ_flags & ORGAN_HIDDEN))
+			for(var/obj/item/skillchip/chip as anything in brain.skillchips)
+				implants += html_encode(chip.name)
+
+	var/identity = html_encode(target_body.real_name || target_body.name)
+	var/installed = length(implants) ? jointext(implants, ", ") : "не обнаружены"
+	var/overheat = round(target_body.chromity_overheat, 0.1)
+	var/limit = round(target_body.get_effective_chromity(), 0.1)
+	var/remaining = max(0, round(limit - overheat, 0.1))
+	to_chat(caster, span_notice("<b>Сканирование профиля</b><br>Имя: [identity]<br>Импланты и чипы: [installed]<br>Перегрев: [overheat]/[limit]. Запас: [remaining]."))
+	return TRUE
+
 /datum/cyberspace_demon/proc/apply_primary_effect(mob/living/caster, atom/target, current_power, physical_world, announce = TRUE, list/application)
+	if(effect == CYBER_DEMON_EFFECT_SCAN)
+		if(physical_world || !caster?.is_projected_into_cyberspace())
+			return FALSE
+		return scan_neural_profile(caster, get_neural_scan_target(target), announce)
 	if(is_blocked_by_key(target))
 		if(announce && caster)
 			to_chat(caster, span_warning("[target] carries a key that blocks [demon_name]."))
@@ -1184,9 +1247,10 @@
 				if(!physical_world || living_target.is_projected_into_cyberspace())
 					living_target.adjust_chromity_overheat(absolute_power)
 				else
-					living_target.apply_damage(absolute_power, BURN)
+					var/burn_type = effect == CYBER_DEMON_EFFECT_ACID ? BODYPART_DAMAGE_ACID : BODYPART_DAMAGE_HEAT
+					living_target.apply_damage(absolute_power, BURN, burn_type = burn_type)
 				if(announce)
-					to_chat(caster, span_notice("[demon_name] applies HEAT/ACID pressure to [target] for [absolute_power]."))
+					to_chat(caster, span_notice("[demon_name] applies [effect == CYBER_DEMON_EFFECT_ACID ? "ACID" : "HEAT"] pressure to [target] for [absolute_power]."))
 				return TRUE
 		if(CYBER_DEMON_EFFECT_TOX)
 			var/mob/living/living_target = target
@@ -1686,7 +1750,8 @@
 		"Buff" = CYBER_DEMON_EFFECT_BUFF,
 		"Debuff" = CYBER_DEMON_EFFECT_DEBUFF,
 		"Copy cryptokey" = CYBER_DEMON_EFFECT_CRYPTOKEY,
-		"EMP" = CYBER_DEMON_EFFECT_EMP,
+		"ЭМИ (EMP)" = CYBER_DEMON_EFFECT_EMP,
+		"Сканирование профиля" = CYBER_DEMON_EFFECT_SCAN,
 		"Стена" = CYBER_DEMON_EFFECT_WALL,
 		"Скачок" = CYBER_DEMON_EFFECT_MOVEMENT,
 		"Сокрытие" = CYBER_DEMON_EFFECT_CLOAK,
@@ -1701,8 +1766,8 @@
 		"Прыжок" = CYBER_DEMON_SPECIAL_JUMP,
 		"Повтор" = CYBER_DEMON_SPECIAL_REPEAT,
 		"Стелс" = CYBER_DEMON_SPECIAL_STEALTH,
-		"Слабый ЭМИ" = CYBER_DEMON_SPECIAL_EMP_LIGHT,
-		"Сильный ЭМИ" = CYBER_DEMON_SPECIAL_EMP_HEAVY,
+		"Слабый ЗЭМИ (ZEMP)" = CYBER_DEMON_SPECIAL_EMP_LIGHT,
+		"Сильный ЗЭМИ (ZEMP)" = CYBER_DEMON_SPECIAL_EMP_HEAVY,
 	)
 
 /proc/get_cyberdemon_manufacturer_choices()
@@ -2521,12 +2586,10 @@
 	if(cyberspace_entry_action)
 		if(!action_owner)
 			action_owner = cyberspace_entry_action.owner
-		cyberspace_entry_action.Remove(cyberspace_entry_action.owner)
 		QDEL_NULL(cyberspace_entry_action)
-	for(var/datum/action/action as anything in demon_actions)
+	for(var/datum/action/action in demon_actions)
 		if(!action_owner)
 			action_owner = action.owner
-		action.Remove(action.owner)
 		qdel(action)
 	demon_actions = list()
 	action_owner?.update_action_buttons(TRUE)

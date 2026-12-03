@@ -230,6 +230,10 @@
 		to_chat(body, span_warning("[node_name] has no matching linked object."))
 		return FALSE
 	switch(action)
+		if("attack_object")
+			return node.start_cyberspace_attack(body, visual_anchor, target)
+		if("ice_object")
+			return node.start_object_ice_hack(body, target)
 		if("open_ui")
 			return node.run_control_mode(body, target, "open_ui", visual_anchor)
 		if("emag_activate")
@@ -276,13 +280,13 @@
 /proc/cyberspace_node_ui_target(datum/cyberspace_node/node, list/params)
 	if(!node || !params)
 		return null
-	var/target_index = text2num("[params["target_index"]]")
-	if(target_index < 1)
+	var/target_ref = params["target_ref"]
+	if(!istext(target_ref))
 		return null
-	var/list/live_objects = node.get_live_objects()
-	if(target_index > length(live_objects))
-		return null
-	return live_objects[target_index]
+	for(var/atom/movable/linked_object as anything in node.get_live_objects())
+		if(node.get_object_ref_key(linked_object) == target_ref)
+			return linked_object
+	return null
 
 /proc/cyberspace_node_object_ui_data(atom/movable/target, object_index, datum/cyberspace_node/node = null, mob/living/user = null)
 	var/list/functions = list()
@@ -330,6 +334,7 @@
 	var/ref_key = node?.get_object_ref_key(target)
 	return list(
 		"index" = object_index,
+		"ref" = ref_key,
 		"name" = target.name,
 		"type" = "[target.type]",
 		"category" = cyberspace_node_object_category(target),
@@ -337,6 +342,9 @@
 		"has_ui" = cyberspace_target_can_open_ui(target),
 		"critical_ice" = is_cyberspace_ice_hack_target(target),
 		"access" = node?.has_object_access(user, target),
+		"can_breach_ice" = is_cyberspace_ice_hack_target(target) && node && !node.has_object_access(user, target, "use"),
+		"can_open_ui" = node?.can_use_control_function(user, "open_ui", target),
+		"can_settings" = node?.can_use_control_function(user, "settings", target),
 		"extracted" = ref_key ? !!node?.extracted_object_refs[ref_key] : FALSE,
 		"reserve" = object_ice?.current_reserve || 0,
 		"max_reserve" = object_ice?.get_max_reserve() || 0,
@@ -498,6 +506,8 @@
 
 /obj/effect/cyberspace_imprint_shell/Click(location, control, params)
 	var/list/modifiers = params2list(params)
+	if(LAZYACCESS(modifiers, MIDDLE_CLICK))
+		return ..()
 	if(LAZYACCESS(modifiers, RIGHT_CLICK))
 		attack_hand_secondary(usr, modifiers)
 	else

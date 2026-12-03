@@ -160,6 +160,25 @@
 /// Current threat level.
 #define BB_CP_THREAT_LEVEL "BB_cp_threat_level"
 
+/// Membership in the city schedule and its current goal.
+#define BB_CP_SCHEDULE_REGISTERED "BB_cp_schedule_registered"
+#define BB_CP_SCHEDULE_ACTIVITY "BB_cp_schedule_activity"
+#define BB_CP_SCHEDULE_POINT "BB_cp_schedule_point"
+#define BB_CP_SCHEDULE_DAY "BB_cp_schedule_day"
+#define BB_CP_SCHEDULE_RETRY_AT "BB_cp_schedule_retry_at"
+#define BB_CP_SCHEDULE_LUNCH_DAY "BB_cp_schedule_lunch_day"
+#define BB_CP_SCHEDULE_THREAT_UNTIL "BB_cp_schedule_threat_until"
+#define BB_CP_STAFF_DUTY "cp_staff_duty"
+#define BB_CP_STAFF_WORK_BUSY "cp_staff_work_busy"
+#define BB_CP_STAFF_POST "BB_cp_staff_post"
+#define BB_CP_STAFF_ACTIVITY "BB_cp_staff_activity"
+#define BB_CP_STAFF_NEXT_PLAN "BB_cp_staff_next_plan"
+#define BB_CP_STAFF_DISPATCH "BB_cp_staff_dispatch"
+#define BB_CP_STAFF_DISPATCH_STATUS "BB_cp_staff_dispatch_status"
+#define BB_CP_STAFF_PAUSED_CONTRACT "BB_cp_staff_paused_contract"
+#define BB_CP_LAW_CASE "BB_cp_law_case"
+#define BB_CP_PANIC_UNTIL "BB_cp_panic_until"
+
 /// Current high-level GOAP plan for city AI tasks.
 #define BB_CP_GOAP_PLAN "BB_cp_goap_plan"
 /// Current high-level GOAP action for city AI tasks.

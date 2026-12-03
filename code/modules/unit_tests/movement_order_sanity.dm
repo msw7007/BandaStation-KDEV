@@ -18,6 +18,49 @@
 	TEST_ASSERT(findtext(movement_cache[3], "Moved from"),"Movement step 3 was not a Moved() call.\nMovement Log\n[jointext(movement_cache, "\n")]")
 	TEST_ASSERT(findtext(movement_cache[4], "Moved from"),"Movement step 4 was not a Moved() call.\nMovement Log\n[jointext(movement_cache, "\n")]")
 
+/datum/unit_test/cyberpunk_pedestrian_swap/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/turf/occupied = get_step(start, EAST)
+	var/mob/living/carbon/human/consistent/player_mob = allocate(__IMPLIED_TYPE__, start)
+	var/mob/living/carbon/human/cyberpunk_npc/bystander/npc = allocate(__IMPLIED_TYPE__, occupied)
+	player_mob.set_combat_mode(FALSE)
+	npc.set_combat_mode(FALSE)
+
+	TEST_ASSERT(!npc.CanAllowThrough(player_mob, WEST), "A peaceful pedestrian tile must still be dense to another pedestrian.")
+	player_mob.set_combat_mode(TRUE)
+	TEST_ASSERT(!player_mob.cyberpunk_try_pedestrian_swap(npc), "A combatant cannot swap with a peaceful blocker.")
+	TEST_ASSERT(!npc.cyberpunk_can_swap_with(player_mob), "A peaceful pedestrian cannot swap with a combatant.")
+	TEST_ASSERT_EQUAL(player_mob.loc, start, "A blocked combatant must stay on the starting tile.")
+	TEST_ASSERT_EQUAL(npc.loc, occupied, "The peaceful blocker must stay on its tile.")
+	player_mob.set_combat_mode(FALSE)
+
+	npc.ai_controller.set_blackboard_key(BB_CP_THREAT_TARGET, player_mob)
+	TEST_ASSERT(!player_mob.cyberpunk_try_pedestrian_swap(npc), "An NPC with an active threat blocks swaps even with combat mode off.")
+	npc.ai_controller.clear_blackboard_key(BB_CP_THREAT_TARGET)
+
+	player_mob.move_intent = MOVE_INTENT_WALK
+	if(cyberpunk_uses_city_comms())
+		step(player_mob, EAST)
+	else
+		TEST_ASSERT(player_mob.cyberpunk_try_pedestrian_swap(npc), "Peaceful pedestrians must be able to swap.")
+	TEST_ASSERT_EQUAL(player_mob.loc, occupied, "The moving pedestrian must end on the other pedestrian's tile.")
+	TEST_ASSERT_EQUAL(npc.loc, start, "The other pedestrian must move to the starting tile.")
+	TEST_ASSERT(!npc.cyberpunk_try_pedestrian_swap(player_mob), "An NPC must not immediately undo the swap.")
+
+	var/mob/living/carbon/human/consistent/third_pedestrian = allocate(__IMPLIED_TYPE__, start)
+	TEST_ASSERT(!player_mob.cyberpunk_try_pedestrian_swap(npc), "A swap must not allow passage through a third pedestrian.")
+	TEST_ASSERT_EQUAL(player_mob.loc, occupied, "A failed swap must leave the mover at its starting tile.")
+	TEST_ASSERT_EQUAL(npc.loc, start, "A failed swap must return the other pedestrian to its starting tile.")
+	TEST_ASSERT_EQUAL(third_pedestrian.loc, start, "The third pedestrian must not be displaced.")
+
+/datum/unit_test/cyberpunk_temporary_skill_cleanup/Run()
+	var/datum/skill/physical/dexterity/acrobatics/skill = new
+	var/datum/skill_perk/perk = skill.perks[1]
+	TEST_ASSERT_EQUAL(perk.owner, skill, "The fixture must reproduce the owner reference held by temporary skills.")
+	qdel(skill)
+	TEST_ASSERT(QDELETED(perk), "Deleting the skill must dispose of its perk datums.")
+	TEST_ASSERT_NULL(perk.owner, "Disposing of a perk must release its reference to the deleted skill.")
+
 /datum/unit_test/cyberpunk_jump_from_table/Run()
 	var/turf/table_turf = run_loc_floor_bottom_left
 	var/turf/landing_turf = get_step(get_step(table_turf, EAST), EAST)
@@ -118,9 +161,52 @@
 	TEST_ASSERT(!courier.cyberpunk_avi_unload_cargo(), "Cargo cannot unload before the courier arrives.")
 	TEST_ASSERT_EQUAL(loaded.loc, courier, "Cargo must remain aboard before arrival.")
 	courier.forceMove(run_loc_floor_top_right)
-	courier.cyberpunk_avi_unload_cargo()
+	TEST_ASSERT(courier.cyberpunk_avi_unload_cargo(), "The delivery must finish after unloading cargo.")
 	TEST_ASSERT_EQUAL(loaded.loc, run_loc_floor_top_right, "Loaded cargo must arrive at the destination.")
 	TEST_ASSERT_EQUAL(not_loaded.loc, run_loc_floor_bottom_left, "Unloaded cargo must not teleport to the destination.")
+
+/datum/unit_test/cyberpunk_staff_credentials_and_patrol/Run()
+	var/turf/post = run_loc_floor_bottom_left
+	var/turf/next_tile = get_step(post, EAST)
+	var/guard_type = /mob/living/carbon/human/cyberpunk_npc/corporate_guard
+	var/datum/cyberpunk_city_staff_slot/slot = allocate(__IMPLIED_TYPE__, 1, "guard", "starlight", guard_type, list(post))
+	var/mob/living/carbon/human/cyberpunk_npc/guard = allocate(guard_type, post, "starlight", slot)
+	var/mob/living/carbon/human/cyberpunk_npc/security/officer = allocate(__IMPLIED_TYPE__, next_tile)
+	TEST_ASSERT(guard.has_cyberpunk_crypto_access("corp:starlight:basic"), "A staff member must carry access accepted by their company's doors.")
+	TEST_ASSERT(!guard.has_cyberpunk_crypto_access("corp:benn:basic"), "A company badge must not give access to other companies.")
+	TEST_ASSERT(officer.has_cyberpunk_crypto_access("city:police"), "Police must carry a valid police credential.")
+	var/datum/ai_controller/controller = guard.ai_controller
+	controller.set_blackboard_key(BB_CP_STAFF_POST, post)
+	controller.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, next_tile, null)
+	TEST_ASSERT(!controller.cyb_city_work_target_reached(next_tile), "An adjacent patrol tile must not count as already visited.")
+	guard.forceMove(next_tile)
+	TEST_ASSERT(controller.cyb_city_work_target_reached(next_tile), "The assigned tile must count once actually reached.")
+	controller.override_blackboard_key("cp_staff_last_assault", list("expires" = 1))
+	controller.override_blackboard_key("cp_staff_last_assault", list("expires" = 2))
+	TEST_ASSERT_EQUAL(controller.blackboard["cp_staff_last_assault"]["expires"], 2, "A new assault record must replace the previous list.")
+
+/datum/unit_test/cyberpunk_staff_office_door/Run()
+	var/turf/approach = run_loc_floor_bottom_left
+	var/turf/doorway = get_step(approach, EAST)
+	var/obj/machinery/door/airlock/instant/door = allocate(__IMPLIED_TYPE__, doorway)
+	door.req_access = list("corp:starlight:basic")
+	door.cyberpunk_requires_device_key = TRUE
+	door.set_machine_stat(door.machine_stat & ~NOPOWER)
+	var/datum/weakref/door_ref = WEAKREF(door)
+	GLOB.cyberpunk_role_device_targets += door_ref
+	var/mob/living/carbon/human/cyberpunk_npc/corporate_specialist/starlight/specialist = allocate(__IMPLIED_TYPE__, approach)
+	var/mob/living/carbon/human/cyberpunk_npc/corporate_specialist/benn/outsider = allocate(__IMPLIED_TYPE__, approach)
+	GLOB.cyberpunk_role_device_targets -= door_ref
+
+	var/datum/can_pass_info/staff_pass = allocate(__IMPLIED_TYPE__, specialist)
+	var/datum/can_pass_info/outsider_pass = allocate(__IMPLIED_TYPE__, outsider)
+	TEST_ASSERT(door.density, "The office door must start closed.")
+	TEST_ASSERT(!approach.LinkBlockedWithAccess(doorway, staff_pass), "The specialist's issued keys must allow a route through the closed office.")
+	TEST_ASSERT(approach.LinkBlockedWithAccess(doorway, outsider_pass), "Another corporation's badge must not admit its specialist.")
+
+	specialist.last_bumped = world.time - 1 SECONDS
+	specialist.Bump(door)
+	TEST_ASSERT(!door.density, "The specialist must be able to bump-open their own office.")
 
 /datum/unit_test/cyberpunk_avi_path_generation/Run()
 	var/obj/vehicle/ridden/cyberpunk/avi/courier = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
@@ -134,6 +220,14 @@
 	TEST_ASSERT_EQUAL(courier.avi_route_path, current_path, "The current callback must install the new route.")
 	courier.cyberpunk_avi_path_ready(2, null)
 	TEST_ASSERT_EQUAL(courier.avi_route_path, current_path, "A duplicate callback must not clear a finished request.")
+
+	courier.avi_route_generation++
+	courier.avi_route_pending = TRUE
+	courier.avi_route_destination = run_loc_floor_top_right
+	courier.avi_route_climb_attempted = TRUE
+	var/expected_retry = world.time + 5 SECONDS
+	courier.cyberpunk_avi_path_ready(courier.avi_route_generation, null)
+	TEST_ASSERT_EQUAL(courier.avi_blocked_route_retry, expected_retry, "An exhausted route must wait before searching the same leg again.")
 
 /datum/unit_test/cyberpunk_city_cargo_custody/Run()
 	var/mob/living/carbon/human/consistent/carrier = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
@@ -189,7 +283,7 @@
 	var/obj/effect/landmark/cyberpunk_npc_trader_home/home = allocate(__IMPLIED_TYPE__, bed_turf)
 	var/obj/structure/bed/bed = allocate(__IMPLIED_TYPE__, bed_turf)
 	vendor.cyberpunk_vendor_stall_turf = run_loc_floor_bottom_left
-	vendor.cyberpunk_schedule_activity = "work"
+	vendor.ai_controller.set_blackboard_key(BB_CP_SCHEDULE_ACTIVITY, "work")
 	TEST_ASSERT(vendor.cyb_holds_scheduled_position(), "A vendor on shift must hold their counter.")
 	vendor.ai_controller.set_blackboard_key(BB_CP_THREAT_TARGET, bystander)
 	TEST_ASSERT(!vendor.cyb_holds_scheduled_position(), "A threat must let the vendor abandon the counter.")
@@ -197,8 +291,8 @@
 	vendor.forceMove(bed_turf)
 	TEST_ASSERT(!vendor.cyb_holds_scheduled_position(), "A vendor away from the counter must be able to return.")
 	vendor.cyberpunk_home_point = home
-	vendor.cyberpunk_schedule_activity = "home"
-	vendor.cyberpunk_perform_city_activity("home", 1)
+	vendor.ai_controller.set_blackboard_key(BB_CP_SCHEDULE_ACTIVITY, "home")
+	vendor.cyberpunk_perform_city_activity("home")
 	TEST_ASSERT_EQUAL(vendor.buckled, bed, "A vendor must use the bed at their assigned home.")
 	TEST_ASSERT(vendor.IsSleeping(), "A vendor at home must actually go to sleep.")
 	TEST_ASSERT(vendor.cyb_continue_scheduled_sleep("home"), "Scheduled sleep must be planned through the night.")
@@ -206,10 +300,71 @@
 	TEST_ASSERT_NULL(vendor.buckled, "The schedule must release the vendor from their bed.")
 	TEST_ASSERT(vendor.IsSleeping(), "The schedule must not remove sleep effects. They expire naturally.")
 	vendor.SetSleeping(0)
-	vendor.cyberpunk_perform_city_activity("home", 1)
+	vendor.cyberpunk_perform_city_activity("home")
 	TEST_ASSERT_EQUAL(vendor.buckled, bed, "A vendor must be able to sleep again.")
 	vendor.ai_controller.set_blackboard_key(BB_CP_THREAT_TARGET, bystander)
 	TEST_ASSERT(!vendor.cyb_continue_scheduled_sleep("home") && !vendor.buckled, "Danger must interrupt scheduled bed use.")
+
+/datum/unit_test/cyberpunk_schedule_goap_handoff/Run()
+	var/turf/workplace = run_loc_floor_bottom_left
+	var/turf/meal_turf = get_step(workplace, EAST)
+	var/turf/counter = get_step(meal_turf, EAST)
+	var/mob/living/carbon/human/cyberpunk_npc/worker/buyer = allocate(__IMPLIED_TYPE__, workplace)
+	var/mob/living/carbon/human/cyberpunk_npc/vendor/food/seller = allocate(__IMPLIED_TYPE__, counter)
+	var/obj/effect/landmark/cyberpunk_city_point/meal_point = allocate(__IMPLIED_TYPE__, meal_turf)
+	var/obj/effect/landmark/cyberpunk_city_point/work_point = allocate(__IMPLIED_TYPE__, workplace)
+	var/obj/effect/landmark/cyberpunk_city_point/stall_point = allocate(__IMPLIED_TYPE__, counter)
+	buyer.cyberpunk_work_point = work_point
+	seller.cyberpunk_work_point = stall_point
+	seller.cyberpunk_vendor_stall_turf = counter
+	seller.cyberpunk_register_city_schedule()
+	seller.cyberpunk_set_vendor_open(TRUE)
+	var/datum/cyberpunk_business/city_stall/business = allocate(__IMPLIED_TYPE__)
+	var/datum/job/assistant/test_job = allocate(__IMPLIED_TYPE__)
+	var/datum/bank_account/cash_register = allocate(__IMPLIED_TYPE__, "GOAP test counter", test_job)
+	business.account_id = cash_register.account_id
+	business.warehouse_surplus_percent = 100
+	seller.cyb_stall_business = business
+	var/obj/item/food/bread/plain/bread = /obj/item/food/bread/plain
+	var/bread_name = initial(bread.name)
+	business.set_stock_item_type(bread_name, /obj/item/food/bread/plain)
+	business.add_stock(bread_name, 1)
+	var/datum/bank_account/budget = allocate(__IMPLIED_TYPE__, "GOAP test buyer", null, 1, FALSE)
+	budget.adjust_money(100, "Test budget")
+	buyer.cyberpunk_city_meal_account = budget
+
+	buyer.cyberpunk_register_city_schedule()
+	var/datum/ai_controller/controller = buyer.ai_controller
+	var/datum/ai_planning_subtree/cyberpunk_city_task/schedule = allocate(__IMPLIED_TYPE__)
+	var/datum/cyberpunk_goap_planner/planner = allocate(__IMPLIED_TYPE__)
+	controller.set_blackboard_key(BB_CP_SCHEDULE_ACTIVITY, "lunch")
+	controller.set_blackboard_key(BB_CP_SCHEDULE_POINT, meal_point)
+	controller.set_blackboard_key(BB_CP_SCHEDULE_DAY, 1)
+	controller.cyberpunk_assign_city_task(CP_AI_TASK_CITY_SCHEDULE, null, meal_turf, null, null, 2 MINUTES, workplace)
+
+	var/list/plan = planner.build_plan(controller)
+	TEST_ASSERT_EQUAL(jointext(plan, " "), "route_to_target schedule_buy_lunch schedule_return_to_work complete_task", "Lunch must plan a round trip.")
+	// Simulate the end of a hidden route, then reveal the NPC inside the purchase action.
+	controller.set_blackboard_key(BB_CP_PHANTOM_STATE, CP_AI_PHANTOM_TRAVELING)
+	controller.set_blackboard_key(BB_CP_PHANTOM_APPROX_TURF, meal_turf)
+	controller.phantom_body = allocate(/obj/effect/cyberpunk_phantom_body, workplace)
+	controller.phantom_medical_at = world.time
+	buyer.forceMove(controller.phantom_body)
+	controller.cyberpunk_advance_phantom_schedule()
+	TEST_ASSERT_EQUAL(get_turf(buyer), meal_turf, "Materialization must preserve the final route tile.")
+	TEST_ASSERT_EQUAL(controller.blackboard[BB_CP_CITY_TASK_STATE], CP_AI_TASK_RETURNING, "The return must survive materialization. Failure reason: [controller.blackboard[BB_CP_CITY_TASK_FAILURE_REASON]].")
+	TEST_ASSERT_EQUAL(business.get_stock_amount(bread_name), 0, "The last portion must be removed from stock.")
+	TEST_ASSERT_EQUAL(budget.account_balance, 65, "The buyer must pay for the portion exactly once.")
+	TEST_ASSERT(buyer.cyberpunk_buy_city_lunch(1), "Replaying a committed purchase must preserve its success.")
+	TEST_ASSERT(!buyer.cyberpunk_buy_city_lunch(2), "With no stock available, a fresh purchase must fail.")
+	TEST_ASSERT_EQUAL(budget.account_balance, 65, "A retry or a sold-out purchase must not charge the buyer.")
+
+	controller.cyberpunk_report_threat(seller, 1, "test threat")
+	TEST_ASSERT_NULL(controller.blackboard[BB_CP_CITY_TASK], "A threat must interrupt the schedule immediately.")
+	controller.clear_blackboard_key(BB_CP_THREAT_TARGET)
+	schedule.plan_city_schedule(buyer, 740, 1)
+	TEST_ASSERT_EQUAL(controller.blackboard[BB_CP_SCHEDULE_ACTIVITY], "work", "After danger at lunchtime, a buyer who already ate should return to work.")
+	TEST_ASSERT_EQUAL(controller.blackboard[BB_CP_ROUTE_TARGET], workplace, "The new destination must be the buyer's assigned workplace.")
 
 /datum/unit_test/cyberpunk_starlight_queue_custody/Run()
 	var/mob/living/carbon/human/consistent/customer = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)

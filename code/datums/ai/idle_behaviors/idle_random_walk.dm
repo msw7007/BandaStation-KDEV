@@ -26,13 +26,14 @@
 	. = ..()
 	if(controller.cyberpunk_should_process_phantom())
 		return controller.cyberpunk_process_phantom(seconds_per_tick)
-	controller.cyberpunk_materialize_phantom("physical processing resumed")
+	if(controller.cyberpunk_materialize_phantom("physical processing resumed") && controller.blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_CITY_SCHEDULE)
+		controller.reset_ai_status()
 
 	var/mob/living/living_pawn = controller.pawn
 	if(!istype(living_pawn) || LAZYLEN(living_pawn.do_afters))
 		return FALSE
 	var/mob/living/carbon/human/cyberpunk_npc/vendor/vendor = living_pawn
-	if(istype(vendor) && vendor.cyb_holds_scheduled_position())
+	if(controller.blackboard[BB_CP_SCHEDULE_REGISTERED] || (istype(vendor) && vendor.cyb_holds_scheduled_position()))
 		return TRUE
 	if(!SPT_PROB(walk_chance, seconds_per_tick) || !(living_pawn.mobility_flags & MOBILITY_MOVE) || !isturf(living_pawn.loc) || living_pawn.pulledby)
 		return TRUE

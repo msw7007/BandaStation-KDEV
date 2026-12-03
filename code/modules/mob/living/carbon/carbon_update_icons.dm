@@ -474,9 +474,11 @@
 
 /// Returns a string representing the bodyparts icon cache key
 /obj/item/bodypart/proc/get_cache_key()
+	var/pelt_color = cp13_pelt_color()
+	var/pelt_key = pelt_color ? "-cp13-pelt-[pelt_color]-[HAS_TRAIT(owner, "cp13_pelt_taken")]" : ""
 	if(is_husked)
-		return jointext(generate_husk_key(), "-")
-	return jointext(generate_icon_key(), "-")
+		return jointext(generate_husk_key(), "-") + pelt_key
+	return jointext(generate_icon_key(), "-") + pelt_key
 
 /**
  * Called from update_body_parts() these procs handle the limb icon cache.

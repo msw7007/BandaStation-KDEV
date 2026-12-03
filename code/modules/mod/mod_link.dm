@@ -1,6 +1,6 @@
-/proc/make_link_visual_generic(datum/mod_link/mod_link, proc_path)
+/proc/make_link_visual_generic(datum/mod_link/mod_link, proc_path, visual_type = /obj/effect/overlay, list/voice_effects = list(/datum/singleton/sound_effect/radio))
 	var/mob/living/user = mod_link.get_user_callback.Invoke()
-	var/obj/effect/overlay/link_visual = new()
+	var/obj/effect/overlay/link_visual = new visual_type()
 	link_visual.name = "holocall ([mod_link.id])"
 	link_visual.mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 	LAZYADD(mod_link.holder.update_on_z, link_visual)
@@ -8,7 +8,7 @@
 	link_visual.makeHologram(0.75)
 	mod_link.visual_overlays = user.overlays - user.active_thinking_indicator
 	link_visual.add_overlay(mod_link.visual_overlays)
-	link_visual.AddComponent(/datum/component/tts_component, user.get_tts_seed(), user.get_tts_effects(list(/datum/singleton/sound_effect/radio))) // Bandastation Addition
+	link_visual.AddComponent(/datum/component/tts_component, user.get_tts_seed(), user.get_tts_effects(voice_effects)) // Bandastation Addition
 	mod_link.visual = link_visual
 	mod_link.holder.become_hearing_sensitive(REF(mod_link))
 	mod_link.holder.RegisterSignals(user, list(COMSIG_CARBON_APPLY_OVERLAY, COMSIG_CARBON_REMOVE_OVERLAY), proc_path)

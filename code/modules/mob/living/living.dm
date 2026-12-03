@@ -1287,8 +1287,8 @@
 	else if(!src.mob_negates_gravity())
 		step_towards(src, singularity)
 
-/mob/living/proc/get_temperature(datum/gas_mixture/environment)
-	var/loc_temp = environment ? environment.temperature : T0C
+/mob/living/proc/get_temperature(datum/gas_mixture/environment, temperature_override)
+	var/loc_temp = isnull(temperature_override) ? (environment ? environment.temperature : T0C) : temperature_override
 	if(isobj(loc))
 		var/obj/oloc = loc
 		var/obj_temp = oloc.return_temperature()

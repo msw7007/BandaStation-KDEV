@@ -6,6 +6,7 @@
  */
 /datum/data/vending_product
 	var/cyberpunk_subscription_only = FALSE
+	var/cyberpunk_custom_assortment = FALSE
 	name = "generic"
 	///Typepath of the product that is created when this record "sells"
 	var/product_path = null

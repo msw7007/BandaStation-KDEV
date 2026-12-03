@@ -94,7 +94,10 @@
 	. = ..()
 	requester = null
 	end = null
+	// Search nodes only point towards their parents. Release the heap as scratch data.
 	open = null
+	found_turfs = null
+	path = null
 
 /datum/pathfind/jps/start()
 	start = start || get_turf(requester)
@@ -122,6 +125,7 @@
 	if(QDELETED(requester))
 		return FALSE
 
+	pass_info.openspace_pass_cache = list()
 	while(!open.is_empty() && !path)
 		var/datum/jps_node/current_processed_node = open.pop() //get the lower f_value turf in the open list
 		if(max_distance && (current_processed_node.number_tiles > max_distance))//if too many steps, don't process that path
@@ -134,16 +138,14 @@
 		for(var/scan_direction in list(NORTHEAST, SOUTHEAST, NORTHWEST, SOUTHWEST))
 			diag_scan_spec(current_turf, scan_direction, current_processed_node)
 
-		// Stable, we'll just be back later
 		if(TICK_CHECK)
-			return TRUE
+			break
+	// Recheck after yielding, since gravity, obstacles and the requester may change.
+	pass_info.openspace_pass_cache = null
 	return TRUE
 
 /datum/pathfind/jps/finished()
 	//we're done! turn our reversed path (end to start) into a path (start to end)
-	found_turfs = null
-	QDEL_NULL(open)
-
 	var/list/path = src.path || list()
 	path = reverseList(path)
 	switch(diagonal_handling)

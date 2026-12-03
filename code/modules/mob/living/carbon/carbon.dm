@@ -204,12 +204,13 @@
 		to_chat(src, span_warning("Вы уже пытаетесь снять [cuffs.declent_ru(ACCUSATIVE)]!"))
 		return
 	cuffs.item_flags |= BEING_REMOVED
+	var/stamina_cost = cuffs == handcuffed ? 0.25 : STAMINA_COST_PROGRESS_TICK
 	if (isnull(breakouttime))
 		breakouttime = cuffs.breakouttime
 	if(!cuff_break)
 		visible_message(span_warning("[capitalize(declent_ru(NOMINATIVE))] пытается снять [cuffs.declent_ru(ACCUSATIVE)]!"))
 		to_chat(src, span_notice("Вы пытаетесь снять [cuffs.declent_ru(ACCUSATIVE)]... (Это займет примерно [DisplayTimeText(breakouttime)], и вы не должны двигаться.)"))
-		if(do_after(src, breakouttime, target = src, timed_action_flags = IGNORE_HELD_ITEM, hidden = TRUE))
+		if(do_after(src, breakouttime, target = src, timed_action_flags = IGNORE_HELD_ITEM, hidden = TRUE, stamina_cost_per_second = stamina_cost))
 			. = clear_cuffs(cuffs, cuff_break)
 		else
 			to_chat(src, span_warning("Вам не удалось снять [cuffs.declent_ru(ACCUSATIVE)]!"))
@@ -218,7 +219,7 @@
 		breakouttime = 5 SECONDS
 		visible_message(span_warning("[capitalize(declent_ru(NOMINATIVE))] пытается сломать [cuffs.declent_ru(ACCUSATIVE)]!"))
 		to_chat(src, span_notice("Вы пытаетесь сломать [cuffs.declent_ru(ACCUSATIVE)]... (Это займер примерно 5 секунд, и вы не должны двигаться.)"))
-		if(do_after(src, breakouttime, target = src, timed_action_flags = IGNORE_HELD_ITEM))
+		if(do_after(src, breakouttime, target = src, timed_action_flags = IGNORE_HELD_ITEM, stamina_cost_per_second = stamina_cost))
 			. = clear_cuffs(cuffs, cuff_break)
 		else
 			to_chat(src, span_warning("Вам не удалось сломать [cuffs.declent_ru(ACCUSATIVE)]!"))
@@ -912,6 +913,7 @@
 /mob/living/carbon/proc/create_bodyparts(list/overrides)
 	var/list/bodyparts_paths = overrides?.Copy() || bodyparts.Copy()
 	bodyparts = list()
+	bodypart_life_pain = null
 	for(var/obj/item/bodypart/bodypart_path as anything in bodyparts_paths)
 		var/real_body_part_path = overrides?[initial(bodypart_path.body_zone)] || bodypart_path
 		var/obj/item/bodypart/bodypart_instance = new real_body_part_path()
@@ -935,6 +937,7 @@
 
 	new_bodypart.on_adding(src)
 	bodyparts += new_bodypart
+	bodypart_life_pain = null
 	new_bodypart.update_owner(src)
 
 	// Apply a bodypart effect or merge with an existing one, for stuff like plant limbs regenning in light
@@ -973,6 +976,7 @@
 
 	old_bodypart.on_removal(src)
 	bodyparts -= old_bodypart
+	bodypart_life_pain = null
 
 	switch(old_bodypart.body_part)
 		if(LEG_LEFT, LEG_RIGHT)

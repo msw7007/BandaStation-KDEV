@@ -3,6 +3,9 @@
 
 /* This comment also bypasses grep checks */ /var/__dreamluau_exists
 
+/// Before the first state, the native library cannot hold any DM userdata.
+/var/dreamluau_state_created = FALSE
+
 #define DREAMLUAU_EXISTS (__dreamluau_exists ||= fexists(DREAMLUAU))
 
 #define DREAMLUAU (world.system_type == MS_WINDOWS ? "dreamluau.dll" : (__dreamluau ||= __detect_auxtools("dreamluau")))

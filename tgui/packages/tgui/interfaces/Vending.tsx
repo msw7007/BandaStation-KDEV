@@ -8,6 +8,7 @@ import {
   Section,
   Stack,
 } from 'tgui-core/components';
+import type { BooleanLike } from 'tgui-core/react';
 import { capitalizeAll, createSearch } from 'tgui-core/string';
 
 import { useBackend } from '../backend';
@@ -47,6 +48,7 @@ type Category = {
 
 type VendingData = {
   canOrderStock?: BooleanLike;
+  canConfigureAssortment?: BooleanLike;
   subscriptionStock?: BooleanLike;
   starlightContractTurnIn?: BooleanLike;
   cargoTracking?: boolean;
@@ -128,6 +130,15 @@ export const Vending = () => {
     <Window width={431} height={635}>
       <Window.Content>
         <Stack fill vertical>
+          {!!data.canConfigureAssortment && (
+            <Button
+              icon="box"
+              tooltip="Возьми образец товара в активную руку"
+              onClick={() => act('configure_assortment')}
+            >
+              Настроить товар
+            </Button>
+          )}
           {data.corporateSupply && (
             <Stack.Item>
               <Section title="Поставки корпорации">

@@ -102,7 +102,9 @@
 	SSpathfinder.active_pathing -= src
 	SSpathfinder.currentrun -= src
 	hand_back(null)
+	start = null
 	avoid = null
+	pass_info = null
 
 /**
  * "starts" off the pathfinding, by storing the values this datum will need to work later on
@@ -213,18 +215,14 @@
  * * pass_info - Holds all the info about what this path attempt can go through
 */
 /turf/proc/LinkBlockedWithAccess(turf/destination_turf, datum/can_pass_info/pass_info)
-	if(destination_turf.x != x && destination_turf.y != y) //diagonal
-		var/in_dir = get_dir(destination_turf,src) // eg. northwest (1+8) = 9 (00001001)
-		var/first_step_direction_a = in_dir & 3 // eg. north   (1+8)&3 (0000 0011) = 1 (0000 0001)
-		var/first_step_direction_b = in_dir & 12 // eg. west   (1+8)&12 (0000 1100) = 8 (0000 1000)
-
-		for(var/first_step_direction in list(first_step_direction_a,first_step_direction_b))
-			var/turf/midstep_turf = get_step(destination_turf,first_step_direction)
-			var/way_blocked = midstep_turf.density || LinkBlockedWithAccess(midstep_turf, pass_info) || midstep_turf.LinkBlockedWithAccess(destination_turf, pass_info)
-			if(!way_blocked)
-				return FALSE
-		return TRUE
 	var/actual_dir = get_dir(src, destination_turf)
+	var/reverse_dir = REVERSE_DIR(actual_dir)
+	if(destination_turf.x != x && destination_turf.y != y) // diagonal
+		var/turf/midstep_turf = get_step(destination_turf, reverse_dir & (NORTH|SOUTH))
+		if(!midstep_turf.density && !LinkBlockedWithAccess(midstep_turf, pass_info) && !midstep_turf.LinkBlockedWithAccess(destination_turf, pass_info))
+			return FALSE
+		midstep_turf = get_step(destination_turf, reverse_dir & (EAST|WEST))
+		return midstep_turf.density || LinkBlockedWithAccess(midstep_turf, pass_info) || midstep_turf.LinkBlockedWithAccess(destination_turf, pass_info)
 
 	/// These are generally cheaper than looping contents so they go first
 	switch(destination_turf.pathing_pass_method)
@@ -249,7 +247,6 @@
 			return TRUE
 
 	// Destination blockers check
-	var/reverse_dir = get_dir(destination_turf, src)
 	for(var/obj/iter_object in destination_turf)
 		// This is an optimization because of the massive call count of this code
 		if(!iter_object.density && iter_object.can_astar_pass == CANASTARPASS_DENSITY)
@@ -269,6 +266,8 @@
  * It's kinda annoying, but there's some proc chains we can't convert to this datum
  */
 /datum/can_pass_info
+	/// Open-space passability for this requester during the current synchronous JPS search step.
+	var/list/openspace_pass_cache
 	/// If we have no id, public airlocks are walls
 	var/no_id = FALSE
 

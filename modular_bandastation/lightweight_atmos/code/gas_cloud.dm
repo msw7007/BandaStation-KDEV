@@ -166,12 +166,6 @@
 	var/old_amount = amount
 	amount -= chunk
 	var/list/chunk_chems = split_chemicals(chunk / old_amount)
-	var/obj/effect/gas_cloud/existing = locate(/obj/effect/gas_cloud) in target
-	if(existing && existing.can_merge(effect))
-		existing.merge(chunk, temperature, chunk_chems)
-		return chunk
-	if(!effect.affects_underwater && is_water_turf(target))
-		return chunk
 	spawn_gas_cloud(target, effect.type, chunk, temperature, chunk_chems)
 	return chunk
 

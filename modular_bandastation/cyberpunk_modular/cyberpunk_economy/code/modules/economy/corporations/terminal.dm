@@ -1,4 +1,61 @@
 //CYBERPUNK CORPORATIONS - computer app, terminals and verb UI.
+/obj/machinery/proc/has_cyberpunk_employee_device_access(mob/living/user, right)
+	var/company
+	var/clearance = right == "settings" ? CYBERPUNK_CORP_MANAGEMENT : CYBERPUNK_CORP_TECHNICAL
+	var/obj/machinery/computer/corporate_terminal/legacy = src
+	var/obj/machinery/modular_computer/preset/corporate_terminal/terminal = src
+	var/obj/machinery/door/airlock/cyberpunk_corporate/door = src
+	if(istype(legacy))
+		company = legacy.corporation_id
+		clearance = CYBERPUNK_CORP_MANAGEMENT
+	else if(istype(terminal))
+		company = terminal.corporation_id
+		if(right == "use")
+			clearance = CYBERPUNK_CORP_ALL_ACCESS
+	else if(istype(door))
+		company = get_cyberpunk_corporate_zone_company(get_area(door))
+		clearance = door.clearance
+	else if(cyberpunk_requires_device_key)
+		company = SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(get_cyberspace_manufacturer(src))
+	if(!company)
+		return FALSE
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.cyberpunk_corporations[company]
+	if(istype(door) && clearance == CYBERPUNK_CORP_VISIT && corporation?.has_contract_visit(user))
+		return TRUE
+	return corporation?.has_employee_access(user, clearance)
+
+/proc/get_cyberpunk_corporate_zone_company(area/cyberpunk/city/corporate/zone)
+	return istype(zone) ? zone.cyberpunk_corporation_id : null
+
+/obj/machinery/door/airlock/cyberpunk_corporate
+	parent_type = /obj/machinery/door/airlock/glass
+	cyberpunk_requires_device_key = TRUE
+	var/clearance = CYBERPUNK_CORP_TECHNICAL
+
+/obj/machinery/door/airlock/cyberpunk_corporate/visit
+	clearance = CYBERPUNK_CORP_VISIT
+
+/obj/machinery/door/airlock/cyberpunk_corporate/guest
+	clearance = CYBERPUNK_CORP_GUEST
+
+/obj/machinery/door/airlock/cyberpunk_corporate/management
+	clearance = CYBERPUNK_CORP_MANAGEMENT
+
+/obj/machinery/door/airlock/cyberpunk_corporate/allowed(mob/accessor)
+	if(emergency)
+		return TRUE
+	if(!accessor)
+		return FALSE
+	var/mob/living/carbon/human/cyberpunk_npc/npc = accessor
+	var/company = get_cyberpunk_corporate_zone_company(get_area(src))
+	if(istype(npc) && company && (npc.cyberpunk_corporation_id == company || istype(npc, /mob/living/carbon/human/cyberpunk_npc/security)))
+		return TRUE
+	var/mob/living/person = accessor
+	return istype(person) && (person.has_cyberpunk_crypto_exact_access("government:all") || check_cyberpunk_crypto_access(person))
+
+/obj/machinery/door/airlock/cyberpunk_corporate/requiresID()
+	return TRUE
+
 /datum/computer_file/program/corporations
 	filename = "corporations"
 	filedesc = "Корпорации"
@@ -13,7 +70,16 @@
 	var/selected_corporation_id
 
 /datum/computer_file/program/corporations/ui_data(mob/user)
-	return cyberpunk_corporations_ui_data(user, selected_corporation_id)
+	var/list/data = cyberpunk_corporations_ui_data(user, selected_corporation_id)
+	var/mob/living/employee = user
+	var/list/available = list()
+	if(istype(employee))
+		for(var/company in SScyberpunk_corporations.cyberpunk_corporations)
+			var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.cyberpunk_corporations[company]
+			if(corporation.has_employee_access(employee, CYBERPUNK_CORP_ALL_ACCESS))
+				available += list(list("id" = company, "name" = corporation.name, "installed" = !!computer.find_file_by_name("corp_catalog_[company]")))
+	data["availableCatalogs"] = available
+	return data
 
 /datum/computer_file/program/corporations/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	. = ..()
@@ -22,14 +88,221 @@
 	if(action == "select")
 		selected_corporation_id = params["corporation_id"]
 		return TRUE
+	if(action == "install_corporate_catalog")
+		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(params["corporation_id"])
+		var/mob/living/employee = ui.user
+		if(!corporation?.has_employee_access(employee, CYBERPUNK_CORP_ALL_ACCESS))
+			return FALSE
+		var/datum/computer_file/program/corporate_suite/catalog/catalog = new
+		catalog.bind_corporation(corporation.id)
+		if(!computer.store_file(catalog, employee))
+			qdel(catalog)
+			to_chat(employee, span_warning("Каталог уже установлен или на диске мало места."))
+		return TRUE
 	return cyberpunk_corporations_ui_act(action, params, ui.user)
+
+/datum/computer_file/program/corporate_suite
+	filename = "corp_management"
+	filedesc = "Управление"
+	extended_desc = "Состояние корпорации, услуги, эдикты и обеспечение."
+	program_flags = NONE
+	can_run_on_flags = PROGRAM_ALL
+	program_icon = "building-columns"
+	size = 2
+	tgui_id = "NtosCorporations"
+	var/corporation_id
+	var/section = "management"
+	var/clearance = CYBERPUNK_CORP_TECHNICAL | CYBERPUNK_CORP_MANAGEMENT
+
+/datum/computer_file/program/corporate_suite/proc/bind_corporation(company)
+	corporation_id = company
+	filename = "[initial(filename)]_[company]"
+
+/datum/computer_file/program/corporate_suite/clone()
+	var/datum/computer_file/program/corporate_suite/copy = ..()
+	copy.corporation_id = corporation_id
+	return copy
+
+/datum/computer_file/program/corporate_suite/can_run(mob/user, loud = FALSE, access_to_check, downloading = FALSE, list/access)
+	var/mob/living/employee = user
+	if(!istype(employee) || !corporation_id)
+		return FALSE
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+	if(section == "personnel")
+		return !!corporation?.personnel_clearance(employee)
+	var/obj/machinery/modular_computer/preset/corporate_terminal/workstation = computer?.loc
+	if(istype(workstation) && workstation.corporation_id == corporation_id && !corporation?.payroll_enabled)
+		return FALSE
+	return corporation?.has_employee_access(employee, clearance)
+
+/datum/computer_file/program/corporate_suite/ui_assets(mob/user)
+	. = ..()
+	if(section == "management" && cyberpunk_city_staff_enabled())
+		. = (. || list()) + get_asset_datum(/datum/asset/simple/cyberpunk_dispatch_maps)
+
+/datum/computer_file/program/corporate_suite/ui_data(mob/user)
+	var/list/data = list("programSection" = section, "corporations" = list(), "accessDenied" = TRUE)
+	if(!can_run(user))
+		return data
+	var/mob/living/employee = user
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+	data = cyberpunk_corporations_ui_data(user, corporation_id, corporation_id)
+	data["programSection"] = section
+	switch(section)
+		if("personnel")
+			data["hireCandidates"] = corporation.get_hire_candidates(employee, computer)
+		if("management")
+			if(corporation.has_technical_policy_access(employee, "head"))
+				data["supplyVendors"] = corporation.get_supply_vendors_ui()
+				data["staffDispatch"] = cyb_staff_dispatch_ui_data(user, corporation_id)
+		if("contracts")
+			data["terminalOptions"] = SSeconomy.get_cyberpunk_contract_terminal_options()
+			data["recipientOptions"] = SSeconomy.get_cyberpunk_contract_recipient_options()
+			var/list/gear = list()
+			for(var/obj/item/item as anything in employee.get_all_gear())
+				if((item.item_flags & ABSTRACT) || item.cyberpunk_contract_id)
+					continue
+				var/obj/item/stack/stack = item
+				gear += list(list("ref" = REF(item), "name" = item.declent_ru(), "type" = "[item.type]", "amount" = istype(stack) ? stack.get_amount() : 1, "tier" = item.get_cyberpunk_item_tier(), "supportsCondition" = cyberpunk_contract_item_has_condition(item)))
+			data["reservableItems"] = gear
+		if("orders")
+			var/obj/machinery/market = corporation.get_corporate_workstation()
+			if(market?.can_access_external_trade(employee, corporation))
+				data["externalTrade"] = market.get_external_trade_offer(employee)
+		if("catalog")
+			var/list/apps = list()
+			for(var/datum/computer_file/program/program as anything in cyberpunk_corporate_app_types(corporation_id))
+				var/filename_to_check = ispath(program, /datum/computer_file/program/corporate_suite) ? "[initial(program.filename)]_[corporation_id]" : initial(program.filename)
+				var/datum/computer_file/installed = computer.find_file_by_name(filename_to_check)
+				apps += list(list("id" = "[program]", "name" = initial(program.filedesc), "installed" = !!installed))
+			data["corporateApps"] = apps
+	return data
+
+/datum/computer_file/program/corporate_suite/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
+	. = ..()
+	if(.)
+		return
+	var/mob/living/employee = ui.user
+	if(!can_run(employee))
+		return FALSE
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+	params["corporation_id"] = corporation_id
+	switch(section)
+		if("personnel")
+			if(!(action in list("hire_employee", "set_employee_access", "remove_employee", "employee_bonus", "toggle_payroll")))
+				return FALSE
+		if("management")
+			if(action == "staff_dispatch")
+				if(corporation.has_technical_policy_access(employee, "head"))
+					return cyb_staff_dispatch_ui_act(employee, corporation_id, params)
+				return FALSE
+			if(!(action in list("choose_edict", "subscribe", "request_service", "toggle_service_auto", "complete_service_request", "cancel_service_request", "outsource_service_request", "use_service_chip", "supply_toggle", "supply_auto_toggle", "supply_order", "clear_cargo_tracking")))
+				return FALSE
+		if("technology")
+			if(!(action in list("unlock_technology", "convert_data", "exchange_research", "invest_foreign_tech")))
+				return FALSE
+		if("contracts")
+			if(action == "picker_search")
+				return cyberpunk_picker_search(ui, params)
+			if(action == "create")
+				var/datum/cyberpunk_contract/contract = SSeconomy.create_cyberpunk_contract(employee, params, corporation)
+				to_chat(employee, contract ? span_notice("Контракт №[contract.id] опубликован.") : span_warning("Контракт не опубликован. Проверьте поля и баланс корпорации."))
+				return TRUE
+			if(action in list("cancel_corporate_contract", "confirm_corporate_contract"))
+				var/datum/cyberpunk_contract/contract = SSeconomy.cyberpunk_contracts["[params["contract_id"]]"]
+				if(!contract || contract.source_corporation != corporation_id)
+					return FALSE
+				if(action == "cancel_corporate_contract")
+					return contract.cancel(employee)
+				if(contract.creator_confirm_required && contract.can_confirm_completion(employee))
+					return contract.complete("corporate representative confirmed completion")
+				return FALSE
+			if(action != "pay_corporate_taxes")
+				return FALSE
+		if("orders")
+			var/obj/machinery/market = corporation.get_corporate_workstation()
+			if(!market?.can_access_external_trade(employee, corporation))
+				return FALSE
+			if(action == "picker_search")
+				return market.search_external_trade(ui, params)
+			if(action in list("external_import", "external_export"))
+				return market.handle_external_trade(action, params, employee)
+			return FALSE
+		if("catalog")
+			var/program_type = istext(params["app"]) ? text2path(params["app"]) : null
+			if(action != "install_corporate_app" || !(program_type in cyberpunk_corporate_app_types(corporation_id)))
+				return FALSE
+			var/datum/computer_file/program/program = new program_type
+			var/datum/computer_file/program/corporate_suite/suite_app = program
+			if(istype(suite_app))
+				suite_app.bind_corporation(corporation_id)
+			if(!program.can_run(employee, downloading = TRUE) || !computer.store_file(program, employee))
+				qdel(program)
+				to_chat(employee, span_warning("Установка недоступна. Проверьте допуск, свободное место и установленные программы."))
+			return TRUE
+	return cyberpunk_corporations_ui_act(action, params, employee, null, computer)
+
+/datum/computer_file/program/corporate_suite/personnel
+	filename = "corp_personnel"
+	filedesc = "Управление доступами"
+	program_icon = "id-card"
+	section = "personnel"
+
+/datum/computer_file/program/corporate_suite/technology
+	filename = "corp_technology"
+	filedesc = "Технологии"
+	program_icon = "flask"
+	section = "technology"
+
+/datum/computer_file/program/corporate_suite/orders
+	filename = "corp_orders"
+	filedesc = "Корпоративная доставка"
+	program_icon = "truck"
+	section = "orders"
+	clearance = CYBERPUNK_CORP_MANAGEMENT
+
+/datum/computer_file/program/corporate_suite/contracts
+	filename = "corp_contracts"
+	filedesc = "Корпоративные контракты"
+	program_icon = "file-contract"
+	section = "contracts"
+
+/datum/computer_file/program/corporate_suite/catalog
+	filename = "corp_catalog"
+	filedesc = "Корпоративное ПО"
+	program_icon = "download"
+	section = "catalog"
+	clearance = CYBERPUNK_CORP_ALL_ACCESS
+
+/proc/cyberpunk_corporate_app_types(company)
+	var/list/apps = list(
+		/datum/computer_file/program/corporate_suite,
+		/datum/computer_file/program/corporate_suite/personnel,
+		/datum/computer_file/program/corporate_suite/technology,
+		/datum/computer_file/program/corporate_suite/orders,
+		/datum/computer_file/program/corporate_suite/contracts,
+	)
+	switch(company)
+		if(CYBERPUNK_CORP_BENN)
+			apps += list(/datum/computer_file/program/corporate_research/benn_dr_mario, /datum/computer_file/program/corporate_research/benn_triple_town, /datum/computer_file/program/corporate_research/benn_research)
+		if(CYBERPUNK_CORP_RYAZNOV)
+			apps += list(/datum/computer_file/program/corporate_research/ryaznov_pipe_mania, /datum/computer_file/program/corporate_research/ryaznov_robozzle, /datum/computer_file/program/corporate_research/ryaznov_research)
+		if(CYBERPUNK_CORP_STARLIGHT)
+			apps += list(/datum/computer_file/program/corporate_research/starlight_minesweeper, /datum/computer_file/program/corporate_research/starlight_papers, /datum/computer_file/program/corporate_research/starlight_research)
+	return apps
+
+/datum/cyberpunk_corporation
+	var/datum/weakref/workstation_ref
+
+/datum/cyberpunk_corporation/proc/get_corporate_workstation()
+	return workstation_ref?.resolve()
 
 /datum/computer_file/program/corporate_research
 	filename = "corp_research"
 	filedesc = "Corporate Research"
 	extended_desc = "Restricted corporate research application."
 	program_flags = NONE
-	can_run_on_flags = PROGRAM_CONSOLE
+	can_run_on_flags = PROGRAM_ALL
 	program_open_overlay = "generic"
 	program_icon = "flask"
 	tgui_id = "CyberpunkCorporateMinigame"
@@ -50,8 +323,14 @@
 
 /datum/computer_file/program/corporate_research/can_run(mob/user, loud = FALSE, access_to_check, downloading = FALSE, list/access)
 	var/mob/living/living_user = user
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+	var/obj/machinery/modular_computer/preset/corporate_terminal/research_host = computer?.loc
+	if(istype(research_host) && research_host.corporation_id == corporation_id && !corporation?.payroll_enabled)
+		return FALSE
+	if(corporation?.has_employee_access(living_user, CYBERPUNK_CORP_TECHNICAL | CYBERPUNK_CORP_MANAGEMENT))
+		return TRUE
 	var/obj/machinery/modular_computer/preset/corporate_terminal/terminal = computer?.loc
-	if(istype(terminal) && istype(living_user) && terminal.cyberpunk_requires_device_key)
+	if(istype(terminal) && istype(living_user) && terminal.corporation_id == corporation_id && terminal.cyberpunk_requires_device_key)
 		return terminal.check_cyberpunk_crypto_access(living_user)
 	var/access_id = cyberpunk_corporation_access_id(corporation_id, "specialist")
 	if(istype(living_user) && living_user.has_cyberpunk_crypto_access(access_id))
@@ -179,45 +458,38 @@
 /obj/machinery/modular_computer/preset/corporate_terminal
 	name = "corporate research terminal"
 	desc = "A restricted corporate computer with preloaded management and research software."
-	starting_programs = list(/datum/computer_file/program/corporations)
+	starting_programs = list()
 	var/corporation_id = CYBERPUNK_CORP_BENN
 	var/corp_manufacturer = "Benn"
 
 /obj/machinery/modular_computer/preset/corporate_terminal/Initialize(mapload)
 	if(!length(req_access) && !length(req_one_access))
 		req_access = list(cyberpunk_corporation_access_id(corporation_id, "specialist"))
-	return ..()
+	. = ..()
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+	if(corporation && !corporation.get_corporate_workstation())
+		corporation.workstation_ref = WEAKREF(src)
+	register_cyberpunk_service_source()
+	for(var/program_path in cyberpunk_corporate_app_types(corporation_id) + list(/datum/computer_file/program/corporate_suite/catalog))
+		var/datum/computer_file/program/program = new program_path
+		var/datum/computer_file/program/corporate_suite/suite_app = program
+		if(istype(suite_app))
+			suite_app.bind_corporation(corporation_id)
+		if(!cpu.store_file(program))
+			qdel(program)
 
 /obj/machinery/modular_computer/preset/corporate_terminal/benn
-	name = "Benn research terminal"
-	starting_programs = list(
-		/datum/computer_file/program/corporations,
-		/datum/computer_file/program/corporate_research/benn_dr_mario,
-		/datum/computer_file/program/corporate_research/benn_triple_town,
-		/datum/computer_file/program/corporate_research/benn_research,
-	)
+	name = "корпоративный компьютер Бэнь"
 
 /obj/machinery/modular_computer/preset/corporate_terminal/ryaznov
-	name = "Ryaznov research terminal"
+	name = "корпоративный компьютер Рязнова"
 	corporation_id = CYBERPUNK_CORP_RYAZNOV
 	corp_manufacturer = "Ryaznov"
-	starting_programs = list(
-		/datum/computer_file/program/corporations,
-		/datum/computer_file/program/corporate_research/ryaznov_pipe_mania,
-		/datum/computer_file/program/corporate_research/ryaznov_robozzle,
-		/datum/computer_file/program/corporate_research/ryaznov_research,
-	)
 
 /obj/machinery/modular_computer/preset/corporate_terminal/starlight
-	name = "Starlight research terminal"
+	name = "корпоративный компьютер Старлайт"
 	corporation_id = CYBERPUNK_CORP_STARLIGHT
 	corp_manufacturer = "Starlight"
-	starting_programs = list(
-		/datum/computer_file/program/corporations,
-		/datum/computer_file/program/corporate_research/starlight_minesweeper,
-		/datum/computer_file/program/corporate_research/starlight_papers,
-		/datum/computer_file/program/corporate_research/starlight_research,
-	)
 
 /obj/machinery/computer/corporate_terminal
 	name = "корпоративный терминал"
@@ -246,8 +518,14 @@
 	ui_interact(user)
 	return TRUE
 
+/obj/machinery/computer/corporate_terminal/ui_assets(mob/user)
+	. = ..()
+	if(cyberpunk_city_staff_enabled())
+		. = (. || list()) + get_asset_datum(/datum/asset/simple/cyberpunk_dispatch_maps)
+
 /obj/machinery/computer/corporate_terminal/ui_interact(mob/user, datum/tgui/ui)
-	if(!isliving(user) || !has_cyberpunk_crypto_access(user))
+	var/mob/living/employee = user
+	if(!istype(employee) || !has_cyberpunk_crypto_access(employee))
 		return
 	. = ..()
 	ui = SStgui.try_update_ui(user, src, ui)
@@ -261,6 +539,11 @@
 	var/mob/living/trader = user
 	if(can_access_external_trade(trader, corporation))
 		data["externalTrade"] = get_external_trade_offer(trader)
+	if(corporation_id && corporation_id != CYBERPUNK_CORP_GOVERNMENT)
+		data["staffDispatch"] = cyb_staff_dispatch_ui_data(user, corporation_id)
+		data["hireCandidates"] = corporation?.get_hire_candidates(trader, src)
+		if(corporation?.has_technical_policy_access(trader, "head"))
+			data["supplyVendors"] = corporation.get_supply_vendors_ui()
 	return data
 
 /obj/machinery/computer/corporate_terminal/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
@@ -268,68 +551,284 @@
 	if(.)
 		return
 	params["corporation_id"] = corporation_id
+	if(action == "staff_dispatch" && corporation_id && corporation_id != CYBERPUNK_CORP_GOVERNMENT)
+		if(is_operational && ui.user.can_perform_action(src, FORBID_TELEKINESIS_REACH))
+			cyb_staff_dispatch_ui_act(ui.user, corporation_id, params)
+		return TRUE
 	if(action == "select")
 		return TRUE
+	if(action in list("picker_search", "external_import", "external_export") && !ui.user.can_perform_action(src, FORBID_TELEKINESIS_REACH))
+		return FALSE
+	if(action == "picker_search")
+		var/datum/cyberpunk_corporation/market = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+		if(can_access_external_trade(ui.user, market))
+			return search_external_trade(ui, params)
+		return FALSE
 	if(action == "external_import" || action == "external_export")
 		return handle_external_trade(action, params, ui.user)
-	return cyberpunk_corporations_ui_act(action, params, ui.user, src)
+	return cyberpunk_corporations_ui_act(action, params, ui.user, src, src)
 
-/obj/machinery/computer/corporate_terminal/proc/handle_external_trade(action, list/params, mob/living/trader)
-	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+/obj/machinery/proc/handle_external_trade(action, list/params, mob/living/trader)
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(get_cyberpunk_market_company())
 	if(!can_access_external_trade(trader, corporation))
 		return FALSE
 	var/quantity = text2num("[params["quantity"]]")
 	var/price = text2num("[params["price"]]")
 	var/success = action == "external_import" ? order_external_import(corporation, params["item"], quantity, price, trader) : sell_external_export(corporation, trader, params["item"], quantity, price)
-	if(success)
-		to_chat(trader, span_notice(action == "external_import" ? "Заказ оплачен со счёта корпорации." : "Товар отправлен за город. Выручка зачислена корпорации."))
+	if(action == "external_import")
+		to_chat(trader, success ? span_notice("Заказ оплачен со счёта корпорации. Ящик доставит грузовой АВИ.") : span_warning("Заказ не принят. Проверь котировку, бюджет и посадочную площадку АВИ."))
 	else
-		to_chat(trader, span_warning(action == "external_import" ? "Заказ не принят. Проверь котировку, бюджет и свободный пол рядом с терминалом." : "Продажа не прошла. Проверь котировку, количество и товар в активной руке."))
+		to_chat(trader, success ? span_notice("Товар отправлен за город. Выручка зачислена корпорации.") : span_warning("Продажа не прошла. Проверь котировку и количество товара в инвентаре."))
 	return TRUE
 
-/obj/machinery/computer/corporate_terminal/proc/can_access_external_trade(mob/living/user, datum/cyberpunk_corporation/corporation)
-	return istype(user) && corporation && !corporation.hidden && corporation.can_manage(user, src) && is_operational && anchored && isturf(loc) && !is_area_virtual(get_area(src)) && user.can_perform_action(src, FORBID_TELEKINESIS_REACH)
+/obj/machinery/proc/can_access_external_trade(mob/living/user, datum/cyberpunk_corporation/corporation)
+	return istype(user) && corporation && !corporation.hidden && corporation.can_manage(user) && is_operational && anchored && isturf(loc) && !is_area_virtual(get_area(src)) && get_cyberpunk_market_company() == corporation.id
 
-/obj/machinery/computer/corporate_terminal/proc/get_external_trade_offer(mob/living/user)
+/obj/machinery/proc/get_cyberpunk_market_company()
+	return null
+
+/obj/machinery/computer/corporate_terminal/get_cyberpunk_market_company()
+	return corporation_id
+
+/obj/machinery/modular_computer/preset/corporate_terminal/get_cyberpunk_market_company()
+	return corporation_id
+
+/// Use the same cargo visibility and access restrictions for quotes and purchases.
+/proc/cyberpunk_external_trade_pack_available(datum/supply_pack/pack, list/access)
+	return pack && !(pack.order_flags & (ORDER_INVISIBLE | ORDER_EMAG_ONLY | ORDER_CONTRABAND | ORDER_POD_ONLY | ORDER_ADMIN_SPAWNED)) && (!(pack.order_flags & ORDER_SPECIAL) || (pack.order_flags & ORDER_SPECIAL_ENABLED)) && (!pack.access_view || (pack.access_view in access))
+
+/proc/cyberpunk_external_trade_product(item_key, mob/living/user)
+	if(!istext(item_key))
+		return null
+	if(copytext(item_key, 1, 7) == "cargo:")
+		var/datum/supply_pack/pack = SSshuttle.supply_packs[text2path(copytext(item_key, 7))]
+		return cyberpunk_external_trade_pack_available(pack, user.get_access()) ? pack : null
 	var/list/catalog = cyberpunk_external_trade_catalog()
-	var/list/imports = list()
-	for(var/key in catalog)
-		var/obj/item/product = catalog[key]
-		imports += list(list("key" = key, "name" = declent_ru_initial(initial(product.name), NOMINATIVE, initial(product.name)), "price" = cyberpunk_external_trade_price(product)))
-	var/obj/item/held = user.get_active_held_item()
-	var/list/export
-	if(held && (catalog[lowertext(initial(held.name))] == held.type) && !(held.item_flags & ABSTRACT) && !(held.flags_1 & HOLOGRAM_1))
-		var/obj/item/stack/stack = held
-		if(!istype(stack) || !stack.is_cyborg)
-			export = list("key" = REF(held), "name" = held.declent_ru(), "price" = cyberpunk_external_export_price(held.type), "amount" = istype(stack) ? stack.get_amount() : 1)
-	return list("imports" = imports, "heldExport" = export, "hasDropSpace" = !!get_external_import_drop_turf())
+	return catalog[item_key]
 
-/obj/machinery/computer/corporate_terminal/proc/get_external_import_drop_turf()
+/proc/cyberpunk_external_trade_product_name(product)
+	var/datum/supply_pack/pack = product
+	if(istype(pack))
+		return pack.name
+	var/obj/item/item_type = product
+	return declent_ru_initial(initial(item_type.name), NOMINATIVE, initial(item_type.name))
+
+/proc/cyberpunk_external_trade_product_price(product)
+	var/datum/supply_pack/pack = product
+	return istype(pack) ? round(pack.get_cost()) : cyberpunk_external_trade_price(product)
+
+/proc/cyberpunk_external_trade_export_amount(obj/item/item)
+	if(QDELETED(item) || item.cyberpunk_contract_id || (item.item_flags & ABSTRACT) || (item.flags_1 & (HOLOGRAM_1 | ADMIN_SPAWNED_1)))
+		return 0
+	var/list/catalog = cyberpunk_external_trade_catalog()
+	if(catalog[lowertext(initial(item.name))] != item.type)
+		return 0
+	var/obj/item/stack/stack = item
+	return istype(stack) ? (stack.is_cyborg ? 0 : stack.get_amount()) : 1
+
+/obj/machinery/proc/search_external_trade(datum/tgui/ui, list/params)
+	var/mob/living/user = ui.user
+	var/list/results = list()
+	var/raw_query = reject_bad_text(params["query"], max_length = 64, ascii_only = FALSE)
+	var/query = cyberpunk_picker_normalize(raw_query)
+	var/offset = clamp(round(text2num("[params["offset"]]") || 0), 0, 10000)
+	switch(params["kind"])
+		if("market_import")
+			var/list/access = user.get_access()
+			var/list/catalog = cyberpunk_external_trade_catalog().Copy()
+			for(var/pack_id in SSshuttle.supply_packs)
+				var/datum/supply_pack/pack = SSshuttle.supply_packs[pack_id]
+				if(cyberpunk_external_trade_pack_available(pack, access))
+					catalog["cargo:[pack.id]"] = pack
+			for(var/key in catalog)
+				var/product = catalog[key]
+				var/label = cyberpunk_external_trade_product_name(product)
+				var/datum/supply_pack/pack = product
+				var/detail = istype(pack) ? pack.group : "Внешний рынок"
+				if(!cyberpunk_picker_matches(query, label, detail))
+					continue
+				if(offset > 0)
+					offset--
+					continue
+				var/price = cyberpunk_external_trade_product_price(product)
+				if(price > 0)
+					results += list(list("id" = key, "label" = label, "price" = price, "detail" = "[detail] · [price] кр"))
+				if(length(results) > 24)
+					break
+		if("market_export")
+			for(var/obj/item/item in user.get_all_gear(INCLUDE_ACCESSORIES))
+				var/amount = cyberpunk_external_trade_export_amount(item)
+				var/label = item.declent_ru()
+				if(!amount || !cyberpunk_picker_matches(query, label, item.name))
+					continue
+				if(offset > 0)
+					offset--
+					continue
+				var/price = cyberpunk_external_export_price(item.type)
+				results += list(list("id" = REF(item), "label" = label, "price" = price, "amount" = amount, "detail" = "[amount] шт. · [price] кр за шт."))
+				if(length(results) > 24)
+					break
+		else
+			return FALSE
+	cyberpunk_picker_send(ui, params, raw_query, results)
+	return TRUE
+
+/datum/cyberpunk_external_import_order
+	var/id
+	var/personal = FALSE
+	var/account_id
+	var/product_name
+	var/quantity
+	var/landing
+	var/due_at
+	var/status = "scheduled"
+	var/progress = 0
+	var/delay_reason
+
+/datum/cyberpunk_external_import_order/proc/get_order_ui_data()
+	var/eta_day
+	var/eta_minutes
+	if(world.time <= due_at && status != "delivered" && status != "refunded" && status != "cancelled")
+		var/datum/controller/subsystem/cyberpunk_round/round_clock = SScyberpunk_round
+		var/day_length = max(round_clock.cyberpunk_round_real_day, 1)
+		var/arrival = round_clock.cyberpunk_round_elapsed() + due_at - world.time
+		eta_day = 1 + FLOOR(arrival / day_length, 1)
+		eta_minutes = FLOOR((arrival % day_length) * 1440 / day_length, 1)
+	return list(
+		"id" = id,
+		"product" = product_name,
+		"quantity" = quantity,
+		"landing" = landing,
+		"status" = status,
+		"progress" = progress,
+		"etaDay" = eta_day,
+		"etaMinutes" = eta_minutes,
+		"delayReason" = delay_reason,
+	)
+
+/datum/cyberpunk_corporation/proc/finish_external_import(datum/cyberpunk_external_import_order/order, status)
+	if(!order)
+		return
+	order.status = status
+	LAZYREMOVE(external_import_orders, order)
+	LAZYINITLIST(external_import_history)
+	external_import_history.Insert(1, order)
+	if(length(external_import_history) > 20)
+		external_import_history.len = 20
+
+/obj/machinery
+	var/external_import_pad_checked_until
+	var/turf/external_import_cached_landing
+
+/// Describe a delivery point in map coordinates. Routing and diagnostic logs use world turfs.
+/proc/cyberpunk_external_delivery_location(turf/position)
+	var/list/bounds = GLOB.cyberpunk_city_map_bounds["[position.z]"]
+	if(!bounds)
+		return "[get_area(position)] ([position.x], [position.y], [position.z])"
+	var/local_x = position.x - bounds[MAP_MINX] + 1
+	var/local_y = position.y - bounds[MAP_MINY] + 1
+	var/local_z = position.z - bounds[MAP_MINZ] + 1
+	return "[get_area(position)] ([local_x], [local_y], Z[local_z] по карте)"
+
+/obj/machinery/proc/get_external_trade_offer(mob/living/user)
+	if(!external_import_pad_checked_until || world.time >= external_import_pad_checked_until)
+		external_import_pad_checked_until = world.time + 3 SECONDS
+		external_import_cached_landing = get_external_import_landing()
+	var/turf/landing = external_import_cached_landing
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(get_cyberpunk_market_company())
+	var/personal = istype(src, /obj/machinery/computer/corporate_terminal/external_market)
+	var/datum/bank_account/viewer_account = personal ? user.get_bank_account() : null
+	var/list/orders = list()
+	for(var/datum/cyberpunk_external_import_order/order as anything in corporation.external_import_orders)
+		if(order.personal == personal && (!personal || order.account_id == viewer_account?.account_id))
+			orders += list(order.get_order_ui_data())
+	for(var/datum/cyberpunk_external_import_order/order as anything in corporation.external_import_history)
+		if(order.personal == personal && (!personal || order.account_id == viewer_account?.account_id))
+			orders += list(order.get_order_ui_data())
+	return list(
+		"personal" = personal,
+		"hasDropSpace" = !!landing,
+		"landing" = landing && cyberpunk_external_delivery_location(landing),
+		"deliveryMinutes" = external_import_delay(corporation) / (1 MINUTES),
+		"orders" = orders,
+	)
+
+/obj/machinery/proc/get_external_import_pad()
+	var/list/levels = SSmapping.get_connected_levels(z)
+	for(var/obj/effect/landmark/cyberpunk_import_pad/pad in GLOB.landmarks_list)
+		if(pad.corporation_id == get_cyberpunk_market_company() && (pad.z == z || (pad.z in levels)))
+			return pad
+	return null
+
+/obj/machinery/proc/get_external_import_landing(obj/effect/landmark/cyberpunk_import_pad/pad = get_external_import_pad())
 	RETURN_TYPE(/turf)
-	for(var/direction in GLOB.alldirs)
-		var/turf/candidate = get_step(src, direction)
-		if(candidate && get_area(candidate) == get_area(src) && !isspaceturf(candidate) && !candidate.is_blocked_turf(exclude_mobs = TRUE))
+	if(pad)
+		for(var/turf/open/floor/landing in spiral_range_turfs(3, pad))
+			if(get_area(landing) == get_area(pad) && cyberpunk_external_import_landing_clear(landing))
+				return landing
+		return null
+
+	// Maps without marked pads can use a nearby street or an open roof on the terminal's level.
+	if(!GLOB.cyberpunk_overmap_city_bounds["[z]"])
+		return null
+	for(var/turf/open/floor/candidate in spiral_range_turfs(16, src))
+		var/area/location = get_area(candidate)
+		if(!istype(location, /area/cyberpunk/city/road) && !istype(location, /area/cyberpunk/city/roof))
+			continue
+		if(cyberpunk_external_import_landing_clear(candidate))
 			return candidate
 	return null
 
-/obj/machinery/computer/corporate_terminal/proc/order_external_import(datum/cyberpunk_corporation/corporation, item_key, quantity, expected_price, mob/living/customer)
-	if(!istext(item_key) || !isnum(quantity) || quantity < 1 || quantity > 100 || quantity != round(quantity) || !get_external_import_drop_turf())
+/proc/cyberpunk_external_import_landing_clear(turf/open/floor/landing)
+	return !landing.is_blocked_turf(exclude_mobs = TRUE) && cyberpunk_external_import_cruise_turf(landing) && cyberpunk_external_import_crate_turf(landing, exclude_mobs = TRUE)
+
+/obj/machinery/proc/external_import_delay(datum/cyberpunk_corporation/corporation)
+	if(corporation?.id == CYBERPUNK_CORP_STARLIGHT && corporation.has_edict("starlight_trade_subscription"))
+		return 1 MINUTES
+	return 3 MINUTES
+
+/obj/machinery/proc/order_external_import(datum/cyberpunk_corporation/corporation, item_key, quantity, expected_price, mob/living/customer)
+	if(!istext(item_key) || !isnum(quantity) || quantity < 1 || quantity > 100 || quantity != round(quantity))
 		return FALSE
-	var/list/catalog = cyberpunk_external_trade_catalog()
-	var/obj/item/product = catalog[item_key]
-	if(!product || expected_price != cyberpunk_external_trade_price(product))
+	var/product = cyberpunk_external_trade_product(item_key, customer)
+	if(!product || expected_price <= 0 || expected_price != cyberpunk_external_trade_product_price(product))
+		return FALSE
+	var/turf/landing = get_external_import_landing()
+	if(!landing)
 		return FALSE
 	var/cost = quantity * expected_price
-	if(!corporation.charge_funds(cost, "Внешняя закупка: [quantity] × [initial(product.name)]"))
+	if(!corporation.charge_funds(cost, "Внешняя закупка: [quantity] × [cyberpunk_external_trade_product_name(product)]"))
 		return FALSE
-	schedule_external_import(corporation, product, quantity, cost, customer)
+	schedule_external_import(corporation, landing, product, quantity, cost, customer)
 	return TRUE
 
-/obj/machinery/computer/corporate_terminal/proc/schedule_external_import(datum/cyberpunk_corporation/corporation, product, quantity, cost, mob/living/customer, datum/bank_account/payer)
-	var/track_delivery = corporation.id == CYBERPUNK_CORP_STARLIGHT && corporation.has_edict("starlight_cargo_tracking") && customer
-	var/priority = track_delivery && corporation.has_edict("starlight_trade_subscription") && corporation.is_subscribed(customer)
-	var/datum/weakref/customer_ref = track_delivery ? WEAKREF(customer) : null
-	addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(cyberpunk_finish_corporate_import), WEAKREF(src), WEAKREF(corporation), get_turf(src), product, quantity, cost, payer ? WEAKREF(payer) : null, customer_ref), priority ? 1 MINUTES : 2 MINUTES)
+/obj/machinery/proc/schedule_external_import(datum/cyberpunk_corporation/corporation, turf/landing, product, quantity, cost, mob/living/customer, datum/bank_account/payer)
+	var/obj/vehicle/ridden/cyberpunk/avi/warehouse/external_import/courier = new(null)
+	courier.name = "грузовой АВИ [corporation.name]"
+	courier.cyberpunk_route_corporation_id = corporation.id
+	courier.import_terminal_ref = WEAKREF(src)
+	courier.import_corporation_ref = WEAKREF(corporation)
+	courier.import_payer_ref = WEAKREF(payer || corporation.get_account())
+	courier.import_personal_payment = !!payer
+	courier.import_customer_ref = WEAKREF(customer)
+	courier.import_item_type = product
+	courier.import_quantity = quantity
+	courier.import_payment = cost
+	courier.avi_dropoff_turf = landing
+	courier.import_due_at = world.time + external_import_delay(corporation)
+	courier.import_abort_at = courier.import_due_at + 1 MINUTES
+	var/datum/cyberpunk_external_import_order/order = new
+	order.id = ++corporation.next_external_import_id
+	order.personal = !!payer
+	order.account_id = payer?.account_id
+	order.product_name = cyberpunk_external_trade_product_name(product)
+	order.quantity = quantity
+	order.landing = cyberpunk_external_delivery_location(landing)
+	order.due_at = courier.import_due_at
+	LAZYINITLIST(corporation.external_import_orders)
+	corporation.external_import_orders.Insert(1, order)
+	courier.import_order = order
+	INVOKE_ASYNC(courier, TYPE_PROC_REF(/obj/vehicle/ridden/cyberpunk/avi/warehouse/external_import, prepare_external_import))
 
 /// A public counter where customers use the corporation as their importer.
 /obj/machinery/computer/corporate_terminal/external_market
@@ -355,13 +854,8 @@
 /obj/machinery/computer/corporate_terminal/external_market/can_access_external_trade(mob/living/user, datum/cyberpunk_corporation/corporation)
 	return istype(user) && corporation && is_operational && anchored && isturf(loc) && !is_area_virtual(get_area(src)) && user.can_perform_action(src, FORBID_TELEKINESIS_REACH)
 
-/obj/machinery/computer/corporate_terminal/external_market/get_external_trade_offer(mob/living/user)
-	var/list/offer = ..()
-	offer["personal"] = TRUE
-	return offer
-
 /obj/machinery/computer/corporate_terminal/external_market/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
-	if(!(action in list("external_import", "external_export")))
+	if(!(action in list("external_import", "external_export", "picker_search")))
 		return FALSE
 	return ..()
 
@@ -373,70 +867,359 @@
 	var/expected_price = text2num("[params["price"]]")
 	if(action == "external_export")
 		var/sold = sell_external_export(corporation, customer, params["item"], quantity, expected_price, personal = TRUE)
-		to_chat(customer, sold ? span_notice("Товар отправлен за город. Деньги зачислены на твой счёт.") : span_warning("Продажа не прошла. Проверь счёт, котировку и товар в руке."))
+		to_chat(customer, sold ? span_notice("Товар отправлен за город. Деньги зачислены на твой счёт.") : span_warning("Продажа не прошла. Проверь счёт, котировку и количество товара в инвентаре."))
 		return TRUE
-	if(!get_external_import_drop_turf())
-		to_chat(customer, span_warning("Освободи место рядом с терминалом, чтобы принять ящик."))
+	var/turf/landing = get_external_import_landing()
+	if(!landing)
+		to_chat(customer, span_warning("Посадочная площадка АВИ недоступна."))
 		return TRUE
 	var/datum/bank_account/payer = customer.get_bank_account()
-	var/list/catalog = cyberpunk_external_trade_catalog()
-	var/item_key = params["item"]
-	var/obj/item/product = istext(item_key) ? catalog[item_key] : null
-	if(!payer || !product || quantity < 1 || quantity > 100 || quantity != round(quantity) || expected_price != cyberpunk_external_trade_price(product))
+	var/product = cyberpunk_external_trade_product(params["item"], customer)
+	if(!payer || !product || quantity < 1 || quantity > 100 || quantity != round(quantity) || expected_price <= 0 || expected_price != cyberpunk_external_trade_product_price(product))
 		to_chat(customer, span_warning("Заказ не принят. Проверь банковский счёт и котировку."))
 		return TRUE
 	var/cost = quantity * expected_price
 	if(!payer.adjust_money(-cost, "Внешняя закупка через [corporation.name]"))
 		to_chat(customer, span_warning("На счёте недостаточно средств."))
 		return TRUE
-	schedule_external_import(corporation, product, quantity, cost, customer, payer)
-	to_chat(customer, span_notice("Заказ оплачен."))
+	schedule_external_import(corporation, landing, product, quantity, cost, customer, payer)
+	to_chat(customer, span_notice("Заказ оплачен. Ящик доставит грузовой АВИ."))
 	return TRUE
 
-/proc/cyberpunk_finish_corporate_import(datum/weakref/terminal_ref, datum/weakref/corporation_ref, turf/ordered_turf, item_type, quantity, cost, datum/weakref/payer_ref, datum/weakref/customer_ref)
-	var/obj/machinery/computer/corporate_terminal/terminal = terminal_ref?.resolve()
-	var/datum/cyberpunk_corporation/corporation = corporation_ref?.resolve()
-	var/datum/bank_account/customer_account = payer_ref?.resolve()
+/obj/effect/landmark/cyberpunk_import_pad
+	name = "Посадочная площадка АВИ"
+	desc = "Здесь садятся грузовые АВИ внешнего рынка. Оставьте свободным место для ящика рядом."
+	icon = 'icons/turf/decals.dmi'
+	icon_state = "loadingarea"
+	plane = FLOOR_PLANE
+	layer = TURF_DECAL_LAYER
+	invisibility = 0
+	var/corporation_id
+
+/obj/effect/landmark/cyberpunk_import_pad/benn
+	name = "Посадочная площадка Бэнь"
+	icon_state = "loadingarea_red"
+	corporation_id = CYBERPUNK_CORP_BENN
+
+/obj/effect/landmark/cyberpunk_import_pad/starlight
+	name = "Посадочная площадка Старлайт"
+	corporation_id = CYBERPUNK_CORP_STARLIGHT
+
+/obj/effect/landmark/cyberpunk_import_pad/ryaznov
+	name = "Посадочная площадка Рязнов"
+	icon_state = "loadingarea_white"
+	corporation_id = CYBERPUNK_CORP_RYAZNOV
+
+/proc/cyberpunk_external_import_crate_turf(turf/landing, exclude_mobs = FALSE)
+	RETURN_TYPE(/turf)
+	for(var/direction in GLOB.cardinals)
+		var/turf/candidate = get_step(landing, direction)
+		if(istype(candidate, /turf/open/floor) && !candidate.is_blocked_turf(exclude_mobs = exclude_mobs))
+			return candidate
+	return null
+
+/// Finds the top of the open flight column above the pad, within the linked city floors.
+/proc/cyberpunk_external_import_cruise_turf(turf/landing)
+	RETURN_TYPE(/turf)
+	if(!landing || !GLOB.cyberpunk_city_map_bounds["[landing.z]"])
+		return null
+	var/turf/column = landing
+	var/turf/above = get_step_multiz(column, UP)
+	while(above && GLOB.cyberpunk_city_map_bounds["[above.z]"])
+		if((!isopenspaceturf(above) && !isspaceturf(above)) || !above.zPassOut(DOWN) || !column.zPassIn(DOWN) || !column.zPassOut(UP) || !above.zPassIn(UP))
+			return null
+		column = above
+		above = get_step_multiz(column, UP)
+	return column
+
+/obj/vehicle/ridden/cyberpunk/avi/warehouse/external_import
+	desc = "Грузовой АВИ внешнего рынка на автопилоте."
+	can_buckle = FALSE
+	avi_state = "scheduled"
+	var/datum/cyberpunk_external_import_order/import_order
+	var/import_route_length
+	var/import_approach_retries = 0
+	COOLDOWN_DECLARE(import_next_landing_attempt)
+	var/datum/weakref/import_terminal_ref
+	var/datum/weakref/import_corporation_ref
+	var/datum/weakref/import_payer_ref
+	var/datum/weakref/import_customer_ref
+	var/import_personal_payment = FALSE
+	var/import_item_type
+	var/import_quantity
+	var/import_payment
+	var/import_due_at
+	var/import_abort_at
+	var/import_landing_complete_at
+	var/import_depart_at
+	var/import_failure
+	var/turf/import_cruise_turf
+	var/turf/import_last_approach_turf
+	var/import_approach_stalled_at
+
+/obj/vehicle/ridden/cyberpunk/avi/warehouse/external_import/Destroy(force)
+	STOP_PROCESSING(SSfastprocess, src)
+	if(import_payment)
+		var/datum/bank_account/payer = import_payer_ref?.resolve()
+		var/datum/cyberpunk_corporation/corporation = import_corporation_ref?.resolve()
+		var/mob/living/customer = import_customer_ref?.resolve()
+		var/refunded = payer?.adjust_money(import_payment, "Возврат за внешнюю поставку")
+		corporation?.finish_external_import(import_order, refunded ? "refunded" : "cancelled")
+		if(!import_personal_payment && refunded)
+			corporation?.record_profit_entry("Возврат за внешнюю поставку", import_payment, import_payment, 0, "refund")
+		corporation?.add_history("Внешняя поставка отменена. АВИ не смог доставить груз.")
+		log_econ("External import cancelled during [avi_state]: [import_failure || "timeout or destruction"].", list(
+			"corporation" = corporation?.id,
+			"product" = cyberpunk_external_trade_product_name(import_item_type),
+			"landing" = avi_dropoff_turf ? AREACOORD(avi_dropoff_turf) : null,
+			"position" = get_turf(src) ? AREACOORD(src) : null,
+			"cruise" = import_cruise_turf ? AREACOORD(import_cruise_turf) : null,
+			"entry" = avi_exit_turf ? AREACOORD(avi_exit_turf) : null,
+		))
+		if(customer)
+			to_chat(customer, span_warning(refunded ? "АВИ не смог доставить внешний заказ. Оплата возвращена." : "АВИ не смог доставить внешний заказ. Счёт для возврата оплаты недоступен."))
+	import_order = null
+	import_terminal_ref = null
+	import_corporation_ref = null
+	import_payer_ref = null
+	import_customer_ref = null
+	return ..()
+
+/obj/vehicle/ridden/cyberpunk/avi/warehouse/external_import/proc/prepare_external_import()
+	if(QDELETED(src))
+		return
+	if(world.time >= import_abort_at)
+		qdel(src)
+		return
+	var/turf/landing = avi_dropoff_turf
+	if(!istype(landing, /turf/open/floor))
+		qdel(src)
+		return
+	import_cruise_turf = cyberpunk_external_import_cruise_turf(landing)
+	var/list/bounds = import_cruise_turf ? GLOB.cyberpunk_city_map_bounds["[import_cruise_turf.z]"] : null
+	if(!bounds)
+		import_failure = "no open flight column"
+		qdel(src)
+		return
+	var/cruise_z = import_cruise_turf.z
+	var/turf/sw = locate(bounds[MAP_MINX], bounds[MAP_MINY], cruise_z)
+	var/turf/se = locate(bounds[MAP_MAXX], bounds[MAP_MINY], cruise_z)
+	var/turf/nw = locate(bounds[MAP_MINX], bounds[MAP_MAXY], cruise_z)
+	var/turf/ne = locate(bounds[MAP_MAXX], bounds[MAP_MAXY], cruise_z)
+	var/list/perimeter = block(sw, se)
+	perimeter |= block(nw, ne)
+	perimeter |= block(sw, nw)
+	perimeter |= block(se, ne)
+	var/list/entry_distances = list()
+	for(var/turf/entry as anything in perimeter)
+		if(entry != import_cruise_turf && cyberpunk_avi_can_occupy(entry))
+			entry_distances[entry] = get_dist_euclidean(entry, import_cruise_turf)
+	sortTim(entry_distances, GLOBAL_PROC_REF(cmp_numeric_asc), associative = TRUE)
+
+	// The pathfinder needs a requester on the departure turf while it prepares the flight.
+	density = FALSE
+	invisibility = INVISIBILITY_ABSTRACT
+	for(var/turf/entry as anything in entry_distances)
+		if(world.time >= import_abort_at)
+			break
+		if(!cyberpunk_avi_can_occupy(entry))
+			continue
+		forceMove(entry)
+		var/list/route = get_path_to(src, import_cruise_turf, max_distance = max(world.maxx, world.maxy) * 2, simulated_only = FALSE)
+		if(QDELETED(src))
+			return
+		moveToNullspace()
+		if(!length(route))
+			continue
+		avi_exit_turf = entry
+		avi_route_destination = import_cruise_turf
+		avi_route_path = route
+		import_route_length = length(route)
+		var/flight_time = (length(route) + cruise_z - landing.z) * SSfastprocess.wait + 2 SECONDS
+		addtimer(CALLBACK(src, PROC_REF(launch_external_import)), max(world.tick_lag, import_due_at - world.time - flight_time))
+		return
+	import_failure = "no route from the map perimeter"
+	qdel(src)
+
+/obj/vehicle/ridden/cyberpunk/avi/warehouse/external_import/proc/launch_external_import()
+	if(world.time >= import_abort_at)
+		qdel(src)
+		return
+	if(!cyberpunk_avi_can_occupy(avi_exit_turf))
+		import_failure = "departure point blocked"
+		import_order.delay_reason = "Точка вылета занята"
+		addtimer(CALLBACK(src, PROC_REF(launch_external_import)), 1 SECONDS)
+		return
+	forceMove(avi_exit_turf)
+	density = TRUE
+	invisibility = 0
+	avi_state = "approach"
+	import_order.status = "approach"
+	import_order.progress = 10
+	import_order.delay_reason = null
+	import_failure = null
+	import_last_approach_turf = null
+	if(cyberpunk_route_corporation_id == CYBERPUNK_CORP_STARLIGHT)
+		SScyberpunk_corporations.record_starlight_vehicle_use(src)
+	START_PROCESSING(SSfastprocess, src)
+
+/obj/vehicle/ridden/cyberpunk/avi/warehouse/external_import/process(seconds_per_tick)
+	if(world.time >= import_abort_at)
+		qdel(src)
+		return
+	var/turf/current = get_turf(src)
+	if(!current)
+		qdel(src)
+		return
+	switch(avi_state)
+		if("approach")
+			if(current != import_cruise_turf)
+				if(current != import_last_approach_turf)
+					import_last_approach_turf = current
+					import_approach_stalled_at = world.time + 8 SECONDS
+					import_order.delay_reason = null
+					import_failure = null
+				else if(world.time >= import_approach_stalled_at)
+					retry_external_import_approach()
+					return
+				advance_avi_route(import_cruise_turf)
+				if(import_route_length && length(avi_route_path))
+					import_order.progress = max(import_order.progress, clamp(70 - round(60 * length(avi_route_path) / import_route_length), 10, 70))
+				return
+			import_order.status = "descend"
+			import_order.progress = max(import_order.progress, 75)
+			import_order.delay_reason = null
+			import_failure = null
+			import_landing_complete_at = world.time + 0.6 SECONDS
+			avi_state = "hover"
+		if("hover")
+			if(world.time < import_landing_complete_at)
+				return
+			avi_state = "descend"
+		if("descend")
+			if(current.x != avi_dropoff_turf.x || current.y != avi_dropoff_turf.y)
+				avi_state = "approach"
+				return
+			if(current != avi_dropoff_turf)
+				if(!COOLDOWN_FINISHED(src, import_next_landing_attempt))
+					return
+				if(step_external_import_vertically(current, DOWN))
+					import_order.progress = max(import_order.progress, 80 + round(10 * (import_cruise_turf.z - z) / max(1, import_cruise_turf.z - avi_dropoff_turf.z)))
+					import_order.delay_reason = null
+					import_failure = null
+				else
+					import_failure = get_cyberpunk_power_available() < get_cyberpunk_z_cost(null) ? "insufficient fuel for descent" : "flight column blocked"
+					import_order.delay_reason = import_failure == "flight column blocked" ? "Посадочный коридор занят" : "Недостаточно топлива для снижения"
+					COOLDOWN_START(src, import_next_landing_attempt, 1 SECONDS)
+				return
+			import_order.status = "landing"
+			import_order.progress = 95
+			import_landing_complete_at = world.time + 0.6 SECONDS
+			avi_state = "landing"
+		if("landing")
+			if(world.time < max(import_due_at, import_landing_complete_at) || !COOLDOWN_FINISHED(src, import_next_landing_attempt))
+				return
+			if(current != avi_dropoff_turf)
+				avi_state = "approach"
+				import_order.status = "approach"
+				return
+			var/turf/crate_turf = cyberpunk_external_import_crate_turf(avi_dropoff_turf)
+			if(!crate_turf)
+				import_failure = "unloading area blocked"
+				import_order.delay_reason = "Место выгрузки занято"
+				COOLDOWN_START(src, import_next_landing_attempt, 1 SECONDS)
+				return
+			if(!deliver_external_import(crate_turf))
+				return
+			import_depart_at = world.time + 1 SECONDS
+			import_abort_at = world.time + avi_timeout
+			avi_state = "depart"
+		if("depart")
+			if(world.time < import_depart_at)
+				return
+			import_depart_at = world.time + 0.6 SECONDS
+			avi_state = "ascend"
+		if("ascend")
+			if(world.time < import_depart_at)
+				return
+			if(current.z < import_cruise_turf.z)
+				if(COOLDOWN_FINISHED(src, import_next_landing_attempt) && !step_external_import_vertically(current, UP))
+					COOLDOWN_START(src, import_next_landing_attempt, 1 SECONDS)
+				return
+			avi_state = "exit"
+		if("exit")
+			if(!advance_avi_route(avi_exit_turf) && get_turf(src) == avi_exit_turf)
+				qdel(src)
+
+/// Replan in place when the approach is blocked. A launched courier stays on the map.
+/obj/vehicle/ridden/cyberpunk/avi/warehouse/external_import/proc/retry_external_import_approach()
+	import_failure = "approach blocked"
+	import_order.delay_reason = "Маршрут перекрыт, АВИ ищет обход"
+	if(import_approach_retries >= 2)
+		qdel(src)
+		return
+	import_approach_retries++
+	import_approach_stalled_at = world.time + 8 SECONDS
+	avi_route_destination = null
+	advance_avi_route(import_cruise_turf)
+
+/obj/vehicle/ridden/cyberpunk/avi/warehouse/external_import/proc/step_external_import_vertically(turf/current, direction)
+	var/turf/next = get_step_multiz(current, direction)
+	if(cyberpunk_avi_can_occupy(next) && can_z_move(direction, current, next, z_move_flags = ZMOVE_FLIGHT_FLAGS))
+		return zMove(direction, next, z_move_flags = ZMOVE_FLIGHT_FLAGS)
+	return FALSE
+
+/obj/vehicle/ridden/cyberpunk/avi/warehouse/external_import/proc/deliver_external_import(turf/drop_turf)
+	var/datum/cyberpunk_corporation/corporation = import_corporation_ref?.resolve()
 	if(!corporation)
-		customer_account?.adjust_money(cost, "Возврат за внешнюю поставку")
-		return
-	var/turf/drop_turf
-	if(terminal && terminal.corporation_id == corporation.id && terminal.loc == ordered_turf)
-		drop_turf = terminal.get_external_import_drop_turf()
-	var/mob/living/customer = customer_ref?.resolve()
-	var/datum/cyberpunk_starlight_shipment/shipment
-	if(drop_turf && customer_ref)
-		var/obj/item/order_type = item_type
-		shipment = corporation.register_starlight_tracking(customer, null, "Внешний заказ: [initial(order_type.name)]")
-	if(!drop_turf || (customer_ref && !shipment))
-		var/datum/bank_account/account = payer_ref ? customer_account : corporation.get_account()
-		account?.adjust_money(cost, "Возврат за внешнюю поставку")
-		corporation.add_history("Внешняя поставка отменена. Точка приёма недоступна.")
-		return
+		qdel(src)
+		return FALSE
 	var/obj/structure/closet/crate/freight = new(drop_turf)
 	freight.name = "ящик внешней поставки [corporation.name]"
-	if(customer_account)
-		freight.name += " — [customer_account.account_holder]"
-	if(ispath(item_type, /obj/item/stack))
-		new item_type(freight, quantity, FALSE)
+	if(import_personal_payment)
+		var/datum/bank_account/payer = import_payer_ref?.resolve()
+		if(payer)
+			freight.name += " — [payer.account_holder]"
+	var/datum/supply_pack/pack = import_item_type
+	if(istype(pack))
+		for(var/index in 1 to import_quantity)
+			if(pack.crate_type)
+				pack.generate(freight)
+			else
+				pack.fill(freight)
+	else if(ispath(import_item_type, /obj/item/stack))
+		new import_item_type(freight, import_quantity, FALSE)
 	else
-		for(var/index in 1 to quantity)
-			new item_type(freight)
-	if(shipment)
-		shipment.cargo_ref = WEAKREF(freight)
-		terminal.queue_cyberpunk_starlight_shipment(corporation, customer, shipment, "queued", drop_turf)
-	var/obj/item/product = item_type
-	corporation.add_history("Внешняя поставка прибыла: [quantity] × [initial(product.name)].")
-	terminal.say("Внешняя поставка на месте.")
+		for(var/index in 1 to import_quantity)
+			new import_item_type(freight)
+	import_payment = 0
+	import_order.progress = 100
+	import_order.delay_reason = null
+	import_order.landing = cyberpunk_external_delivery_location(drop_turf)
+	corporation.finish_external_import(import_order, "delivered")
 
-/obj/machinery/computer/corporate_terminal/proc/sell_external_export(datum/cyberpunk_corporation/corporation, mob/living/user, item_key, quantity, expected_price, personal = FALSE)
+	var/mob/living/customer = import_customer_ref?.resolve()
+	if(corporation.id == CYBERPUNK_CORP_STARLIGHT && corporation.has_edict("starlight_cargo_tracking"))
+		var/datum/cyberpunk_starlight_shipment/shipment = corporation.register_starlight_tracking(customer, freight)
+		if(shipment)
+			shipment.destination = drop_turf
+			shipment.finish(TRUE)
+		SScyberpunk_corporations.record_starlight_delivered_cargo(freight)
+
+	corporation.add_history("Внешняя поставка прибыла: [import_quantity] × [cyberpunk_external_trade_product_name(import_item_type)].")
+	var/obj/machinery/terminal = import_terminal_ref?.resolve()
+	if(terminal?.is_operational)
+		terminal.say("АВИ доставил внешний заказ на посадочную площадку.")
+	if(customer)
+		to_chat(customer, span_notice("Внешний заказ прибыл. Место выгрузки — [import_order.landing]."))
+	visible_message(span_notice("[src] выгружает ящик."))
+	return TRUE
+
+/obj/machinery/proc/sell_external_export(datum/cyberpunk_corporation/corporation, mob/living/user, item_key, quantity, expected_price, personal = FALSE)
 	if(!isnum(quantity) || quantity < 1 || quantity > 100 || quantity != round(quantity))
 		return FALSE
-	var/obj/item/item = user.get_active_held_item()
-	if(QDELETED(item) || REF(item) != item_key || (item.item_flags & ABSTRACT) || (item.flags_1 & HOLOGRAM_1))
-		return FALSE
-	var/list/catalog = cyberpunk_external_trade_catalog()
-	if(catalog[lowertext(initial(item.name))] != item.type)
+	var/obj/item/item = locate(item_key)
+	if(!isitem(item) || !(item in user.get_all_gear(INCLUDE_ACCESSORIES)) || cyberpunk_external_trade_export_amount(item) < quantity)
 		return FALSE
 	var/price = cyberpunk_external_export_price(item.type)
 	var/datum/bank_account/payee = personal ? user.get_bank_account() : corporation.get_account()
@@ -449,7 +1232,11 @@
 		if(stack.is_cyborg || !stack.use(quantity))
 			return FALSE
 	else
-		if(quantity != 1 || !user.transferItemToLoc(item, src))
+		var/atom/holder = item.loc
+		if(holder == user)
+			if(!user.transferItemToLoc(item, src))
+				return FALSE
+		else if(!holder?.atom_storage?.attempt_remove(item, src, silent = TRUE))
 			return FALSE
 		qdel(item)
 	var/description = "Внешняя продажа: [quantity] × [item_label]"
@@ -498,7 +1285,6 @@
 	var/collection_cooldown = 5 MINUTES
 	var/next_collection_at = 0
 	var/minigame_reward = 50
-	var/next_ai_theory_at = 0
 
 /obj/machinery/computer/corporate_data_terminal/Initialize(mapload)
 	. = ..()
@@ -568,19 +1354,54 @@
 	var/collected_data_type = data_type || corporation.get_primary_data_type()
 	return SScyberpunk_corporations.record_cyberpunk_corporate_activity(corporation.id, collected_data_type, 1, 0, "Research correction by [user.real_name || user.name]")
 
-/obj/machinery/computer/corporate_data_terminal/proc/record_ai_theory_tick(mob/living/worker, elapsed_seconds = 1)
+/obj/machinery
+
+/obj/machinery/proc/get_cyberpunk_staff_research_company()
+	return null
+
+/obj/machinery/computer/corporate_data_terminal/get_cyberpunk_staff_research_company()
+	return corporation_id
+
+/obj/machinery/modular_computer/preset/corporate_terminal/get_cyberpunk_staff_research_company()
+	return corporation_id
+
+/obj/machinery/computer/rdconsole/get_cyberpunk_staff_research_company()
+	return SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(get_cyberspace_manufacturer(src))
+
+/obj/machinery/proc/record_ai_theory_tick(mob/living/worker)
 	var/nearby = worker?.ai_controller?.phantom_body ? worker.ai_controller.cyberpunk_city_adjacent(src) : worker?.Adjacent(src)
-	if(!nearby || !is_operational || world.time < next_ai_theory_at)
+	if(!nearby || !is_operational)
 		return FALSE
-	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+	var/obj/machinery/modular_computer/preset/corporate_terminal/research_terminal = src
+	if(istype(research_terminal))
+		var/datum/cyberpunk_corporation/employer = SScyberpunk_corporations.cyberpunk_corporations[research_terminal.corporation_id]
+		if(!employer?.payroll_enabled || !research_terminal.cpu)
+			return FALSE
+		var/installed = FALSE
+		for(var/datum/computer_file/program/corporate_research/program in research_terminal.cpu.stored_files)
+			if(program.corporation_id == research_terminal.corporation_id)
+				installed = TRUE
+				break
+		if(!installed)
+			return FALSE
+	if(istype(research_terminal) && !research_terminal.cpu?.enabled)
+		if(worker.ai_controller?.phantom_body)
+			worker.ai_controller.cyberpunk_materialize_phantom("powering the research terminal")
+		research_terminal.cpu?.turn_on(worker, open_ui = FALSE)
+		if(!research_terminal.cpu?.enabled)
+			return FALSE
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(get_cyberpunk_staff_research_company())
 	if(!corporation)
 		return FALSE
-	var/collected_data_type = data_type || corporation.get_primary_data_type()
-	var/available_ticks = max(1, FLOOR((world.time - max(0, next_ai_theory_at - (1 SECONDS))) / (1 SECONDS), 1))
-	var/theory_ticks = clamp(FLOOR(elapsed_seconds, 1), 1, available_ticks)
-	if(!SScyberpunk_corporations.record_cyberpunk_corporate_activity(corporation.id, collected_data_type, theory_ticks, 0, "AI theory work by [worker.real_name || worker.name]"))
+	var/obj/machinery/computer/corporate_data_terminal/data_terminal = src
+	var/collected_data_type = (istype(data_terminal) ? data_terminal.data_type : null) || corporation.get_primary_data_type()
+	if(!SScyberpunk_corporations.record_cyberpunk_corporate_activity(corporation.id, collected_data_type, 1, 0, "AI theory work by [worker.real_name || worker.name]"))
 		return FALSE
-	next_ai_theory_at = world.time + 1 SECONDS
+	var/datum/techweb/cyberpunk_corporate/web = get_cyberpunk_corporate_research_web(src, corporation.id)
+	for(var/obj/machinery/rnd/server/server as anything in web?.techweb_servers)
+		if(server.working)
+			web.add_point_type(TECHWEB_POINT_TYPE_GENERIC, 1)
+			break
 	return TRUE
 
 // Per-player game sessions keep board state out of terminals and the shared economy subsystem.
@@ -1452,7 +2273,7 @@
 		return ITEM_INTERACT_BLOCKING
 	var/actual_scan_time = get_scan_time(user)
 	user.visible_message(span_notice("[user] starts scanning [interacting_with] with [src]."), span_notice("You start scanning [interacting_with]."))
-	if(!do_after(user, actual_scan_time, target = interacting_with))
+	if(!do_after(user, actual_scan_time, target = interacting_with, stamina_cost_per_second = 0))
 		return ITEM_INTERACT_BLOCKING
 	if(QDELETED(src) || QDELETED(interacting_with) || !user.is_holding(src) || !can_scan_target(interacting_with))
 		to_chat(user, span_warning("The sample is no longer available for analysis."))
@@ -1497,25 +2318,147 @@
 	return istype(target, /obj/item/stack/ore) || istype(target, /obj/item/stack/sheet) || istype(target, /obj/machinery) || istype(target, /obj/vehicle)
 
 /datum/outfit/job/doctor/cyberpunk_benn_ripper
-	name = "Benn Ripper Specialist"
-	jobtype = /datum/job/cyberpunk/corporate/benn_ripper
+	name = "Benn Agent"
+	jobtype = /datum/job/cyberpunk/corporate/benn_agent
+	uniform = /obj/item/clothing/under/cyberpunk_formal/shirt/benn
+	suit = /obj/item/clothing/suit/jacket/cyberpunk_formal/benn
+	suit_store = null
+	r_pocket = /obj/item/flashlight/pen
+	shoes = /obj/item/clothing/shoes/workboots/black
 	backpack_contents = list(/obj/item/cyberpunk_corporate_analyzer/benn = 1)
 
+/datum/outfit/job/doctor/cyberpunk_benn_ripper/pre_equip(mob/living/carbon/human/person, visuals_only)
+	. = ..()
+	uniform = cyberpunk_staff_uniform(CYBERPUNK_CORP_BENN, "agent", person.physique == FEMALE)
+	back = /obj/item/storage/backpack/satchel/leather/cyberpunk_staff
+
+/datum/outfit/job/doctor/cyberpunk_benn_ripper/specialist
+	name = "Benn Specialist"
+	jobtype = /datum/job/cyberpunk/corporate/benn_ripper
+	uniform = /obj/item/clothing/under/cyberpunk_formal/three_piece/benn
+	suit = null
+	back = null
+	backpack_contents = null
+	box = null
+	l_pocket = /obj/item/cyberpunk_corporate_analyzer/benn
+
+/datum/outfit/job/doctor/cyberpunk_benn_ripper/specialist/pre_equip(mob/living/carbon/human/person, visuals_only)
+	. = ..()
+	uniform = cyberpunk_staff_uniform(CYBERPUNK_CORP_BENN, "specialist", person.physique == FEMALE)
+	back = null
+
+/datum/outfit/job/doctor/cyberpunk_benn_ripper/specialist/get_types_to_preload()
+	return ..() + /obj/item/clothing/under/cyberpunk_formal/dress/benn
+
 /datum/outfit/job/engineer/cyberpunk_ryaznov_engineer
-	name = "Ryaznov Engineering Specialist"
-	jobtype = /datum/job/cyberpunk/corporate/ryaznov_engineer
+	name = "Ryaznov Agent"
+	jobtype = /datum/job/cyberpunk/corporate/ryaznov_agent
+	uniform = /obj/item/clothing/under/cyberpunk_formal/shirt/ryaznov
+	suit = /obj/item/clothing/suit/jacket/cyberpunk_formal/ryaznov
+	head = null
+	shoes = /obj/item/clothing/shoes/workboots/black
 	backpack_contents = list(
 		/obj/item/construction/rcd/loaded = 1,
 		/obj/item/cyberpunk_corporate_analyzer/ryaznov = 1,
+		/obj/item/clothing/head/utility/hardhat/welding/up = 1,
 	)
 
+/datum/outfit/job/engineer/cyberpunk_ryaznov_engineer/pre_equip(mob/living/carbon/human/person, visuals_only)
+	. = ..()
+	var/feminine = person.physique == FEMALE
+	uniform = cyberpunk_staff_uniform(CYBERPUNK_CORP_RYAZNOV, "agent", feminine)
+	suit = feminine ? null : /obj/item/clothing/suit/jacket/cyberpunk_formal/ryaznov
+	back = /obj/item/storage/backpack/satchel/leather/cyberpunk_staff
+
+/datum/outfit/job/engineer/cyberpunk_ryaznov_engineer/specialist
+	name = "Ryaznov Specialist"
+	jobtype = /datum/job/cyberpunk/corporate/ryaznov_engineer
+	suit = null
+	back = null
+	backpack_contents = null
+	box = null
+	l_hand = /obj/item/construction/rcd/loaded
+	r_hand = /obj/item/cyberpunk_corporate_analyzer/ryaznov
+
+/datum/outfit/job/engineer/cyberpunk_ryaznov_engineer/specialist/pre_equip(mob/living/carbon/human/person, visuals_only)
+	. = ..()
+	uniform = /obj/item/clothing/under/cyberpunk_formal/shirt/ryaznov
+	suit = null
+	back = null
+
 /datum/outfit/job/cargo_tech/cyberpunk_starlight_logist
-	name = "Starlight Logistics Specialist"
-	jobtype = /datum/job/cyberpunk/corporate/starlight_logist
+	name = "Starlight Agent"
+	jobtype = /datum/job/cyberpunk/corporate/starlight_agent
+	uniform = /obj/item/clothing/under/cyberpunk_formal/shirt/starlight
+	suit = /obj/item/clothing/suit/jacket/cyberpunk_formal/starlight
+	shoes = /obj/item/clothing/shoes/workboots/black
 	backpack_contents = list(
 		/obj/item/boxcutter = 1,
 		/obj/item/cyberpunk_corporate_analyzer/starlight = 1,
 	)
+
+/datum/outfit/job/cargo_tech/cyberpunk_starlight_logist/pre_equip(mob/living/carbon/human/person, visuals_only)
+	. = ..()
+	uniform = cyberpunk_staff_uniform(CYBERPUNK_CORP_STARLIGHT, "agent", person.physique == FEMALE)
+	back = /obj/item/storage/backpack/satchel/leather/cyberpunk_staff
+
+/datum/outfit/job/cargo_tech/cyberpunk_starlight_logist/specialist
+	name = "Starlight Specialist"
+	jobtype = /datum/job/cyberpunk/corporate/starlight_logist
+	suit = null
+	back = null
+	backpack_contents = null
+	box = null
+	l_pocket = /obj/item/boxcutter
+	r_pocket = /obj/item/cyberpunk_corporate_analyzer/starlight
+
+/datum/outfit/job/cargo_tech/cyberpunk_starlight_logist/specialist/pre_equip(mob/living/carbon/human/person, visuals_only)
+	. = ..()
+	back = null
+
+/datum/outfit/job/cyberpunk_representative
+	name = "Corporate Representative"
+	id = /obj/item/card/id/advanced/silver
+	back = null
+	box = null
+	uniform = /obj/item/clothing/under/cyberpunk_formal/three_piece
+	gloves = /obj/item/clothing/gloves/color/white
+	shoes = /obj/item/clothing/shoes/laceup
+	glasses = /obj/item/clothing/glasses/sunglasses
+	l_hand = /obj/item/storage/briefcase/cyberpunk_representative
+
+/datum/outfit/job/cyberpunk_representative/benn
+	name = "Benn Representative"
+	jobtype = /datum/job/cyberpunk/corporate/benn_representative
+	id_trim = /datum/id_trim/job/chief_medical_officer
+	uniform = /obj/item/clothing/under/cyberpunk_formal/three_piece/representative/benn
+	belt = /obj/item/modular_computer/pda/heads/cmo
+	ears = /obj/item/radio/headset/heads/cmo
+	l_pocket = /obj/item/laser_pointer/blue
+	r_pocket = /obj/item/pinpointer/crew
+	l_hand = /obj/item/storage/briefcase/cyberpunk_representative/benn
+	skillchips = list(/obj/item/skillchip/entrails_reader)
+
+/datum/outfit/job/cyberpunk_representative/ryaznov
+	name = "Ryaznov Representative"
+	jobtype = /datum/job/cyberpunk/corporate/ryaznov_representative
+	id_trim = /datum/id_trim/job/chief_engineer
+	uniform = /obj/item/clothing/under/cyberpunk_formal/three_piece/representative/ryaznov
+	belt = /obj/item/storage/belt/utility/chief/full
+	ears = /obj/item/radio/headset/heads/ce
+	l_pocket = /obj/item/modular_computer/pda/heads/ce
+	pda_slot = ITEM_SLOT_LPOCKET
+	l_hand = /obj/item/storage/briefcase/cyberpunk_representative/ryaznov
+	skillchips = list(/obj/item/skillchip/job/engineer)
+
+/datum/outfit/job/cyberpunk_representative/starlight
+	name = "Starlight Representative"
+	jobtype = /datum/job/cyberpunk/corporate/starlight_representative
+	id_trim = /datum/id_trim/job/quartermaster
+	uniform = /obj/item/clothing/under/cyberpunk_formal/three_piece/representative/starlight
+	belt = /obj/item/modular_computer/pda/heads/quartermaster
+	ears = /obj/item/radio/headset/heads/qm
+	l_hand = /obj/item/storage/briefcase/cyberpunk_representative/starlight
 
 /mob/living/verb/create_cyberpunk_corporate_terminal()
 	set name = "(TEMP) Create Corporate Terminal"
@@ -1587,8 +2530,14 @@
 		return
 	return ..()
 
-/obj/machinery/computer/security/cyberpunk_council_emergency/ui_data()
+/obj/machinery/computer/security/cyberpunk_council_emergency/ui_assets(mob/user)
 	. = ..()
+	if(cyberpunk_city_staff_enabled())
+		. = (. || list()) + get_asset_datum(/datum/asset/simple/cyberpunk_dispatch_maps)
+
+/obj/machinery/computer/security/cyberpunk_council_emergency/ui_data(mob/user)
+	. = ..()
+	.["staffDispatch"] = cyb_staff_dispatch_ui_data(user, null)
 	var/list/council = SScyberpunk_corporations.get_cyberpunk_government_council_ui()
 	var/list/last_dispatch = length(SScyberpunk_corporations.cyberpunk_government_dispatch_history) ? SScyberpunk_corporations.cyberpunk_government_dispatch_history[length(SScyberpunk_corporations.cyberpunk_government_dispatch_history)] : null
 	.["councilEmergency"] = list(
@@ -1602,6 +2551,10 @@
 	)
 
 /obj/machinery/computer/security/cyberpunk_council_emergency/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
+	if(action == "staff_dispatch")
+		if(authorized(ui.user) && ui.user.can_perform_action(src, FORBID_TELEKINESIS_REACH))
+			cyb_staff_dispatch_ui_act(ui.user, null, params)
+		return TRUE
 	if(action in list("council_insert_chip", "council_sign_directive", "council_dispatch_camera", "council_dispatch_area", "council_dispatch_visible"))
 		var/mob/living/user = ui.user
 		if(!istype(user))

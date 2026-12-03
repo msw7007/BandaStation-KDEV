@@ -93,7 +93,7 @@
 		balloon_alert(scanner, "too far away!")
 		return
 	// Very short scan timer, keep you on your toes
-	if(!do_after(scanner, 0.5 SECONDS, scanned, hidden = TRUE))
+	if(!do_after(scanner, 0.5 SECONDS, scanned, hidden = TRUE, stamina_cost_per_second = 0))
 		return
 
 	var/list/all_scanned_items = list()

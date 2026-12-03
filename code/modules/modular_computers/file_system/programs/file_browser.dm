@@ -86,7 +86,7 @@ GLOBAL_LIST_INIT(print_types, init_print_types())
 
 /datum/computer_file/program/filemanager
 	filename = "filemanager"
-	filedesc = "File Manager"
+	filedesc = "Файловый менеджер"
 	extended_desc = "This program allows management of files."
 	program_open_overlay = "generic"
 	size = 8

@@ -4,7 +4,8 @@
   "map_path": "map_files/Bright City",
   "map_file": [
     "BrightCity.dmm",
-    "GovernmentShip.dmm"
+    "GovernmentShip.dmm",
+    "StarlightMine.dmm"
   ],
   "planetary": 1,
   "space_ruin_levels": 0,
@@ -67,6 +68,13 @@
       "Station": false,
       "Gravity": 1,
       "Baseturf": "/turf/open/space/basic",
+      "No Parallax": true
+    },
+    {
+      "Linkage": null,
+      "Station": false,
+      "Gravity": 1,
+      "Baseturf": "/turf/open/floor/iron",
       "No Parallax": true
     }
   ],

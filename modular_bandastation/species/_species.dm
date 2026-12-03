@@ -321,11 +321,21 @@
 /datum/species/tajaran/on_species_gain(mob/living/carbon/human/tajaran, datum/species/old_species, pref_load, regenerate_icons, replace_missing)
 	. = ..()
 	RegisterSignal(tajaran, COMSIG_LIVING_LIFE, PROC_REF(cyberpunk_adapt_to_light))
+	cp13_register_fur_signals(tajaran)
 
 /datum/species/tajaran/on_species_loss(mob/living/carbon/human/tajaran, datum/species/new_species, pref_load)
+	cp13_unregister_fur_signals(tajaran)
 	UnregisterSignal(tajaran, COMSIG_LIVING_LIFE)
 	REMOVE_TRAIT(tajaran, TRAIT_MINOR_NIGHT_VISION, "tajaran_dark_adaptation")
 	tajaran.update_sight()
+	return ..()
+
+/datum/species/vulpkanin/on_species_gain(mob/living/carbon/human/vulpkanin, datum/species/old_species, pref_load, regenerate_icons, replace_missing)
+	. = ..()
+	cp13_register_fur_signals(vulpkanin)
+
+/datum/species/vulpkanin/on_species_loss(mob/living/carbon/human/vulpkanin, datum/species/new_species, pref_load)
+	cp13_unregister_fur_signals(vulpkanin)
 	return ..()
 
 /datum/species/tajaran/proc/cyberpunk_adapt_to_light(mob/living/carbon/human/tajaran, seconds_per_tick)

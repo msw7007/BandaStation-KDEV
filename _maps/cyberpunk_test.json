@@ -2,9 +2,10 @@
 	"version": 1,
 	"map_name": "Cyberpunk Test",
 	"map_path": "map_files/debug",
-	"map_file": "cyberpunk_test.dmm",
+	"map_file": ["cyberpunk_test.dmm", "StarlightMine.dmm"],
 	"planetary": 1,
 	"space_ruin_levels": 0,
+	"height_autosetup": false,
 	"traits": [
 		{
 			"Linkage": "Cross",
@@ -31,6 +32,13 @@
 			"Down": true,
 			"Gravity": 1,
 			"Baseturf": "/turf/open/openspace"
+		},
+		{
+			"Linkage": null,
+			"Station": false,
+			"Gravity": 1,
+			"Baseturf": "/turf/open/floor/iron",
+			"No Parallax": true
 		}
 	],
 	"ignored_unit_tests": [

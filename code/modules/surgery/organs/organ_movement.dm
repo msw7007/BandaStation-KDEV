@@ -83,6 +83,7 @@
 		organ_flags &= ~ORGAN_VIRGIN
 
 	receiver.organs |= src
+	receiver.bodypart_life_pain = null
 	receiver.organs_slot[storage_key] = src
 	owner = receiver
 
@@ -176,6 +177,7 @@
 		if(organ_owner.organs_slot[storage_key] == src)
 			organ_owner.organs_slot.Remove(storage_key)
 		organ_owner.organs -= src
+		organ_owner.bodypart_life_pain = null
 
 	owner = null
 	on_mob_remove(organ_owner, special, movement_flags)

@@ -304,10 +304,15 @@
 	SET_PLANE(underlay_appearance, PLANE_SPACE, generate_for)
 	if(!generate_for.render_target)
 		generate_for.render_target = ref(generate_for)
-	var/atom/movable/render_step/emissive_blocker/em_block = new(null, generate_for)
+	// This overlay only needs the render appearance. A live render step would be queued for deletion immediately.
+	var/mutable_appearance/em_block = new
+	em_block.render_source = generate_for.render_target
+	em_block.layer = FLOAT_LAYER
+	em_block.mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+	em_block.appearance_flags = EMISSIVE_APPEARANCE_FLAGS | RESET_TRANSFORM
+	em_block.color = GLOB.em_block_color
+	SET_PLANE(em_block, EMISSIVE_PLANE, generate_for)
 	underlay_appearance.overlays += em_block
-	// We used it because it's convienient and easy, but it's gotta go now or it'll hang refs
-	QDEL_NULL(em_block)
 	// We're gonna build a light, and mask it with the base turf's appearance
 	// grab a 32x32 square of it
 	// I would like to use GLOB.starbright_overlays here

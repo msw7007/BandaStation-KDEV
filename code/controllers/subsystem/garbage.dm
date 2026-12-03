@@ -44,15 +44,22 @@ SUBSYSTEM_DEF(garbage)
 	var/list/fail_counts
 
 	var/list/items = list() // Holds our qdel_item statistics datums
+	/// Snapshots only hold type paths, numeric counters and proc names.
+	var/list/cyberpunk_gc_profile_baseline
+	var/list/cyberpunk_gc_profile_origins
+	var/cyberpunk_gc_profile_samples = 0
 	/// Deadline and counters for the Cyberpunk maps' GC diagnostic batch.
 	var/cyberpunk_report_until = 0
 	var/cyberpunk_reported_failures = 0
 	var/cyberpunk_suppressed_failures = 0
 
-	//Queue
+	// Queue entries before the next index have released their references.
 	var/list/queues
+	var/list/queue_heads
 	#ifdef REFERENCE_TRACKING
 	var/list/reference_find_on_fail = list()
+	/// Optional one-shot investigation of an actual GC failure in a diagnostic build.
+	var/trace_next_failure_type
 	#ifdef REFERENCE_TRACKING_DEBUG
 	//Should we save found refs. Used for unit testing
 	var/should_save_refs = FALSE
@@ -65,8 +72,8 @@ SUBSYSTEM_DEF(garbage)
 
 /datum/controller/subsystem/garbage/stat_entry(msg)
 	var/list/counts = list()
-	for (var/list/L in queues)
-		counts += length(L)
+	for(var/level in 1 to length(queues))
+		counts += length(queues[level]) - queue_heads[level] + 1
 	msg += "\n  Queue:[counts.Join(",")]|Dels:[delslasttick]|GCs:[gcedlasttick]|"
 	msg += "GR:"
 	if (!(delslasttick+gcedlasttick))
@@ -81,7 +88,50 @@ SUBSYSTEM_DEF(garbage)
 		msg += "TGR:[round((totalgcs/(totaldels+totalgcs))*100, 0.01)]%"
 	msg += "\n  P:[pass_counts.Join(",")]"
 	msg += "|F:[fail_counts.Join(",")]"
+	if(highest_del_type_string)
+		msg += "\n  Max hard delete: [round(highest_del_ms, 1)]ms [highest_del_type_string]"
 	return ..()
+
+/datum/controller/subsystem/garbage/proc/start_cyberpunk_gc_profile()
+	cyberpunk_gc_profile_baseline = list()
+	cyberpunk_gc_profile_origins = list()
+	cyberpunk_gc_profile_samples = 0
+	for(var/path in items)
+		var/datum/qdel_item/item = items[path]
+		cyberpunk_gc_profile_baseline[path] = list(item.qdels, item.failures, item.hard_deletes, item.hard_delete_time)
+
+/datum/controller/subsystem/garbage/proc/finish_cyberpunk_gc_profile(profile_time)
+	var/list/baseline = cyberpunk_gc_profile_baseline
+	var/list/origins = cyberpunk_gc_profile_origins
+	cyberpunk_gc_profile_baseline = null
+	cyberpunk_gc_profile_origins = null
+	cyberpunk_gc_profile_samples = 0
+	if(!baseline)
+		return
+	var/list/report = list()
+	for(var/path in items)
+		var/datum/qdel_item/item = items[path]
+		var/list/counters = baseline[path]
+		var/queued = item.qdels - (counters?[1] || 0)
+		var/failed = item.failures - (counters?[2] || 0)
+		var/forced = item.hard_deletes - (counters?[3] || 0)
+		if(!queued && !failed && !forced)
+			continue
+		report += list(list(
+			"type" = "[path]",
+			"qdel_calls" = queued,
+			"failed_gc_checks" = failed,
+			"hard_deletes" = forced,
+			"hard_delete_ms" = item.hard_delete_time - (counters?[4] || 0),
+			"first_qdel_stack" = item.first_qdel_stack,
+			"first_qdel_ref" = item.first_qdel_ref,
+			"first_destroy_hint" = item.first_destroy_hint,
+			"sampled_qdel_stacks" = origins[path],
+		))
+	var/output = file("[GLOB.log_directory]/profiler/gc-[profile_time].json")
+	if(fexists(output))
+		fdel(output)
+	WRITE_FILE(output, json_encode(report))
 
 /datum/controller/subsystem/garbage/Shutdown()
 	flush_cyberpunk_failure_reports()
@@ -144,10 +194,12 @@ SUBSYSTEM_DEF(garbage)
 /datum/controller/subsystem/garbage/proc/InitQueues()
 	if (isnull(queues)) // Only init the queues if they don't already exist, prevents overriding of recovered lists
 		queues = new(GC_QUEUE_COUNT)
+		queue_heads = new(GC_QUEUE_COUNT)
 		pass_counts = new(GC_QUEUE_COUNT)
 		fail_counts = new(GC_QUEUE_COUNT)
 		for(var/i in 1 to GC_QUEUE_COUNT)
 			queues[i] = list()
+			queue_heads[i] = 1
 			pass_counts[i] = 0
 			fail_counts[i] = 0
 
@@ -181,38 +233,37 @@ SUBSYSTEM_DEF(garbage)
 	#if !defined(UNIT_TESTS) && !defined(CIBUILDING) && !defined(REFERENCE_TRACKING)
 	limit_failure_reports = level == GC_QUEUE_CHECK && cyberpunk_uses_city_comms()
 	#endif
-	var/static/lastlevel
-	var/static/count = 0
-	if (count) //runtime last run before we could do this.
-		var/c = count
-		count = 0 //so if we runtime on the Cut, we don't try again.
-		var/list/lastqueue = queues[lastlevel]
-		lastqueue.Cut(1, c+1)
-
-	lastlevel = level
+	var/first = queue_heads[level]
+	if(first > length(queue))
+		queue.len = 0
+		queue_heads[level] = 1
+		return
+	// Compact in batches. Cutting the front after each yield shifts the entire backlog.
+	if(first > 1024 && first > length(queue) / 2)
+		queue.Cut(1, first)
+		first = 1
+		queue_heads[level] = 1
 
 // 1 from the hard reference in the queue, and 1 from the variable used before this
 #define REFS_WE_EXPECT 2
 
 	//We do this rather then for(var/list/ref_info in queue) because that sort of for loop copies the whole list.
 	//Normally this isn't expensive, but the gc queue can grow to 40k items, and that gets costly/causes overrun.
-	for (var/i in 1 to length(queue))
+	for(var/i in first to length(queue))
 		var/list/L = queue[i]
-		if (length(L) < GC_QUEUE_ITEM_INDEX_COUNT)
-			count++
-			if (MC_TICK_CHECK)
+		if(length(L) >= GC_QUEUE_ITEM_INDEX_COUNT && L[GC_QUEUE_ITEM_QUEUE_TIME] > cut_off_time)
+			break // Entries after this one are newer.
+		var/datum/D = length(L) >= GC_QUEUE_ITEM_INDEX_COUNT ? L[GC_QUEUE_ITEM_REF] : null
+		var/reference_count = isnull(D) ? 0 : refcount(D)
+		queue[i] = null
+		queue_heads[level] = i + 1
+		if(isnull(D))
+			if(MC_TICK_CHECK)
 				return
 			continue
 
-		var/queued_at_time = L[GC_QUEUE_ITEM_QUEUE_TIME]
-		if(queued_at_time > cut_off_time)
-			break // Everything else is newer, skip them
-		count++
-
-		var/datum/D = L[GC_QUEUE_ITEM_REF]
-
 		// If that's all we've got, send er off
-		if (refcount(D) == REFS_WE_EXPECT)
+		if (reference_count == REFS_WE_EXPECT)
 			++gcedlasttick
 			++totalgcs
 			pass_counts[level]++
@@ -235,8 +286,11 @@ SUBSYSTEM_DEF(garbage)
 				#ifdef REFERENCE_TRACKING
 				// Decides how many refs to look for (potentially)
 				// Based off the remaining and the ones we can account for
-				var/remaining_refs = refcount(D) - REFS_WE_EXPECT
-				if(reference_find_on_fail[text_ref(D)])
+				var/remaining_refs = reference_count - REFS_WE_EXPECT
+				var/trace_selected_type = trace_next_failure_type == D.type
+				if(trace_selected_type)
+					trace_next_failure_type = null
+				if(trace_selected_type || reference_find_on_fail[text_ref(D)])
 					INVOKE_ASYNC(D, TYPE_PROC_REF(/datum,find_references), remaining_refs)
 					ref_searching = TRUE
 				#ifdef GC_FAILURE_HARD_LOOKUP
@@ -250,7 +304,7 @@ SUBSYSTEM_DEF(garbage)
 				var/datum/qdel_item/I = items[type]
 
 				if (!limit_failure_reports || should_report_cyberpunk_failure())
-					log_world("## TESTING: GC: -- [text_ref(D)] | [type] was unable to be GC'd -- (ref count of [refcount(D)])")
+					log_world("## TESTING: GC: -- [text_ref(D)] | [type] was unable to be GC'd -- (ref count of [reference_count])")
 
 					#ifdef TESTING
 					for (var/client/admin as anything in GLOB.admins)
@@ -286,9 +340,6 @@ SUBSYSTEM_DEF(garbage)
 
 		if (MC_TICK_CHECK)
 			return
-	if (count)
-		queue.Cut(1,count+1)
-		count = 0
 
 #undef REFS_WE_EXPECT
 
@@ -347,8 +398,11 @@ SUBSYSTEM_DEF(garbage)
 /datum/controller/subsystem/garbage/Recover()
 	InitQueues() //We first need to create the queues before recovering data
 	if (istype(SSgarbage.queues))
-		for (var/i in 1 to SSgarbage.queues.len)
-			queues[i] |= SSgarbage.queues[i]
+		for(var/i in 1 to SSgarbage.queues.len)
+			var/list/old_queue = SSgarbage.queues[i]
+			var/first = SSgarbage.queue_heads?[i] || 1
+			if(first <= length(old_queue))
+				queues[i] |= old_queue.Copy(first)
 
 /// Qdel Item: Holds statistics on each type that passes thru qdel
 /datum/qdel_item
@@ -357,6 +411,9 @@ SUBSYSTEM_DEF(garbage)
 	var/destroy_time = 0 //!Total amount of milliseconds spent processing this type's Destroy()
 	var/failures = 0 //!Times it was queued for soft deletion but failed to soft delete.
 	var/hard_deletes = 0 //!Different from failures because it also includes QDEL_HINT_HARDDEL deletions
+	var/list/first_qdel_stack
+	var/first_qdel_ref
+	var/first_destroy_hint
 	var/hard_delete_time = 0 //!Total amount of milliseconds spent hard deleting this type.
 	var/hard_delete_max = 0 //!Highest time spent hard_deleting this in ms.
 	var/hard_deletes_over_threshold = 0 //!Number of times hard deletes took longer than the configured threshold
@@ -381,7 +438,8 @@ SUBSYSTEM_DEF(garbage)
 		else if(to_delete != world)
 			stack_trace("Tried to qdel possibly invalid value: [to_delete]")
 #ifndef DISABLE_DREAMLUAU
-		DREAMLUAU_CLEAR_REF_USERDATA(to_delete)
+		if(dreamluau_state_created)
+			DREAMLUAU_CLEAR_REF_USERDATA(to_delete)
 #endif
 		del(to_delete)
 		return
@@ -399,11 +457,38 @@ SUBSYSTEM_DEF(garbage)
 	if (SEND_SIGNAL(to_delete, COMSIG_PREQDELETED, force)) // Give the components a chance to prevent their parent from being deleted
 		return
 
+	var/record_first_origin = isnull(trash.first_qdel_stack)
+	var/list/profile_origins = SSgarbage.cyberpunk_gc_profile_origins
+	var/list/origin_samples = profile_origins?[to_delete.type]
+	var/record_profile_origin = profile_origins && SSgarbage.cyberpunk_gc_profile_samples < 384 && length(origin_samples) < 2
+	if(record_first_origin || record_profile_origin)
+		var/list/frames = list()
+		try
+			var/callee/frame = caller
+			for(var/depth in 1 to 6)
+				if(isnull(frame))
+					break
+				frames += "[frame.proc]"
+				frame = frame.caller
+		catch
+			// Introspection failures must not affect object destruction.
+		if(record_first_origin)
+			trash.first_qdel_stack = frames
+			trash.first_qdel_ref = text_ref(to_delete)
+		if(record_profile_origin)
+			if(!origin_samples)
+				origin_samples = list()
+				profile_origins[to_delete.type] = origin_samples
+			origin_samples += list(list("ref" = text_ref(to_delete), "time" = world.time, "stack" = frames))
+			SSgarbage.cyberpunk_gc_profile_samples++
+
 	to_delete.gc_destroyed = GC_CURRENTLY_BEING_QDELETED
 	var/start_time = world.time
 	var/start_tick = world.tick_usage
 	SEND_SIGNAL(to_delete, COMSIG_QDELETING, force) // Let the (remaining) components know about the result of Destroy
 	var/hint = UNLINT(to_delete.Destroy(force)) // Let our friend know they're about to get fucked up.
+	if(record_first_origin)
+		trash.first_destroy_hint = hint
 
 	if(world.time != start_time)
 		trash.slept_destroy++

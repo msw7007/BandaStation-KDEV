@@ -186,6 +186,8 @@
 		brute_type = projectile_brute_type,
 		precise_zone = def_zone,
 	)
+	if(damage_dealt > 0 && istype(cyberpunk_attacker) && proj.damage_type != STAMINA)
+		cyb_staff_injured_by(cyberpunk_attacker)
 	if(credit_cyberpunk_kill && damage_dealt <= 0)
 		lastattacker = previous_attacker
 		lastattackerckey = previous_attacker_key

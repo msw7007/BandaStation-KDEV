@@ -69,10 +69,11 @@
 		CHECK_TICK
 		if(is_cyberspace_network_object(living_mob) && is_cyberspace_source_z_level(living_mob.z))
 			candidates |= living_mob
-	for(var/obj/item/organ/cyberimp/implant as anything in world)
+	// Keep this typed so the world iterator filters out non-implants.
+	for(var/obj/item/organ/cyberimp/implant in world)
 		CHECK_TICK
-		if(is_cyberspace_network_object(implant) && is_cyberspace_source_z_level(implant.z))
-			candidates |= implant
+		if(is_cyberspace_source_z_level(implant.z))
+			candidates += implant
 	return candidates
 
 /proc/collect_cyberspace_network_objects(area/origin_area, origin_z)

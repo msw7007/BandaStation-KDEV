@@ -288,6 +288,11 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 	pref_job_slots = SANITIZE_LIST(pref_job_slots)
 	job_preferences = SANITIZE_LIST(job_preferences)
 	job_preferences -= list("Corporate Intern", "Benn Intern", "Ryaznov Intern", "Starlight Intern")
+	for(var/legacy_title in job_preferences.Copy())
+		var/active_title = cyb_active_job_title(legacy_title)
+		if(active_title != legacy_title)
+			job_preferences[active_title] = max(job_preferences[active_title], job_preferences[legacy_title])
+			job_preferences -= legacy_title
 	// BANDASTATION ADDITION - END
 
 	// BANDASTATION ADDITION - START - Pref Job Slots
@@ -485,6 +490,8 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 	character_setup_professional_skill_points = sanitize_integer(save_data["character_setup_professional_skill_points"], 0, PROFESSIONAL_SKILL_POINTS_DEFAULT, PROFESSIONAL_SKILL_POINTS_DEFAULT)
 	character_setup_weapon_skill_points = sanitize_integer(save_data["character_setup_weapon_skill_points"], 0, WEAPON_SKILL_POINTS_DEFAULT, WEAPON_SKILL_POINTS_DEFAULT)
 	character_role_setups = sanitize_character_role_setups(save_data["character_role_setups"])
+	if(!character_role_setups["Спецназ"] && character_role_setups["Police Officer"])
+		character_role_setups["Спецназ"] = character_role_setups["Police Officer"]
 
 /datum/preferences/proc/save_character_setup_data(list/save_data)
 	if(!islist(save_data))

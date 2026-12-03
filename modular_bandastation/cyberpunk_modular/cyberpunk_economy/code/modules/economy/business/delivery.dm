@@ -57,13 +57,18 @@
 	ai_courier_status = vending_landing ? "дрон везёт запас" : "АВИ вылетел за грузом"
 
 /obj/vehicle/ridden/cyberpunk/avi/warehouse
+	parent_type = /obj/vehicle/ridden/cyberpunk/avi/automated
 	name = "грузовой АВИ"
 	var/datum/weakref/business_delivery_ref
 
+/obj/vehicle/ridden/cyberpunk/avi/warehouse/restock_drone
+	icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/vehicles/delivery_drone.dmi'
+	icon_state = "restock_drone_loaded"
+	avi_loaded_icon_state = "restock_drone_loaded"
+
 /obj/vehicle/ridden/cyberpunk/avi/warehouse/vending
+	parent_type = /obj/vehicle/ridden/cyberpunk/avi/warehouse/restock_drone
 	name = "дрон пополнения автоматов"
-	icon = 'icons/obj/exploration.dmi'
-	icon_state = "drone"
 
 /obj/vehicle/ridden/cyberpunk/avi/warehouse/vending/cyberpunk_avi_find_exit_turf(turf/origin)
 	return null
@@ -85,7 +90,7 @@
 
 /obj/vehicle/ridden/cyberpunk/avi/warehouse/cyberpunk_avi_load_cargo()
 	. = ..()
-	if(length(avi_cargo))
+	if(!avi_loaded_icon_state && length(avi_cargo))
 		animate(src, pixel_z = 12, time = 0.6 SECONDS)
 
 /obj/vehicle/ridden/cyberpunk/avi/warehouse/cyberpunk_avi_unload_cargo()
@@ -94,7 +99,8 @@
 	var/arrived_with_crate = crate?.loc == src
 	. = ..()
 	if(.)
-		animate(src, pixel_z = 0, time = 0.6 SECONDS)
+		if(!avi_loaded_icon_state)
+			animate(src, pixel_z = 0, time = 0.6 SECONDS)
 		if(arrived_with_crate)
 			delivery.complete_delivery(crate)
 

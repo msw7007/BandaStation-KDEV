@@ -192,6 +192,9 @@
 
 	var/current_x = screen_start_x
 	var/current_y = screen_start_y
+	var/uses_grid = parent_storage.cyberpunk_grid_width && parent_storage.cyberpunk_grid_height
+	if(uses_grid)
+		current_y += parent_storage.cyberpunk_grid_height
 	var/turf/our_turf = get_turf(real_location)
 
 	var/list/obj/storage_contents = list()
@@ -205,7 +208,7 @@
 
 	for(var/obj/item/stored_item as anything in storage_contents)
 		stored_item.mouse_opacity = MOUSE_OPACITY_OPAQUE
-		if(parent_storage.cyberpunk_grid_width && parent_storage.cyberpunk_grid_height && stored_item.cyberpunk_grid_x && stored_item.cyberpunk_grid_y)
+		if(uses_grid && stored_item.cyberpunk_grid_x && stored_item.cyberpunk_grid_y)
 			var/list/footprint = stored_item.get_cyberpunk_grid_footprint()
 			stored_item.screen_loc = offset_to_screen_loc(
 				(screen_start_x + stored_item.cyberpunk_grid_x - 1) * ICON_SIZE_X + screen_pixel_x + (footprint[1] - 1) * ICON_SIZE_X / 2,
@@ -214,9 +217,13 @@
 			parent_storage.show_cyberpunk_item_frame(stored_item, footprint[1], footprint[2])
 		else
 			stored_item.screen_loc = "[current_x]:[screen_pixel_x],[current_y]:[screen_pixel_y]"
+			if(uses_grid)
+				parent_storage.show_cyberpunk_item_frame(stored_item, 1, 1)
 		if(parent_storage.numerical_stacking)
 			stored_item.maptext = storage_contents[stored_item]
 		SET_PLANE(stored_item, ABOVE_HUD_PLANE, our_turf)
+		if(uses_grid && stored_item.cyberpunk_grid_x && stored_item.cyberpunk_grid_y)
+			continue
 		current_x++
 		if(current_x - screen_start_x < columns)
 			continue

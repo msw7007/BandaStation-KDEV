@@ -1659,7 +1659,7 @@ GLOBAL_VAR_INIT(cyberpunk_dungeon_sequence, 0)
 	var/turf/return_turf
 	var/z_value
 	var/turf/start_turf
-	var/turf/exit_turf
+	var/turf/reward_turf
 	var/list/generated_atoms = list()
 	var/list/dungeon_landmarks = list()
 	var/datum/turf_reservation/reservation
@@ -1696,7 +1696,7 @@ GLOBAL_VAR_INIT(cyberpunk_dungeon_sequence, 0)
 	contract_ref = null
 	return_turf = null
 	start_turf = null
-	exit_turf = null
+	reward_turf = null
 	generated_atoms = null
 	dungeon_landmarks = null
 	return ..()
@@ -1722,7 +1722,7 @@ GLOBAL_VAR_INIT(cyberpunk_dungeon_sequence, 0)
 		return
 	for(var/mob/living/person as anything in GLOB.mob_living_list)
 		if(contains_turf(get_turf(person)))
-			to_chat(person, span_warning("This route is collapsing. Return to the exit within two minutes."))
+			to_chat(person, span_warning("Подземелье рушится. Вернитесь к порталу у входа в течение двух минут."))
 	SScyberpunk_round?.record_cyberpunk_round_event("dungeon_closed", "poi", "city", SScyberpunk_round.cyberpunk_round_chaos, "[instance_id]: [reason]", "completed")
 	addtimer(CALLBACK(src, PROC_REF(finish_collapse)), 2 MINUTES)
 
@@ -1784,6 +1784,7 @@ GLOBAL_VAR_INIT(cyberpunk_dungeon_sequence, 0)
 		return FALSE
 	user.forceMove(start_turf)
 	to_chat(user, span_notice("You descend into [cyberpunk_dungeon_theme_name(theme)]."))
+	to_chat(user, span_notice("Здесь находится портал выхода. Нажмите на него пустой рукой, чтобы вернуться."))
 	return TRUE
 
 /datum/cyberpunk_dungeon_instance/proc/leave(mob/living/user)
@@ -1796,7 +1797,7 @@ GLOBAL_VAR_INIT(cyberpunk_dungeon_sequence, 0)
 		user.balloon_alert(user, "no return")
 		return FALSE
 	user.forceMove(return_turf)
-	to_chat(user, span_notice("You return to the city."))
+	to_chat(user, span_notice("Вы вернулись к месту входа в подземелье."))
 	return TRUE
 
 /datum/cyberpunk_dungeon_instance/proc/generate()
@@ -1842,10 +1843,13 @@ GLOBAL_VAR_INIT(cyberpunk_dungeon_sequence, 0)
 
 	if(!spawn_content())
 		return FALSE
-	if(!start_turf || !exit_turf)
-		stack_trace("Cyberpunk dungeon [instance_id] generated without an entry or return landmark.")
+	if(!start_turf || !reward_turf)
+		stack_trace("Cyberpunk dungeon [instance_id] generated without a start or reward landmark.")
 		return FALSE
-	var/obj/structure/closet/crate/cyberpunk_dungeon_reward/reward = new(exit_turf)
+	var/obj/structure/cyberpunk_dungeon_exit/exit = new(start_turf)
+	exit.instance = src
+	generated_atoms += exit
+	var/obj/structure/closet/crate/cyberpunk_dungeon_reward/reward = new(reward_turf)
 	reward.instance_ref = WEAKREF(src)
 	generated_atoms += reward
 	log_game("Cyberpunk dungeon [instance_id] generated [length(plan)] [theme] chunks on z[z_value].")
@@ -1992,10 +1996,7 @@ GLOBAL_VAR_INIT(cyberpunk_dungeon_sequence, 0)
 		if(istype(landmark, /obj/effect/landmark/cyberpunk_dungeon/start))
 			start_turf = landmark_turf
 		else if(istype(landmark, /obj/effect/landmark/cyberpunk_dungeon/exit))
-			exit_turf = landmark_turf
-			var/obj/structure/cyberpunk_dungeon_exit/exit = new(landmark_turf)
-			exit.instance = src
-			generated_atoms += exit
+			reward_turf = landmark_turf
 		else if(istype(landmark, /obj/effect/landmark/cyberpunk_dungeon/enemy))
 			spawn_enemy(landmark_turf)
 		else if(istype(landmark, /obj/effect/landmark/cyberpunk_dungeon/boss))
@@ -2242,19 +2243,26 @@ GLOBAL_VAR_INIT(cyberpunk_dungeon_sequence, 0)
 		instance.begin_collapse("final cache opened")
 
 /obj/structure/cyberpunk_dungeon_exit
-	name = "unstable return route"
-	desc = "A route back to the place where this underground instance was entered."
-	icon = 'icons/mob/simple/animal.dmi'
-	icon_state = "hole"
+	name = "портал выхода из подземелья"
+	desc = "Нажмите пустой рукой, чтобы вернуться к месту входа в подземелье."
+	icon = 'icons/obj/anomaly.dmi'
+	icon_state = "portal"
+	layer = HIGH_OBJ_LAYER
 	anchored = TRUE
 	density = FALSE
+	resistance_flags = INDESTRUCTIBLE | LAVA_PROOF | FIRE_PROOF | UNACIDABLE | ACID_PROOF
+	light_system = COMPLEX_LIGHT
+	light_range = 2
+	light_power = 1
+	light_on = TRUE
+	light_color = LIGHT_COLOR_CYAN
 	var/datum/cyberpunk_dungeon_instance/instance
 
 /obj/structure/cyberpunk_dungeon_exit/attack_hand(mob/living/user, list/modifiers)
 	. = ..()
 	if(.)
 		return
-	if(!istype(user) || !instance)
+	if(!istype(user) || !Adjacent(user) || QDELETED(instance))
 		return
 	instance.leave(user)
 
@@ -2271,8 +2279,9 @@ GLOBAL_VAR_INIT(cyberpunk_dungeon_sequence, 0)
 	name = "cyberpunk dungeon start"
 	icon_state = "x"
 
+/// The existing end-room marker in dungeon templates locates the final reward.
 /obj/effect/landmark/cyberpunk_dungeon/exit
-	name = "cyberpunk dungeon exit"
+	name = "cyberpunk dungeon reward site"
 	icon_state = "portal_exit"
 
 /obj/effect/landmark/cyberpunk_dungeon/enemy
@@ -2302,6 +2311,7 @@ GLOBAL_VAR_INIT(cyberpunk_dungeon_sequence, 0)
 GLOBAL_LIST_EMPTY(cyberpunk_overmap_sectors)
 GLOBAL_LIST_EMPTY(cyberpunk_overmap_sectors_by_reservation)
 GLOBAL_LIST_EMPTY(cyberpunk_overmap_city_bounds)
+GLOBAL_LIST_EMPTY(cyberpunk_city_map_bounds)
 GLOBAL_VAR(cyberpunk_overmap_city_boundary_gate)
 GLOBAL_VAR(cyberpunk_overmap_city_arrival)
 GLOBAL_VAR(cyberpunk_overmap_city_edge_landing)
@@ -2555,6 +2565,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_overmap_journeys)
 		if(!bounds || bounds[MAP_MINZ] > bounds[MAP_MAXZ])
 			continue
 		for(var/z_level in bounds[MAP_MINZ] to bounds[MAP_MAXZ])
+			GLOB.cyberpunk_city_map_bounds["[z_level]"] = bounds
 			GLOB.cyberpunk_overmap_city_bounds["[z_level]"] = cyberpunk_overmap_playable_bounds(bounds, z_level)
 
 /proc/cyberpunk_overmap_playable_bounds(list/map_bounds, z_level)
@@ -2571,14 +2582,21 @@ GLOBAL_LIST_EMPTY(cyberpunk_overmap_journeys)
 		CHECK_TICK
 	return ground_bounds[MAP_MAXX] ? ground_bounds : map_bounds
 
-/proc/cyberpunk_overmap_at_map_edge(turf/position, direction, margin = 0)
-	if(!length(GLOB.cyberpunk_overmap_city_bounds) || !position || !direction || (direction & (UP|DOWN)))
-		return FALSE
+/proc/cyberpunk_overmap_get_map_bounds(turf/position)
+	if(!position || !length(GLOB.cyberpunk_overmap_city_bounds))
+		return null
 	var/datum/cyberpunk_overmap_sector/sector = cyberpunk_overmap_sector_at(position)
 	var/list/bounds = sector ? sector.map_bounds : GLOB.cyberpunk_overmap_city_bounds["[position.z]"]
 	if(!bounds || position.x < bounds[MAP_MINX] || position.x > bounds[MAP_MAXX] || position.y < bounds[MAP_MINY] || position.y > bounds[MAP_MAXY])
+		return null
+	return bounds
+
+/proc/cyberpunk_overmap_at_map_edge(turf/position, direction, margin = 0)
+	if(!direction || (direction & (UP|DOWN)))
 		return FALSE
-	// Pixel-based vehicles extend beyond their turf origin, so they need clearance at the edge.
+	var/list/bounds = cyberpunk_overmap_get_map_bounds(position)
+	if(!bounds)
+		return FALSE
 	return ((direction & WEST) && position.x <= bounds[MAP_MINX] + margin) 		|| ((direction & EAST) && position.x >= bounds[MAP_MAXX] - margin) 		|| ((direction & SOUTH) && position.y <= bounds[MAP_MINY] + margin) 		|| ((direction & NORTH) && position.y >= bounds[MAP_MAXY] - margin)
 
 /proc/cyberpunk_overmap_try_map_edge(mob/living/user, direction, margin = 0)
@@ -2609,7 +2627,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_overmap_journeys)
 	var/turf/position = get_turf(user)
 	if(!position || cyberpunk_overmap_sector_at(position) != sector)
 		return FALSE
-	var/margin = istype(user.loc, /obj/vehicle/sealed/car/cyberpunk) ? 2 : 0
+	// At the time of contact, the front bumper can be on the next turf.
+	var/margin = istype(user.loc, /obj/vehicle/sealed/car/cyberpunk) ? 1 : 0
 	return cyberpunk_overmap_at_map_edge(position, NORTH|SOUTH|EAST|WEST, margin)
 
 /proc/cyberpunk_overmap_elevation(x, y)

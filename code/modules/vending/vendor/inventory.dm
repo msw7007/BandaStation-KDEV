@@ -66,7 +66,13 @@
  * start_empty - bool to pass into build_inventory that determines whether a product entry starts with available stock or not
 */
 /obj/machinery/vending/proc/build_inventories(start_empty = FALSE)
+	var/list/custom_products = list()
+	for(var/datum/data/vending_product/custom_product as anything in product_records)
+		if(custom_product.cyberpunk_custom_assortment)
+			custom_products += custom_product
+	product_records -= custom_products
 	build_inventory(products, product_records, product_categories, start_empty, FALSE, cyberpunk_sale_source)
+	product_records += custom_products
 	build_inventory(contraband, hidden_records, list(list("name" = "Contraband", "icon" = "mask", "products" = contraband)), start_empty, TRUE, cyberpunk_hidden_sale_source)
 	build_inventory(premium, coin_records, list(list("name" = "Premium", "icon" = "coins", "products" = premium)), start_empty, TRUE, cyberpunk_sale_source)
 	cyberpunk_energy_stock_added = FALSE
@@ -91,8 +97,6 @@
 	sync_cyberpunk_subscription_stock()
 	cyberpunk_next_sale_rotation = world.time + get_cyberpunk_corporate_supply_interval()
 	var/corporate_supply = !!get_cyberpunk_supply_corporation()
-	if(corporate_supply)
-		cyberpunk_supply_targets = list()
 	for(var/datum/data/vending_product/record as anything in product_records + coin_records + hidden_records)
 		if(!record.cyberpunk_sale_entry && !(corporate_supply && record.cyberpunk_subscription_only))
 			record.cyberpunk_sale_available = TRUE
@@ -102,7 +106,7 @@
 		var/rotated_amount = (cyberpunk_fixed_supply || !record.cyberpunk_sale_entry) ? base_amount : record.cyberpunk_sale_entry.get_rotated_stock_amount(base_amount)
 		rotated_amount = CEILING(rotated_amount * get_cyberpunk_corporate_stock_multiplier(), 1)
 		if(corporate_supply)
-			cyberpunk_supply_targets[record] = rotated_amount
+			LAZYSET(cyberpunk_supply_targets, record, rotated_amount)
 			record.cyberpunk_sale_available = rotated_amount > 0 || record.amount > 0
 			continue
 		record.cyberpunk_sale_available = rotated_amount > 0 || returned_count > 0

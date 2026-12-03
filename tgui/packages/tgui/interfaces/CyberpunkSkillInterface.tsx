@@ -12,60 +12,9 @@ import {
 import { SkillTree } from './PreferencesMenu/CharacterSetup/components/SkillTree';
 import { attributeOrder } from './PreferencesMenu/CharacterSetup/helpers';
 import type {
-  CharacterSetupRuntimePerk,
   CharacterSetupRuntimeSkill,
   CharacterSetupSkill,
 } from './PreferencesMenu/types';
-
-type SkillPerk = {
-  index: number;
-  name: string;
-  description: string;
-  rank_descriptions?: string[];
-  max_rank?: number;
-  rank: number;
-  maxRank: number;
-  canIncrease: BooleanLike;
-  canDecrease: BooleanLike;
-};
-
-type SkillEntry = {
-  id: string;
-  name: string;
-  title: string;
-  description: string;
-  kind: string;
-  attributeId: string;
-  attribute_id?: string;
-  level: number;
-  levelName: string;
-  maxLevel: number;
-  max_character_level?: number;
-  max_perk_rank?: number;
-  point_pool?: string;
-  requires_sequential_perks?: BooleanLike;
-  giga_perk_name?: string;
-  giga_perk_desc?: string;
-  spentPoints: number;
-  spent_points?: number;
-  convertedExperience: number;
-  pendingExperience: number;
-  experienceGoal?: number;
-  perks: SkillPerk[];
-  canIncrease: BooleanLike;
-  canDecrease: BooleanLike;
-  can_increase?: BooleanLike;
-  can_decrease?: BooleanLike;
-  editable?: BooleanLike;
-  runtime_perks?: Record<string, number | CharacterSetupRuntimePerk>;
-  disabled_reason?: string;
-  weaponDamageBonus?: number;
-  weaponCooldownReduction?: number;
-  weaponDefenseBreakBonus?: number;
-  weapon_damage_bonus_per_level?: number;
-  weapon_cooldown_reduction_per_level?: number;
-  weapon_defense_break_bonus_per_level?: number;
-};
 
 type SkillchipEntry = {
   name: string;
@@ -128,7 +77,8 @@ type SkillInterfaceData = {
       disabled_reason?: string;
     }
   >;
-  skills: SkillEntry[];
+  skillCatalog?: CharacterSetupSkill[];
+  runtimeSkills: Record<string, CharacterSetupRuntimeSkill>;
   skillchips: SkillchipEntry[];
   implants: InstalledImplant[];
   implantMetrics?: ImplantMetrics;
@@ -221,16 +171,6 @@ const attributeNames: Record<string, string> = {
   charisma: 'Харизма',
 };
 
-function skillsOfKind(skills: SkillEntry[], kind: string) {
-  return (skills || []).filter((skill) => skill && skill.kind === kind);
-}
-
-function skillsForAttribute(skills: SkillEntry[], attributeId: string) {
-  return (skills || []).filter(
-    (skill) => skill && skill.attributeId === attributeId,
-  );
-}
-
 function toImplantBodyPartSlots(implants: InstalledImplant[]) {
   const validImplants = (implants || []).filter(Boolean);
   return implantBodyParts.map((bodyPart) => {
@@ -273,55 +213,6 @@ function getBodyPartSlots(bodyPartId: string, implants: InstalledImplant[]) {
           : '0/1',
     };
   });
-}
-
-function asSkillTreeSkill(skill: SkillEntry): CharacterSetupSkill {
-  return {
-    id: skill.id,
-    name: skill.name,
-    title: skill.title,
-    description: skill.description,
-    attribute_id: skill.attribute_id || skill.attributeId,
-    kind: skill.kind,
-    point_pool: skill.point_pool || skill.kind,
-    max_character_level: skill.max_character_level || skill.maxLevel,
-    max_perk_rank: skill.max_perk_rank || 0,
-    requires_sequential_perks: !!skill.requires_sequential_perks,
-    giga_perk_name: skill.giga_perk_name,
-    giga_perk_desc: skill.giga_perk_desc,
-    weapon_damage_bonus_per_level:
-      skill.weapon_damage_bonus_per_level || skill.weaponDamageBonus,
-    weapon_cooldown_reduction_per_level:
-      skill.weapon_cooldown_reduction_per_level || skill.weaponCooldownReduction,
-    weapon_defense_break_bonus_per_level:
-      skill.weapon_defense_break_bonus_per_level || skill.weaponDefenseBreakBonus,
-    perks: (skill.perks || []).map((perk) => ({
-      index: perk.index,
-      name: perk.name,
-      description: perk.description,
-      rank_descriptions: perk.rank_descriptions,
-      max_rank: perk.max_rank || perk.maxRank,
-    })),
-  };
-}
-
-function buildRuntimeSkills(skills: SkillEntry[]) {
-  const runtimeSkills: Record<string, CharacterSetupRuntimeSkill> = {};
-  for (const skill of skills || []) {
-    runtimeSkills[skill.id] = {
-      level: skill.level || 0,
-      spent_points: skill.spent_points ?? skill.spentPoints ?? 0,
-      perks: skill.runtime_perks || {},
-      can_increase: !!(skill.can_increase ?? skill.canIncrease),
-      can_decrease: !!(skill.can_decrease ?? skill.canDecrease),
-      editable: !!skill.editable,
-      disabled_reason: skill.disabled_reason,
-      converted_experience: skill.convertedExperience || 0,
-      pending_experience: skill.pendingExperience || 0,
-      experience_goal: skill.experienceGoal || 100,
-    };
-  }
-  return runtimeSkills;
 }
 
 function ImplantCard(props: {
@@ -382,32 +273,23 @@ export const CyberpunkSkillInterface = () => {
   const skillchips = Array.isArray(data.skillchips)
     ? data.skillchips.filter(Boolean)
     : [];
-  const skills = Array.isArray(data.skills) ? data.skills.filter(Boolean) : [];
+  const { skillCatalog, runtimeSkills } = data;
   const runtimeAttributes = data.attributes || {};
   const [selectedAttribute, setSelectedAttribute] = useState('strength');
-  const physicalSkills = useMemo(() => skillsOfKind(skills, 'physical'), [skills]);
-  const professionalSkills = useMemo(
-    () => skillsOfKind(skills, 'professional'),
-    [skills],
-  );
-  const weaponSkills = useMemo(() => skillsOfKind(skills, 'weapon'), [skills]);
-  const skillTreePhysicalSkills = useMemo(
-    () => physicalSkills.map(asSkillTreeSkill),
-    [physicalSkills],
-  );
-  const skillTreeProfessionalSkills = useMemo(
-    () => professionalSkills.map(asSkillTreeSkill),
-    [professionalSkills],
-  );
-  const skillTreeWeaponSkills = useMemo(
-    () => weaponSkills.map(asSkillTreeSkill),
-    [weaponSkills],
-  );
-  const runtimeSkills = useMemo(() => buildRuntimeSkills(skills), [skills]);
-  const attributeSkills = useMemo(
-    () => skillsForAttribute(physicalSkills, selectedAttribute),
-    [physicalSkills, selectedAttribute],
-  );
+  const skillsByKind = useMemo(() => {
+    const catalog = Array.isArray(skillCatalog) ? skillCatalog : [];
+    return {
+      physical: catalog.filter((skill) => skill.kind === 'physical'),
+      professional: catalog.filter((skill) => skill.kind === 'professional'),
+      weapon: catalog.filter((skill) => skill.kind === 'weapon'),
+    };
+  }, [skillCatalog]);
+  const investedByAttribute: Record<string, number> = {};
+  for (const skill of skillsByKind.physical) {
+    investedByAttribute[skill.attribute_id] =
+      (investedByAttribute[skill.attribute_id] ?? 0) +
+      (runtimeSkills?.[skill.id]?.spent_points ?? 0);
+  }
   const canToggleImplants = !!hasNeuralInterface;
   const metrics = data.implantMetrics;
   const generalExperienceMax = data.generalExperienceMax || 100;
@@ -531,14 +413,7 @@ export const CyberpunkSkillInterface = () => {
               {attributeOrder.map((attributeId) => {
                 const runtimeAttribute = runtimeAttributes[attributeId];
                 const attributeValue = runtimeAttribute?.value || 5;
-                const spentPhysicalPoints = skillsForAttribute(
-                  physicalSkills,
-                  attributeId,
-                ).reduce(
-                  (sum, skill) =>
-                    sum + (skill.spent_points ?? skill.spentPoints ?? 0),
-                  0,
-                );
+                const spentPhysicalPoints = investedByAttribute[attributeId] ?? 0;
                 return (
                   <div
                     key={attributeId}
@@ -576,17 +451,14 @@ export const CyberpunkSkillInterface = () => {
               <div className="CharacterSetup__spent">
                 <span>
                   Вложено:{' '}
-                  {attributeSkills.reduce(
-                    (sum, skill) => sum + (skill.spent_points ?? skill.spentPoints ?? 0),
-                    0,
-                  )}
+                  {investedByAttribute[selectedAttribute] ?? 0}
                 </span>
                 <span>Лимит: {runtimeAttributes[selectedAttribute]?.value || 0}</span>
               </div>
               <SkillTree
                 attributeId={selectedAttribute}
-                runtimeSkills={runtimeSkills}
-                skills={skillTreePhysicalSkills}
+                runtimeSkills={runtimeSkills || {}}
+                skills={skillsByKind.physical}
                 onAdjustPerk={adjustPerk}
               />
             </CyberPanel>
@@ -652,8 +524,8 @@ export const CyberpunkSkillInterface = () => {
               </div>
               <SkillTree
                 compact
-                runtimeSkills={runtimeSkills}
-                skills={skillTreeProfessionalSkills}
+                runtimeSkills={runtimeSkills || {}}
+                skills={skillsByKind.professional}
                 onAdjustPerk={adjustPerk}
               />
               <CyberSectionHeader>Боевые / оружейные навыки</CyberSectionHeader>
@@ -663,8 +535,8 @@ export const CyberpunkSkillInterface = () => {
               <SkillTree
                 compact
                 className="SkillTree--weapon"
-                runtimeSkills={runtimeSkills}
-                skills={skillTreeWeaponSkills}
+                runtimeSkills={runtimeSkills || {}}
+                skills={skillsByKind.weapon}
                 onAdjustPerk={adjustPerk}
                 onAdjustSkillLevel={adjustSkillLevel}
               />
