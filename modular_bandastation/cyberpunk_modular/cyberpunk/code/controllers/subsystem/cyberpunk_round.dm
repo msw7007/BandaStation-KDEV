@@ -1074,7 +1074,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_credits_audio_clients)
 		var/datum/job/role = actor.assigned_role
 		var/job_name = body?.job || role?.title
 		var/role_name = length(antag_roles) ? antag_roles.Join(" / ") : (job_name ? job_title_ru(job_name) : "Житель Брайт-Сити")
-		var/is_lead = length(antag_roles) || istype(role, /datum/job/cyberpunk/government)
+		var/is_lead = length(antag_roles) || istype(role, /datum/job/cyberpunk/councilor)
 		var/list/entries = is_lead ? leads : cast
 		entries += list(list("name" = actor_name, "role" = role_name))
 		actor_keys[ckey(actor.key)] = TRUE
@@ -1339,35 +1339,49 @@ GLOBAL_LIST_EMPTY(cyberpunk_credits_audio_clients)
 		return FALSE
 	return city_area.outdoors || HAS_TRAIT(city_area, TRAIT_OUTDOOR_AIR)
 
-/datum/controller/subsystem/cyberpunk_round/proc/refresh_cyberpunk_daylight_tile(turf/target, area/city_area)
+/datum/controller/subsystem/cyberpunk_round/proc/refresh_cyberpunk_daylight_tile(turf/target, area/cyberpunk/city_area)
 	var/mutable_appearance/old_mask = cyberpunk_daylight_tiles[target]
-	if(old_mask)
-		target.cut_overlay(old_mask)
-		cyberpunk_daylight_tiles -= target
-	if(!isopenturf(target) || is_space_or_openspace(target) || (target.turf_flags & RESERVATION_TURF) || !cyberpunk_area_uses_daylight(city_area) || !cyberpunk_turf_has_open_sky(target))
+	var/mask_alpha = 0
+	if(isopenturf(target) && !is_space_or_openspace(target) && !(target.turf_flags & RESERVATION_TURF) && cyberpunk_area_uses_daylight(city_area))
+		if(cyberpunk_turf_has_open_sky(target))
+			mask_alpha = 255
+		else if(city_area.cyberpunk_daylight_under_cover)
+			mask_alpha = cyberpunk_covered_daylight_alpha(target)
+	if(!mask_alpha)
 		if(old_mask)
+			target.cut_overlay(old_mask)
+			cyberpunk_daylight_tiles -= target
 			refresh_cyberpunk_daylight_wall_edges(target, null)
 		return
+
+	if(old_mask)
+		target.cut_overlay(old_mask)
 	if(!cyberpunk_daylight_areas[city_area])
 		cyberpunk_daylight_areas[city_area] = list(city_area.base_lighting_color, city_area.base_lighting_alpha)
 		if(city_area.base_lighting_alpha)
 			city_area.set_base_lighting(new_alpha = 0)
 
 	var/offset = GET_TURF_PLANE_OFFSET(target)
-	var/index = offset + 1
-	if(length(cyberpunk_daylight_overlays) < index)
-		cyberpunk_daylight_overlays.len = index
-	var/mutable_appearance/mask = cyberpunk_daylight_overlays[index]
+	var/mask_key = "[offset]:[mask_alpha]"
+	var/mutable_appearance/mask = cyberpunk_daylight_overlays[mask_key]
 	if(!mask)
 		mask = new()
 		SET_PLANE_W_SCALAR(mask, LIGHTING_PLANE, offset)
 		mask.layer = LIGHTING_PRIMARY_LAYER
 		mask.blend_mode = BLEND_ADD
+		mask.alpha = mask_alpha
 		mask.render_source = get_cyberpunk_daylight_render_target(offset)
-		cyberpunk_daylight_overlays[index] = mask
+		cyberpunk_daylight_overlays[mask_key] = mask
 	target.add_overlay(mask)
 	cyberpunk_daylight_tiles[target] = mask
 	refresh_cyberpunk_daylight_wall_edges(target, mask)
+
+/datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_covered_daylight_alpha(turf/target)
+	for(var/direction in GLOB.cardinals)
+		var/turf/neighbor = get_step(target, direction)
+		if(isopenturf(neighbor) && !is_space_or_openspace(neighbor) && cyberpunk_area_uses_daylight(get_area(neighbor)) && cyberpunk_turf_has_open_sky(neighbor))
+			return 168
+	return 96
 
 /datum/controller/subsystem/cyberpunk_round/proc/refresh_cyberpunk_daylight_wall_edges(turf/source_floor, mutable_appearance/floor_light)
 	var/turf/closed/wall/east_wall = get_step(source_floor, EAST)
@@ -1377,13 +1391,18 @@ GLOBAL_LIST_EMPTY(cyberpunk_credits_audio_clients)
 	if(istype(west_wall))
 		west_wall.set_cyberpunk_daylight_edge(EAST, floor_light)
 
-/// Reevaluate only the changed column, including any outdoor floors under the new roof.
+/// Reevaluate outdoor floors below a roof change and the neighboring shadow edges.
 /datum/controller/subsystem/cyberpunk_round/proc/refresh_cyberpunk_daylight_column(turf/changed)
 	var/turf/target = changed
 	while(target)
 		var/area/city_area = get_area(target)
 		if(cyberpunk_daylight_tiles[target] || cyberpunk_area_uses_daylight(city_area))
 			refresh_cyberpunk_daylight_tile(target, city_area)
+		for(var/direction in GLOB.cardinals)
+			var/turf/neighbor = get_step(target, direction)
+			var/area/cyberpunk/neighbor_area = get_area(neighbor)
+			if(istype(neighbor_area) && neighbor_area.cyberpunk_daylight_under_cover)
+				refresh_cyberpunk_daylight_tile(neighbor, neighbor_area)
 		target = GET_TURF_BELOW(target)
 
 /datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_turf_has_open_sky(turf/source_turf)
@@ -1891,21 +1910,23 @@ GLOBAL_LIST_EMPTY(cyberpunk_credits_audio_clients)
 			if(powernet.load > powernet.avail)
 				result["powernet_deficit"] += powernet.load - powernet.avail
 
-	var/list/cyber_objects = collect_all_cyberspace_network_objects()
-	result["cyber_network_objects"] = length(cyber_objects)
-	var/list/datum/cyberspace_node/cyber_nodes = build_cyberspace_nodes_from_candidates(cyber_objects)
-	result["cyber_nodes"] = length(cyber_nodes)
-	for(var/datum/cyberspace_node/node as anything in cyber_nodes)
+	// Report the live network instead of scanning the map and rebuilding temporary nodes.
+	var/datum/cyberspace_layer/network = SScyberspace?.get_layer()
+	for(var/datum/cyberspace_node/node as anything in network?.nodes)
 		CHECK_TICK
-		if(!node)
+		if(QDELETED(node))
 			continue
+		var/object_count = node.get_object_count()
+		if(!object_count)
+			continue
+		result["cyber_network_objects"] += object_count
+		result["cyber_nodes"]++
 		var/integrity_percent = node.get_protection_integrity_percent()
 		result["cyber_net_data"] += node.net_data
 		if(integrity_percent <= 0)
 			result["cyber_nodes_breached"]++
 		else if(integrity_percent <= 35)
 			result["cyber_nodes_weak"]++
-		qdel(node)
 	return result
 
 /datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_round_build_area_district_metrics(area/station_area)

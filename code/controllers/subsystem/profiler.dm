@@ -6,6 +6,8 @@ SUBSYSTEM_DEF(profiler)
 	var/fetch_cost = 0
 	var/write_cost = 0
 	var/cyberpunk_capture_running = FALSE
+	var/list/cyberpunk_capture_start
+	var/datum/weakref/cyberpunk_capture_viewer
 
 /datum/controller/subsystem/profiler/stat_entry(msg)
 	msg += "F:[round(fetch_cost,1)]ms"
@@ -72,10 +74,12 @@ SUBSYSTEM_DEF(profiler)
 
 
 /// Capture a short in-round sample without leaving the native profiler enabled.
-/datum/controller/subsystem/profiler/proc/capture_cyberpunk_round()
+/datum/controller/subsystem/profiler/proc/capture_cyberpunk_round(mob/viewer)
 	if(cyberpunk_capture_running)
 		return FALSE
 	cyberpunk_capture_running = TRUE
+	cyberpunk_capture_viewer = WEAKREF(viewer)
+	cyberpunk_capture_start = cyberpunk_capture_sample(viewer)
 	if(CONFIG_GET(flag/auto_profile))
 		DumpFile()
 	else
@@ -83,20 +87,48 @@ SUBSYSTEM_DEF(profiler)
 		world.Profile(PROFILE_CLEAR, type = "sendmaps")
 		StartProfiling()
 	SSgarbage.start_cyberpunk_gc_profile()
-	addtimer(CALLBACK(src, PROC_REF(finish_cyberpunk_capture)), 45 SECONDS)
+	// Include the next one-minute Cyberpunk Round pulse where possible.
+	var/duration = clamp(SScyberpunk_round.next_fire - world.time + 5 SECONDS, 45 SECONDS, 65 SECONDS)
+	addtimer(CALLBACK(src, PROC_REF(finish_cyberpunk_capture)), duration)
 	return TRUE
+
+/datum/controller/subsystem/profiler/proc/cyberpunk_capture_sample(mob/viewer)
+	var/turf/position = get_turf(viewer?.client?.eye || viewer)
+	var/area/current_area = get_area(position)
+	var/list/subsystems = list()
+	for(var/datum/controller/subsystem/subsystem as anything in list(SScyberpunk_round, SSmobs, SSobj, SSai_controllers, SSai_idle_controllers, SSpathfinder))
+		subsystems[subsystem.name] = list(
+			"completed_runs" = subsystem.times_fired,
+			"milliseconds_per_run" = subsystem.cost,
+			"tick_overrun_percent" = subsystem.tick_overrun,
+		)
+	return list(
+		"world_time" = world.time,
+		"area" = current_area?.name,
+		"position" = position ? list(position.x, position.y, position.z) : null,
+		"time_dilation" = SStime_track.time_dilation_current,
+		"subsystems" = subsystems,
+	)
 
 /datum/controller/subsystem/profiler/proc/finish_cyberpunk_capture()
 	var/profile_time = round(world.time * 0.1, 10)
+	var/list/context = list(
+		"map" = SSmapping.current_map?.map_name,
+		"start" = cyberpunk_capture_start,
+		"end" = cyberpunk_capture_sample(cyberpunk_capture_viewer?.resolve()),
+	)
 	DumpFile(profile_time = profile_time)
 	if(!CONFIG_GET(flag/auto_profile))
 		StopProfiling()
 	SSgarbage.finish_cyberpunk_gc_profile(profile_time)
+	WRITE_FILE(file("[GLOB.log_directory]/profiler/capture-[profile_time].json"), json_encode(context))
+	cyberpunk_capture_start = null
+	cyberpunk_capture_viewer = null
 	cyberpunk_capture_running = FALSE
 	message_admins("Профиль CP13 и источники GC сохранены в папке profiler текущего раунда.")
 
-ADMIN_VERB(cyberpunk_capture_round_profile, R_DEBUG, "CP13 Профиль 45 секунд", "Сохранить короткий профиль работы сервера во время раунда", ADMIN_CATEGORY_DEBUG)
-	if(SSprofiler.capture_cyberpunk_round())
+ADMIN_VERB(cyberpunk_capture_round_profile, R_DEBUG, "CP13 Профиль нагрузки", "Сохранить профиль сервера и координаты наблюдения за 45–65 секунд", ADMIN_CATEGORY_DEBUG)
+	if(SSprofiler.capture_cyberpunk_round(user))
 		to_chat(user, span_notice("Запись профиля CP13 началась. Результат сохранится в логах раунда."))
 	else
 		to_chat(user, span_warning("Запись профиля CP13 уже запущена."))

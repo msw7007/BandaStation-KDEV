@@ -2240,6 +2240,8 @@
 				return TRUE
 			var/item_type = module.module_item_type
 			var/obj/item/module_item = new item_type(machine.drop_location())
+			if(cyberpunk_reorganized_corporations() && !istype(module, /datum/cyberpunk_machine_module/corporate_vending_bus))
+				module_item.set_cyberpunk_manufacturer(module.manufacturer)
 			user.put_in_hands(module_item)
 			to_chat(user, span_notice("You remove [module.name] from [machine]."))
 			qdel(module)

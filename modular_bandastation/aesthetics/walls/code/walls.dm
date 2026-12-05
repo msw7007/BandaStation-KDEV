@@ -117,7 +117,7 @@
 /turf/closed/wall/proc/set_cyberpunk_daylight_edge(direction, mutable_appearance/floor_light)
 	var/side = direction == WEST ? "west" : "east"
 	var/mutable_appearance/previous = cyberpunk_daylight_edges?[side]
-	if(previous?.render_source == floor_light?.render_source)
+	if(previous?.render_source == floor_light?.render_source && previous?.alpha == floor_light?.alpha)
 		return
 	if(previous)
 		cut_overlay(previous)
@@ -125,7 +125,7 @@
 	if(!floor_light)
 		return
 	var/static/list/edge_lights = list()
-	var/cache_key = "[floor_light.render_source]|[side]"
+	var/cache_key = "[floor_light.render_source]|[floor_light.alpha]|[side]"
 	var/mutable_appearance/edge = edge_lights[cache_key]
 	if(!edge)
 		edge = new(floor_light)

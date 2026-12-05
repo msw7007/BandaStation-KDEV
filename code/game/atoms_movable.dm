@@ -696,10 +696,16 @@
 			if(SEND_SIGNAL(src, COMSIG_MOVABLE_PRE_MOVE, entering_loc) & COMPONENT_MOVABLE_BLOCK_PRE_MOVE)
 				return
 	else // Else just try to enter the single destination.
-		if(!newloc.Enter(src))
+		var/atom/entry_origin = loc
+		var/entry_result = newloc.Enter(src, entry_origin, TRUE)
+		if(!entry_result)
 			return
 		if(SEND_SIGNAL(src, COMSIG_MOVABLE_PRE_MOVE, newloc) & COMPONENT_MOVABLE_BLOCK_PRE_MOVE)
 			return
+		if(entry_result != TRUE && ishuman(entry_result))
+			var/mob/living/carbon/human/pedestrian = src
+			if(!pedestrian.cyberpunk_yield_for_step(entry_result, entry_origin, newloc, direction))
+				return
 
 	// Past this is the point of no return
 	var/atom/oldloc = loc

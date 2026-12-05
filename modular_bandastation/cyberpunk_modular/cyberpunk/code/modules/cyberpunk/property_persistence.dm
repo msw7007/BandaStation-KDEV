@@ -67,7 +67,10 @@
 	var/obj/machinery/machine = thing
 	if(istype(machine) && length(machine.cyberpunk_machine_modules))
 		for(var/datum/cyberpunk_machine_module/module as anything in machine.cyberpunk_machine_modules)
-			machine_module_types += "[module.type]"
+			if(cyberpunk_reorganized_corporations())
+				machine_module_types += list(list("type" = "[module.type]", "manufacturer" = module.manufacturer))
+			else
+				machine_module_types += "[module.type]"
 	var/list/vending_stock = list()
 	var/obj/machinery/vending/vendor = thing
 	if(istype(vendor))
@@ -273,11 +276,14 @@
 	var/obj/machinery/restored_machine = restored_atom
 	if(istype(restored_machine) && islist(entry["cyberpunk_machine_modules"]))
 		QDEL_LIST(restored_machine.cyberpunk_machine_modules)
-		for(var/module_type_text in entry["cyberpunk_machine_modules"])
-			var/module_type = text2path("[module_type_text]")
+		for(var/module_entry in entry["cyberpunk_machine_modules"])
+			var/list/module_record = islist(module_entry) ? module_entry : null
+			var/module_type = text2path(module_record ? module_record["type"] : "[module_entry]")
 			if(!ispath(module_type, /datum/cyberpunk_machine_module))
 				continue
 			var/datum/cyberpunk_machine_module/module = new module_type
+			if(istext(module_record?["manufacturer"]))
+				module.manufacturer = module_record["manufacturer"]
 			if(restored_machine.can_install_cyberpunk_module(module, null))
 				LAZYADD(restored_machine.cyberpunk_machine_modules, module)
 				module.on_install(restored_machine, null)
@@ -369,6 +375,10 @@
 	var/obj/item/cyberpunk_item_module/module_item = item
 	if(istype(module_item))
 		module_item.module_tier = entry["module_tier"] || module_item.module_tier
+		if(cyberpunk_reorganized_corporations() && module_item.module_tier > 3)
+			module_item.module_tier = 3
+			if(module_item.name == replacetext(initial(module_item.name), "T3", "T4"))
+				module_item.name = initial(module_item.name)
 		module_item.module_variant = entry["module_variant"] || module_item.module_variant
 	var/obj/item/seeds/seed = item
 	if(istype(seed) && islist(entry["plant_genetics"]))
@@ -385,7 +395,7 @@
 		var/datum/cyberpunk_item_module/module = new module_path
 		module.quality = module_entry["quality"]
 		module.manufacturer = module_entry["manufacturer"]
-		module.module_tier = module_entry["tier"]
+		module.module_tier = cyberpunk_reorganized_corporations() ? min(3, module_entry["tier"]) : module_entry["tier"]
 		module.module_variant = module_entry["variant"]
 		module.apply_cyberpunk_module_variant()
 		if(!item.install_cyberpunk_module(module, null))

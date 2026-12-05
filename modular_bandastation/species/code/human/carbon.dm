@@ -106,12 +106,7 @@
 	model.update_body(TRUE)
 	var/obj/item/clothing/suit/cp13_pelt/pelt = new(donor.drop_location())
 	pelt.name = "шкура ([donor.dna.species.name])"
-	var/icon/disguise = icon()
-	model.dir = SOUTH
-	for(var/direction in GLOB.cardinals)
-		disguise.Insert(getFlatIcon(model, defdir = direction, no_anim = TRUE), icon_state = "pelt", dir = direction)
-	pelt.worn_icon = disguise
-	pelt.worn_icon_state = "pelt"
+	pelt.capture_disguise(model)
 	clear_human_dummy(dummy_slot)
 	donor.update_body(TRUE)
 	limb.receive_damage(brute = 10, wound_bonus = CANT_WOUND)
@@ -122,6 +117,7 @@
 	desc = "Маскировочный костюм из шкуры зверолюда."
 	icon = 'icons/obj/clothing/suits/costume.dmi'
 	icon_state = "bear"
+	worn_icon = 'icons/mob/clothing/suits/costume.dmi'
 	body_parts_covered = CHEST | GROIN | LEGS | FEET | ARMS | HANDS | HEAD
 	flags_inv = HIDEFACE | HIDEHAIR | HIDEFACIALHAIR
 	var/datum/weakref/disguised_wearer
@@ -129,16 +125,55 @@
 		BODY_LAYER, BODYPARTS_LAYER, EYES_LAYER, HAIR_LAYER, DAMAGE_LAYER, WOUND_LAYER,
 	)
 
-/obj/item/clothing/suit/cp13_pelt/build_worn_icon(default_layer, default_icon_file, isinhands)
+/// Use the first frame of each facing and keep the wearable costume sprite if the capture is incomplete.
+/obj/item/clothing/suit/cp13_pelt/proc/capture_disguise(mob/living/carbon/human/dummy/model)
+	var/icon/disguise = icon('icons/effects/effects.dmi', "nothing")
+	model.dir = SOUTH
+	for(var/direction in GLOB.cardinals)
+		var/icon/portrait = getFlatIcon(model, defdir = direction)
+		if(!portrait)
+			return FALSE
+		disguise.Insert(portrait, "pelt", direction, 1, 0)
+	for(var/direction in GLOB.cardinals)
+		if(!has_visible_facing(disguise, direction))
+			return FALSE
+	worn_icon = fcopy_rsc(disguise)
+	if(!worn_icon)
+		worn_icon = initial(worn_icon)
+		return FALSE
+	worn_icon_state = "pelt"
+	return TRUE
+
+/obj/item/clothing/suit/cp13_pelt/proc/has_visible_facing(icon/disguise, direction)
+	var/width = disguise.Width()
+	var/height = disguise.Height()
+	for(var/y in 1 to height)
+		for(var/x in 1 to width)
+			if(disguise.GetPixel(x, y, "pelt", direction, 1, 0))
+				return TRUE
+	return FALSE
+
+/obj/item/clothing/suit/cp13_pelt/build_worn_icon(
+	default_layer = 0,
+	default_icon_file = null,
+	isinhands = FALSE,
+	female_uniform = NO_FEMALE_UNIFORM,
+	override_state = null,
+	override_file = null,
+	bodyshape = NONE,
+	datum/female_uniform/female_version,
+)
 	if(default_layer == SUIT_LAYER && !isinhands && worn_icon_state == "pelt")
-		args[1] = BODYPARTS_LAYER
-	return ..(arglist(args))
+		default_layer = BODYPARTS_LAYER
+	return ..(default_layer, default_icon_file, isinhands, female_uniform, override_state, override_file, bodyshape, female_version)
 
 /obj/item/clothing/suit/cp13_pelt/visual_equipped(mob/user, slot, initial = FALSE)
 	. = ..()
 	if(slot != ITEM_SLOT_OCLOTHING || !ishuman(user) || worn_icon_state != "pelt")
 		return
 	var/mob/living/carbon/human/wearer = user
+	if(!wearer.overlays_standing[SUIT_LAYER])
+		return
 	disguised_wearer = WEAKREF(wearer)
 	RegisterSignal(wearer, COMSIG_CARBON_APPLY_OVERLAY, PROC_REF(hide_wearer_overlay))
 	for(var/hidden_layer in disguise_hidden_layers)

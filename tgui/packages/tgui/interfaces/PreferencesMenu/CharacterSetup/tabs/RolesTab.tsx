@@ -1,5 +1,5 @@
 import { binaryInsertWith } from 'common/collections';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Button } from 'tgui-core/components';
 import { classes } from 'tgui-core/react';
@@ -32,8 +32,6 @@ const roleFilters = [
   ['corporate', 'Корпорация'],
 ] as const;
 
-type RoleFilter = (typeof roleFilters)[number][0];
-
 function binaryInsertAntag(collection: Antagonist[], value: Antagonist) {
   return binaryInsertWith(collection, value, (antag) => {
     return `${antag.priority}_${antag.name}`;
@@ -58,14 +56,9 @@ for (const antagKey of requireAntag.keys()) {
   );
 }
 
-function canShowJob(job: Job, data: PreferencesMenuData) {
-  return job.cyberpunk_role?.role_class !== 'government' || !!data.is_admin;
-}
-
 function getJobsForFilter(
   serverData: ServerData | undefined,
-  filter: RoleFilter,
-  data: PreferencesMenuData,
+  filter: string,
 ) {
   const allJobs = serverData?.jobs.jobs || {};
   return Object.fromEntries(
@@ -74,16 +67,16 @@ function getJobsForFilter(
       if (job.cyberpunk_role?.role_class === 'netrunner') {
         return false;
       }
-      if (!canShowJob(job, data)) {
-        return false;
-      }
       if (!standalone) {
         return false;
       }
-      const group = job.cyberpunk_role?.group || 'city';
       if (filter === 'all') {
         return true;
       }
+      if (serverData?.jobs.role_menu_groups?.length) {
+        return job.department === filter;
+      }
+      const group = job.cyberpunk_role?.group || 'city';
       if (filter === 'city') {
         return group === 'city' || group === 'mercenary';
       }
@@ -297,12 +290,26 @@ function RoleSetupPanel(props: RoleSetupPanelProps) {
 export function RolesTab() {
   const { act, data } = useBackend<PreferencesMenuData>();
   const serverData = useServerPrefs();
-  const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
+  const [roleFilter, setRoleFilter] = useState('all');
   const [setupMode, setSetupMode] = useState(false);
   const jobs = useMemo(
-    () => getJobsForFilter(serverData, roleFilter, data),
-    [serverData, roleFilter, data.is_admin],
+    () => getJobsForFilter(serverData, roleFilter),
+    [serverData, roleFilter],
   );
+  const jobEntries = Object.entries(jobs);
+  const menuGroups = serverData?.jobs.role_menu_groups;
+  const filters = menuGroups?.length
+    ? [['all', 'Все'] as const, ...menuGroups.map((name) => [name, name] as const)]
+    : roleFilters;
+  const visibleGroups = menuGroups?.length
+    ? menuGroups
+        .map((name) => ({
+          name,
+          color: serverData?.jobs.departments[name]?.color,
+          entries: jobEntries.filter(([, job]) => job.department === name),
+        }))
+        .filter(({ entries }) => entries.length > 0)
+    : [{ name: '', color: undefined, entries: jobEntries }];
   const fallbackRole = firstJobId(jobs);
   const [selectedRole, setSelectedRole] = useState<string | undefined>();
   const [selectedAntags, setSelectedAntags] = useState(
@@ -316,7 +323,7 @@ export function RolesTab() {
     ...(antagsByCategory.get(Category.Latejoin) || []),
   ];
 
-  function selectRoleFilter(nextFilter: RoleFilter) {
+  function selectRoleFilter(nextFilter: string) {
     setRoleFilter(nextFilter);
     setSelectedRole(undefined);
     setSetupMode(false);
@@ -345,47 +352,60 @@ export function RolesTab() {
       <CyberPanel title="A. Предпочтения ролей" scrollable>
         <CyberSectionHeader>Фильтр ролей</CyberSectionHeader>
         <div className="CharacterSetup__textSwitch CharacterSetup__textSwitch--roleFilter">
-          {roleFilters.map(([id, label]) => (
+          {filters.map(([id, label]) => (
             <button
               key={id}
+              type="button"
               className={roleFilter === id ? 'active' : ''}
+              aria-pressed={roleFilter === id}
+              title={label}
               onClick={() => selectRoleFilter(id)}
             >
-              {label}
+              <span>{label}</span>
             </button>
           ))}
         </div>
 
         <CyberSectionHeader>Профессии</CyberSectionHeader>
         <div className="CharacterSetup__roleList">
-          {Object.entries(jobs).map(([jobId, job]) => (
-            <RoleCard
-              key={jobId}
-              id={jobId}
-              job={job}
-              selected={visibleRole === jobId}
-              priority={data.job_preferences[jobId]}
-              setupActive={setupMode && visibleRole === jobId}
-              newcomer={data.character_role_newcomers?.[jobId]}
-              displayName={data.character_role_newcomers?.[jobId]?.title}
-              onNewcomerChange={(active) =>
-                act('set_role_newcomer', { job: jobId, active: active ? 1 : 0 })
-              }
-              onSelect={() => {
-                setSelectedRole(jobId);
-                setSetupMode(false);
-              }}
-              onSetup={() => {
-                setSelectedRole(jobId);
-                setSetupMode(!setupMode || visibleRole !== jobId);
-              }}
-              onPriority={(priority) =>
-                act('set_job_preference', {
-                  job: jobId,
-                  level: priority,
-                })
-              }
-            />
+          {visibleGroups.map(({ name, color, entries }) => (
+            <Fragment key={name}>
+              {name && roleFilter === 'all' && (
+                <CyberSectionHeader>
+                  <span style={{ color }}>{name}</span>
+                </CyberSectionHeader>
+              )}
+              {entries.map(([jobId, job]) => (
+                <RoleCard
+                  key={jobId}
+                  id={jobId}
+                  job={job}
+                  groupColor={color}
+                  selected={visibleRole === jobId}
+                  priority={data.job_preferences[jobId]}
+                  setupActive={setupMode && visibleRole === jobId}
+                  newcomer={data.character_role_newcomers?.[jobId]}
+                  displayName={data.character_role_newcomers?.[jobId]?.title}
+                  onNewcomerChange={(active) =>
+                    act('set_role_newcomer', { job: jobId, active: active ? 1 : 0 })
+                  }
+                  onSelect={() => {
+                    setSelectedRole(jobId);
+                    setSetupMode(false);
+                  }}
+                  onSetup={() => {
+                    setSelectedRole(jobId);
+                    setSetupMode(!setupMode || visibleRole !== jobId);
+                  }}
+                  onPriority={(priority) =>
+                    act('set_job_preference', {
+                      job: jobId,
+                      level: priority,
+                    })
+                  }
+                />
+              ))}
+            </Fragment>
           ))}
         </div>
       </CyberPanel>

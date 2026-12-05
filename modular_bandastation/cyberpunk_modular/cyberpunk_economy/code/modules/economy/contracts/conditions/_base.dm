@@ -123,7 +123,7 @@
 	return FALSE
 
 
-/datum/cyberpunk_contract_condition/proc/record_item(datum/cyberpunk_contract/contract, mob/living/user, obj/item/item)
+/datum/cyberpunk_contract_condition/proc/record_item(datum/cyberpunk_contract/contract, mob/living/user, obj/item/item, atom/turn_in_at)
 	return FALSE
 
 
@@ -177,6 +177,10 @@
 /proc/cyberpunk_contract_type_has_condition(obj/item/item_type)
 	if(!ispath(item_type, /obj/item) || ispath(item_type, /obj/item/stack) || ispath(item_type, /obj/item/food))
 		return FALSE
+	if(ispath(item_type, /obj/item/reagent_containers/cup))
+		var/obj/item/reagent_containers/cup/cup_type = item_type
+		if(initial(cup_type.drink_type))
+			return FALSE
 	if(ispath(item_type, /obj/item/reagent_containers))
 		var/obj/item/reagent_containers/container_type = item_type
 		if(length(initial(container_type.list_reagents)))

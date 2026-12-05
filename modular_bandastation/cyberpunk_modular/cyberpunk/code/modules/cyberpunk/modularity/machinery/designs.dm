@@ -229,3 +229,33 @@
 	materials = list(/datum/material/iron = SMALL_MATERIAL_AMOUNT * 5, /datum/material/glass = SMALL_MATERIAL_AMOUNT * 2, /datum/material/gold = SMALL_MATERIAL_AMOUNT)
 	build_path = /obj/item/cyberpunk_machine_module/turret_targeting_limiter
 	cyberpunk_required_technology_id = "ryaznov_robotics"
+
+/datum/design/cyberpunk_machine_module/research_link
+	name = "Модуль R&D"
+	id = "cyberpunk_research_link"
+	cyberpunk_required_technology_id = "cyberpunk_basic_tools"
+	build_path = /obj/item/cyberpunk_machine_module/research_link
+
+/datum/design/cyberpunk_machine_module/supplier_medical
+	name = "Чип поставщика · Полевая медицина"
+	id = "cyberpunk_supplier_medical"
+	cyberpunk_required_technology_id = "cyberpunk_basic_tools"
+	build_path = /obj/item/cyberpunk_machine_module/corporate_vending_bus/field_medical
+
+/datum/design/cyberpunk_machine_module/supplier_trans_travel
+	name = "Чип поставщика · Trans Travel"
+	id = "cyberpunk_supplier_trans_travel"
+	cyberpunk_required_technology_id = "cyberpunk_basic_tools"
+	build_path = /obj/item/cyberpunk_machine_module/corporate_vending_bus/trans_travel
+
+/datum/design/cyberpunk_machine_module/supplier_ho_shi
+	name = "Чип поставщика · Ho Shi"
+	id = "cyberpunk_supplier_ho_shi"
+	cyberpunk_required_technology_id = "cyberpunk_basic_tools"
+	build_path = /obj/item/cyberpunk_machine_module/corporate_vending_bus/ho_shi
+
+/datum/design/cyberpunk_machine_module/supplier_blackrock
+	name = "Чип поставщика · Blackrock"
+	id = "cyberpunk_supplier_blackrock"
+	cyberpunk_required_technology_id = "cyberpunk_basic_tools"
+	build_path = /obj/item/cyberpunk_machine_module/corporate_vending_bus/blackrock

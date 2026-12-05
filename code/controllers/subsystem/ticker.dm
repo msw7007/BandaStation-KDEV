@@ -122,7 +122,11 @@ SUBSYSTEM_DEF(ticker)
 				start_at = world.time + (CONFIG_GET(number/lobby_countdown) * (1 SECONDS))
 			for(var/client/C in GLOB.clients)
 				window_flash(C, ignorepref = TRUE) //let them know lobby has opened up.
-			to_chat(world, span_notice("<b>Welcome to [station_name()]!</b>"))
+			if(cyberpunk_uses_city_comms())
+				update_world_title()
+				to_chat(world, span_notice(span_bold("Добро пожаловать в ваш город мечты!")))
+			else
+				to_chat(world, span_notice("<b>Welcome to [station_name()]!</b>"))
 			for(var/channel_tag in CONFIG_GET(str_list/channel_announce_new_game))
 				send2chat(new /datum/tgs_message_content("New round starting on [SSmapping.current_map.map_name]!"), channel_tag)
 
@@ -272,13 +276,15 @@ SUBSYSTEM_DEF(ticker)
 	log_world("Game start took [(world.timeofday - init_start)/10]s")
 	INVOKE_ASYNC(SSdbcore, TYPE_PROC_REF(/datum/controller/subsystem/dbcore,SetRoundStart))
 
-	to_chat(world, span_notice(span_bold("Приветствуем вас на [station_name()]. Приятного вам пребывания!")))
+	var/city_round = cyberpunk_uses_city_comms()
+	var/welcome_message = city_round ? "Добро пожаловать в ваш город мечты!" : "Приветствуем вас на [station_name()]. Приятного вам пребывания!"
+	to_chat(world, span_notice(span_bold(welcome_message)))
 	SEND_SOUND(world, sound(SSmapping.current_map?.welcome_sound_override || SSstation.announcer.get_rand_welcome_sound()))
 
 	current_state = GAME_STATE_PLAYING
 	Master.SetRunLevel(RUNLEVEL_GAME)
 
-	if(length(GLOB.holidays))
+	if(!city_round && length(GLOB.holidays))
 		to_chat(world, span_notice("и..."))
 		for(var/holidayname in GLOB.holidays)
 			var/datum/holiday/holiday = GLOB.holidays[holidayname]

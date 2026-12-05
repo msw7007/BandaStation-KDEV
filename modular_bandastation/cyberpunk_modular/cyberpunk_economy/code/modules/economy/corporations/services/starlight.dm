@@ -72,6 +72,11 @@
 	if(!source || !corporation || world.time > created_at + 10 MINUTES)
 		finish(FALSE)
 		return
+	var/atom/movable/cargo = cargo_ref?.resolve()
+	// Custody can fail while the source is off or all dispatch agents are busy.
+	if(status == "queued" && (!cargo || cargo.loc != pickup || cargo.anchored))
+		finish(FALSE)
+		return
 	if(!source.is_operational)
 		return
 	var/turf/dropoff = get_turf(customer)
@@ -103,16 +108,12 @@
 		if(!ordered_item)
 			return
 		cargo_ref = WEAKREF(ordered_item)
+		cargo = ordered_item
 		ordered_product_ref = null
 		corporation.add_funds(reserved_payment, "Заказ с доставкой: [product.name]")
 		reserved_payment = 0
 		payer_ref = null
 		status = "queued"
-	var/atom/movable/cargo = cargo_ref?.resolve()
-	// A stolen or moved parcel is not available to the queue, even if its reference survives.
-	if(!cargo || cargo.loc != pickup || cargo.anchored)
-		finish(FALSE)
-		return
 	destination = dropoff
 	var/obj/vehicle/ridden/cyberpunk/avi/automated/delivery_drone/courier = new(pickup)
 	courier.cyberpunk_route_corporation_id = CYBERPUNK_CORP_STARLIGHT
@@ -138,7 +139,7 @@
 /obj/vehicle/ridden/cyberpunk/proc/track_starlight_delivery(mob/living/customer, list/cargo_atoms, turf/dropoff)
 	if(!customer)
 		return
-	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_STARLIGHT)
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(cyberpunk_route_corporation_id || CYBERPUNK_CORP_STARLIGHT)
 	if(!corporation?.has_edict("starlight_log_observation"))
 		return
 	for(var/atom/movable/cargo as anything in cargo_atoms)
@@ -157,7 +158,7 @@
 	cargo_tracking_refs = null
 
 /datum/cyberpunk_corporation/proc/register_starlight_tracking(mob/living/customer, atom/movable/cargo, order_name)
-	if(id != CYBERPUNK_CORP_STARLIGHT || !customer || (!cargo && !order_name))
+	if((id != CYBERPUNK_CORP_STARLIGHT && !is_conglomerate) || !customer || (!cargo && !order_name))
 		return null
 	var/key = SSeconomy.get_cyberpunk_contract_character_key(customer, customer.get_bank_account())
 	if(!key)
@@ -187,7 +188,7 @@
 
 /datum/cyberpunk_corporation/proc/get_starlight_tracking_ui(mob/living/customer)
 	var/list/result = list()
-	if(id != CYBERPUNK_CORP_STARLIGHT || !istype(customer))
+	if((id != CYBERPUNK_CORP_STARLIGHT && !is_conglomerate) || !istype(customer))
 		return result
 	var/key = SSeconomy.get_cyberpunk_contract_character_key(customer, customer.get_bank_account())
 	for(var/datum/cyberpunk_starlight_shipment/shipment as anything in starlight_shipments[key])
@@ -201,7 +202,7 @@
 	return result
 
 /datum/cyberpunk_corporation/proc/clear_starlight_tracking(mob/living/customer, shipment_ref)
-	if(id != CYBERPUNK_CORP_STARLIGHT || !istype(customer))
+	if((id != CYBERPUNK_CORP_STARLIGHT && !is_conglomerate) || !istype(customer))
 		return FALSE
 	var/key = SSeconomy.get_cyberpunk_contract_character_key(customer, customer.get_bank_account())
 	var/list/records = starlight_shipments[key]
@@ -315,7 +316,7 @@
 	return item && !(item.item_flags & ABSTRACT) && !item.cyberpunk_contract_id && SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(get_cyberspace_manufacturer(item)) != CYBERPUNK_CORP_STARLIGHT
 
 /datum/cyberpunk_corporation/proc/request_starlight_route_service(mob/living/user, service_id)
-	if(id != CYBERPUNK_CORP_STARLIGHT || !can_request_service(service_id) || !user || !service_auto_enabled)
+	if((id != CYBERPUNK_CORP_STARLIGHT && !is_conglomerate) || !can_request_service(service_id) || !user || !service_auto_enabled)
 		return FALSE
 	if(service_id == "transport" && !has_edict("starlight_log_help") && !is_subscribed(user))
 		return FALSE
@@ -326,9 +327,11 @@
 	var/list/modes = list("Coordinates")
 	if(is_subscribed(user) || has_edict("starlight_trade_analysis"))
 		modes += "My beacon"
+	if(id == CYBERPUNK_CORP_STARLIGHT && reorganized && service_id == "delivery" && is_subscribed(user) && has_edict("starlight_phase_tuning") && owns_technology(TECHWEB_NODE_UNREGULATED_BLUESPACE) && has_technology(TECHWEB_NODE_SYNDICATE_BASIC))
+		modes += "Фазовая доставка"
 	var/mode = tgui_input_list(user, "Delivery destination.", name, modes)
 	var/turf/destination
-	if(mode == "My beacon")
+	if(mode in list("My beacon", "Фазовая доставка"))
 		var/list/beacons = list()
 		var/character_key = SSeconomy.get_cyberpunk_contract_character_key(user, user.get_bank_account())
 		for(var/obj/item/cyberpunk_delivery_beacon/beacon as anything in GLOB.cyberpunk_starlight_beacons)
@@ -346,7 +349,8 @@
 		destination = locate(round(target_x), round(target_y), round(target_z))
 	if(!destination || !is_station_level(destination.z) || isspaceturf(destination) || destination.is_blocked_turf(source_atom = user))
 		return FALSE
-	var/cost = cyberpunk_starlight_delivery_cost("avi", list(cargo))
+	var/phase_delivery = mode == "Фазовая доставка"
+	var/cost = cyberpunk_starlight_delivery_cost("avi", list(cargo), id) * (phase_delivery ? 2 : 1)
 	if(tgui_alert(user, "Request transport to [destination.x],[destination.y],[destination.z] for [cost][MONEY_SYMBOL]?", name, list("Yes", "No")) != "Yes")
 		return FALSE
 	if(QDELETED(user) || QDELETED(cargo) || get_turf(user) != pickup || !can_request_service(service_id) || !service_auto_enabled || user.buckled)
@@ -354,7 +358,17 @@
 	if(service_id == "delivery")
 		if(user.get_active_held_item() != cargo || !user.transferItemToLoc(cargo, pickup))
 			return FALSE
-	if(!cyberpunk_request_starlight_delivery(user, pickup, destination, list(cargo)))
+	if(phase_delivery)
+		var/datum/bank_account/account = user.get_bank_account()
+		if(!destination.is_blocked_turf(source_atom = user) && has_edict("starlight_phase_tuning") && owns_technology(TECHWEB_NODE_UNREGULATED_BLUESPACE) && has_technology(TECHWEB_NODE_SYNDICATE_BASIC) && account?.adjust_money(-cost, "Trans Travel phase delivery"))
+			cargo.forceMove(destination)
+			add_funds(cost, "phase delivery")
+			add_data("route", 2, "phase delivery")
+			to_chat(user, span_notice("Груз переброшен к вашему маяку."))
+			return TRUE
+		user.put_in_hands(cargo)
+		return FALSE
+	if(!cyberpunk_request_starlight_delivery(user, pickup, destination, list(cargo), corporation_id = id))
 		if(isitem(cargo))
 			user.put_in_hands(cargo)
 		return FALSE

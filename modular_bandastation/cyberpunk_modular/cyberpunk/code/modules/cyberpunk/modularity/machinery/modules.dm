@@ -22,16 +22,32 @@
 	var/failure_shock_multiplier = 1
 	var/charge_rate_multiplier = 1
 	var/generator_output_multiplier = 1
+	var/manufacturer_profile_applied = FALSE
 
 /datum/cyberpunk_machine_module/proc/can_install(obj/machinery/machine, mob/living/user)
 	return TRUE
 
 /datum/cyberpunk_machine_module/proc/on_install(obj/machinery/machine, mob/living/user)
+	apply_manufacturer_profile()
 	if(integrity_bonus > 0 && machine.uses_integrity)
 		machine.max_integrity += integrity_bonus
 		machine.update_integrity(min(machine.max_integrity, machine.get_integrity() + integrity_bonus))
 	machine.RefreshParts()
 	return
+
+/datum/cyberpunk_machine_module/proc/apply_manufacturer_profile()
+	if(manufacturer_profile_applied || !cyberpunk_reorganized_corporations())
+		return
+	manufacturer_profile_applied = TRUE
+	switch(cyberpunk_normalize_manufacturer_id(manufacturer))
+		if("kowalski")
+			wear_multiplier *= 0.95
+		if("tesla_science")
+			power_usage_multiplier *= 0.95
+		if("ho_shi")
+			production_time_multiplier *= 0.95
+		if("trans_travel")
+			vending_stock_multiplier *= 1.05
 
 /datum/cyberpunk_machine_module/proc/on_remove(obj/machinery/machine, mob/living/user)
 	if(integrity_bonus > 0 && machine.uses_integrity)
@@ -109,8 +125,19 @@
 
 /datum/cyberpunk_machine_module/corporate_vending_bus/on_install(obj/machinery/machine, mob/living/user)
 	. = ..()
-	if(hascall(machine, "set_cyberpunk_corporate_vendor"))
-		call(machine, "set_cyberpunk_corporate_vendor")(corp_manufacturer, user)
+	var/obj/machinery/vending/vendor = machine
+	if(!istype(vendor))
+		return
+	if(cyberpunk_reorganized_corporations() && !istype(vendor, /obj/machinery/vending/cyberpunk_corporate))
+		vendor.update_static_data_for_all_viewers()
+		return
+	vendor.set_cyberpunk_corporate_vendor(corp_manufacturer, user)
+
+/datum/cyberpunk_machine_module/corporate_vending_bus/on_remove(obj/machinery/machine, mob/living/user)
+	. = ..()
+	var/obj/machinery/vending/vendor = machine
+	if(istype(vendor) && cyberpunk_reorganized_corporations())
+		vendor.clear_cyberpunk_corporate_vendor()
 
 /datum/cyberpunk_machine_module/corporate_vending_bus/benn
 	name = "Benn corporate vending bus"
@@ -307,7 +334,21 @@
 	return istype(machine, /obj/machinery/chem_master) || istype(machine, /obj/machinery/chem_dispenser)
 
 /datum/cyberpunk_machine_module/corporate_vending_bus/can_install(obj/machinery/machine, mob/living/user)
-	return istype(machine, /obj/machinery/vending)
+	var/obj/machinery/vending/vendor = machine
+	if(!istype(vendor))
+		return FALSE
+	if(!cyberpunk_reorganized_corporations())
+		return TRUE
+	if(vendor.has_corporate_vending_module())
+		return FALSE
+	if(!user)
+		return TRUE
+	var/corporation_id = SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(corp_manufacturer)
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+	if(istype(vendor, /obj/machinery/vending/cyberpunk_corporate))
+		return corporation?.can_represent(user) && (!corporation.is_small_corporation() || cyberpunk_corporate_area_id(vendor) == corporation_id)
+	var/datum/cyberpunk_business/business = SScyberpunk_property.get_cyberpunk_business(vendor.cyberpunk_business_id)
+	return business?.has_access(user, CYBERPUNK_BUSINESS_ACCESS_STOCK) || (vendor.has_business_vending_module() && vendor.can_configure_cyberpunk_assortment(user))
 
 /datum/cyberpunk_machine_module/business_vending_bus/can_install(obj/machinery/machine, mob/living/user)
 	return istype(machine, /obj/machinery/vending)
@@ -400,7 +441,10 @@
 	var/module_datum_type = /datum/cyberpunk_machine_module
 
 /obj/item/cyberpunk_machine_module/proc/create_module_datum()
-	return new module_datum_type
+	var/datum/cyberpunk_machine_module/module = new module_datum_type
+	if(cyberpunk_reorganized_corporations() && !istype(module, /datum/cyberpunk_machine_module/corporate_vending_bus))
+		module.manufacturer = get_cyberpunk_manufacturer()
+	return module
 
 /obj/item/cyberpunk_machine_module/examine(mob/user)
 	. = ..()
@@ -569,3 +613,109 @@
 	name = "turret targeting limiter"
 	icon_state = "harddisk"
 	module_datum_type = /datum/cyberpunk_machine_module/turret_targeting_limiter
+
+/datum/cyberpunk_machine_module/corporate_vending_bus/field_medical
+	name = "Чип поставщика · Полевая медицина"
+	module_item_type = /obj/item/cyberpunk_machine_module/corporate_vending_bus/field_medical
+	manufacturer = "field_medical"
+	corp_manufacturer = "field_medical"
+
+/obj/item/cyberpunk_machine_module/corporate_vending_bus/field_medical
+	name = "чип поставщика · Полевая медицина"
+	manufacturer = "field_medical"
+	corp_manufacturer = "field_medical"
+	module_datum_type = /datum/cyberpunk_machine_module/corporate_vending_bus/field_medical
+
+/datum/cyberpunk_machine_module/corporate_vending_bus/ho_shi
+	name = "Чип поставщика · Ho Shi"
+	module_item_type = /obj/item/cyberpunk_machine_module/corporate_vending_bus/ho_shi
+	manufacturer = "ho_shi"
+	corp_manufacturer = "ho_shi"
+
+/obj/item/cyberpunk_machine_module/corporate_vending_bus/ho_shi
+	name = "чип поставщика · Ho Shi"
+	manufacturer = "ho_shi"
+	corp_manufacturer = "ho_shi"
+	module_datum_type = /datum/cyberpunk_machine_module/corporate_vending_bus/ho_shi
+
+/datum/cyberpunk_machine_module/corporate_vending_bus/blackrock
+	name = "Чип поставщика · Blackrock"
+	module_item_type = /obj/item/cyberpunk_machine_module/corporate_vending_bus/blackrock
+	manufacturer = "blackrock_investigate"
+	corp_manufacturer = "blackrock_investigate"
+
+/obj/item/cyberpunk_machine_module/corporate_vending_bus/blackrock
+	name = "чип поставщика · Blackrock"
+	manufacturer = "blackrock_investigate"
+	corp_manufacturer = "blackrock_investigate"
+	module_datum_type = /datum/cyberpunk_machine_module/corporate_vending_bus/blackrock
+
+/datum/cyberpunk_machine_module/corporate_vending_bus/trans_travel
+	name = "Чип поставщика · Trans Travel"
+	module_item_type = /obj/item/cyberpunk_machine_module/corporate_vending_bus/trans_travel
+	manufacturer = "starlight"
+	corp_manufacturer = "starlight"
+
+/obj/item/cyberpunk_machine_module/corporate_vending_bus/trans_travel
+	name = "чип поставщика · Trans Travel"
+	manufacturer = "starlight"
+	corp_manufacturer = "starlight"
+	module_datum_type = /datum/cyberpunk_machine_module/corporate_vending_bus/trans_travel
+
+/datum/cyberpunk_machine_module/research_link
+	name = "Модуль R&D"
+	id = "research_link"
+	description = "Подключает техфаб к корпоративному исследовательскому серверу."
+	module_item_type = /obj/item/cyberpunk_machine_module/research_link
+	var/datum/weakref/server_ref
+	var/datum/weakref/fabricator_ref
+	var/allow_factory_link = FALSE
+
+/datum/cyberpunk_machine_module/research_link/can_install(obj/machinery/machine, mob/living/user)
+	var/obj/machinery/rnd/production/fabricator = machine
+	return istype(fabricator) && fabricator.requires_cyberpunk_rd_module()
+
+/datum/cyberpunk_machine_module/research_link/on_install(obj/machinery/machine, mob/living/user)
+	. = ..()
+	fabricator_ref = WEAKREF(machine)
+	var/obj/machinery/rnd/production/fabricator = machine
+	fabricator.refresh_cyberpunk_rd_connection()
+
+/datum/cyberpunk_machine_module/research_link/on_remove(obj/machinery/machine, mob/living/user)
+	set_linked_server(null)
+	fabricator_ref = null
+	return ..()
+
+/datum/cyberpunk_machine_module/research_link/Destroy()
+	set_linked_server(null)
+	fabricator_ref = null
+	return ..()
+
+/datum/cyberpunk_machine_module/research_link/proc/set_linked_server(obj/machinery/rnd/server/server)
+	var/obj/machinery/rnd/server/previous = server_ref?.resolve()
+	if(previous)
+		UnregisterSignal(previous, list("cyberpunk_rd_state_changed", COMSIG_QDELETING))
+	server_ref = null
+	if(!QDELETED(server))
+		server_ref = WEAKREF(server)
+		RegisterSignals(server, list("cyberpunk_rd_state_changed", COMSIG_QDELETING), PROC_REF(on_server_state_changed))
+
+/datum/cyberpunk_machine_module/research_link/proc/get_linked_server(obj/machinery/rnd/production/fabricator)
+	var/obj/machinery/rnd/server/server = server_ref?.resolve()
+	if(!QDELETED(server) || !allow_factory_link)
+		return server
+	for(var/obj/machinery/rnd/server/candidate as anything in fabricator.stored_research?.techweb_servers)
+		if(!QDELETED(candidate))
+			set_linked_server(candidate)
+			return candidate
+	return null
+
+/datum/cyberpunk_machine_module/research_link/proc/on_server_state_changed(datum/source)
+	SIGNAL_HANDLER
+	var/obj/machinery/rnd/production/fabricator = fabricator_ref?.resolve()
+	if(fabricator)
+		INVOKE_ASYNC(fabricator, TYPE_PROC_REF(/obj/machinery/rnd/production, refresh_cyberpunk_rd_connection))
+
+/obj/item/cyberpunk_machine_module/research_link
+	name = "модуль R&D"
+	module_datum_type = /datum/cyberpunk_machine_module/research_link

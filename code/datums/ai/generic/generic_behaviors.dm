@@ -468,6 +468,17 @@
 /datum/ai_behavior/travel_towards/cyberpunk_city/adjacent
 	required_distance = 1
 
+/datum/ai_movement/jps/cyberpunk_city/z_transition
+	max_pathing_attempts = 8
+
+/datum/ai_behavior/travel_towards/cyberpunk_city/z_transition
+	new_movement_type = /datum/ai_movement/jps/cyberpunk_city/z_transition
+
+/datum/ai_behavior/travel_towards/cyberpunk_city/z_transition/finish_action(datum/ai_controller/controller, succeeded, target_key)
+	if(!succeeded && !QDELETED(controller.pawn) && controller.blackboard[BB_CP_CITY_TASK_STATE] == CP_AI_TASK_ROUTE_TO_Z_TRANSITION && controller.current_movement_target == controller.blackboard[BB_CP_ROUTE_Z_TRANSITION])
+		controller.cyberpunk_finish_z_leg(FALSE)
+	return ..()
+
 /datum/ai_behavior/cyberpunk_use_z_transition
 	action_cooldown = 1 SECONDS
 
@@ -477,25 +488,9 @@
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
 
 	var/target_z = controller.blackboard[BB_CP_ROUTE_TARGET_Z]
-	var/next_state = controller.blackboard[BB_CP_ROUTE_PHASE]
-	if(!next_state)
-		next_state = CP_AI_TASK_ROUTE_TO_TARGET
-	if(!target_z || living_pawn.z == target_z)
-		controller.set_blackboard_key(BB_CP_CITY_TASK_STATE, next_state)
-		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
-
-	var/atom/transition = controller.blackboard[BB_CP_ROUTE_Z_TRANSITION]
 	var/list/edge = controller.blackboard[BB_CP_ROUTE_Z_EDGE]
-	if(!edge || QDELETED(transition) || get_turf(living_pawn) != edge["entry"])
-		controller.set_blackboard_key(BB_CP_CITY_TASK_STATE, next_state)
-		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
-	var/succeeded = cyberpunk_travel_z_edge(living_pawn, edge)
-	if(!succeeded)
-		controller.set_blackboard_key_assoc_lazylist(BB_CP_ROUTE_Z_REJECTED, cyberpunk_service_z_edge_key(edge), TRUE)
-	controller.clear_blackboard_key(BB_CP_ROUTE_Z_TRANSITION)
-	controller.clear_blackboard_key(BB_CP_ROUTE_Z_EDGE)
-	controller.set_blackboard_key(BB_CP_ROUTE_CURRENT_Z, living_pawn.z)
-	controller.set_blackboard_key(BB_CP_CITY_TASK_STATE, next_state)
+	var/succeeded = living_pawn.z == target_z || cyberpunk_walk_z_edge(living_pawn, edge)
+	controller.cyberpunk_finish_z_leg(succeeded)
 	return AI_BEHAVIOR_DELAY | (succeeded ? AI_BEHAVIOR_SUCCEEDED : AI_BEHAVIOR_FAILED)
 
 /datum/ai_behavior/cyberpunk_work_task
@@ -506,10 +501,26 @@
 
 /datum/ai_controller/proc/cyberpunk_work_city_task(elapsed_seconds)
 	var/mob/living/living_pawn = pawn
+	var/task = blackboard[BB_CP_CITY_TASK]
+	if(!task)
+		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
+	var/mob/living/carbon/human/cyberpunk_npc/researcher = living_pawn
+	if((task == CP_AI_TASK_WORK || task == CP_AI_TASK_PATROL) && world.time >= blackboard["cp_staff_next_care"] && !blackboard[BB_CP_STAFF_DUTY] && istype(researcher) && researcher.cyberpunk_staff_slot?.role == "specialist")
+		if(cyb_plan_corporate_care(researcher, blackboard[BB_CP_STAFF_POST]))
+			return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
 	var/atom/target = blackboard[BB_CP_ROUTE_TARGET]
 	if(target && !cyb_city_work_target_reached(target))
 		set_blackboard_key(BB_CP_CITY_TASK_STATE, CP_AI_TASK_ROUTE_TO_TARGET)
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
+	var/obj/machinery/modular_computer/preset/corporate_terminal/staff_terminal
+	if(cyb_staff_terminal_position)
+		if(!cyb_staff_terminal_duty_available(researcher))
+			cyberpunk_fail_city_task("Corporate terminal position unavailable")
+			return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
+		staff_terminal = cyb_staff_terminal.resolve()
+		var/facing = get_dir(living_pawn, staff_terminal)
+		if(living_pawn.dir != facing)
+			living_pawn.setDir(facing)
 	if(phantom_body)
 		phantom_body.forceMove(cyberpunk_city_turf())
 	if(blackboard[BB_CP_STAFF_DUTY])
@@ -546,8 +557,7 @@
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
 
 	var/finish_at = blackboard[BB_CP_CITY_TASK_FINISH_AT]
-	var/obj/machinery/machine = target
-	var/mob/living/carbon/human/cyberpunk_npc/researcher = living_pawn
+	var/obj/machinery/machine = staff_terminal || target
 	var/research_work = istype(researcher) && researcher.cyberpunk_staff_slot?.role == "specialist" && istype(machine) && machine.get_cyberpunk_staff_research_company() == researcher.cyberpunk_corporation_id && blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_WORK
 	if(research_work)
 		if(!machine.is_operational)
@@ -560,10 +570,10 @@
 			if(machine.record_ai_theory_tick(living_pawn) && blackboard[BB_CP_STAFF_POST])
 				cyberpunk_staff_activity("research", "Приступаю к работе у терминала.")
 	if(finish_at && world.time < finish_at)
-		if(target && !research_work && cyberpunk_has_capability(CP_AI_CAP_USE_TERMINAL))
+		if(target && !staff_terminal && !research_work && cyberpunk_has_capability(CP_AI_CAP_USE_TERMINAL))
 			if(phantom_body)
 				cyberpunk_materialize_phantom("work requires physical interaction")
-			else
+			else if(!istype(researcher) || researcher.cyberpunk_select_work_hand())
 				ai_interact(target, combat_mode = FALSE)
 		return AI_BEHAVIOR_DELAY
 

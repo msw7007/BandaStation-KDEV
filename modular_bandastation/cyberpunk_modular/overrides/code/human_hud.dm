@@ -58,8 +58,9 @@
 #define CP13_HUD_INVENTORY 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/hud/cp13/inventory_32x32.dmi'
 #define CP13_HUD_ACTION_FRAME 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/hud/cp13/frames_24x16.dmi'
 #define CP13_HUD_STATUS_CARDS 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/hud/cp13/frames_24x32.dmi'
-#define CP13_HUD_DOLL 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/hud/cp13/health_doll_height48_width32.dmi'
-#define CP13_HUD_DOLL_LOCATION "EAST-1:0,SOUTH:5"
+#define CP13_HUD_DOLL 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/hud/cp13/health_doll_height64_width32.dmi'
+// The transparent bottom margin extends below the viewport.
+#define CP13_HUD_DOLL_LOCATION "EAST-1:0,SOUTH:-3"
 #define CP13_HUD_MOOD_LOCATION "EAST-1:0,SOUTH+2:14"
 #define CP13_HUD_CARD_WIDTH 24
 #define CP13_HUD_CARD_GAP 2
@@ -403,9 +404,9 @@
 	return ..()
 
 /atom/movable/screen/zone_sel/cp13/get_zone_at(icon_x, icon_y)
-	if(icon_x < 1 || icon_x > 32 || icon_y < 1 || icon_y > 48)
-		return null
 	var/static/icon/hit_mask = icon(CP13_HUD_DOLL, "hit_mask")
+	if(icon_x < 1 || icon_x > hit_mask.Width() || icon_y < 1 || icon_y > hit_mask.Height())
+		return null
 	var/static/list/zones_by_color = list(
 		"#110101" = BODY_ZONE_HEAD,
 		"#110102" = BODY_ZONE_CHEST,
@@ -1270,21 +1271,29 @@
 	if(selector.screen_loc != doll.screen_loc)
 		return Fail("Damage and selection must share one screen position.", __FILE__, __LINE__)
 	var/list/target_samples = list(
-		list(16, 44, BODY_ZONE_HEAD),
-		list(14, 41, BODY_ZONE_PRECISE_EYES),
-		list(18, 41, BODY_ZONE_PRECISE_EYES),
-		list(11, 40, BODY_ZONE_PRECISE_EARS),
-		list(21, 40, BODY_ZONE_PRECISE_EARS),
-		list(16, 40, BODY_ZONE_PRECISE_NOSE),
-		list(16, 38, BODY_ZONE_PRECISE_MOUTH),
-		list(16, 35, BODY_ZONE_PRECISE_NECK),
-		list(16, 30, BODY_ZONE_CHEST),
-		list(16, 24, BODY_ZONE_PRECISE_ABDOMEN),
-		list(7, 25, BODY_ZONE_R_ARM),
-		list(25, 25, BODY_ZONE_L_ARM),
-		list(13, 12, BODY_ZONE_R_LEG),
-		list(19, 12, BODY_ZONE_L_LEG),
-		list(16, 19, BODY_ZONE_PRECISE_GROIN),
+		list(16, 59, BODY_ZONE_HEAD),
+		list(14, 57, BODY_ZONE_PRECISE_EYES),
+		list(14, 58, BODY_ZONE_PRECISE_EYES),
+		list(18, 57, BODY_ZONE_PRECISE_EYES),
+		list(18, 58, BODY_ZONE_PRECISE_EYES),
+		list(16, 57, BODY_ZONE_HEAD),
+		list(11, 55, BODY_ZONE_PRECISE_EARS),
+		list(11, 54, BODY_ZONE_PRECISE_EARS),
+		list(21, 55, BODY_ZONE_PRECISE_EARS),
+		list(21, 54, BODY_ZONE_PRECISE_EARS),
+		list(16, 54, BODY_ZONE_PRECISE_NOSE),
+		list(16, 53, BODY_ZONE_PRECISE_NOSE),
+		list(16, 50, BODY_ZONE_PRECISE_MOUTH),
+		list(15, 49, BODY_ZONE_PRECISE_NECK),
+		list(16, 47, BODY_ZONE_PRECISE_NECK),
+		list(16, 46, BODY_ZONE_PRECISE_NECK),
+		list(16, 42, BODY_ZONE_CHEST),
+		list(16, 35, BODY_ZONE_PRECISE_ABDOMEN),
+		list(8, 38, BODY_ZONE_R_ARM),
+		list(24, 38, BODY_ZONE_L_ARM),
+		list(11, 17, BODY_ZONE_R_LEG),
+		list(21, 17, BODY_ZONE_L_LEG),
+		list(16, 29, BODY_ZONE_PRECISE_GROIN),
 	)
 	var/mob/old_usr = usr
 	for(var/list/sample as anything in target_samples)
@@ -1298,6 +1307,8 @@
 			return Fail("The exact target must have its own selection state: [expected_zone].", __FILE__, __LINE__)
 	if(!isnull(selector.get_zone_at(2, 2)))
 		return Fail("The transparent margin must not select a body part.", __FILE__, __LINE__)
+	if(!isnull(selector.get_zone_at(11, 39)) || !isnull(selector.get_zone_at(21, 39)))
+		return Fail("The gaps between the arms and torso must not select a body part.", __FILE__, __LINE__)
 	selector.hovered_aim_zone = BODY_ZONE_PRECISE_EYES
 	if(selector.get_tip_name() != ru_parse_zone(BODY_ZONE_PRECISE_EYES))
 		return Fail("The hover label must name the exact target.", __FILE__, __LINE__)

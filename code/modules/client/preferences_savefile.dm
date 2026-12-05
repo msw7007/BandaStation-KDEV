@@ -490,8 +490,13 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 	character_setup_professional_skill_points = sanitize_integer(save_data["character_setup_professional_skill_points"], 0, PROFESSIONAL_SKILL_POINTS_DEFAULT, PROFESSIONAL_SKILL_POINTS_DEFAULT)
 	character_setup_weapon_skill_points = sanitize_integer(save_data["character_setup_weapon_skill_points"], 0, WEAPON_SKILL_POINTS_DEFAULT, WEAPON_SKILL_POINTS_DEFAULT)
 	character_role_setups = sanitize_character_role_setups(save_data["character_role_setups"])
-	if(!character_role_setups["Спецназ"] && character_role_setups["Police Officer"])
-		character_role_setups["Спецназ"] = character_role_setups["Police Officer"]
+	for(var/legacy_title in character_role_setups.Copy())
+		var/active_title = cyb_active_job_title(legacy_title)
+		if(active_title == legacy_title)
+			continue
+		if(!character_role_setups[active_title])
+			character_role_setups[active_title] = character_role_setups[legacy_title]
+		character_role_setups -= legacy_title
 
 /datum/preferences/proc/save_character_setup_data(list/save_data)
 	if(!islist(save_data))
@@ -690,17 +695,54 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 /datum/preferences/proc/set_character_role_point_pools(datum/mind/target, datum/job/job)
 	target.professional_skill_points = max(0, PROFESSIONAL_SKILL_POINTS_DEFAULT + job.cyberpunk_role_professional_skill_points - target.get_character_skill_spent_points_by_kind(CHARACTER_SKILL_KIND_PROFESSIONAL))
 	target.weapon_skill_points = max(0, WEAPON_SKILL_POINTS_DEFAULT + job.cyberpunk_role_weapon_skill_points - target.get_character_skill_spent_points_by_kind(CHARACTER_SKILL_KIND_WEAPON))
+	target.level_points = max(0, get_character_role_attribute_balance(target, job))
+
+/datum/preferences/proc/get_character_role_attribute_balance(datum/mind/target, datum/job/job)
 	var/attribute_budget = get_character_role_attribute_budget(job)
 	for(var/attribute_id in ATTRIBUTE_ALL)
 		attribute_budget -= target.get_attribute_base_value(attribute_id)
-	target.level_points = max(0, attribute_budget)
+	return attribute_budget
+
+/datum/preferences/proc/get_character_role_attribute_minimum(datum/mind/target, attribute_id)
+	var/minimum = max(ATTRIBUTE_MINIMUM, target.get_attribute_physical_perk_points(attribute_id))
+	for(var/skill_type in target.character_skill_perks + target.character_skill_levels)
+		var/datum/skill/skill = GetSkillRef(skill_type)
+		if(skill?.attribute_id == attribute_id && skill.skill_kind != CHARACTER_SKILL_KIND_PHYSICAL)
+			minimum = max(minimum, target.get_character_skill_spent_points(skill_type))
+	return minimum
+
+/// Reclaim excess attributes in older role allocations without lowering the requirements of chosen perks.
+/datum/preferences/proc/apply_saved_character_role_allocation(datum/mind/target, datum/job/job, list/allocation)
+	if(!allocation)
+		return FALSE
+	apply_character_setup_to_mind(target, allocation)
+	var/points_to_reclaim = -get_character_role_attribute_balance(target, job)
+	if(points_to_reclaim <= 0)
+		return TRUE
+
+	var/list/default_role_bonuses = job.get_cyberpunk_role_attribute_point_limits()
+	var/list/refund_order = list()
+	for(var/attribute_id in ATTRIBUTE_ALL)
+		var/default_value = (character_setup_attributes[attribute_id] || ATTRIBUTE_DEFAULT) + (default_role_bonuses[attribute_id] || 0)
+		if(target.get_attribute_base_value(attribute_id) > default_value)
+			refund_order += attribute_id
+	refund_order |= ATTRIBUTE_ALL
+	for(var/attribute_id in refund_order)
+		var/current_value = target.get_attribute_base_value(attribute_id)
+		var/reclaimed = min(points_to_reclaim, current_value - get_character_role_attribute_minimum(target, attribute_id))
+		if(reclaimed <= 0)
+			continue
+		target.set_attribute_value(attribute_id, current_value - reclaimed)
+		points_to_reclaim -= reclaimed
+		if(!points_to_reclaim)
+			return TRUE
+	return FALSE
 
 /datum/preferences/proc/build_character_role_view(datum/job/job)
 	var/datum/mind/cyberpunk_allocation_preview/view = new(null)
 	var/list/setup = character_role_setups[job.title]
-	var/list/allocation = setup?["allocation"]
-	apply_character_setup_to_mind(view, allocation)
-	if(!allocation)
+	if(!apply_saved_character_role_allocation(view, job, setup?["allocation"]))
+		apply_character_setup_to_mind(view)
 		apply_character_role_bonuses(view, job, setup || list())
 	set_character_role_point_pools(view, job)
 	return view
@@ -727,7 +769,9 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 	var/list/setup = character_role_setups[job.title] || list()
 	var/list/allocation = setup["allocation"]
 	if(allocation)
-		apply_character_setup_to_mind(target, allocation)
+		if(!apply_saved_character_role_allocation(target, job, allocation))
+			apply_character_setup_to_mind(target)
+			apply_character_role_bonuses(target, job, setup)
 		set_character_role_point_pools(target, job)
 	else
 		apply_character_role_bonuses(target, job, setup)

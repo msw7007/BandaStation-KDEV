@@ -164,6 +164,31 @@
 	// assignment until the upstream job tree is fully deleted.
 	if(istype(src, /datum/job/cyberpunk))
 		job_flags &= ~JOB_CAN_BE_INTERN
+		var/reorganized_company = get_cyberpunk_corporation_id()
+		var/is_new_company = reorganized_company in list(CYBERPUNK_CORP_MEDICAL, CYBERPUNK_CORP_HO_SHI, CYBERPUNK_CORP_BLACKROCK)
+		if(is_new_company && !cyberpunk_reorganized_corporations())
+			job_flags &= ~JOB_NEW_PLAYER_JOINABLE
+			total_positions = 0
+			spawn_positions = 0
+		else if(cyberpunk_reorganized_corporations() && istype(src, /datum/job/cyberpunk/corporate) && reorganized_company)
+			switch(get_cyberpunk_role_class())
+				if("agent")
+					if(reorganized_company != CYBERPUNK_CORP_BENN)
+						total_positions = 5
+						spawn_positions = total_positions
+					if(reorganized_company == CYBERPUNK_CORP_BENN)
+						description = "Агент Бэнь защищает отделы конгломерата, ведёт профильные работы и исполняет корпоративные контракты."
+					else if(reorganized_company == CYBERPUNK_CORP_STARLIGHT)
+						title = "Trans Travel Agent"
+						description = "Агент «Транс Трэвел» обслуживает маршруты, охраняет грузы и выполняет контракты перевозчика."
+				if("representative")
+					total_positions = 1
+					spawn_positions = 1
+					if(reorganized_company == CYBERPUNK_CORP_BENN)
+						description = "Представитель Бэнь управляет отделами конгломерата, выбирает эдикты и заключает контракты."
+					else if(reorganized_company == CYBERPUNK_CORP_STARLIGHT)
+						title = "Trans Travel Representative"
+						description = "Представитель «Транс Трэвел» управляет службой перевозок, выбирает эдикты и заключает контракты."
 	else if(job_flags & JOB_NEW_PLAYER_JOINABLE)
 		job_flags &= ~(JOB_NEW_PLAYER_JOINABLE|JOB_REOPEN_ON_ROUNDSTART_LOSS|JOB_CAN_BE_INTERN)
 		spawn_positions = 0
@@ -265,6 +290,33 @@
 	var/list/classification = cyberpunk_classification()
 	return classification[3]
 
+/proc/cyberpunk_uses_role_menu_groups()
+	return cyberpunk_reorganized_corporations() || SSmapping?.current_map?.map_name == "Bright City"
+
+/// Returns the display group for the job without changing department membership or access.
+/datum/job/proc/get_cyberpunk_role_menu_department()
+	if(!cyberpunk_uses_role_menu_groups() || !istype(src, /datum/job/cyberpunk))
+		return null
+	switch(get_cyberpunk_role_class())
+		if("worker", "mercenary")
+			return /datum/job_department/cyberpunk_menu/free
+		if("council", "government", "special_response", "officer")
+			return /datum/job_department/cyberpunk_menu/government
+	switch(get_cyberpunk_corporation_id())
+		if(CYBERPUNK_CORP_BENN)
+			return /datum/job_department/cyberpunk_menu/benn
+		if(CYBERPUNK_CORP_RYAZNOV)
+			return /datum/job_department/cyberpunk_menu/ryaznov
+		if(CYBERPUNK_CORP_STARLIGHT)
+			return cyberpunk_reorganized_corporations() ? /datum/job_department/cyberpunk_menu/trans_travel : /datum/job_department/cyberpunk_menu/starlight
+		if(CYBERPUNK_CORP_MEDICAL)
+			return /datum/job_department/cyberpunk_menu/field_medical
+		if(CYBERPUNK_CORP_HO_SHI)
+			return /datum/job_department/cyberpunk_menu/ho_shi
+		if(CYBERPUNK_CORP_BLACKROCK)
+			return /datum/job_department/cyberpunk_menu/blackrock
+	return null
+
 /datum/job/proc/get_cyberpunk_role_accesses()
 	if(cyberpunk_role_accesses)
 		return cyberpunk_role_accesses.Copy()
@@ -339,8 +391,9 @@
 	switch(role_class)
 		if("representative")
 			bonuses += "Corporate heads access"
-		if("government")
-			bonuses += "Government master access"
+		if("government", "council")
+			if("government:all" in get_cyberpunk_role_accesses())
+				bonuses += "Ключи городского управления и полиции"
 		if("officer", "special_response")
 			bonuses += "Police cryptokey access"
 	var/bonus_credits = get_cyberpunk_bonus_credits()
@@ -356,7 +409,7 @@
 	var/datum/job/cyberpunk/corporate/corporate_job = src
 	if(length(accesses) && !istype(corporate_job))
 		spawned.grant_cyberpunk_role_keys(accesses, card_only)
-	if(get_cyberpunk_role_class() in list("council", "representative"))
+	if(cyberpunk_reorganized_corporations() ? (get_cyberpunk_role_class() in list("council", "government")) : (get_cyberpunk_role_class() in list("council", "representative")))
 		var/obj/item/cyberpunk_council_emergency_chip/chip = new(get_turf(spawned))
 		chip.registered_council_key = SScyberpunk_corporations.get_cyberpunk_government_voter_key(spawned)
 		chip.registered_council_name = SScyberpunk_corporations.get_cyberpunk_government_voter_label(spawned)
@@ -383,14 +436,17 @@
 		if("government")
 			return "Новенький сотрудник правительства"
 
-	var/corporation_name
-	switch(get_cyberpunk_corporation_id())
-		if("benn")
-			corporation_name = "Бэнь"
-		if("ryaznov")
-			corporation_name = "Рязнов"
-		if("starlight")
-			corporation_name = "Старлайт"
+	var/corporation_id = get_cyberpunk_corporation_id()
+	var/datum/job_department/menu_department = corporation_id ? get_cyberpunk_role_menu_department() : null
+	var/corporation_name = menu_department ? initial(menu_department.department_name) : null
+	if(!corporation_name)
+		switch(corporation_id)
+			if(CYBERPUNK_CORP_BENN)
+				corporation_name = "Бэнь"
+			if(CYBERPUNK_CORP_RYAZNOV)
+				corporation_name = "Рязнов"
+			if(CYBERPUNK_CORP_STARLIGHT)
+				corporation_name = "Старлайт"
 	if(!corporation_name)
 		return "Новенький Житель"
 	if(findtext(config_tag, "_AGENT"))
@@ -440,6 +496,14 @@
 
 /proc/cyb_active_job_title(job_title)
 	switch(job_title)
+		if("Government Officer")
+			return "Council Member"
+		if("Criminal Contractor")
+			return "City Worker"
+		if("Полевой медик")
+			return "Агент Старлайт"
+		if("Представитель полевой медицины")
+			return "Представитель Старлайт"
 		if("Police Officer")
 			return "Спецназ"
 		if("Benn Ripper Specialist")
@@ -452,7 +516,7 @@
 
 /datum/job/cyberpunk/city_worker
 	title = "City Worker"
-	description = "Free city labor: contracts, service work, business setup, and local jobs."
+	description = "Свободный житель города. Может вести бизнес, работать в городских службах и брать открытые или серые контракты."
 	config_tag = "CYBERPUNK_CITY_WORKER"
 	total_positions = -1
 	spawn_positions = -1
@@ -463,10 +527,11 @@
 	cyberpunk_bonus_credits = 60
 	cyberpunk_role_professional_skill_points = 6
 	cyberpunk_allow_custom_title = TRUE
+	cyberpunk_role_tasks = list("Свободная работа", "Свой бизнес", "Городские услуги", "Легальные и серые контракты")
 
 /datum/job/cyberpunk/councilor
 	title = "Council Member"
-	description = "City administration role: disputes, permits, funding, and public contracts."
+	description = "Управляет городом, направляет полицию, выдаёт разрешения и голосует по чрезвычайному положению."
 	config_tag = "CYBERPUNK_COUNCIL_MEMBER"
 	exp_requirements = 1200
 	exp_required_type = EXP_TYPE_CREW
@@ -479,8 +544,8 @@
 	paycheck = PAYCHECK_COMMAND
 	cyberpunk_role_group = "city"
 	cyberpunk_role_class = "council"
-	cyberpunk_role_accesses = list("city:council")
-	cyberpunk_bonus_credits = 250
+	cyberpunk_role_accesses = list("government:all", "city:council", "city:police", "corp:heads")
+	cyberpunk_bonus_credits = 500
 	cyberpunk_role_professional_skill_points = 6
 	job_flags = STATION_JOB_FLAGS | JOB_BOLD_SELECT_TEXT | JOB_CANNOT_OPEN_SLOTS | JOB_ANTAG_PROTECTED
 
@@ -488,25 +553,6 @@
 	parent_type = /datum/outfit/job/hop
 	name = "Council Member"
 	jobtype = /datum/job/cyberpunk/councilor
-
-/datum/job/cyberpunk/government
-	title = "Government Officer"
-	description = "Government authority with master city access and oversight over legal systems."
-	config_tag = "CYBERPUNK_GOVERNMENT_OFFICER"
-	exp_requirements = 1800
-	exp_required_type = EXP_TYPE_CREW
-	exp_required_type_department = EXP_TYPE_CREW
-	total_positions = 1
-	spawn_positions = 1
-	department_for_prefs = /datum/job_department/captain
-	departments_list = list(/datum/job_department/command)
-	outfit = /datum/outfit/job/captain
-	paycheck = PAYCHECK_COMMAND
-	cyberpunk_role_group = "city"
-	cyberpunk_role_class = "government"
-	cyberpunk_role_accesses = list("government:all", "city:council", "city:police", "corp:heads")
-	cyberpunk_bonus_credits = 500
-	job_flags = STATION_JOB_FLAGS | HEAD_OF_STAFF_JOB_FLAGS | JOB_ANTAG_PROTECTED
 
 /datum/job/cyberpunk/police_officer
 	title = "Спецназ"
@@ -572,6 +618,7 @@
 	outfit = /datum/outfit/job/security
 	cyberpunk_role_class = "agent"
 	cyberpunk_role_tasks = list("Защищать активы корпорации", "Выполнять профильные работы", "Исполнять корпоративные контракты")
+	cyberpunk_role_attribute_points = 1
 	cyberpunk_role_weapon_skill_points = 2
 	cyberpunk_role_professional_skill_points = 4
 	cyberpunk_bonus_credits = 100
@@ -581,6 +628,8 @@
 	title = "Benn Agent"
 	description = "Benn field role: protect medical assets, recover biotech property, and handle sensitive corporate contracts."
 	config_tag = "CYBERPUNK_BENN_AGENT"
+	total_positions = 19
+	spawn_positions = 19
 	job_flags = STATION_JOB_FLAGS | JOB_ANTAG_PROTECTED
 	department_for_prefs = /datum/job_department/medical
 	departments_list = list(/datum/job_department/medical)
@@ -588,6 +637,7 @@
 	outfit = /datum/outfit/job/doctor/cyberpunk_benn_ripper
 	paycheck_department = ACCOUNT_MED
 	cyberpunk_role_accesses = list("corp:benn:basic", "corp:benn:agent", "corp:benn:specialist")
+	cyberpunk_role_attribute_points = 0
 	cyberpunk_role_attribute_point_limits = list(ATTRIBUTE_PERCEPTION = 1, ATTRIBUTE_INTELLIGENCE = 1)
 
 /datum/job/cyberpunk/corporate/ryaznov_agent
@@ -602,7 +652,8 @@
 	outfit = /datum/outfit/job/engineer/cyberpunk_ryaznov_engineer
 	paycheck_department = ACCOUNT_ENG
 	cyberpunk_role_accesses = list("corp:ryaznov:basic", "corp:ryaznov:agent", "corp:ryaznov:specialist")
-	cyberpunk_role_attribute_point_limits = list(ATTRIBUTE_STRENGTH = 1, ATTRIBUTE_SPIRIT = 1)
+	cyberpunk_role_attribute_points = 0
+	cyberpunk_role_attribute_point_limits = list(ATTRIBUTE_STRENGTH = 1)
 
 /datum/job/cyberpunk/corporate/starlight_agent
 	parent_type = /datum/job/cyberpunk/corporate/agent
@@ -616,7 +667,8 @@
 	outfit = /datum/outfit/job/cargo_tech/cyberpunk_starlight_logist
 	paycheck_department = ACCOUNT_CAR
 	cyberpunk_role_accesses = list("corp:starlight:basic", "corp:starlight:agent", "corp:starlight:specialist")
-	cyberpunk_role_attribute_point_limits = list(ATTRIBUTE_DEXTERITY = 1, ATTRIBUTE_CHARISMA = 1)
+	cyberpunk_role_attribute_points = 0
+	cyberpunk_role_attribute_point_limits = list(ATTRIBUTE_DEXTERITY = 1)
 
 /datum/job/cyberpunk/corporate/benn_ripper
 	title = "Benn Ripper Specialist"
@@ -677,6 +729,9 @@
 	spawn_positions = 1
 	paycheck = PAYCHECK_COMMAND
 	cyberpunk_role_class = "representative"
+	cyberpunk_role_attribute_points = 2
+	cyberpunk_role_professional_skill_points = 6
+	cyberpunk_role_weapon_skill_points = 2
 	cyberpunk_bonus_credits = 300
 	job_flags = NONE
 
@@ -692,7 +747,10 @@
 	paycheck_department = ACCOUNT_MED
 	cyberpunk_corporation_id = "benn"
 	cyberpunk_role_accesses = list("corp:benn:basic", "corp:benn:agent", "corp:benn:specialist", "corp:benn:head")
+	cyberpunk_role_attribute_points = 2
 	cyberpunk_role_attribute_point_limits = list(ATTRIBUTE_PERCEPTION = 1, ATTRIBUTE_INTELLIGENCE = 1)
+	cyberpunk_role_professional_skill_points = 6
+	cyberpunk_role_weapon_skill_points = 2
 
 /datum/job/cyberpunk/corporate/ryaznov_representative
 	cyberpunk_role_class = "representative"
@@ -707,6 +765,8 @@
 	cyberpunk_corporation_id = "ryaznov"
 	cyberpunk_role_accesses = list("corp:ryaznov:basic", "corp:ryaznov:agent", "corp:ryaznov:specialist", "corp:ryaznov:head")
 	cyberpunk_role_attribute_point_limits = list(ATTRIBUTE_STRENGTH = 1, ATTRIBUTE_SPIRIT = 1)
+	cyberpunk_role_professional_skill_points = 6
+	cyberpunk_role_weapon_skill_points = 2
 
 /datum/job/cyberpunk/corporate/starlight_representative
 	cyberpunk_role_class = "representative"
@@ -721,6 +781,86 @@
 	cyberpunk_corporation_id = "starlight"
 	cyberpunk_role_accesses = list("corp:starlight:basic", "corp:starlight:agent", "corp:starlight:specialist", "corp:starlight:head")
 	cyberpunk_role_attribute_point_limits = list(ATTRIBUTE_DEXTERITY = 1, ATTRIBUTE_CHARISMA = 1)
+	cyberpunk_role_professional_skill_points = 6
+	cyberpunk_role_weapon_skill_points = 2
+
+/datum/job/cyberpunk/corporate/field_medical_agent
+	parent_type = /datum/job/cyberpunk/corporate/agent
+	title = "Агент Старлайт"
+	description = "Лечит и эвакуирует пациентов, выполняет медицинские контракты."
+	config_tag = "CYBERPUNK_FIELD_MEDICAL_AGENT"
+	job_flags = STATION_JOB_FLAGS | JOB_ANTAG_PROTECTED
+	department_for_prefs = /datum/job_department/medical
+	departments_list = list(/datum/job_department/medical)
+	paycheck_department = ACCOUNT_MED
+	cyberpunk_corporation_id = CYBERPUNK_CORP_MEDICAL
+	cyberpunk_role_accesses = list("corp:field_medical:basic", "corp:field_medical:agent", "corp:field_medical:specialist")
+	outfit = /datum/outfit/job/doctor/cyberpunk_benn_ripper/field_medical
+
+/datum/job/cyberpunk/corporate/ho_shi_agent
+	parent_type = /datum/job/cyberpunk/corporate/agent
+	title = "Ho Shi Agent"
+	description = "Обслуживает лабораторию аугментики и профильное оборудование."
+	config_tag = "CYBERPUNK_HO_SHI_AGENT"
+	job_flags = STATION_JOB_FLAGS | JOB_ANTAG_PROTECTED
+	department_for_prefs = /datum/job_department/science
+	departments_list = list(/datum/job_department/science)
+	paycheck_department = ACCOUNT_SCI
+	cyberpunk_corporation_id = CYBERPUNK_CORP_HO_SHI
+	cyberpunk_role_accesses = list("corp:ho_shi:basic", "corp:ho_shi:agent", "corp:ho_shi:specialist")
+	outfit = /datum/outfit/job/engineer/cyberpunk_ryaznov_engineer/ho_shi
+
+/datum/job/cyberpunk/corporate/blackrock_agent
+	parent_type = /datum/job/cyberpunk/corporate/agent
+	title = "Blackrock Agent"
+	description = "Ведёт расследования и защищает исследовательскую сеть."
+	config_tag = "CYBERPUNK_BLACKROCK_AGENT"
+	job_flags = STATION_JOB_FLAGS | JOB_ANTAG_PROTECTED
+	department_for_prefs = /datum/job_department/security
+	departments_list = list(/datum/job_department/security)
+	paycheck_department = ACCOUNT_SEC
+	cyberpunk_corporation_id = CYBERPUNK_CORP_BLACKROCK
+	cyberpunk_role_accesses = list("corp:blackrock_investigate:basic", "corp:blackrock_investigate:agent", "corp:blackrock_investigate:specialist")
+	outfit = /datum/outfit/job/security/cyberpunk_blackrock
+
+/datum/job/cyberpunk/corporate/field_medical_representative
+	parent_type = /datum/job/cyberpunk/corporate/representative
+	title = "Представитель Старлайт"
+	description = "Управляет полевой медициной и эвакуацией."
+	config_tag = "CYBERPUNK_FIELD_MEDICAL_REPRESENTATIVE"
+	job_flags = STATION_JOB_FLAGS | JOB_BOLD_SELECT_TEXT | JOB_CANNOT_OPEN_SLOTS | JOB_ANTAG_PROTECTED
+	department_for_prefs = /datum/job_department/medical
+	departments_list = list(/datum/job_department/medical, /datum/job_department/command)
+	outfit = /datum/outfit/job/cyberpunk_representative/field_medical
+	paycheck_department = ACCOUNT_MED
+	cyberpunk_corporation_id = CYBERPUNK_CORP_MEDICAL
+	cyberpunk_role_accesses = list("corp:field_medical:basic", "corp:field_medical:agent", "corp:field_medical:specialist", "corp:field_medical:head")
+
+/datum/job/cyberpunk/corporate/ho_shi_representative
+	parent_type = /datum/job/cyberpunk/corporate/representative
+	title = "Ho Shi Representative"
+	description = "Управляет лабораторией аугментики и фирменными исследованиями."
+	config_tag = "CYBERPUNK_HO_SHI_REPRESENTATIVE"
+	job_flags = STATION_JOB_FLAGS | JOB_BOLD_SELECT_TEXT | JOB_CANNOT_OPEN_SLOTS | JOB_ANTAG_PROTECTED
+	department_for_prefs = /datum/job_department/science
+	departments_list = list(/datum/job_department/science, /datum/job_department/command)
+	outfit = /datum/outfit/job/cyberpunk_representative/ho_shi
+	paycheck_department = ACCOUNT_SCI
+	cyberpunk_corporation_id = CYBERPUNK_CORP_HO_SHI
+	cyberpunk_role_accesses = list("corp:ho_shi:basic", "corp:ho_shi:agent", "corp:ho_shi:specialist", "corp:ho_shi:head")
+
+/datum/job/cyberpunk/corporate/blackrock_representative
+	parent_type = /datum/job/cyberpunk/corporate/representative
+	title = "Blackrock Representative"
+	description = "Управляет расследованиями и защитой исследовательской сети."
+	config_tag = "CYBERPUNK_BLACKROCK_REPRESENTATIVE"
+	job_flags = STATION_JOB_FLAGS | JOB_BOLD_SELECT_TEXT | JOB_CANNOT_OPEN_SLOTS | JOB_ANTAG_PROTECTED
+	department_for_prefs = /datum/job_department/security
+	departments_list = list(/datum/job_department/security, /datum/job_department/command)
+	outfit = /datum/outfit/job/cyberpunk_representative/blackrock
+	paycheck_department = ACCOUNT_SEC
+	cyberpunk_corporation_id = CYBERPUNK_CORP_BLACKROCK
+	cyberpunk_role_accesses = list("corp:blackrock_investigate:basic", "corp:blackrock_investigate:agent", "corp:blackrock_investigate:specialist", "corp:blackrock_investigate:head")
 
 /datum/job/cyberpunk/mercenary
 	title = "Mercenary"
@@ -735,8 +875,9 @@
 	cyberpunk_role_group = "mercenary"
 	cyberpunk_role_class = "mercenary"
 	cyberpunk_bonus_credits = 80
+	cyberpunk_role_attribute_points = 1
 	cyberpunk_role_professional_skill_points = 4
-	cyberpunk_role_weapon_skill_points = 2
+	cyberpunk_role_weapon_skill_points = 4
 	cyberpunk_allow_custom_title = TRUE
 	supervisors = "active contracts"
 
@@ -760,22 +901,6 @@
 	cyberpunk_role_class = "netrunner"
 	cyberpunk_bonus_credits = 80
 	cyberpunk_standalone_role = FALSE
-
-/datum/job/cyberpunk/criminal_contractor
-	title = "Criminal Contractor"
-	description = "Illegal economy role: gray contracts, theft, sabotage, and district violence."
-	config_tag = "CYBERPUNK_CRIMINAL_CONTRACTOR"
-	total_positions = 6
-	spawn_positions = 6
-	department_for_prefs = /datum/job_department/security
-	departments_list = list(/datum/job_department/security)
-	outfit = /datum/outfit/job/prisoner
-	paycheck = PAYCHECK_LOWER
-	paycheck_department = ACCOUNT_CIV
-	cyberpunk_role_group = "antagonist"
-	cyberpunk_role_class = "criminal"
-	cyberpunk_bonus_credits = 0
-	job_flags = STATION_JOB_FLAGS | JOB_CANNOT_OPEN_SLOTS | JOB_ANTAG_PROTECTED
 
 /// Return the outfit to use
 /datum/job/proc/get_outfit(consistent)

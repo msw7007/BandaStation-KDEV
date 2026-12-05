@@ -121,6 +121,15 @@
 	.["diagnostics"] = get_cyberpunk_vendor_diagnostic_offer(user)
 	var/datum/cyberpunk_corporation/supply_corporation = get_cyberpunk_supply_corporation()
 	.["cargoTracking"] = supply_corporation?.has_edict("starlight_log_observation") && supply_corporation.is_subscribed(user)
+	var/mob/living/customer = user
+	var/datum/cyberpunk_corporation/provider = get_cyberpunk_vendor_service_corporation()
+	if(istype(customer) && is_operational && provider?.reorganized)
+		.["corporateSubscription"] = list(
+			"name" = provider.name,
+			"price" = provider.get_subscription_cost(),
+			"subscribed" = provider.is_subscribed(customer),
+			"services" = provider.get_available_services_ui(),
+		)
 
 	var/obj/item/card/id/card_used
 	var/held_cash = 0
@@ -160,6 +169,17 @@
 		return
 
 	switch(action)
+		if("buy_corporate_subscription", "request_corporate_service")
+			var/mob/living/customer = ui.user
+			var/datum/cyberpunk_corporation/provider = get_cyberpunk_vendor_service_corporation()
+			if(!istype(customer) || !is_operational || !provider?.reorganized || !customer.can_perform_action(src, FORBID_TELEKINESIS_REACH))
+				return FALSE
+			if(action == "buy_corporate_subscription")
+				return provider.subscribe(customer)
+			var/service_id = params["service"]
+			if(!(service_id in list("medical", "body", "stealth", "chemistry", "technical", "salvage", "fortify", "power", "delivery", "return", "transport", "influence")))
+				return FALSE
+			return provider.request_service(customer, service_id)
 		if("configure_assortment")
 			return configure_cyberpunk_assortment(ui.user)
 		if("set_corporate_markup")

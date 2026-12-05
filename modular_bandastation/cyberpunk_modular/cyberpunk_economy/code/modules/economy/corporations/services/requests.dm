@@ -93,8 +93,9 @@
 /datum/cyberpunk_corporation/proc/process_service_observation()
 	if(!service_auto_enabled || !length(service_sources))
 		return
-	var/observation_edict = id == CYBERPUNK_CORP_BENN ? "benn_med_observation" : "ryaznov_tech_observation"
-	if((id != CYBERPUNK_CORP_BENN && id != CYBERPUNK_CORP_RYAZNOV) || !has_edict(observation_edict))
+	var/medical_provider = id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)
+	var/observation_edict = medical_provider ? "benn_med_observation" : "ryaznov_tech_observation"
+	if((!medical_provider && id != CYBERPUNK_CORP_RYAZNOV) || !has_edict(observation_edict))
 		return
 	for(var/target_key in observation_targets.Copy())
 		if(observation_targets[target_key] <= world.time)
@@ -112,7 +113,7 @@
 		var/obj/machinery/vending/vending_source = vendor
 		if(istype(vending_source) && (!vending_source.has_corporate_vending_module() || vending_source.cyberpunk_corporate_vendor_id != id))
 			continue
-		if(id == CYBERPUNK_CORP_BENN)
+		if(medical_provider)
 			for(var/mob/living/customer in view(7, vendor))
 				if(customer.stat == DEAD || customer.health >= customer.maxHealth || !customer.get_bank_account())
 					continue
@@ -164,7 +165,7 @@
 	return TRUE
 
 /datum/cyberpunk_corporation/proc/request_daily_observation_drone(mob/living/customer)
-	if(!is_subscribed(customer) || !has_edict(id == CYBERPUNK_CORP_BENN ? "benn_med_observation" : "ryaznov_tech_observation"))
+	if(!is_subscribed(customer) || !has_edict((id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)) ? "benn_med_observation" : "ryaznov_tech_observation"))
 		return FALSE
 	var/character_key = SSeconomy.get_cyberpunk_contract_character_key(customer, customer.get_bank_account())
 	var/current_day = SScyberpunk_round?.cyberpunk_round_day || 1
@@ -223,17 +224,17 @@
 	var/held_by_customer = customer && target?.loc == customer && customer.Adjacent(src)
 	if(!target || !corporation || (!target.IsReachableBy(src) && !held_by_customer))
 		return FALSE
-	if(local_aid_edict ? (!corporation.has_edict(local_aid_edict) || !corporation.is_subscribed(customer_ref?.resolve())) : !corporation.has_edict(corporation_id == CYBERPUNK_CORP_BENN ? "benn_med_observation" : "ryaznov_tech_observation"))
+	if(local_aid_edict ? (!corporation.has_edict(local_aid_edict) || !corporation.is_subscribed(customer_ref?.resolve())) : !corporation.has_edict((corporation_id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)) ? "benn_med_observation" : "ryaznov_tech_observation"))
 		return FALSE
 	var/cost = 0
-	if(corporation_id == CYBERPUNK_CORP_BENN)
+	if(corporation_id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL))
 		var/mob/living/patient = target
 		if(!istype(patient) || patient.stat == DEAD || patient.health >= patient.maxHealth)
 			return FALSE
 		patient.heal_ordered_damage(corporation.is_subscribed(patient) ? 60 : 35, list(BRUTE, BURN, TOX, OXY))
-		cyberpunk_record_benn_biodata(src, "benn_self_analysis", "Benn treatment drone", branded_service = TRUE)
+		cyberpunk_record_benn_biodata(src, "benn_self_analysis", "Medical treatment drone", branded_service = TRUE, corporation_id = corporation_id)
 		if(ishuman(patient))
-			cyberpunk_collect_benn_dna_sample(patient, "Benn treatment drone: DNA storage")
+			cyberpunk_collect_benn_dna_sample(patient, "Medical treatment drone: DNA storage", corporation_id = corporation_id)
 		cost = corporation.get_service_cost("medical", patient)
 	else
 		var/obj/repair_target = target
@@ -368,6 +369,32 @@
 	var/turf/exit = edge["exit"]
 	return "[REF(edge["entry"])]>[exit?.z]"
 
+/// JPS can reach the upper landing, but avoids the open turf used to descend stairs.
+/proc/cyberpunk_z_edge_approach(list/edge)
+	var/obj/structure/stairs/stair = edge?["link"]
+	if(istype(stair) && !edge["up"])
+		return get_step_multiz(stair, stair.dir | UP)
+	return edge?["entry"]
+
+/proc/cyberpunk_walk_z_edge(mob/living/traveler, list/edge)
+	var/turf/entry = edge?["entry"]
+	var/turf/exit = edge?["exit"]
+	if(!entry || !exit || QDELETED(traveler))
+		return FALSE
+	if(get_turf(traveler) == exit)
+		return TRUE
+	if(!(traveler.mobility_flags & MOBILITY_MOVE))
+		return FALSE
+	var/turf/approach = cyberpunk_z_edge_approach(edge)
+	if(traveler.loc != entry && traveler.loc == approach)
+		var/direction = get_dir(approach, entry)
+		if(get_step(approach, direction) != entry)
+			return FALSE
+		step(traveler, direction)
+		if(get_turf(traveler) == exit)
+			return TRUE
+	return cyberpunk_travel_z_edge(traveler, edge)
+
 /proc/cyberpunk_travel_z_edge(mob/living/traveler, list/edge)
 	var/turf/entry = edge?["entry"]
 	var/turf/exit = edge?["exit"]
@@ -440,7 +467,7 @@
 /proc/cyberpunk_service_z_connected(start_z, target_z, list/edges, list/rejected)
 	return cyberpunk_service_z_distance(start_z, target_z, edges, rejected) < INFINITY
 
-/proc/cyberpunk_service_z_next_edge(turf/start, turf/target, list/edges, list/rejected)
+/proc/cyberpunk_service_z_next_edge(turf/start, turf/target, list/edges, list/rejected, walking = FALSE)
 	var/list/best
 	var/best_cost = INFINITY
 	var/list/hops_by_z = list()
@@ -449,11 +476,16 @@
 		var/turf/exit = edge["exit"]
 		if(!entry || !exit || entry.z != start.z || rejected?[cyberpunk_service_z_edge_key(edge)])
 			continue
+		var/turf/approach = walking ? cyberpunk_z_edge_approach(edge) : entry
+		if(!approach || approach.z != start.z || approach.density)
+			continue
 		var/hops = hops_by_z["[exit.z]"]
 		if(isnull(hops))
 			hops = cyberpunk_service_z_distance(exit.z, target.z, edges, rejected)
 			hops_by_z["[exit.z]"] = hops
-		var/cost = hops * (world.maxx + world.maxy + 1) + get_dist(start, entry)
+		var/cost = hops * (2 * max(world.maxx, world.maxy) + 1) + get_dist(start, approach)
+		if(walking && exit.z == target.z)
+			cost += get_dist(exit, target)
 		if(hops < INFINITY && cost < best_cost)
 			best = edge
 			best_cost = cost
@@ -549,20 +581,20 @@
 	if(status != CYBERPUNK_CORP_SERVICE_CREATED)
 		return FALSE
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
-	if(!corporation?.dispatch_agent("manual service: [service_id]", 3 MINUTES))
-		add_history("completion failed: no free corporate agents")
-		return FALSE
 	var/mob/living/customer = customer_ref?.resolve()
 	if(!customer || QDELETED(customer))
 		add_history("completion failed: customer unavailable")
 		return FALSE
+	if(!corporation?.can_request_service(service_id) || !corporation.dispatch_agent("manual service: [service_id]", 3 MINUTES))
+		add_history("completion failed: service unavailable or no free corporate agents")
+		return FALSE
 	var/success = FALSE
-	switch(corporation_id)
-		if(CYBERPUNK_CORP_BENN)
+	switch(service_id)
+		if("medical", "body", "stealth", "chemistry")
 			success = cyberpunk_complete_benn_service(WEAKREF(customer), corporation_id, service_id)
-		if(CYBERPUNK_CORP_RYAZNOV)
+		if("technical", "salvage", "fortify", "power")
 			success = cyberpunk_complete_ryaznov_service(WEAKREF(customer), corporation_id, service_id)
-		if(CYBERPUNK_CORP_STARLIGHT)
+		if("delivery", "return", "transport", "influence")
 			success = cyberpunk_complete_starlight_service(WEAKREF(customer), corporation_id, service_id)
 	if(!success)
 		add_history("completion failed during service execution")

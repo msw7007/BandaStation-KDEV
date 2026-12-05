@@ -894,7 +894,6 @@
 	data["managedBusinessContracts"] = list()
 	data["acceptedContracts"] = list()
 	data["directContract"] = null
-	data["terminalOptions"] = SSeconomy.get_cyberpunk_contract_terminal_options()
 	data["recipientOptions"] = SSeconomy.get_cyberpunk_contract_recipient_options()
 	data["reservableItems"] = list()
 	for(var/obj/item/item as anything in living_user?.get_all_gear())
@@ -936,7 +935,7 @@
 			data["acceptedContracts"] += list(contract_data)
 		if(contract.can_refuse(living_user))
 			data["offeredContracts"] += list(contract_data)
-		if(contract.is_recipient_member(living_user) && contract.status in list(CYBERPUNK_CONTRACT_CREATED, CYBERPUNK_CONTRACT_ACCEPTED))
+		if(contract.is_recipient_member(living_user) && ((contract.status in list(CYBERPUNK_CONTRACT_CREATED, CYBERPUNK_CONTRACT_ACCEPTED)) || contract_data["canCollectResources"]))
 			data["organizationContracts"] += list(contract_data)
 		if(contract.public_contract && contract.legal && contract.status == "created")
 			data["contracts"] += list(contract_data)
@@ -1046,7 +1045,7 @@
 				to_chat(living_user, span_warning("Unable to abandon this contract."))
 			return TRUE
 		if("creator_complete")
-			if(contract?.can_confirm_completion(living_user) && contract.complete("creator confirmed completion"))
+			if(contract?.can_confirm_completion(living_user) && contract.complete_with_resource_delivery("creator confirmed completion"))
 				to_chat(living_user, span_notice("Contract completed."))
 			else
 				to_chat(living_user, span_warning("Unable to complete this contract."))
@@ -1058,11 +1057,21 @@
 				to_chat(living_user, span_warning("Unable to disclose this contract."))
 			return TRUE
 		if("submit_held")
-			if(contract?.submit_held_item(living_user))
-				to_chat(living_user, span_notice("Submission recorded."))
+			if(!contract?.submit_held_item(living_user))
+				if(contract?.contract_type == CYBERPUNK_CONTRACT_MINING)
+					to_chat(living_user, span_warning("Проверьте предмет в активной руке и пункт сдачи в карточке контракта."))
+				else
+					to_chat(living_user, span_warning("Held item does not satisfy this contract."))
+			else if(contract.status == CYBERPUNK_CONTRACT_COMPLETED)
+				var/claim_note = LAZYLEN(contract.submitted_resources) ? " Заказчик может забрать добычу из карточки контракта." : ""
+				to_chat(living_user, span_notice("Контракт №[contract.id] выполнен.[claim_note]"))
+			else if(contract.contract_type == CYBERPUNK_CONTRACT_MINING && contract.creator_confirm_required && contract.delivered_amount >= contract.required_amount)
+				to_chat(living_user, span_notice("Добыча сдана. Контракт ждёт подтверждения заказчика."))
 			else
-				to_chat(living_user, span_warning("Held item does not satisfy this contract."))
+				to_chat(living_user, span_notice("Submission recorded."))
 			return TRUE
+		if("collect_submitted_resources")
+			return contract?.collect_submitted_resources(living_user)
 		if("mark_held")
 			if(contract?.mark_held_item(living_user))
 				to_chat(living_user, span_notice("Held item marked as contract cargo."))
@@ -1070,7 +1079,9 @@
 				to_chat(living_user, span_warning("Unable to mark held item for this contract."))
 			return TRUE
 		if("check_target")
-			if(contract?.check_nearby_target(living_user))
+			if(contract?.contract_type == CYBERPUNK_CONTRACT_MINING && contract.can_act_as_contractor(living_user))
+				to_chat(living_user, span_notice("Возьмите предмет в активную руку и нажмите «Сдать из рук»."))
+			else if(contract?.check_nearby_target(living_user))
 				to_chat(living_user, span_notice("Contract target check recorded."))
 			else
 				to_chat(living_user, span_warning("No nearby target satisfies this contract."))

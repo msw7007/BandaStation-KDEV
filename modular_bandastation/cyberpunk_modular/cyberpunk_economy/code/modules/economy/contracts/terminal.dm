@@ -95,9 +95,11 @@
 	return SSeconomy.cyberpunk_contract_phone_ui_act(action, params, ui.user)
 
 
-/datum/cyberpunk_contract_condition/delivery/proc/terminal_matches(obj/machinery/vending/terminal)
+/datum/cyberpunk_contract_condition/dropoff/proc/terminal_matches(obj/machinery/vending/terminal)
 	if(destination_kind != "terminal" || !terminal)
 		return FALSE
+	if(destination_ref)
+		return terminal == destination_ref.resolve()
 	return terminal.matches_cyberpunk_contract_terminal(destination_text)
 
 
@@ -125,6 +127,8 @@
 	if(!user || !terminal || !item)
 		to_chat(user, span_warning("You need to hold the cargo you want to submit."))
 		return TRUE
+	if(!user.Adjacent(terminal) || !terminal.is_operational || item.loc != user)
+		return TRUE
 	for(var/contract_id in cyberpunk_contracts)
 		var/datum/cyberpunk_contract/contract = cyberpunk_contracts[contract_id]
 		if(!contract?.can_act_as_contractor(user) || contract.status != CYBERPUNK_CONTRACT_ACCEPTED)
@@ -132,7 +136,7 @@
 		if(corporate_receiver && contract.source_corporation != corporate_receiver)
 			continue
 		if(contract.contract_type == CYBERPUNK_CONTRACT_MINING)
-			if(contract.try_record_item_condition(CYBERPUNK_CONTRACT_MINING, user, item))
+			if(contract.try_record_item_condition(CYBERPUNK_CONTRACT_MINING, user, item, terminal))
 				to_chat(user, span_notice("You submit [item] for contract #[contract.id]."))
 				return TRUE
 			continue
@@ -192,6 +196,9 @@
 		if(!contract?.can_view(user) || contract.status != CYBERPUNK_CONTRACT_ACCEPTED)
 			continue
 		if(contract.contract_type == CYBERPUNK_CONTRACT_MINING)
+			var/datum/cyberpunk_contract_condition/mining/mining = locate() in contract.completion_conditions
+			if(!mining?.at_turn_in_point(contract, terminal, user))
+				continue
 			lines += "#[contract.id] [contract.title]: resource turn-in [contract.delivered_amount]/[contract.required_amount]"
 			continue
 		if(contract.contract_type != CYBERPUNK_CONTRACT_DELIVERY)
@@ -204,22 +211,6 @@
 		return TRUE
 	to_chat(user, span_notice("Compatible contracts at [terminal.get_cyberpunk_contract_terminal_label()]:<br>[jointext(lines, "<br>")]"))
 	return TRUE
-
-
-/datum/controller/subsystem/economy/proc/get_cyberpunk_contract_terminal_options()
-	var/list/terminals = list()
-	for(var/obj/machinery/vending/vendor as anything in SSmachines.get_machines_by_type_and_subtypes(/obj/machinery/vending))
-		if(!vendor.has_contract_terminal_module())
-			continue
-		terminals += list(list(
-			"label" = vendor.get_cyberpunk_contract_terminal_label(),
-			"name" = vendor.name,
-			"area" = get_area_name(vendor),
-			"x" = vendor.x,
-			"y" = vendor.y,
-			"z" = vendor.z,
-		))
-	return terminals
 
 
 /datum/controller/subsystem/economy/proc/cyberpunk_contract_terminal_ui_data(mob/user, obj/machinery/vending/terminal)
@@ -246,6 +237,9 @@
 		if(!contract?.can_view(living_user) || contract.status != CYBERPUNK_CONTRACT_ACCEPTED)
 			continue
 		if(contract.contract_type == CYBERPUNK_CONTRACT_MINING)
+			var/datum/cyberpunk_contract_condition/mining/mining = locate() in contract.completion_conditions
+			if(!mining?.at_turn_in_point(contract, terminal, living_user))
+				continue
 			data["contracts"] += list(list(
 				"id" = contract.id,
 				"title" = contract.title,

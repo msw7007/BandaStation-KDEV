@@ -118,7 +118,7 @@
 
 /**
  * search_step() is the workhorse of pathfinding. It'll do the searching logic, and will slowly build up a path
- * returns TRUE if everything is stable, FALSE if the pathfinding logic has failed, and we need to abort
+ * Returns TRUE for a normal step, FALSE to abort, or PATHFIND_STEP_PAUSED to resume next tick.
  */
 /datum/pathfind/proc/search_step()
 	return TRUE
@@ -128,6 +128,11 @@
  */
 /datum/pathfind/proc/early_exit()
 	hand_back(null)
+	qdel(src)
+
+/// Removes a request whose caller no longer needs a result.
+/datum/pathfind/proc/cancel()
+	on_finish = null
 	qdel(src)
 
 /**

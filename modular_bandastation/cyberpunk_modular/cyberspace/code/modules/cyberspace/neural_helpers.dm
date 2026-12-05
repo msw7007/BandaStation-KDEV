@@ -342,7 +342,7 @@
 	var/corporation = contact_role.get_cyberpunk_corporation_id()
 	if(corporation && corporation == own_role?.get_cyberpunk_corporation_id())
 		return "Корпорация"
-	if(istype(contact_role, /datum/job/cyberpunk/government) || istype(contact_role, /datum/job/cyberpunk/councilor) || istype(contact_role, /datum/job/cyberpunk/police_officer))
+	if(istype(contact_role, /datum/job/cyberpunk/councilor) || istype(contact_role, /datum/job/cyberpunk/police_officer))
 		return "Городские службы"
 	if(istype(contact_role, /datum/job/cyberpunk/city_worker))
 		return "Жители"

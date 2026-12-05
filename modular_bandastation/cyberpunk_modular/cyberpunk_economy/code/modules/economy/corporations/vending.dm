@@ -240,9 +240,30 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 		return null
 	return SScyberpunk_corporations.get_cyberpunk_corporation(cyberpunk_corporate_vendor_id)
 
+/obj/machinery/vending/proc/get_cyberpunk_vendor_service_corporation()
+	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_supply_corporation()
+	if(corporation || !cyberpunk_reorganized_corporations() || !cyberpunk_business_id || !has_business_vending_module())
+		return corporation
+	for(var/datum/cyberpunk_machine_module/corporate_vending_bus/chip as anything in cyberpunk_machine_modules)
+		if(istype(chip))
+			return SScyberpunk_corporations.get_cyberpunk_corporation(SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(chip.corp_manufacturer))
+	return null
+
+/obj/machinery/vending/proc/clear_cyberpunk_corporate_vendor()
+	if(!cyberpunk_corporate_vendor_id)
+		return
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(cyberpunk_corporate_vendor_id)
+	if(corporation)
+		corporation.vendor_registry -= REF(src)
+		corporation.service_sources -= REF(src)
+	cyberpunk_corporate_vendor_id = null
+	corp_manufacturer = "independent"
+	update_static_data_for_all_viewers()
+
 /obj/machinery/vending/proc/has_cyberpunk_supply_certification()
 	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_supply_corporation()
-	return corporation?.has_edict("[corporation.id]_supply_cert")
+	var/edict = corporation?.id == CYBERPUNK_CORP_MEDICAL ? "benn_supply_cert" : "[corporation?.id]_supply_cert"
+	return corporation?.has_edict(edict)
 
 /obj/machinery/vending/proc/get_cyberpunk_corporate_stock_multiplier()
 	return has_cyberpunk_supply_certification() ? 1.15 : 1
@@ -257,7 +278,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 
 /obj/machinery/vending/proc/apply_cyberpunk_corporate_supply_quality(obj/item/product)
 	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_supply_corporation()
-	if(!product || corporation?.id != CYBERPUNK_CORP_BENN)
+	if(!product || !(corporation?.id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)))
 		return
 	// Returned goods retain their condition; only newly supplied goods use this profile.
 	product.cyberpunk_quality = has_cyberpunk_supply_certification() ? 95 : 75
@@ -405,21 +426,18 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	to_chat(customer, span_notice("Заказ принят. Старлайт доставит [product.name], когда он поступит в автомат."))
 	return TRUE
 
-/obj/machinery/vending/proc/get_cyberpunk_diagnostic_service(datum/cyberpunk_corporation/corporation)
-	switch(corporation?.id)
-		if(CYBERPUNK_CORP_BENN)
-			if(corporation.has_edict("benn_med_report"))
-				return "medical"
-		if(CYBERPUNK_CORP_RYAZNOV)
-			if(corporation.has_edict("ryaznov_industrial_analysis"))
-				return "technical"
+/obj/machinery/vending/proc/get_cyberpunk_diagnostic_service(datum/cyberpunk_corporation/corporation, requested_service)
+	if((!requested_service || requested_service == "medical") && (corporation?.id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)) && corporation.has_edict("benn_med_report"))
+		return "medical"
+	if((!requested_service || requested_service == "technical") && (corporation?.id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV)) && corporation.has_edict("ryaznov_industrial_analysis"))
+		return "technical"
 	return null
 
-/obj/machinery/vending/proc/get_cyberpunk_vendor_diagnostic_offer(mob/living/user)
+/obj/machinery/vending/proc/get_cyberpunk_vendor_diagnostic_offer(mob/living/user, requested_service)
 	if(!istype(user) || !is_operational)
 		return null
 	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_supply_corporation()
-	var/service = get_cyberpunk_diagnostic_service(corporation)
+	var/service = get_cyberpunk_diagnostic_service(corporation, requested_service)
 	if(!service)
 		return null
 	var/subscribed = corporation.is_subscribed(user)
@@ -437,6 +455,11 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 		return FALSE
 
 	var/service = offer["type"]
+	if(service == "medical" && get_cyberpunk_vendor_diagnostic_offer(user, "technical"))
+		var/selection = tgui_input_list(user, "Что проверить?", "Диагностика", list("Здоровье", "Оборудование"))
+		if(!selection || QDELETED(src) || QDELETED(user) || !user.can_perform_action(src, FORBID_TELEKINESIS_REACH))
+			return FALSE
+		service = selection == "Здоровье" ? "medical" : "technical"
 	var/datum/choice
 	if(service == "technical")
 		var/list/targets = user.get_equipped_items(INCLUDE_HELD)
@@ -450,7 +473,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 		for(var/datum/cyberpunk_business/business as anything in SScyberpunk_property.get_cyberpunk_businesses_for_user(user))
 			if(business.has_access(user, CYBERPUNK_BUSINESS_ACCESS_STOCK))
 				targets |= business
-		choice = tgui_input_list(user, "Что проверить?", "Диагностика Рязнова", targets)
+		choice = tgui_input_list(user, "Что проверить?", "Диагностика оборудования", targets)
 		if(QDELETED(src) || QDELETED(choice) || QDELETED(user) || !user.can_perform_action(src, FORBID_TELEKINESIS_REACH))
 			return FALSE
 
@@ -458,7 +481,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	if(!do_after(user, duration, target = src, stamina_cost_per_second = 0) || QDELETED(src) || !user.can_perform_action(src, FORBID_TELEKINESIS_REACH))
 		return FALSE
 
-	offer = get_cyberpunk_vendor_diagnostic_offer(user)
+	offer = get_cyberpunk_vendor_diagnostic_offer(user, service)
 	if(offer?["type"] != service || (print_report && !offer["canPrint"]))
 		return FALSE
 	var/advanced = offer["canPrint"]
@@ -486,7 +509,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	if(service == "medical" && iscarbon(user))
 		cyberpunk_record_benn_biodata(src, "benn_self_analysis", "Benn vending diagnosis", branded_service = TRUE)
 		cyberpunk_record_benn_biodata(src, "benn_gene_registry", "Benn vending diagnosis: genetic registry", 1, 1, branded_service = TRUE)
-		cyberpunk_collect_benn_dna_sample(user, "Benn diagnosis: DNA storage")
+		cyberpunk_collect_benn_dna_sample(user, "Vending diagnosis: DNA storage", corporation_id = corporation.id)
 	to_chat(user, custom_boxed_message("blue_box", report), trailing_newline = FALSE, type = MESSAGE_TYPE_INFO)
 	if(print_report)
 		var/obj/item/paper/printout = new(drop_location())
@@ -550,12 +573,14 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	return FALSE
 
 /obj/machinery/proc/get_cyberpunk_corporate_charging_multiplier()
-	var/area/territory = get_area(src)
-	var/owner_id = cyberpunk_corporate_area_id(src) || territory?.cyberpunk_world_owner
-	if(SScyberpunk_corporations.cyberpunk_normalize_corporation_id(owner_id) != CYBERPUNK_CORP_RYAZNOV)
-		return 1
-	var/multiplier = SScyberpunk_corporations.cyberpunk_corporation_has_edict(CYBERPUNK_CORP_RYAZNOV, "ryaznov_energy_supply") ? 1.25 : 1
-	return multiplier * cyberpunk_property_edict_multiplier(src, CYBERPUNK_CORP_RYAZNOV, "ryaznov_power_tuning")
+	var/multiplier = cyberpunk_property_edict_multiplier(src, CYBERPUNK_CORP_RYAZNOV, "ryaznov_energy_supply", 1.25)
+	multiplier *= cyberpunk_property_edict_multiplier(src, CYBERPUNK_CORP_RYAZNOV, "ryaznov_power_tuning")
+	var/area/location = get_area(src)
+	var/owner = cyberpunk_corporate_area_id(src) || location?.cyberpunk_world_owner
+	if(owner == CYBERPUNK_CORP_RYAZNOV)
+		var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation(owner)
+		multiplier *= 1 + (company?.get_minor_edict_bonus("charging") || 0)
+	return multiplier
 
 /obj/machinery
 	var/list/cyberpunk_energy_sales
@@ -616,7 +641,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 
 /datum/cyberpunk_corporation/proc/service_tracking_edict()
 	switch(id)
-		if(CYBERPUNK_CORP_BENN)
+		if(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)
 			return "benn_med_tracking"
 		if(CYBERPUNK_CORP_RYAZNOV)
 			return "ryaznov_tech_tracking"
@@ -629,7 +654,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 			return "benn_chem_guardians"
 		if(CYBERPUNK_CORP_RYAZNOV)
 			return "ryaznov_shield_guardians"
-		if(CYBERPUNK_CORP_STARLIGHT)
+		if(CYBERPUNK_CORP_STARLIGHT, CYBERPUNK_CORP_BLACKROCK)
 			return "starlight_phase_guardians"
 
 /obj/machinery/vending/proc/get_cyberpunk_service_chip_offer()
@@ -648,7 +673,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	var/service
 	var/label
 	switch(corporation?.id)
-		if(CYBERPUNK_CORP_BENN)
+		if(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)
 			edict = "benn_med_help"
 			service = "medical"
 			label = "Автодок"
@@ -696,7 +721,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 		cyberpunk_record_benn_biodata(src, "benn_self_analysis", "Benn autodoc treatment", branded_service = TRUE)
 		cyberpunk_record_benn_biodata(src, "benn_gene_registry", "Benn autodoc: genetic registry", 1, 1, branded_service = TRUE)
 		if(ishuman(user))
-			cyberpunk_collect_benn_dna_sample(user, "Benn autodoc: DNA storage")
+			cyberpunk_collect_benn_dna_sample(user, "Vending autodoc: DNA storage", corporation_id = corporation.id)
 	else
 		var/obj/repair_target = target
 		var/repair_amount = corporation.is_subscribed(user) ? 80 : 45
@@ -987,6 +1012,11 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	var/corporation_id = SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(manufacturer)
 	if(!corporation_id)
 		return FALSE
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+	if(corporation?.is_small_corporation() && cyberpunk_corporate_area_id(src) != corporation_id)
+		return FALSE
+	if(cyberpunk_corporate_vendor_id && cyberpunk_corporate_vendor_id != corporation_id)
+		clear_cyberpunk_corporate_vendor()
 	cyberpunk_corporate_vendor_id = corporation_id
 	corp_manufacturer = manufacturer
 	SScyberpunk_corporations.register_cyberpunk_corporate_vendor(src, corporation_id, user)
@@ -1094,12 +1124,18 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	preloaded_corporation_id = CYBERPUNK_CORP_BENN
 	preloaded_corporate_manufacturer = "Benn"
 	preloaded_module_type = /datum/cyberpunk_machine_module/corporate_vending_bus/benn
+	icon_state = "med"
+	payment_department = NO_FREEBIES
+	products = list(/obj/item/reagent_containers/hypospray/medipen/salbutamol/benn = 4, /obj/item/stock_parts/power_store/cell = 4, /obj/item/stack/cable_coil = 4)
 
 /obj/machinery/vending/cyberpunk_corporate/ryaznov
 	name = "Ryaznov corporate vending machine"
 	preloaded_corporation_id = CYBERPUNK_CORP_RYAZNOV
 	preloaded_corporate_manufacturer = "Ryaznov"
 	preloaded_module_type = /datum/cyberpunk_machine_module/corporate_vending_bus/ryaznov
+	icon_state = "engi"
+	payment_department = NO_FREEBIES
+	products = list(/obj/item/stock_parts/power_store/cell = 4, /obj/item/stack/cable_coil = 4)
 
 /obj/machinery/vending/cyberpunk_corporate/starlight
 	name = "Starlight corporate vending machine"
@@ -1307,3 +1343,47 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 			"products" = products,
 		))
 	return vendors
+
+/obj/machinery/vending/cyberpunk_corporate/field_medical
+	name = "Автомат · Полевая медицина"
+	corp_manufacturer = CYBERPUNK_CORP_MEDICAL
+	cyberpunk_corporate_vendor_id = CYBERPUNK_CORP_MEDICAL
+	preloaded_corporation_id = CYBERPUNK_CORP_MEDICAL
+	preloaded_corporate_manufacturer = "field_medical"
+	preloaded_module_type = /datum/cyberpunk_machine_module/corporate_vending_bus/field_medical
+	icon_state = "med"
+	payment_department = NO_FREEBIES
+	products = list(/obj/item/reagent_containers/hypospray/medipen/salbutamol/benn = 4)
+
+/obj/machinery/vending/cyberpunk_corporate/ho_shi
+	name = "Автомат · Ho Shi"
+	corp_manufacturer = CYBERPUNK_CORP_HO_SHI
+	cyberpunk_corporate_vendor_id = CYBERPUNK_CORP_HO_SHI
+	preloaded_corporation_id = CYBERPUNK_CORP_HO_SHI
+	preloaded_corporate_manufacturer = "ho_shi"
+	preloaded_module_type = /datum/cyberpunk_machine_module/corporate_vending_bus/ho_shi
+	icon_state = "engi"
+	payment_department = NO_FREEBIES
+	products = list(/obj/item/stock_parts/power_store/cell = 4)
+
+/obj/machinery/vending/cyberpunk_corporate/blackrock
+	name = "Автомат · Blackrock"
+	corp_manufacturer = CYBERPUNK_CORP_BLACKROCK
+	cyberpunk_corporate_vendor_id = CYBERPUNK_CORP_BLACKROCK
+	preloaded_corporation_id = CYBERPUNK_CORP_BLACKROCK
+	preloaded_corporate_manufacturer = "blackrock_investigate"
+	preloaded_module_type = /datum/cyberpunk_machine_module/corporate_vending_bus/blackrock
+	icon_state = "tool"
+	payment_department = NO_FREEBIES
+	products = list(/obj/item/multitool = 4)
+
+/obj/machinery/vending/cyberpunk_corporate/trans_travel
+	name = "Автомат · Trans Travel"
+	corp_manufacturer = CYBERPUNK_CORP_STARLIGHT
+	cyberpunk_corporate_vendor_id = CYBERPUNK_CORP_STARLIGHT
+	preloaded_corporation_id = CYBERPUNK_CORP_STARLIGHT
+	preloaded_corporate_manufacturer = "starlight"
+	preloaded_module_type = /datum/cyberpunk_machine_module/corporate_vending_bus/trans_travel
+	icon_state = "tool"
+	payment_department = NO_FREEBIES
+	products = list(/obj/item/flashlight/starlight_beacon = 4)

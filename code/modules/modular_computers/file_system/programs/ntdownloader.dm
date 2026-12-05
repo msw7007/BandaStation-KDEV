@@ -20,6 +20,8 @@
 	var/download_completion
 	///The error message being displayed to the user, if necessary. Null if there isn't one.
 	var/downloaderror
+	/// The desktop starts a temporary background task for an inline download.
+	var/desktop_download = FALSE
 
 	///The list of categories to display in the UI, in order of which they appear.
 	var/static/list/show_categories = list(
@@ -34,26 +36,26 @@
 
 /datum/computer_file/program/ntnetdownload/kill_program(mob/user)
 	abort_file_download()
+	desktop_download = FALSE
 	ui_header = null
 	. = ..()
 
+/datum/computer_file/program/ntnetdownload/proc/can_begin_file_download(filename, mob/user)
+	if(downloaded_file || !istext(filename) || !computer?.get_ntnet_status())
+		return FALSE
+	var/datum/computer_file/program/program = SSmodular_computers.find_ntnet_file_by_name(filename)
+	if(!istype(program) || !check_compatibility(program))
+		return FALSE
+	if(!(program.program_flags & PROGRAM_ON_NTNET_STORE) && !(computer.obj_flags & EMAGGED))
+		return FALSE
+	return program.can_run(user, downloading = TRUE, access = computer.GetAccess()) && computer.can_store_file(program)
+
 /datum/computer_file/program/ntnetdownload/proc/begin_file_download(filename, mob/user)
-	if(downloaded_file)
+	if(!can_begin_file_download(filename, user))
 		return FALSE
-
 	var/datum/computer_file/program/PRG = SSmodular_computers.find_ntnet_file_by_name(filename)
-
-	if(!PRG || !istype(PRG))
-		return FALSE
-
-	// Attempting to download antag only program, but without having emagged/syndicate computer. No.
-	if((PRG.program_flags & PROGRAM_ON_SYNDINET_STORE) && !(computer.obj_flags & EMAGGED))
-		return FALSE
-
-	if(!computer || !computer.can_store_file(PRG))
-		return FALSE
-
 	ui_header = "downloader_running.gif"
+	downloaderror = null
 
 	if(PRG in SSmodular_computers.available_station_software)
 		generate_network_log("Began downloading file [PRG.filename].[PRG.filetype] from NTNet Software Repository.")
@@ -71,12 +73,13 @@
 	// If the filesize is 0 (or somehow lower), we instantly download to avoid invalid number issues with stepwise download.
 	if(downloaded_file.size <= 0)
 		complete_file_download()
+	return TRUE
 
 /datum/computer_file/program/ntnetdownload/proc/abort_file_download()
 	if(!downloaded_file)
 		return
 	generate_network_log("Aborted download of file [hacked_download ? "**ENCRYPTED**" : "[downloaded_file.filename].[downloaded_file.filetype]"].")
-	downloaded_file = null
+	QDEL_NULL(downloaded_file)
 	download_completion = FALSE
 	ui_header = null
 	download_user = null
@@ -88,10 +91,14 @@
 	if(!computer || !computer.store_file(downloaded_file, download_user?.resolve()))
 		// The download failed
 		downloaderror = "I/O ERROR - Unable to save file. Check whether you have enough free space on your hard drive and whether your hard drive is properly connected. If the issue persists contact your system administrator for assistance."
+		qdel(downloaded_file)
 	downloaded_file = null
 	download_completion = FALSE
 	ui_header = "downloader_finished.gif"
 	download_user = null
+	if(desktop_download && (src in computer.idle_threads))
+		kill_program()
+	desktop_download = FALSE
 
 /datum/computer_file/program/ntnetdownload/process_tick(seconds_per_tick)
 	if(!downloaded_file)
@@ -149,10 +156,14 @@
 	data["disk_size"] = computer.max_capacity
 	data["disk_used"] = computer.used_capacity
 	data["emagged"] = (computer.obj_flags & EMAGGED)
+	data["online"] = !!computer.get_ntnet_status()
 
 	var/list/repo = SSmodular_computers.available_antag_software | SSmodular_computers.available_station_software
+	var/workstation = computer.is_workstation()
 
 	for(var/datum/computer_file/program/programs as anything in repo)
+		if(workstation && istype(programs, /datum/computer_file/program/themeify))
+			continue
 		data["programs"] += list(list(
 			"icon" = programs.program_icon,
 			"filename" = programs.filename,

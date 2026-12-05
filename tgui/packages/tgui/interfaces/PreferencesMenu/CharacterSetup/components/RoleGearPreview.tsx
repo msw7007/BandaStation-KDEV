@@ -155,7 +155,7 @@ export function RoleGearPreview(props: RoleGearPreviewProps) {
         <div className="RoleGearPreview__summaryStrip">
           <span>
             <b>Направление</b>
-            <em>{roleDirection(cyberRole)}</em>
+            <em>{job?.role_menu_group || roleDirection(cyberRole)}</em>
           </span>
           <span>
             <b>Максимум слотов</b>

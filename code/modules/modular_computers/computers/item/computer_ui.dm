@@ -1,3 +1,5 @@
+/obj/item/modular_computer/var/list/desktop_store_viewers
+
 /**
  * update_tablet_open_uis
  *
@@ -143,11 +145,71 @@
 			"alert" = program.alert_pending,
 		))
 
+	if(data["PC_is_workstation"])
+		data["desktop_drive"] = list("used" = used_capacity, "capacity" = max_capacity, "files" = desktop_file_entries(stored_files))
+		data["desktop_disk"] = inserted_disk ? list(
+			"id" = REF(inserted_disk),
+			"name" = inserted_disk.name,
+			"used" = inserted_disk.used_capacity,
+			"capacity" = inserted_disk.max_capacity,
+			"files" = desktop_file_entries(inserted_disk.stored_files, from_disk = TRUE),
+		) : null
+		if(user in desktop_store_viewers)
+			var/datum/computer_file/program/ntnetdownload/store = find_file_by_name("ntsoftwarehub")
+			if(istype(store))
+				data["desktop_store"] = store.ui_data(user)
+			data["desktop_corporate_store"] = desktop_corporate_store(user)
+
 	data["alert_style"] = get_security_level_relevancy()
 	data["alert_color"] = SSsecurity_level?.current_security_level?.announcement_color
 	data["alert_name"] = SSsecurity_level?.current_security_level?.name_shortform
 
 	return data
+
+/obj/item/modular_computer/proc/desktop_file_entries(list/datum/computer_file/files, from_disk = FALSE)
+	var/list/entries = list()
+	for(var/datum/computer_file/file as anything in files)
+		var/datum/computer_file/program/program = file
+		var/is_program = istype(program)
+		entries += list(list(
+			"id" = file.uid,
+			"name" = file.filename,
+			"label" = is_program ? program.filedesc : file.filename,
+			"type" = file.filetype,
+			"size" = file.size,
+			"locked" = file.undeletable,
+			"copyable" = from_disk ? can_store_file(file) : inserted_disk && !find_file_by_name(file.filename, inserted_disk) && file.size + inserted_disk.used_capacity <= inserted_disk.max_capacity,
+		))
+	return entries
+
+/obj/item/modular_computer/proc/desktop_file_action(action, list/params, mob/user)
+	var/obj/item/disk/computer/disk = inserted_disk
+	var/from_disk = action == "PC_disk_copy_in" || action == "PC_disk_delete"
+	if(action != "PC_drive_delete" && (!disk || params["disk"] != REF(disk)))
+		return FALSE
+	var/datum/computer_file/file = find_file_by_uid(params["id"], from_disk ? disk : null)
+	if(!file)
+		return FALSE
+	switch(action)
+		if("PC_drive_delete")
+			return !file.undeletable && remove_file(file)
+		if("PC_disk_delete")
+			return !file.undeletable && disk.remove_file(file)
+		if("PC_disk_copy_out")
+			if(find_file_by_name(file.filename, disk) || file.size + disk.used_capacity > disk.max_capacity)
+				return FALSE
+			var/datum/computer_file/copy = file.clone()
+			if(disk.add_file(copy))
+				return TRUE
+			qdel(copy)
+		if("PC_disk_copy_in")
+			if(!can_store_file(file))
+				return FALSE
+			var/datum/computer_file/copy = file.clone()
+			if(store_file(copy, user))
+				return TRUE
+			qdel(copy)
+	return FALSE
 
 // Handles user's GUI input
 /obj/item/modular_computer/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
@@ -162,6 +224,36 @@
 			return TRUE
 
 	switch(action)
+		if("PC_store_mode", "PC_store_download", "PC_store_reset", "PC_store_corporate", "PC_drive_delete", "PC_disk_delete", "PC_disk_copy_out", "PC_disk_copy_in")
+			if(active_program || !is_workstation())
+				return FALSE
+			var/mob/user = ui.user
+			switch(action)
+				if("PC_store_mode")
+					if(params["visible"])
+						LAZYINITLIST(desktop_store_viewers)
+						desktop_store_viewers |= user
+					else
+						LAZYREMOVE(desktop_store_viewers, user)
+					return TRUE
+				if("PC_store_corporate")
+					return desktop_install_corporate_app(user, params["company"], params["app"])
+				if("PC_store_download", "PC_store_reset")
+					var/datum/computer_file/program/ntnetdownload/store = find_file_by_name("ntsoftwarehub")
+					if(!istype(store))
+						return FALSE
+					if(action == "PC_store_reset")
+						store.downloaderror = null
+						return TRUE
+					if(!store.can_begin_file_download(params["name"], user))
+						return FALSE
+					if(!(store in idle_threads))
+						if(!open_program(user, store, open_ui = FALSE) || !store.background_program())
+							return FALSE
+						store.desktop_download = TRUE
+					return store.begin_file_download(params["name"], user)
+			return desktop_file_action(action, params, user)
+
 		if("PC_exit")
 			//you can't close apps in emergency mode.
 			if(isnull(internal_cell) || internal_cell.charge)
@@ -269,5 +361,6 @@
 
 /obj/item/modular_computer/ui_close(mob/user)
 	. = ..()
+	LAZYREMOVE(desktop_store_viewers, user)
 	if(active_program)
 		active_program.ui_close(user)

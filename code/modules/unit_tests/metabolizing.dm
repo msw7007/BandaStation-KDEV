@@ -56,7 +56,7 @@
 	TEST_ASSERT(COOLDOWN_FINISHED(patient, cyberpunk_pain_collapse_cd), "The collapse check must use the pain after the first limb update.")
 
 	first_limb.set_bodypart_pain(0)
-	first_limb.set_brute_dam(4)
+	first_limb.set_initial_damage(4, 0)
 	patient.handle_bodyparts(2)
 	TEST_ASSERT(!COOLDOWN_FINISHED(patient, cyberpunk_pain_collapse_cd), "New limb pain must push the rolling total above the collapse threshold.")
 	TEST_ASSERT_NULL(patient.bodypart_life_pain, "The rolling sum must expire at the end of the bodypart pass.")

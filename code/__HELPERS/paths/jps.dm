@@ -4,12 +4,13 @@
  * cost the same as cardinal moves currently, so paths may look a bit strange, but should still be optimal.
  */
 
-/// A helper macro for JPS, for telling when a node has forced neighbors that need expanding
-/// Only usable in the context of the jps datum because of the datum vars it relies on
-/// Checks if we are deviating from our "running" directions
-#define STEP_NOT_HERE_BUT_THERE(cur_turf, dirA, dirB) ((!CAN_STEP(cur_turf, get_step(cur_turf, dirA), simulated_only, pass_info, avoid) && CAN_STEP(cur_turf, get_step(cur_turf, dirB), simulated_only, pass_info, avoid)))
+#define JPS_CAN_STEP_IN_DIR(origin, direction) ((edge_start = (origin)) && (edge_end = get_step(edge_start, (direction))) && CAN_STEP(edge_start, edge_end, simulated_only, pass_info, avoid))
+/// Checks for forced neighbors while evaluating each turf expression only once.
+#define STEP_NOT_HERE_BUT_THERE(cur_turf, dirA, dirB) (!JPS_CAN_STEP_IN_DIR(cur_turf, dirA) && JPS_CAN_STEP_IN_DIR(cur_turf, dirB))
 /// Checks if a border object stops our parent from reaching a turf we CAN reach
-#define TURF_CANT_WE_CAN(parent_turf, dir_parent, cur_turf, dur_cur) ((!CAN_STEP(parent_turf, get_step(parent_turf, dir_parent), simulated_only, pass_info, avoid) && CAN_STEP(cur_turf, get_step(cur_turf, dur_cur), simulated_only, pass_info, avoid)))
+#define TURF_CANT_WE_CAN(parent_turf, dir_parent, cur_turf, dir_cur) (!JPS_CAN_STEP_IN_DIR(parent_turf, dir_parent) && JPS_CAN_STEP_IN_DIR(cur_turf, dir_cur))
+/// Check the clock once per 16 tiles across all rays in this slice.
+#define JPS_SCAN_TICK_CHECK (!(++scanned_tiles % 16) && scan_should_pause())
 
 
 /// The JPS Node datum represents a turf that we find interesting enough to add to the open list and possibly search for new tiles from
@@ -69,6 +70,17 @@
 	///An assoc list that serves as the closed list. Key is the turf, points to true if we've seen it before
 	var/list/found_turfs
 
+	/// Position in the expansion of a node when the subsystem pauses mid-scan.
+	var/datum/jps_node/scan_node
+	var/scan_direction_index = 1
+	var/turf/scan_turf
+	var/scan_steps = 0
+	/// A diagonal scan can suspend inside either of its two cardinal subscans.
+	var/side_heading = NONE
+	var/turf/side_turf
+	var/side_steps = 0
+	var/scanned_tiles = 0
+
 	/// How far away we have to get to the end target before we can call it quits
 	var/mintargetdist = 0
 	/// If we should delete the first step in the path or not. Used often because it is just the starting tile
@@ -98,6 +110,9 @@
 	open = null
 	found_turfs = null
 	path = null
+	scan_node = null
+	scan_turf = null
+	side_turf = null
 
 /datum/pathfind/jps/start()
 	start = start || get_turf(requester)
@@ -126,22 +141,40 @@
 		return FALSE
 
 	pass_info.openspace_pass_cache = list()
-	while(!open.is_empty() && !path)
-		var/datum/jps_node/current_processed_node = open.pop() //get the lower f_value turf in the open list
-		if(max_distance && (current_processed_node.number_tiles > max_distance))//if too many steps, don't process that path
-			continue
-
-		var/turf/current_turf = current_processed_node.tile
-		for(var/scan_direction in list(EAST, WEST, NORTH, SOUTH))
-			lateral_scan_spec(current_turf, scan_direction, current_processed_node)
-
-		for(var/scan_direction in list(NORTHEAST, SOUTHEAST, NORTHWEST, SOUTHWEST))
-			diag_scan_spec(current_turf, scan_direction, current_processed_node)
-
-		if(TICK_CHECK)
-			break
-	// Recheck after yielding, since gravity, obstacles and the requester may change.
+	scanned_tiles = 0
+	. = expand_nodes()
+	// Gravity, obstacles and the requester may change across ticks.
 	pass_info.openspace_pass_cache = null
+
+/datum/pathfind/jps/proc/scan_should_pause()
+	return TICK_CHECK
+
+/datum/pathfind/jps/proc/expand_nodes()
+	var/static/list/scan_directions = list(EAST, WEST, NORTH, SOUTH, NORTHEAST, SOUTHEAST, NORTHWEST, SOUTHWEST)
+	var/distance_limit = max_distance || INFINITY
+	while(!path && (scan_node || !open.is_empty()))
+		if(!scan_node)
+			if(scan_should_pause())
+				return PATHFIND_STEP_PAUSED
+			scan_node = open.pop()
+
+		var/remaining_distance = distance_limit - scan_node.number_tiles
+		while(!path && scan_direction_index <= length(scan_directions))
+			var/heading = scan_directions[scan_direction_index]
+			var/result
+			if(ISDIAGONALDIR(heading))
+				result = diag_scan_spec(scan_node.tile, heading, scan_node, remaining_distance)
+			else
+				result = lateral_scan_spec(scan_node.tile, heading, scan_node, remaining_distance)
+			if(result == PATHFIND_STEP_PAUSED)
+				return result
+			scan_turf = null
+			scan_steps = 0
+			side_heading = NONE
+			scan_direction_index++
+
+		scan_node = null
+		scan_direction_index = 1
 	return TRUE
 
 /datum/pathfind/jps/finished()
@@ -182,19 +215,26 @@
  * Arguments:
  * * original_turf: What turf did we start this scan at?
  * * heading: What direction are we going in? Obviously, should be cardinal
- * * parent_node: Only given for normal lateral scans, if we don't have one, we're a diagonal subscan.
+ * * parent_node: Only given for normal lateral scans. Diagonal subscans use the side cursor.
+ * * remaining_distance: Maximum number of steps in this direction from original_turf.
 */
-/datum/pathfind/jps/proc/lateral_scan_spec(turf/original_turf, heading, datum/jps_node/parent_node)
-	var/steps_taken = 0
-
-	var/turf/current_turf = original_turf
-	var/turf/lag_turf = original_turf
+/datum/pathfind/jps/proc/lateral_scan_spec(turf/original_turf, heading, datum/jps_node/parent_node, remaining_distance)
+	var/steps_taken = parent_node ? scan_steps : side_steps
+	var/turf/current_turf = (parent_node ? scan_turf : side_turf) || original_turf
 	var/datum/can_pass_info/pass_info = src.pass_info
+	var/turf/edge_start
+	var/turf/edge_end
 
-	while(TRUE)
-		if(path)
-			return
-		lag_turf = current_turf
+	while(steps_taken < remaining_distance)
+		if(JPS_SCAN_TICK_CHECK)
+			if(parent_node)
+				scan_turf = current_turf
+				scan_steps = steps_taken
+			else
+				side_turf = current_turf
+				side_steps = steps_taken
+			return PATHFIND_STEP_PAUSED
+		var/turf/lag_turf = current_turf
 		current_turf = get_step(current_turf, heading)
 		steps_taken++
 		if(!CAN_STEP(lag_turf, current_turf, simulated_only, pass_info, avoid))
@@ -210,9 +250,6 @@
 			return
 		else
 			found_turfs[current_turf] = TRUE
-
-		if(parent_node && parent_node.number_tiles + steps_taken > max_distance)
-			return
 
 		var/interesting = FALSE // have we found a forced neighbor that would make us add this turf to the open list?
 
@@ -251,16 +288,42 @@
  * * heading: What direction are we going in? Obviously, should be diagonal
  * * parent_node: We should always have a parent node for diagonals
 */
-/datum/pathfind/jps/proc/diag_scan_spec(turf/original_turf, heading, datum/jps_node/parent_node)
-	var/steps_taken = 0
-	var/turf/current_turf = original_turf
-	var/turf/lag_turf = original_turf
+/datum/pathfind/jps/proc/diag_scan_spec(turf/original_turf, heading, datum/jps_node/parent_node, remaining_distance)
+	var/steps_taken = scan_steps
+	var/turf/current_turf = scan_turf || original_turf
 	var/datum/can_pass_info/pass_info = src.pass_info
+	var/turf/edge_start
+	var/turf/edge_end
+	// Preserve the original order of the two cardinal rays for each diagonal.
+	var/first_side_heading = (heading & NORTH) ? (heading & (EAST|WEST)) : SOUTH
 
-	while(TRUE)
-		if(path)
-			return
-		lag_turf = current_turf
+	while(side_heading || steps_taken < remaining_distance)
+		if(side_heading)
+			var/child = lateral_scan_spec(current_turf, side_heading, null, remaining_distance - steps_taken)
+			if(child == PATHFIND_STEP_PAUSED)
+				scan_turf = current_turf
+				scan_steps = steps_taken
+				return PATHFIND_STEP_PAUSED
+			side_turf = null
+			side_steps = 0
+			var/datum/jps_node/possible_child_node = child
+			if(possible_child_node)
+				var/datum/jps_node/new_node = new(current_turf, parent_node, steps_taken)
+				open.insert(new_node)
+				possible_child_node.update_parent(new_node)
+				open.insert(possible_child_node)
+				if(possible_child_node.tile == end || (mintargetdist && (get_dist(possible_child_node.tile, end) <= mintargetdist)))
+					unwind_path(possible_child_node)
+				return
+
+			side_heading = side_heading == first_side_heading ? (heading & ~first_side_heading) : NONE
+			continue
+
+		if(JPS_SCAN_TICK_CHECK)
+			scan_turf = current_turf
+			scan_steps = steps_taken
+			return PATHFIND_STEP_PAUSED
+		var/turf/lag_turf = current_turf
 		current_turf = get_step(current_turf, heading)
 		steps_taken++
 		if(!CAN_STEP(lag_turf, current_turf, simulated_only, pass_info, avoid))
@@ -276,44 +339,33 @@
 		else
 			found_turfs[current_turf] = TRUE
 
-		if(parent_node.number_tiles + steps_taken > max_distance)
-			return
-
 		var/interesting = FALSE // have we found a forced neighbor that would make us add this turf to the open list?
-		var/datum/jps_node/possible_child_node // otherwise, did one of our lateral subscans turn up something?
 
 		switch(heading)
 			if(NORTHWEST)
 				if(STEP_NOT_HERE_BUT_THERE(current_turf, EAST, NORTHEAST) || STEP_NOT_HERE_BUT_THERE(current_turf, SOUTH, SOUTHWEST) \
 					|| TURF_CANT_WE_CAN(lag_turf, NORTH, current_turf, EAST) || TURF_CANT_WE_CAN(lag_turf, WEST, current_turf, SOUTH))
 					interesting = TRUE
-				else
-					possible_child_node = (lateral_scan_spec(current_turf, WEST) || lateral_scan_spec(current_turf, NORTH))
 			if(NORTHEAST)
 				if(STEP_NOT_HERE_BUT_THERE(current_turf, WEST, NORTHWEST) || STEP_NOT_HERE_BUT_THERE(current_turf, SOUTH, SOUTHEAST) \
 					|| TURF_CANT_WE_CAN(lag_turf, NORTH, current_turf, WEST) || TURF_CANT_WE_CAN(lag_turf, EAST, current_turf, SOUTH))
 					interesting = TRUE
-				else
-					possible_child_node = (lateral_scan_spec(current_turf, EAST) || lateral_scan_spec(current_turf, NORTH))
 			if(SOUTHWEST)
 				if(STEP_NOT_HERE_BUT_THERE(current_turf, EAST, SOUTHEAST) || STEP_NOT_HERE_BUT_THERE(current_turf, NORTH, NORTHWEST) \
 					|| TURF_CANT_WE_CAN(lag_turf, SOUTH, current_turf, EAST) || TURF_CANT_WE_CAN(lag_turf, WEST, current_turf, NORTH))
 					interesting = TRUE
-				else
-					possible_child_node = (lateral_scan_spec(current_turf, SOUTH) || lateral_scan_spec(current_turf, WEST))
 			if(SOUTHEAST)
 				if(STEP_NOT_HERE_BUT_THERE(current_turf, WEST, SOUTHWEST) || STEP_NOT_HERE_BUT_THERE(current_turf, NORTH, NORTHEAST) \
 					|| TURF_CANT_WE_CAN(lag_turf, SOUTH, current_turf, WEST) || TURF_CANT_WE_CAN(lag_turf, EAST, current_turf, NORTH))
 					interesting = TRUE
-				else
-					possible_child_node = (lateral_scan_spec(current_turf, SOUTH) || lateral_scan_spec(current_turf, EAST))
 
-		if(interesting || possible_child_node)
-			var/datum/jps_node/newnode = new(current_turf, parent_node, steps_taken)
-			open.insert(newnode)
-			if(possible_child_node)
-				possible_child_node.update_parent(newnode)
-				open.insert(possible_child_node)
-				if(possible_child_node.tile == end || (mintargetdist && (get_dist(possible_child_node.tile, end) <= mintargetdist)))
-					unwind_path(possible_child_node)
+		if(interesting)
+			open.insert(new /datum/jps_node(current_turf, parent_node, steps_taken))
 			return
+		if(steps_taken < remaining_distance)
+			side_heading = first_side_heading
+
+#undef JPS_SCAN_TICK_CHECK
+#undef TURF_CANT_WE_CAN
+#undef STEP_NOT_HERE_BUT_THERE
+#undef JPS_CAN_STEP_IN_DIR

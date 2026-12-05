@@ -5,12 +5,16 @@
 	program_open_overlay = "generic"
 	undeletable = TRUE
 	size = 0
+	can_run_on_flags = PROGRAM_PDA
 	program_flags = PROGRAM_ON_NTNET_STORE | PROGRAM_HEADER
 	tgui_id = "NtosThemeConfigure"
 	program_icon = "paint-roller"
 
 	///List of all themes imported from maintenance apps.
 	var/list/imported_themes
+
+/datum/computer_file/program/themeify/can_store_file(obj/item/modular_computer/potential_host)
+	return !potential_host.is_workstation()
 
 /datum/computer_file/program/themeify/ui_data(mob/user)
 	var/list/data = list()

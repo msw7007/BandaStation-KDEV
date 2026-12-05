@@ -111,8 +111,9 @@
 		return
 	if(ismob(A))
 		var/mob/M = A
-		if(MobBump(M))
-			return
+		var/bump_result = MobBump(M)
+		if(bump_result)
+			return bump_result
 	if(isobj(A))
 		var/obj/O = A
 		if(ObjBump(O))
@@ -127,63 +128,12 @@
 	last_bumped = world.time
 
 /mob/living/carbon/human
-	/// Only this pedestrian may enter our tile during a city swap.
-	var/tmp/mob/living/carbon/human/cyberpunk_swap_partner
 	/// The partner that just displaced this NPC; don't immediately undo that swap.
 	var/tmp/datum/weakref/cyberpunk_displaced_by
 	COOLDOWN_DECLARE(cyberpunk_swap_back_cd)
 
-/mob/living/carbon/human/CanAllowThrough(atom/movable/mover, border_dir)
-	return ..() || (cyberpunk_swap_partner && mover == cyberpunk_swap_partner)
-
-/mob/living/carbon/human/proc/cyberpunk_can_swap_with(mob/living/carbon/human/pedestrian)
-	if(!(mobility_flags & MOBILITY_MOVE) || !(pedestrian.mobility_flags & MOBILITY_MOVE))
-		return FALSE
-	if(throwing || pedestrian.throwing || buckled || pedestrian.buckled || has_buckled_mobs() || pedestrian.has_buckled_mobs())
-		return FALSE
-	if(pulledby || pedestrian.pulledby || ismob(pulling) || ismob(pedestrian.pulling))
-		return FALSE
-	if(HAS_TRAIT(src, TRAIT_NOMOBSWAP) || HAS_TRAIT(pedestrian, TRAIT_NOMOBSWAP))
-		return FALSE
-	return !cyberpunk_passage_blocked_by_combat() && !pedestrian.cyberpunk_passage_blocked_by_combat()
-
 /mob/living/carbon/human/proc/cyberpunk_passage_blocked_by_combat()
 	return combat_mode
-
-/// Swap through normal movement so walls and move vetoes still apply to both pedestrians.
-/mob/living/carbon/human/proc/cyberpunk_try_pedestrian_swap(mob/living/carbon/human/pedestrian)
-	if(now_pushing || pedestrian.now_pushing || !cyberpunk_can_swap_with(pedestrian))
-		return FALSE
-	if(!client && !COOLDOWN_FINISHED(src, cyberpunk_swap_back_cd) && cyberpunk_displaced_by?.resolve() == pedestrian)
-		return FALSE
-	var/turf/start = loc
-	var/turf/destination = pedestrian.loc
-	if(!isturf(start) || !isturf(destination))
-		return FALSE
-	var/direction = get_dir(start, destination)
-	if(!(direction in GLOB.cardinals) || get_step(start, direction) != destination)
-		return FALSE
-
-	now_pushing = TRUE
-	pedestrian.now_pushing = TRUE
-	var/previous_direction = pedestrian.dir
-	cyberpunk_swap_partner = pedestrian
-	var/partner_entered = pedestrian.Move(start, REVERSE_DIR(direction))
-	cyberpunk_swap_partner = null
-	var/swapped = partner_entered && !QDELETED(src) && !QDELETED(pedestrian) && loc == start && pedestrian.loc == start && Move(destination, direction)
-	if(!QDELETED(pedestrian))
-		if(!swapped && pedestrian.loc == start)
-			pedestrian.forceMove(destination)
-		if(swapped && !pedestrian.client)
-			pedestrian.cyberpunk_displaced_by = WEAKREF(src)
-			COOLDOWN_START(pedestrian, cyberpunk_swap_back_cd, 1 SECONDS)
-		pedestrian.setDir(previous_direction)
-		pedestrian.now_pushing = FALSE
-	now_pushing = FALSE
-	// End a diagonal attempt after a swapped cardinal step, as the original blocked step returns false.
-	if(swapped)
-		moving_diagonally = 0
-	return swapped
 
 //Called when we bump onto a mob
 /mob/living/MobBump(mob/M)
@@ -230,43 +180,42 @@
 						to_chat(src, span_warning("[capitalize(L.declent_ru(NOMINATIVE))] сдерживает [P.declent_ru(ACCUSATIVE)], вы не можете протолкнуться сквозь."))
 					return TRUE
 
+	// Let the original Move finish the city step once the other person yields.
 	if(city_pedestrians)
-		var/mob/living/carbon/human/pedestrian = src
-		pedestrian.cyberpunk_try_pedestrian_swap(M)
+		var/mob/living/carbon/human/occupant = M
+		if(!client && ai_controller && occupant.cyb_occupies_terminal_position())
+			var/datum/move_loop/has_target/jps/route = move_packet?.running_loop
+			if(istype(route) && route.controller == SSai_movement)
+				route.cyb_workplace_blocker = WEAKREF(occupant)
+			return TRUE
+		if(!M.buckled && !M.has_buckled_mobs() && can_mobswap_with(M))
+			return M
 		return TRUE
 
-	if(moving_diagonally)//no mob swap during diagonal moves.
+	if(moving_diagonally)
 		return TRUE
 
-	if(!M.buckled && !M.has_buckled_mobs())
-		if(can_mobswap_with(M))
-			//switch our position with M
-			if(loc && !loc.Adjacent(M.loc))
-				return TRUE
-			now_pushing = TRUE
-			var/oldloc = loc
-			var/oldMloc = M.loc
-
-
-			var/M_passmob = (M.pass_flags & PASSMOB) // we give PASSMOB to both mobs to avoid bumping other mobs during swap.
-			var/src_passmob = (pass_flags & PASSMOB)
-			M.pass_flags |= PASSMOB
-			pass_flags |= PASSMOB
-
-			var/move_failed = FALSE
-			if(!M.Move(oldloc) || !Move(oldMloc))
-				M.forceMove(oldMloc)
-				forceMove(oldloc)
-				move_failed = TRUE
-			if(!src_passmob)
-				pass_flags &= ~PASSMOB
-			if(!M_passmob)
-				M.pass_flags &= ~PASSMOB
-
-			now_pushing = FALSE
-
-			if(!move_failed)
-				return TRUE
+	if(!M.buckled && !M.has_buckled_mobs() && can_mobswap_with(M))
+		if(loc && !loc.Adjacent(M.loc))
+			return TRUE
+		var/oldloc = loc
+		var/oldMloc = M.loc
+		now_pushing = TRUE
+		var/M_passmob = M.pass_flags & PASSMOB
+		var/src_passmob = pass_flags & PASSMOB
+		M.pass_flags |= PASSMOB
+		pass_flags |= PASSMOB
+		var/swapped = M.Move(oldloc) && Move(oldMloc)
+		if(!swapped)
+			M.forceMove(oldMloc)
+			forceMove(oldloc)
+		if(!src_passmob)
+			pass_flags &= ~PASSMOB
+		if(!M_passmob)
+			M.pass_flags &= ~PASSMOB
+		now_pushing = FALSE
+		if(swapped)
+			return TRUE
 
 	//okay, so we didn't switch. but should we push?
 	//not if he's not CANPUSH of course
@@ -292,9 +241,50 @@
 			if(prob(I.block_chance*2))
 				return
 
+/// Moves the blocker back one tile so the original Move can commit the forward step.
+/mob/living/carbon/human/proc/cyberpunk_yield_for_step(mob/living/carbon/human/partner, turf/start, turf/destination, direction)
+	if(QDELETED(src) || QDELETED(partner) || loc != start || partner.loc != destination)
+		return FALSE
+	if(!isturf(start) || !isturf(destination) || start.z != destination.z || !(direction in GLOB.cardinals) || get_step(start, direction) != destination)
+		return FALSE
+	if(now_pushing || partner.now_pushing || partner.anchored || buckled || partner.buckled || has_buckled_mobs() || partner.has_buckled_mobs())
+		return FALSE
+	if(start.is_blocked_turf(source_atom = partner, ignore_atoms = list(src)))
+		return FALSE
+
+	var/partner_direction = partner.dir
+	var/partner_passmob = partner.pass_flags & PASSMOB
+	partner.now_pushing = TRUE
+	partner.pass_flags |= PASSMOB
+	var/yielded = partner.Move(start, REVERSE_DIR(direction))
+	if(QDELETED(partner))
+		return FALSE
+	if(!partner_passmob)
+		partner.pass_flags &= ~PASSMOB
+	partner.now_pushing = FALSE
+	partner.setDir(partner_direction)
+	if(!yielded || partner.loc != start || QDELETED(src) || loc != start)
+		if(partner.loc == start)
+			partner.forceMove(destination)
+		return FALSE
+	if(!partner.client && istype(partner, /mob/living/carbon/human/cyberpunk_npc))
+		partner.cyberpunk_displaced_by = WEAKREF(src)
+		COOLDOWN_START(partner, cyberpunk_swap_back_cd, 1 SECONDS)
+	return TRUE
+
 /mob/living/can_mobswap_with(mob/other)
 	if (HAS_TRAIT(other, TRAIT_NOMOBSWAP) || HAS_TRAIT(src, TRAIT_NOMOBSWAP))
 		return FALSE
+
+	if(ishuman(src) && ishuman(other) && cyberpunk_uses_city_comms())
+		var/mob/living/carbon/human/city_mover = src
+		var/mob/living/carbon/human/city_partner = other
+		if(city_mover.cyberpunk_passage_blocked_by_combat() || city_partner.cyberpunk_passage_blocked_by_combat())
+			return FALSE
+		if(!client && !COOLDOWN_FINISHED(city_mover, cyberpunk_swap_back_cd) && city_mover.cyberpunk_displaced_by?.resolve() == other)
+			return FALSE
+		// The vanilla faster-mob rule is only for swaps outside the city.
+		return (city_partner.mobility_flags & MOBILITY_MOVE) || city_partner.move_resist <= move_force
 
 	var/they_can_move = TRUE
 	var/their_combat_mode = FALSE
@@ -1164,6 +1154,28 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	var/cyberpunk_staff_report_at = 0
 	var/cyberpunk_staff_last_health = 0
 
+/// Selects the tool or an empty hand, putting down a spare item if necessary.
+/mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_select_work_hand(obj/item/tool)
+	var/hand_index = tool ? get_held_index_of_item(tool) : null
+	if(!hand_index)
+		hand_index = get_cyberpunk_free_grab_hand()
+	if(!hand_index)
+		for(var/occupied_hand in 1 to length(held_items))
+			var/obj/item/held_item = held_items[occupied_hand]
+			if(!held_item || !has_hand_for_held_index(occupied_hand) || istype(held_item, /obj/item/storage/briefcase))
+				continue
+			if((held_item.item_flags & (ABSTRACT | DROPDEL)) || HAS_TRAIT(held_item, TRAIT_NODROP))
+				continue
+			if(dropItemToGround(held_item))
+				hand_index = get_cyberpunk_free_grab_hand()
+				break
+	if(!hand_index || !has_hand_for_held_index(hand_index))
+		return FALSE
+	if(active_hand_index != hand_index && !swap_hand(hand_index, silent = TRUE))
+		return FALSE
+	var/obj/item/held = get_active_held_item()
+	return active_hand_index == hand_index && (!held || held == tool)
+
 /mob/living/carbon/human/cyberpunk_npc/Initialize(mapload, staff_corporation, datum/cyberpunk_city_staff_slot/staff)
 	cyberpunk_staff_slot = staff
 	cyberpunk_corporation_id = staff_corporation || cyberpunk_corporation_id
@@ -1265,7 +1277,8 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		return
 	var/datum/cyberpunk_law_case/incident = ai_controller.blackboard[BB_CP_LAW_CASE]
 	if(incident && world.time < incident.expires_at)
-		return incident.severity >= 2 && (incident.suspect || incident.officer_injured)
+		var/mob/living/suspect = incident.suspect?.resolve()
+		return incident.severity >= 2 && (incident.officer_injured || (istype(suspect) && suspect.stat != DEAD && suspect.z == z))
 	var/mob/living/threat = ai_controller.blackboard[BB_CP_THREAT_TARGET]
 	return istype(threat) && !QDELETED(threat) && threat.stat != DEAD && threat.z == z
 

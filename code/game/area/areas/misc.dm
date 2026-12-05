@@ -88,6 +88,8 @@
 	var/cyberpunk_corporate_public = FALSE
 	var/cyberpunk_corporate_clearance = CYBERPUNK_CORP_TECHNICAL
 	var/cyberpunk_corporation_id
+	/// Outdoor passages where reflected daylight reaches the ground under roofs.
+	var/cyberpunk_daylight_under_cover = FALSE
 
 /area/cyberpunk/city
 	name = "Брайт-Сити"
@@ -164,6 +166,8 @@
 
 /area/cyberpunk/city/district/district_05
 	name = "Даунтаун"
+	static_lighting = TRUE
+	cyberpunk_daylight_under_cover = TRUE
 	cyberpunk_district_id = "downtown"
 	cyberpunk_district_name = "Даунтаун"
 	cyberpunk_district_kind = "residential"
@@ -502,6 +506,11 @@
 	name = "Транспортный узел"
 	cyberpunk_world_tags = list("infrastructure", "transit")
 
+/area/cyberpunk/city/infrastructure/transit_hub/skyway
+	name = "Эстакада транспортного узла"
+	outdoors = TRUE
+	cyberpunk_daylight_under_cover = TRUE
+
 /area/cyberpunk/city/infrastructure/parking
 	name = "Парковка"
 	cyberpunk_world_tags = list("infrastructure", "parking")
@@ -572,6 +581,54 @@
 	cyberpunk_district_name = "Территория Старлайт"
 	cyberpunk_world_owner = "starlight"
 	cyberpunk_corporation_id = "starlight"
+
+/area/cyberpunk/city/corporate/field_medical
+	name = "Старлайт"
+	cyberpunk_district_id = "field_medical"
+	cyberpunk_district_name = "Старлайт"
+	cyberpunk_world_owner = "field_medical"
+	cyberpunk_corporation_id = "field_medical"
+
+/area/cyberpunk/city/corporate/field_medical/lobby
+	name = "Вестибюль · Старлайт"
+	cyberpunk_corporate_clearance = CYBERPUNK_CORP_VISIT
+
+/area/cyberpunk/city/corporate/ho_shi
+	requires_power = TRUE
+	name = "Ho Shi"
+	cyberpunk_district_id = "ho_shi"
+	cyberpunk_district_name = "Ho Shi"
+	cyberpunk_world_owner = "ho_shi"
+	cyberpunk_corporation_id = "ho_shi"
+
+/area/cyberpunk/city/corporate/ho_shi/lobby
+	name = "Вестибюль · Хо Ши"
+	cyberpunk_corporate_clearance = CYBERPUNK_CORP_VISIT
+	requires_power = FALSE
+
+/area/cyberpunk/city/corporate/blackrock
+	requires_power = TRUE
+	name = "Blackrock"
+	cyberpunk_district_id = "blackrock_investigate"
+	cyberpunk_district_name = "Blackrock"
+	cyberpunk_world_owner = "blackrock_investigate"
+	cyberpunk_corporation_id = "blackrock_investigate"
+
+/area/cyberpunk/city/corporate/blackrock/lobby
+	name = "Вестибюль · Блэкрок"
+	cyberpunk_corporate_clearance = CYBERPUNK_CORP_VISIT
+	requires_power = FALSE
+
+/area/cyberpunk/city/corporate/trans_travel
+	name = "Транс Трэвел"
+	cyberpunk_district_id = "starlight"
+	cyberpunk_district_name = "Транс Трэвел"
+	cyberpunk_world_owner = "starlight"
+	cyberpunk_corporation_id = "starlight"
+
+/area/cyberpunk/city/corporate/trans_travel/lobby
+	name = "Вестибюль · Транс Трэвел"
+	cyberpunk_corporate_clearance = CYBERPUNK_CORP_VISIT
 
 /area/cyberpunk/city/corporate/benn/lobby
 	name = "Вестибюль"

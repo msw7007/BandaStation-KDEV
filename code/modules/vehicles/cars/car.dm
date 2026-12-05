@@ -1876,6 +1876,7 @@
 	var/turf/avi_route_leg
 	var/avi_route_pending = FALSE
 	var/avi_route_generation = 0
+	var/datum/pathfind/jps/avi_route_request
 	var/avi_route_climb_attempted = FALSE
 	/// The origin of the last unsuccessful search for a vertical route.
 	var/turf/avi_failed_z_route_origin
@@ -1922,7 +1923,7 @@
 /obj/vehicle/ridden/cyberpunk/avi/Destroy(force)
 	STOP_PROCESSING(SSobj, src)
 	finish_starlight_delivery()
-	avi_route_generation++
+	cyberpunk_avi_cancel_path()
 	avi_route_path = null
 	avi_route_edge = null
 	avi_route_flight_edges = null
@@ -1942,6 +1943,8 @@
 
 /obj/vehicle/ridden/cyberpunk/avi/process(seconds_per_tick)
 	if(!avi_state)
+		if(avi_route_request)
+			cyberpunk_avi_cancel_path()
 		STOP_PROCESSING(SSobj, src)
 		return
 	if(world.time > avi_started_at + avi_timeout)
@@ -2027,14 +2030,20 @@
 	visible_message(span_notice(unloading_message))
 	return TRUE
 
+/obj/vehicle/ridden/cyberpunk/avi/proc/cyberpunk_avi_cancel_path()
+	avi_route_generation++
+	avi_route_request?.cancel()
+	avi_route_request = null
+	avi_route_pending = FALSE
+
 /obj/vehicle/ridden/cyberpunk/avi/proc/cyberpunk_avi_step_towards(turf/target)
-	if(!target || get_turf(src) == target)
-		return FALSE
 	var/turf/current = get_turf(src)
-	if(!current)
+	if(!current || !target || current == target)
+		if(avi_route_request)
+			cyberpunk_avi_cancel_path()
 		return FALSE
 	if(avi_route_destination != target)
-		avi_route_generation++
+		cyberpunk_avi_cancel_path()
 		avi_route_destination = target
 		avi_route_cruise = null
 		avi_route_climb_attempted = FALSE
@@ -2043,7 +2052,6 @@
 		avi_route_flight_edges = null
 		avi_route_rejected = null
 		avi_route_leg = null
-		avi_route_pending = FALSE
 		avi_failed_z_route_origin = null
 		COOLDOWN_RESET(src, avi_blocked_route_retry)
 	if(current == avi_route_cruise)
@@ -2106,7 +2114,8 @@
 			return TRUE
 	avi_route_pending = TRUE
 	var/list/datum/callback/on_path = list(CALLBACK(src, PROC_REF(cyberpunk_avi_path_ready), ++avi_route_generation))
-	if(!SSpathfinder.pathfind(src, avi_route_leg, max_distance = max(world.maxx, world.maxy) * 2, mintargetdist = 0, simulated_only = FALSE, on_finish = on_path))
+	avi_route_request = SSpathfinder.pathfind(src, avi_route_leg, max_distance = max(world.maxx, world.maxy) * 2, mintargetdist = 0, simulated_only = FALSE, on_finish = on_path)
+	if(!avi_route_request)
 		cyberpunk_avi_path_ready(avi_route_generation, null)
 	return TRUE
 
@@ -2122,6 +2131,7 @@
 /obj/vehicle/ridden/cyberpunk/avi/proc/cyberpunk_avi_path_ready(generation, list/path)
 	if(QDELETED(src) || generation != avi_route_generation || !avi_route_pending)
 		return
+	avi_route_request = null
 	avi_route_pending = FALSE
 	avi_route_path = path
 	if(length(path))

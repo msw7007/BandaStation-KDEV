@@ -81,6 +81,10 @@ export type Design = {
  * The static and dynamic data made available to a fabricator UI.
  */
 export type FabricatorData = {
+  corporateRd?: BooleanLike;
+  corporateRdOnline?: BooleanLike;
+  corporatePrintPaused?: BooleanLike;
+  neuralManufacturer?: string;
   /**
    * The materials available to the fabricator, via ore silo or local storage.
    */

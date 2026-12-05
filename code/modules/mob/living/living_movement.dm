@@ -671,7 +671,9 @@
 
 	if(vertical_state == VERTICAL_STATE_HANGING || vertical_state == VERTICAL_STATE_CLIMBING)
 		if(!set_vertical_anchor(anchor_turf || find_vertical_anchor()))
+			clear_vertical_anchor()
 			vertical_state = VERTICAL_STATE_NONE
+			vertical_state_until = 0
 			REMOVE_TRAIT(src, TRAIT_IMMOBILIZED, VERTICAL_STATE_TRAIT)
 			return FALSE
 	else
@@ -681,28 +683,36 @@
 		ADD_TRAIT(src, TRAIT_IMMOBILIZED, VERTICAL_STATE_TRAIT)
 
 	if(duration > 0)
-		vertical_state_timer = addtimer(CALLBACK(src, PROC_REF(end_vertical_state), new_state), duration, TIMER_STOPPABLE)
+		refresh_vertical_state_timeout(duration)
 
 	if(vertical_state == VERTICAL_STATE_HANGING || vertical_state == VERTICAL_STATE_CLIMBING)
 		vertical_stamina_timer = addtimer(CALLBACK(src, PROC_REF(vertical_stamina_tick), new_state), VERTICAL_STAMINA_TICK, TIMER_STOPPABLE)
 	return TRUE
 
-/mob/living/proc/end_vertical_state(ending_state)
+/mob/living/proc/refresh_vertical_state_timeout(duration)
+	if(vertical_state_timer != TIMER_ID_NULL)
+		deltimer(vertical_state_timer)
+	vertical_state_until = world.time + duration
+	vertical_state_timer = addtimer(CALLBACK(src, PROC_REF(end_vertical_state), vertical_state, TRUE), duration, TIMER_STOPPABLE)
+
+/mob/living/proc/end_vertical_state(ending_state, finish_climb_first = FALSE)
 	if(vertical_state != ending_state)
 		return
+	// The idle timeout must not interrupt a step already in progress. Exhaustion still drops the grip immediately.
+	if(finish_climb_first && (ending_state == VERTICAL_STATE_HANGING || ending_state == VERTICAL_STATE_CLIMBING) && LAZYACCESS(do_afters, VERTICAL_STATE_TRAIT))
+		refresh_vertical_state_timeout(VERTICAL_STAMINA_TICK)
+		return
 	set_vertical_state(VERTICAL_STATE_NONE)
-	if(ending_state == VERTICAL_STATE_AIRBORNE)
-		var/turf/current_turf = get_turf(src)
+	var/turf/current_turf = get_turf(src)
+	if(ending_state == VERTICAL_STATE_AIRBORNE || isgroundlessturf(current_turf))
 		current_turf?.zFall(src)
 
 /mob/living/proc/vertical_stamina_tick(ticking_state)
 	if(vertical_state != ticking_state)
 		return
 	var/stamina_cost = vertical_state == VERTICAL_STATE_CLIMBING ? VERTICAL_CLIMB_STAMINA_COST : VERTICAL_HANG_STAMINA_COST
-	if(!spend_stamina(stamina_cost, "vertical_movement"))
-		set_vertical_state(VERTICAL_STATE_NONE)
-		var/turf/current_turf = get_turf(src)
-		current_turf?.zFall(src)
+	if(!is_valid_vertical_anchor(vertical_anchor_turf) || !spend_stamina(stamina_cost, "vertical_movement") || stamina <= 0)
+		end_vertical_state(ticking_state)
 		return
 	vertical_stamina_timer = addtimer(CALLBACK(src, PROC_REF(vertical_stamina_tick), ticking_state), VERTICAL_STAMINA_TICK, TIMER_STOPPABLE)
 
@@ -737,7 +747,7 @@
 	if(!anchor_turf)
 		return FALSE
 	from_turf ||= get_turf(src)
-	if(!from_turf || get_dist(from_turf, anchor_turf) > 1)
+	if(!from_turf || from_turf.z != anchor_turf.z || get_dist(from_turf, anchor_turf) > 1)
 		return FALSE
 	var/anchor_dir = get_dir(from_turf, anchor_turf)
 	if(!anchor_dir || ISDIAGONALDIR(anchor_dir))
@@ -758,6 +768,7 @@
 	clear_vertical_anchor()
 	vertical_anchor_turf = anchor_turf
 	vertical_anchor_dir = get_dir(current_turf, anchor_turf)
+	setDir(vertical_anchor_dir)
 	apply_vertical_anchor_visual()
 	return TRUE
 
@@ -794,47 +805,46 @@
 	if(!can_vertical_anchor_move(direction))
 		return FALSE
 	var/turf/current_turf = get_turf(src)
+	var/turf/start_anchor = vertical_anchor_turf
+	var/changing_floor = direction == UP || direction == DOWN
 	var/turf/target_turf
 	var/turf/target_anchor
-	if(direction == UP || direction == DOWN)
+	if(changing_floor)
 		target_turf = get_step_multiz(current_turf, direction)
-		target_anchor = get_step_multiz(vertical_anchor_turf, direction)
+		target_anchor = get_step_multiz(start_anchor, direction)
 	else
 		target_turf = get_step(current_turf, direction)
 		target_anchor = get_step(target_turf, vertical_anchor_dir)
-	if(!target_turf || !target_anchor)
-		return FALSE
-	if(target_turf.is_blocked_turf(exclude_mobs = TRUE, source_atom = src))
-		return FALSE
-	if(!is_valid_vertical_anchor(target_anchor, target_turf))
+	if(!can_reach_vertical_climb_destination(target_turf, target_anchor, changing_floor))
 		return FALSE
 	var/climb_duration = get_cyberpunk_acrobatics_climb_duration(2 SECONDS)
-	if(climb_duration > 0 && !do_after(src, climb_duration, target_turf))
+	if(!do_after(src, climb_duration, target_turf, interaction_key = VERTICAL_STATE_TRAIT))
 		return FALSE
-	current_turf = get_turf(src)
-	if(!current_turf)
+	if(get_turf(src) != current_turf || vertical_anchor_turf != start_anchor || !can_vertical_anchor_move(direction))
 		return FALSE
-	if(direction == UP || direction == DOWN)
-		target_turf = get_step_multiz(current_turf, direction)
-		target_anchor = get_step_multiz(vertical_anchor_turf, direction)
+	if(!can_reach_vertical_climb_destination(target_turf, target_anchor, changing_floor))
+		return FALSE
+	if(changing_floor)
+		forceMove(target_turf)
 	else
-		target_turf = get_step(current_turf, direction)
-		target_anchor = get_step(target_turf, vertical_anchor_dir)
-	if(!target_turf || !target_anchor)
+		stop_sprinting(silent = TRUE)
+		Move(target_turf, direction)
+	if(loc != target_turf)
 		return FALSE
-	if(target_turf.is_blocked_turf(exclude_mobs = TRUE, source_atom = src))
-		return FALSE
-	if(!is_valid_vertical_anchor(target_anchor, target_turf))
-		return FALSE
-	var/old_anchor_dir = vertical_anchor_dir
-	clear_vertical_anchor()
-	forceMove(target_turf)
-	if(!set_vertical_anchor(target_anchor))
+	if(!isgroundlessturf(target_turf))
 		set_vertical_state(VERTICAL_STATE_NONE)
+		return TRUE
+	if(!set_vertical_anchor(target_anchor))
+		end_vertical_state(vertical_state)
 		return FALSE
-	if(vertical_anchor_dir != old_anchor_dir)
-		setDir(REVERSE_DIR(vertical_anchor_dir))
+	// Each successful move renews the grip window, while stamina keeps draining on its own timer.
+	refresh_vertical_state_timeout(VERTICAL_HANG_TIME)
 	return TRUE
+
+/mob/living/proc/can_reach_vertical_climb_destination(turf/destination, turf/anchor, changing_floor)
+	if(!destination || destination.is_blocked_turf(exclude_mobs = TRUE, source_atom = src))
+		return FALSE
+	return (!changing_floor && !isgroundlessturf(destination)) || is_valid_vertical_anchor(anchor, destination)
 
 /mob/living/proc/is_swimmable_depth_turf(turf/check_turf)
 	var/turf/open/water/water_turf = check_turf
@@ -877,7 +887,6 @@
 		return FALSE
 	if(!start_vertical_climbing(VERTICAL_HANG_TIME, anchor_turf))
 		return FALSE
-	setDir(REVERSE_DIR(vertical_anchor_dir))
 	try_vertical_anchor_move(direction)
 	return TRUE
 

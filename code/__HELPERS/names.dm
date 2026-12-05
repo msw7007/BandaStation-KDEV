@@ -100,14 +100,19 @@ GLOBAL_VAR(command_name)
 /proc/set_station_name(new_name)
 	var/old_name = GLOB.station_name
 	GLOB.station_name = new_name
+	update_world_title()
 
+	SEND_GLOBAL_SIGNAL(COMSIG_GLOB_STATION_NAME_CHANGED, new_name, old_name)
+
+/proc/update_world_title()
+	if(cyberpunk_uses_city_comms())
+		world.name = "Cyberpunk 13"
+		return
 	var/config_server_name = CONFIG_GET(string/servername)
 	if(config_server_name)
 		world.name = "[config_server_name][config_server_name == GLOB.station_name ? "" : ": [html_decode(GLOB.station_name)]"]"
 	else
 		world.name = html_decode(GLOB.station_name)
-
-	SEND_GLOBAL_SIGNAL(COMSIG_GLOB_STATION_NAME_CHANGED, new_name, old_name)
 
 /proc/new_station_name()
 	var/random = rand(1,5)

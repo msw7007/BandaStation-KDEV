@@ -24,6 +24,7 @@ export type NTOSData = {
   PC_batteryicon: string | null;
   PC_batterypercent: string | null;
   PC_device_theme: string;
+  PC_is_workstation?: BooleanLike;
   PC_lowpower_mode: BooleanLike;
   PC_ntneticon: string;
   PC_programheaders: Program[];

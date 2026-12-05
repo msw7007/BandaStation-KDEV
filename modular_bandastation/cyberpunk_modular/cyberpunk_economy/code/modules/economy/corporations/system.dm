@@ -1,4 +1,13 @@
 //CYBERPUNK CORPORATIONS - subsystem-facing registry helpers.
+/proc/cyberpunk_reorganized_corporations()
+	return SSmapping?.current_map?.map_name == "Cyberpunk Test"
+
+/datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_commercial_corporation_ids()
+	var/list/ids = list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT)
+	if(cyberpunk_reorganized_corporations())
+		ids += list(CYBERPUNK_CORP_MEDICAL, CYBERPUNK_CORP_HO_SHI, CYBERPUNK_CORP_BLACKROCK)
+	return ids
+
 /datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_corporation(corporation_id)
 	ensure_cyberpunk_corporations_seeded()
 	return cyberpunk_corporations[cyberpunk_normalize_corporation_id(corporation_id)]
@@ -10,7 +19,7 @@
 
 /datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_share_market(datum/bank_account/account)
 	var/list/rows = list()
-	for(var/id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT))
+	for(var/id in get_cyberpunk_commercial_corporation_ids())
 		var/datum/cyberpunk_corporation/corporation = get_cyberpunk_corporation(id)
 		var/buy_price = corporation.get_cyberpunk_share_buy_price()
 		rows += list(list(
@@ -32,7 +41,7 @@
 		return FALSE
 	if(!isnum(amount) || amount != round(amount) || amount < 1 || amount > 300)
 		return FALSE
-	if(!(issuer_id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT)))
+	if(!(issuer_id in get_cyberpunk_commercial_corporation_ids()))
 		return FALSE
 
 	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_corporation(issuer_id)
@@ -64,7 +73,7 @@
 			return CYBERPUNK_CORP_BENN
 		if("ryaznov", "riaznov", "рязнов")
 			return CYBERPUNK_CORP_RYAZNOV
-		if("starlight", "старлайт")
+		if("starlight", "старлайт", "trans_travel", "trans travel")
 			return CYBERPUNK_CORP_STARLIGHT
 		if("government", "gov", "nanotrasen", "правительство")
 			return CYBERPUNK_CORP_GOVERNMENT
@@ -84,9 +93,8 @@
 	if(cyberpunk_corporations_seeded)
 		return
 	cyberpunk_corporations_seeded = TRUE
-	create_cyberpunk_corporation(CYBERPUNK_CORP_BENN)
-	create_cyberpunk_corporation(CYBERPUNK_CORP_RYAZNOV)
-	create_cyberpunk_corporation(CYBERPUNK_CORP_STARLIGHT)
+	for(var/corporation_id in get_cyberpunk_commercial_corporation_ids())
+		create_cyberpunk_corporation(corporation_id)
 	create_cyberpunk_corporation(CYBERPUNK_CORP_GOVERNMENT)
 
 /datum/controller/subsystem/cyberpunk_corporations/proc/create_cyberpunk_corporation(corporation_id)
@@ -112,6 +120,12 @@
 	var/manufacturer_id = cyberpunk_normalize_corporation_id(manufacturer)
 	if(cyberpunk_corporations[manufacturer_id])
 		return manufacturer_id
+	if(cyberpunk_reorganized_corporations())
+		switch(cyberpunk_normalize_manufacturer_id(manufacturer))
+			if("ho_shi", "sun_yon")
+				return CYBERPUNK_CORP_HO_SHI
+			if("blackrock_investigate", "ishikawa", "samanthas_keir")
+				return CYBERPUNK_CORP_BLACKROCK
 	var/manufacturer_group = cyberpunk_major_corp_for_manufacturer(manufacturer)
 	switch(manufacturer_group)
 		if("ben")
@@ -155,11 +169,16 @@
 	return default_multiplier
 
 /proc/cyberpunk_property_edict_multiplier(atom/location, corporation_id, edict_id, active_multiplier = 1.1)
-	if(!location || !SScyberpunk_corporations.cyberpunk_corporation_has_edict(corporation_id, edict_id))
+	if(!location)
+		return 1
+	var/area/territory = get_area(location)
+	var/owner_id = SScyberpunk_corporations.cyberpunk_normalize_corporation_id(cyberpunk_corporate_area_id(location) || territory?.cyberpunk_world_owner)
+	if(cyberpunk_reorganized_corporations())
+		if(owner_id == CYBERPUNK_CORP_BENN || (owner_id == CYBERPUNK_CORP_MEDICAL && corporation_id == CYBERPUNK_CORP_BENN))
+			return SScyberpunk_corporations.cyberpunk_corporation_has_edict(owner_id, edict_id) ? active_multiplier : 1
+	if(!SScyberpunk_corporations.cyberpunk_corporation_has_edict(corporation_id, edict_id))
 		return 1
 	if(corporation_id == CYBERPUNK_CORP_STARLIGHT && ismovable(location))
 		if(recursive_loc_check(location, /obj/vehicle/sealed/car/cyberpunk) || recursive_loc_check(location, /obj/vehicle/ridden/cyberpunk/avi))
 			return active_multiplier
-	var/area/territory = get_area(location)
-	var/owner_id = SScyberpunk_corporations.cyberpunk_normalize_corporation_id(cyberpunk_corporate_area_id(location) || territory?.cyberpunk_world_owner)
 	return owner_id == corporation_id ? active_multiplier : 1

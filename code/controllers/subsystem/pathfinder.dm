@@ -32,11 +32,15 @@ SUBSYSTEM_DEF(pathfinder)
 	var/list/currentrun = src.currentrun
 	while(length(currentrun))
 		var/datum/pathfind/path = currentrun[length(currentrun)]
-		if(!path.search_step()) // Something's wrong
+		var/result = path.search_step()
+		if(!result) // Something's wrong
 			path.early_exit()
 			if(MC_TICK_CHECK)
 				return
 			continue
+		if(result == PATHFIND_STEP_PAUSED)
+			pause()
+			return
 		if(MC_TICK_CHECK)
 			return
 		// Destroy removes this path from both queues.
@@ -59,16 +63,17 @@ SUBSYSTEM_DEF(pathfinder)
 
 		currentmaps.len--
 
-/// Initiates a pathfind. Returns true if we're good, FALSE if something's failed
+/// Enqueues a JPS search. Returns the request so its owner can cancel it, or null if it could not start.
 /datum/controller/subsystem/pathfinder/proc/pathfind(atom/movable/requester, atom/end, max_distance = 30, mintargetdist, access = list(), simulated_only = TRUE, turf/exclude, skip_first = TRUE, diagonal_handling = DIAGONAL_REMOVE_CLUNKY, list/datum/callback/on_finish)
 	if(!get_turf(requester) || !get_turf(end))
-		return FALSE
+		return null
 	var/datum/pathfind/jps/path = new()
 	path.setup(requester, access, max_distance, simulated_only, exclude, on_finish, end, mintargetdist, skip_first, diagonal_handling)
 	if(path.start())
 		active_pathing += path
-		return TRUE
-	return FALSE
+		return path
+	path.cancel()
+	return null
 
 /// Initiates a swarmed pathfind. Returns TRUE if we're good, FALSE if something's failed
 /// If a valid pathmap exists for the TARGET turf we'll use that, otherwise we have to build a new one

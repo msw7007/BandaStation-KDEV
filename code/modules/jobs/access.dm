@@ -92,6 +92,9 @@ GLOBAL_LIST_EMPTY(cyberpunk_role_device_targets)
 			return access_level ? "corp:ryaznov:[lowertext("[access_level]")]" : "corp:ryaznov"
 		if("starlight")
 			return access_level ? "corp:starlight:[lowertext("[access_level]")]" : "corp:starlight"
+		if("field_medical", "ho_shi", "blackrock_investigate")
+			var/corp_id = lowertext("[corporation_id]")
+			return access_level ? "corp:[corp_id]:[lowertext("[access_level]")]" : "corp:[corp_id]"
 		if("government", "gov")
 			return "city:council"
 	return null
@@ -120,19 +123,25 @@ GLOBAL_LIST_EMPTY(cyberpunk_role_device_targets)
 			return "ryaznov"
 		if("corp:starlight", "corp:starlight:basic", "corp:starlight:agent", "corp:starlight:specialist", "corp:starlight:head")
 			return "starlight"
+		if("corp:field_medical", "corp:field_medical:basic", "corp:field_medical:agent", "corp:field_medical:specialist", "corp:field_medical:head")
+			return "field_medical"
+		if("corp:ho_shi", "corp:ho_shi:basic", "corp:ho_shi:agent", "corp:ho_shi:specialist", "corp:ho_shi:head")
+			return "ho_shi"
+		if("corp:blackrock_investigate", "corp:blackrock_investigate:basic", "corp:blackrock_investigate:agent", "corp:blackrock_investigate:specialist", "corp:blackrock_investigate:head")
+			return "blackrock_investigate"
 	return null
 
 /proc/cyberpunk_corporate_access_level(access_id)
 	switch(lowertext("[access_id]"))
-		if("corp:benn", "corp:ryaznov", "corp:starlight")
+		if("corp:benn", "corp:ryaznov", "corp:starlight", "corp:field_medical", "corp:ho_shi", "corp:blackrock_investigate")
 			return "legacy"
-		if("corp:benn:basic", "corp:ryaznov:basic", "corp:starlight:basic")
+		if("corp:benn:basic", "corp:ryaznov:basic", "corp:starlight:basic", "corp:field_medical:basic", "corp:ho_shi:basic", "corp:blackrock_investigate:basic")
 			return "basic"
-		if("corp:benn:agent", "corp:ryaznov:agent", "corp:starlight:agent")
+		if("corp:benn:agent", "corp:ryaznov:agent", "corp:starlight:agent", "corp:field_medical:agent", "corp:ho_shi:agent", "corp:blackrock_investigate:agent")
 			return "agent"
-		if("corp:benn:specialist", "corp:ryaznov:specialist", "corp:starlight:specialist")
+		if("corp:benn:specialist", "corp:ryaznov:specialist", "corp:starlight:specialist", "corp:field_medical:specialist", "corp:ho_shi:specialist", "corp:blackrock_investigate:specialist")
 			return "specialist"
-		if("corp:benn:head", "corp:ryaznov:head", "corp:starlight:head")
+		if("corp:benn:head", "corp:ryaznov:head", "corp:starlight:head", "corp:field_medical:head", "corp:ho_shi:head", "corp:blackrock_investigate:head")
 			return "head"
 	return null
 

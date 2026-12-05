@@ -30,6 +30,7 @@ export const pickerKinds = {
   mob_type: 'Раса или вид',
   mob_role: 'Роль',
   machine_map: 'Машина на карте',
+  area_map: 'Зона на карте',
   machine_type: 'Тип машины',
   market_import: 'Каталог закупок',
   market_export: 'Товары из инвентаря',

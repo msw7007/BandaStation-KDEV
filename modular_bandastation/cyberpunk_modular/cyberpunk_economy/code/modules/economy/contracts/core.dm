@@ -47,6 +47,7 @@
 	var/list/history = list()
 	var/list/datum/cyberpunk_contract_condition/completion_conditions = list()
 	var/list/obj/item/delivery_items = list()
+	var/list/obj/item/submitted_resources
 	var/mob/living/tracked_creator
 
 
@@ -222,6 +223,8 @@
 /datum/cyberpunk_contract/proc/can_confirm_completion(mob/living/user)
 	if(status != CYBERPUNK_CONTRACT_ACCEPTED || !can_manage(user))
 		return FALSE
+	if(contract_type == CYBERPUNK_CONTRACT_MINING)
+		return creator_confirm_required && delivered_amount >= required_amount
 	if(contract_type == CYBERPUNK_CONTRACT_DELIVERY || organization_contractor)
 		return delivered_amount >= required_amount
 	return TRUE
@@ -323,6 +326,11 @@
 					target = batch
 					break
 			task = CP_AI_TASK_WORK
+			if(target && condition.destination_kind != "anywhere")
+				source = target
+				cargo = target
+				target = condition.get_ai_destination(src)
+				task = CP_AI_TASK_DELIVERY
 		if(CYBERPUNK_CONTRACT_REPAIR)
 			if(staff.role != "specialist" || recipient_corporation != CYBERPUNK_CORP_RYAZNOV)
 				return FALSE
@@ -471,16 +479,19 @@
 	var/obj/item/stack/ore/batch = target
 	if(!can_act_as_contractor(actor) || !istype(batch) || !isturf(batch.loc) || !actor.Adjacent(batch) || !batch.IsReachableBy(actor))
 		return FALSE
-	return try_record_item_condition(CYBERPUNK_CONTRACT_MINING, actor, batch)
+	return record_organization_resource(actor, batch)
+
+/datum/cyberpunk_contract/proc/record_organization_resource(mob/living/actor, obj/item/item, atom/turn_in_at)
+	return try_record_item_condition(CYBERPUNK_CONTRACT_MINING, actor, item, turn_in_at)
 
 /datum/cyberpunk_contract/proc/record_organization_delivery(mob/living/actor, obj/item/item)
 	return can_act_as_contractor(actor) && try_record_item_condition(CYBERPUNK_CONTRACT_DELIVERY, actor, item)
 
-/datum/cyberpunk_contract/proc/try_record_item_condition(condition_id, mob/living/user, obj/item/item)
+/datum/cyberpunk_contract/proc/try_record_item_condition(condition_id, mob/living/user, obj/item/item, atom/turn_in_at)
 	for(var/datum/cyberpunk_contract_condition/condition as anything in completion_conditions)
 		if(condition.id != condition_id)
 			continue
-		if(condition.record_item(src, user, item))
+		if(condition.record_item(src, user, item, turn_in_at))
 			delivered_amount = max(delivered_amount, condition.delivered_amount)
 			return TRUE
 	return FALSE
@@ -674,6 +685,7 @@
 		"canRefuse" = can_refuse(user),
 		"canManage" = can_manage(user),
 		"canConfirm" = can_confirm_completion(user),
+		"canCollectResources" = can_collect_submitted_resources(user),
 		"canAct" = can_act_as_contractor(user),
 		"contractorStats" = stats,
 		"history" = include_history ? history : null,

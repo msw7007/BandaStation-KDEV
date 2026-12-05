@@ -22,7 +22,7 @@
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.cyberpunk_corporations[company]
 	if(istype(door) && clearance == CYBERPUNK_CORP_VISIT && corporation?.has_contract_visit(user))
 		return TRUE
-	return corporation?.has_employee_access(user, clearance)
+	return corporation?.has_employee_access(user, clearance) || (clearance == CYBERPUNK_CORP_MANAGEMENT && corporation?.can_represent(user))
 
 /proc/get_cyberpunk_corporate_zone_company(area/cyberpunk/city/corporate/zone)
 	return istype(zone) ? zone.cyberpunk_corporation_id : null
@@ -69,6 +69,19 @@
 	tgui_id = "NtosCorporations"
 	var/selected_corporation_id
 
+/// Headquarters and inserted credentials can authorize software for one company only.
+/obj/item/modular_computer/proc/can_install_cyberpunk_corporate_software(company)
+	if(!company)
+		return FALSE
+	var/obj/machinery/modular_computer/preset/corporate_terminal/workstation = loc
+	if(istype(workstation) && workstation.corporation_id == company && !workstation.public_market)
+		return TRUE
+	for(var/access in list("agent", "specialist", "head"))
+		var/access_id = cyberpunk_corporation_access_id(company, access)
+		if(access_id && (stored_id?.has_cyberpunk_crypto_exact_access(access_id) || inserted_disk?.has_cyberpunk_crypto_exact_access(access_id)))
+			return TRUE
+	return FALSE
+
 /datum/computer_file/program/corporations/ui_data(mob/user)
 	var/list/data = cyberpunk_corporations_ui_data(user, selected_corporation_id)
 	var/mob/living/employee = user
@@ -77,9 +90,57 @@
 		for(var/company in SScyberpunk_corporations.cyberpunk_corporations)
 			var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.cyberpunk_corporations[company]
 			if(corporation.has_employee_access(employee, CYBERPUNK_CORP_ALL_ACCESS))
-				available += list(list("id" = company, "name" = corporation.name, "installed" = !!computer.find_file_by_name("corp_catalog_[company]")))
+				available += list(list("id" = company, "name" = corporation.name, "installed" = !!computer.find_file_by_name("corp_catalog_[company]"), "canInstall" = !corporation.reorganized || computer.can_install_cyberpunk_corporate_software(company)))
 	data["availableCatalogs"] = available
 	return data
+
+/obj/item/modular_computer/proc/desktop_corporate_store(mob/living/employee)
+	var/list/entries = list()
+	if(!isliving(employee))
+		return entries
+	for(var/company in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids())
+		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(company)
+		if(!corporation?.has_employee_access(employee, CYBERPUNK_CORP_ALL_ACCESS))
+			continue
+		var/authorized = !corporation.reorganized || can_install_cyberpunk_corporate_software(company)
+		for(var/datum/computer_file/program/app as anything in cyberpunk_corporate_app_types(company))
+			entries += list(list(
+				"id" = "[app]",
+				"company" = company,
+				"publisher" = corporation.name,
+				"name" = initial(app.filedesc),
+				"category" = initial(app.downloader_category),
+				"icon" = initial(app.program_icon),
+				"description" = initial(app.extended_desc),
+				"size" = initial(app.size),
+				"installed" = !!find_file_by_name(cyberpunk_corporate_app_filename(app, company)),
+				"authorized" = authorized,
+			))
+	return entries
+
+/obj/item/modular_computer/proc/desktop_install_corporate_app(mob/living/employee, company, app)
+	if(!isliving(employee) || !istext(company) || !istext(app))
+		return FALSE
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(company)
+	if(!corporation?.has_employee_access(employee, CYBERPUNK_CORP_ALL_ACCESS) || (corporation.reorganized && !can_install_cyberpunk_corporate_software(company)))
+		return FALSE
+	return install_cyberpunk_corporate_app(employee, company, text2path(app))
+
+/obj/item/modular_computer/proc/install_cyberpunk_corporate_app(mob/living/employee, company, program_type)
+	if(!(program_type in cyberpunk_corporate_app_types(company)))
+		return FALSE
+	var/datum/computer_file/program/program = new program_type
+	var/datum/computer_file/program/corporate_suite/suite_app = program
+	var/datum/computer_file/program/corporate_research/research_app = program
+	if(istype(suite_app))
+		suite_app.bind_corporation(company)
+	else if(istype(research_app) && cyberpunk_reorganized_corporations())
+		research_app.bind_research_corporation(company)
+	if(program.can_run(employee, downloading = TRUE) && store_file(program, employee))
+		return TRUE
+	qdel(program)
+	to_chat(employee, span_warning("Установка недоступна. Проверьте допуск, свободное место и установленные программы."))
+	return TRUE
 
 /datum/computer_file/program/corporations/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	. = ..()
@@ -93,6 +154,9 @@
 		var/mob/living/employee = ui.user
 		if(!corporation?.has_employee_access(employee, CYBERPUNK_CORP_ALL_ACCESS))
 			return FALSE
+		if(corporation.reorganized && !computer.can_install_cyberpunk_corporate_software(corporation.id))
+			to_chat(employee, span_warning("Для скачивания нужен ключ этой корпорации в компьютере."))
+			return TRUE
 		var/datum/computer_file/program/corporate_suite/catalog/catalog = new
 		catalog.bind_corporation(corporation.id)
 		if(!computer.store_file(catalog, employee))
@@ -104,6 +168,7 @@
 /datum/computer_file/program/corporate_suite
 	filename = "corp_management"
 	filedesc = "Управление"
+	downloader_category = "Управление"
 	extended_desc = "Состояние корпорации, услуги, эдикты и обеспечение."
 	program_flags = NONE
 	can_run_on_flags = PROGRAM_ALL
@@ -122,6 +187,9 @@
 	var/datum/computer_file/program/corporate_suite/copy = ..()
 	copy.corporation_id = corporation_id
 	return copy
+
+/datum/computer_file/program/corporate_suite/can_store_file(obj/item/modular_computer/potential_host)
+	return ..() && (!cyberpunk_reorganized_corporations() || potential_host.can_install_cyberpunk_corporate_software(corporation_id))
 
 /datum/computer_file/program/corporate_suite/can_run(mob/user, loud = FALSE, access_to_check, downloading = FALSE, list/access)
 	var/mob/living/employee = user
@@ -152,11 +220,10 @@
 		if("personnel")
 			data["hireCandidates"] = corporation.get_hire_candidates(employee, computer)
 		if("management")
-			if(corporation.has_technical_policy_access(employee, "head"))
-				data["supplyVendors"] = corporation.get_supply_vendors_ui()
-				data["staffDispatch"] = cyb_staff_dispatch_ui_data(user, corporation_id)
+			data["supplyVendors"] = corporation.get_supply_vendors_ui()
+			data["canManageSupply"] = corporation.can_represent(employee)
+			data["staffDispatch"] = cyb_staff_dispatch_ui_data(user, corporation_id)
 		if("contracts")
-			data["terminalOptions"] = SSeconomy.get_cyberpunk_contract_terminal_options()
 			data["recipientOptions"] = SSeconomy.get_cyberpunk_contract_recipient_options()
 			var/list/gear = list()
 			for(var/obj/item/item as anything in employee.get_all_gear())
@@ -167,15 +234,17 @@
 			data["reservableItems"] = gear
 		if("orders")
 			var/obj/machinery/market = corporation.get_corporate_workstation()
-			if(market?.can_access_external_trade(employee, corporation))
+			if(market?.cyberpunk_corporate_trade_terminal_ready(corporation))
 				data["externalTrade"] = market.get_external_trade_offer(employee)
+				data["canManageTrade"] = market.can_access_external_trade(employee, corporation)
 		if("catalog")
 			var/list/apps = list()
 			for(var/datum/computer_file/program/program as anything in cyberpunk_corporate_app_types(corporation_id))
-				var/filename_to_check = ispath(program, /datum/computer_file/program/corporate_suite) ? "[initial(program.filename)]_[corporation_id]" : initial(program.filename)
+				var/filename_to_check = cyberpunk_corporate_app_filename(program, corporation_id)
 				var/datum/computer_file/installed = computer.find_file_by_name(filename_to_check)
 				apps += list(list("id" = "[program]", "name" = initial(program.filedesc), "installed" = !!installed))
 			data["corporateApps"] = apps
+			data["corporateSoftwareKey"] = !corporation.reorganized || computer.can_install_cyberpunk_corporate_software(corporation_id)
 	return data
 
 /datum/computer_file/program/corporate_suite/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
@@ -193,10 +262,8 @@
 				return FALSE
 		if("management")
 			if(action == "staff_dispatch")
-				if(corporation.has_technical_policy_access(employee, "head"))
-					return cyb_staff_dispatch_ui_act(employee, corporation_id, params)
-				return FALSE
-			if(!(action in list("choose_edict", "subscribe", "request_service", "toggle_service_auto", "complete_service_request", "cancel_service_request", "outsource_service_request", "use_service_chip", "supply_toggle", "supply_auto_toggle", "supply_order", "clear_cargo_tracking")))
+				return cyb_staff_dispatch_ui_act(employee, corporation_id, params)
+			if(!(action in list("buy_level_upgrade", "choose_edict", "subscribe", "request_service", "toggle_service_auto", "complete_service_request", "cancel_service_request", "outsource_service_request", "use_service_chip", "supply_toggle", "supply_auto_toggle", "supply_order", "clear_cargo_tracking")))
 				return FALSE
 		if("technology")
 			if(!(action in list("unlock_technology", "convert_data", "exchange_research", "invest_foreign_tech")))
@@ -208,14 +275,16 @@
 				var/datum/cyberpunk_contract/contract = SSeconomy.create_cyberpunk_contract(employee, params, corporation)
 				to_chat(employee, contract ? span_notice("Контракт №[contract.id] опубликован.") : span_warning("Контракт не опубликован. Проверьте поля и баланс корпорации."))
 				return TRUE
-			if(action in list("cancel_corporate_contract", "confirm_corporate_contract"))
+			if(action in list("cancel_corporate_contract", "confirm_corporate_contract", "collect_submitted_resources"))
 				var/datum/cyberpunk_contract/contract = SSeconomy.cyberpunk_contracts["[params["contract_id"]]"]
 				if(!contract || contract.source_corporation != corporation_id)
 					return FALSE
 				if(action == "cancel_corporate_contract")
 					return contract.cancel(employee)
+				if(action == "collect_submitted_resources")
+					return contract.collect_submitted_resources(employee)
 				if(contract.creator_confirm_required && contract.can_confirm_completion(employee))
-					return contract.complete("corporate representative confirmed completion")
+					return contract.complete_with_resource_delivery("corporate representative confirmed completion")
 				return FALSE
 			if(action != "pay_corporate_taxes")
 				return FALSE
@@ -229,17 +298,7 @@
 				return market.handle_external_trade(action, params, employee)
 			return FALSE
 		if("catalog")
-			var/program_type = istext(params["app"]) ? text2path(params["app"]) : null
-			if(action != "install_corporate_app" || !(program_type in cyberpunk_corporate_app_types(corporation_id)))
-				return FALSE
-			var/datum/computer_file/program/program = new program_type
-			var/datum/computer_file/program/corporate_suite/suite_app = program
-			if(istype(suite_app))
-				suite_app.bind_corporation(corporation_id)
-			if(!program.can_run(employee, downloading = TRUE) || !computer.store_file(program, employee))
-				qdel(program)
-				to_chat(employee, span_warning("Установка недоступна. Проверьте допуск, свободное место и установленные программы."))
-			return TRUE
+			return action == "install_corporate_app" && istext(params["app"]) && computer.install_cyberpunk_corporate_app(employee, corporation_id, text2path(params["app"]))
 	return cyberpunk_corporations_ui_act(action, params, employee, null, computer)
 
 /datum/computer_file/program/corporate_suite/personnel
@@ -251,19 +310,56 @@
 /datum/computer_file/program/corporate_suite/technology
 	filename = "corp_technology"
 	filedesc = "Технологии"
+	downloader_category = PROGRAM_CATEGORY_SCIENCE
 	program_icon = "flask"
 	section = "technology"
 
 /datum/computer_file/program/corporate_suite/orders
 	filename = "corp_orders"
 	filedesc = "Корпоративная доставка"
+	downloader_category = PROGRAM_CATEGORY_SUPPLY
+	extended_desc = "Отслеживание корпоративных поставок. Закупки и продажи доступны представителю."
 	program_icon = "truck"
 	section = "orders"
-	clearance = CYBERPUNK_CORP_MANAGEMENT
+	clearance = CYBERPUNK_CORP_TECHNICAL | CYBERPUNK_CORP_MANAGEMENT
+
+/datum/computer_file/program/corporate_market
+	filename = "public_market"
+	filedesc = "Внешний рынок"
+	program_icon = "truck"
+	tgui_id = "NtosCorporations"
+	program_flags = NONE
+	can_run_on_flags = PROGRAM_ALL
+
+/datum/computer_file/program/corporate_market/can_store_file(obj/item/modular_computer/potential_host)
+	var/obj/machinery/modular_computer/preset/corporate_terminal/market = potential_host.loc
+	return istype(market) && market.public_market
+
+/datum/computer_file/program/corporate_market/ui_data(mob/user)
+	var/obj/machinery/modular_computer/preset/corporate_terminal/market = computer?.loc
+	var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation(market?.corporation_id)
+	if(!market?.can_access_external_trade(user, company))
+		return list("accessDenied" = TRUE)
+	return list("externalTrade" = market.get_external_trade_offer(user))
+
+/datum/computer_file/program/corporate_market/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
+	. = ..()
+	if(.)
+		return
+	var/obj/machinery/modular_computer/preset/corporate_terminal/market = computer?.loc
+	var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation(market?.corporation_id)
+	if(!market?.can_access_external_trade(ui.user, company))
+		return FALSE
+	if(action == "picker_search")
+		return market.search_external_trade(ui, params)
+	if(action in list("external_import", "external_export"))
+		return market.handle_external_trade(action, params, ui.user)
+	return FALSE
 
 /datum/computer_file/program/corporate_suite/contracts
 	filename = "corp_contracts"
 	filedesc = "Корпоративные контракты"
+	downloader_category = PROGRAM_CATEGORY_SUPPLY
 	program_icon = "file-contract"
 	section = "contracts"
 
@@ -274,6 +370,12 @@
 	section = "catalog"
 	clearance = CYBERPUNK_CORP_ALL_ACCESS
 
+/proc/cyberpunk_corporate_app_filename(datum/computer_file/program/app, company)
+	var/filename = initial(app.filename)
+	if(ispath(app, /datum/computer_file/program/corporate_suite) || (cyberpunk_reorganized_corporations() && ispath(app, /datum/computer_file/program/corporate_research)))
+		return "[filename]_[company]"
+	return filename
+
 /proc/cyberpunk_corporate_app_types(company)
 	var/list/apps = list(
 		/datum/computer_file/program/corporate_suite,
@@ -282,14 +384,36 @@
 		/datum/computer_file/program/corporate_suite/orders,
 		/datum/computer_file/program/corporate_suite/contracts,
 	)
+	if(cyberpunk_reorganized_corporations())
+		var/company_game = cyberpunk_corporate_minigame_program(company)
+		if(company_game)
+			apps += list(company_game, /datum/computer_file/program/corporate_research)
+		return apps
 	switch(company)
-		if(CYBERPUNK_CORP_BENN)
+		if(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)
 			apps += list(/datum/computer_file/program/corporate_research/benn_dr_mario, /datum/computer_file/program/corporate_research/benn_triple_town, /datum/computer_file/program/corporate_research/benn_research)
 		if(CYBERPUNK_CORP_RYAZNOV)
 			apps += list(/datum/computer_file/program/corporate_research/ryaznov_pipe_mania, /datum/computer_file/program/corporate_research/ryaznov_robozzle, /datum/computer_file/program/corporate_research/ryaznov_research)
 		if(CYBERPUNK_CORP_STARLIGHT)
 			apps += list(/datum/computer_file/program/corporate_research/starlight_minesweeper, /datum/computer_file/program/corporate_research/starlight_papers, /datum/computer_file/program/corporate_research/starlight_research)
+		if(CYBERPUNK_CORP_HO_SHI, CYBERPUNK_CORP_BLACKROCK)
+			apps += /datum/computer_file/program/corporate_research
 	return apps
+
+/proc/cyberpunk_corporate_minigame_program(company)
+	switch(company)
+		if(CYBERPUNK_CORP_BENN)
+			return /datum/computer_file/program/corporate_research/benn_triple_town
+		if(CYBERPUNK_CORP_RYAZNOV)
+			return /datum/computer_file/program/corporate_research/ryaznov_pipe_mania
+		if(CYBERPUNK_CORP_MEDICAL)
+			return /datum/computer_file/program/corporate_research/benn_dr_mario
+		if(CYBERPUNK_CORP_STARLIGHT)
+			return /datum/computer_file/program/corporate_research/starlight_papers
+		if(CYBERPUNK_CORP_HO_SHI)
+			return /datum/computer_file/program/corporate_research/ryaznov_robozzle
+		if(CYBERPUNK_CORP_BLACKROCK)
+			return /datum/computer_file/program/corporate_research/starlight_minesweeper
 
 /datum/cyberpunk_corporation
 	var/datum/weakref/workstation_ref
@@ -299,7 +423,8 @@
 
 /datum/computer_file/program/corporate_research
 	filename = "corp_research"
-	filedesc = "Corporate Research"
+	filedesc = "Обработка исследований"
+	downloader_category = PROGRAM_CATEGORY_SCIENCE
 	extended_desc = "Restricted corporate research application."
 	program_flags = NONE
 	can_run_on_flags = PROGRAM_ALL
@@ -321,6 +446,23 @@
 	if(access_id)
 		run_access = list(access_id)
 
+/datum/computer_file/program/corporate_research/proc/bind_research_corporation(company)
+	corporation_id = company
+	run_access = list(cyberpunk_corporation_access_id(corporation_id, "specialist"))
+	if(cyberpunk_reorganized_corporations())
+		filename = "[initial(filename)]_[company]"
+		data_type = null
+
+/datum/computer_file/program/corporate_research/clone(rename = FALSE)
+	var/datum/computer_file/program/corporate_research/copy = ..()
+	copy.corporation_id = corporation_id
+	copy.data_type = data_type
+	copy.run_access = run_access?.Copy()
+	return copy
+
+/datum/computer_file/program/corporate_research/can_store_file(obj/item/modular_computer/potential_host)
+	return ..() && (!cyberpunk_reorganized_corporations() || potential_host.can_install_cyberpunk_corporate_software(corporation_id))
+
 /datum/computer_file/program/corporate_research/can_run(mob/user, loud = FALSE, access_to_check, downloading = FALSE, list/access)
 	var/mob/living/living_user = user
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
@@ -329,6 +471,8 @@
 		return FALSE
 	if(corporation?.has_employee_access(living_user, CYBERPUNK_CORP_TECHNICAL | CYBERPUNK_CORP_MANAGEMENT))
 		return TRUE
+	if(corporation?.reorganized)
+		return FALSE
 	var/obj/machinery/modular_computer/preset/corporate_terminal/terminal = computer?.loc
 	if(istype(terminal) && istype(living_user) && terminal.corporation_id == corporation_id && terminal.cyberpunk_requires_device_key)
 		return terminal.check_cyberpunk_crypto_access(living_user)
@@ -394,14 +538,16 @@
 
 /datum/computer_file/program/corporate_research/benn_dr_mario
 	filename = "benn_dr_mario"
-	filedesc = "Benn: Dr. Mario"
+	filedesc = "Dr. Mario"
+	downloader_category = PROGRAM_CATEGORY_GAMES
 	corporation_id = CYBERPUNK_CORP_BENN
 	data_type = "bio"
 	game_id = "dr_mario"
 
 /datum/computer_file/program/corporate_research/benn_triple_town
 	filename = "benn_triple_town"
-	filedesc = "Benn: Triple Town"
+	filedesc = "Triple Town"
+	downloader_category = PROGRAM_CATEGORY_GAMES
 	corporation_id = CYBERPUNK_CORP_BENN
 	data_type = "bio"
 	game_id = "triple_town"
@@ -415,14 +561,16 @@
 
 /datum/computer_file/program/corporate_research/ryaznov_pipe_mania
 	filename = "ryaznov_pipe_mania"
-	filedesc = "Ryaznov: Pipe Mania"
+	filedesc = "Pipe Mania"
+	downloader_category = PROGRAM_CATEGORY_GAMES
 	corporation_id = CYBERPUNK_CORP_RYAZNOV
 	data_type = "engineering"
 	game_id = "pipe_mania"
 
 /datum/computer_file/program/corporate_research/ryaznov_robozzle
 	filename = "ryaznov_robozzle"
-	filedesc = "Ryaznov: RoboZZle"
+	filedesc = "RoboZZle"
+	downloader_category = PROGRAM_CATEGORY_GAMES
 	corporation_id = CYBERPUNK_CORP_RYAZNOV
 	data_type = "engineering"
 	game_id = "robozzle"
@@ -436,14 +584,16 @@
 
 /datum/computer_file/program/corporate_research/starlight_minesweeper
 	filename = "starlight_minesweeper"
-	filedesc = "Starlight: Minesweeper"
+	filedesc = "Сапёр"
+	downloader_category = PROGRAM_CATEGORY_GAMES
 	corporation_id = CYBERPUNK_CORP_STARLIGHT
 	data_type = "market"
 	game_id = "minesweeper"
 
 /datum/computer_file/program/corporate_research/starlight_papers
 	filename = "starlight_papers"
-	filedesc = "Starlight: Papers"
+	filedesc = "Papers, Please"
+	downloader_category = PROGRAM_CATEGORY_GAMES
 	corporation_id = CYBERPUNK_CORP_STARLIGHT
 	data_type = "market"
 	game_id = "papers_please"
@@ -461,35 +611,123 @@
 	starting_programs = list()
 	var/corporation_id = CYBERPUNK_CORP_BENN
 	var/corp_manufacturer = "Benn"
+	var/public_market = FALSE
+	var/research_only = FALSE
 
 /obj/machinery/modular_computer/preset/corporate_terminal/Initialize(mapload)
-	if(!length(req_access) && !length(req_one_access))
+	if(!public_market && !length(req_access) && !length(req_one_access))
 		req_access = list(cyberpunk_corporation_access_id(corporation_id, "specialist"))
 	. = ..()
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
-	if(corporation && !corporation.get_corporate_workstation())
+	if(corporation && !public_market && !research_only && corporation_id != CYBERPUNK_CORP_GOVERNMENT && !corporation.get_corporate_workstation())
 		corporation.workstation_ref = WEAKREF(src)
 	register_cyberpunk_service_source()
+	if(public_market && corporation)
+		name = "терминал внешних заказов [corporation.name]"
+	if(public_market || corporation_id == CYBERPUNK_CORP_GOVERNMENT)
+		return
 	for(var/program_path in cyberpunk_corporate_app_types(corporation_id) + list(/datum/computer_file/program/corporate_suite/catalog))
+		if(research_only && !ispath(program_path, /datum/computer_file/program/corporate_research))
+			continue
 		var/datum/computer_file/program/program = new program_path
 		var/datum/computer_file/program/corporate_suite/suite_app = program
 		if(istype(suite_app))
 			suite_app.bind_corporation(corporation_id)
+		var/datum/computer_file/program/corporate_research/research_app = program
+		if(istype(research_app))
+			research_app.bind_research_corporation(corporation_id)
 		if(!cpu.store_file(program))
 			qdel(program)
 
 /obj/machinery/modular_computer/preset/corporate_terminal/benn
 	name = "корпоративный компьютер Бэнь"
+	circuit = /obj/item/circuitboard/computer/corporate_terminal/benn
+
+/obj/machinery/modular_computer/preset/corporate_terminal/research
+	name = "корпоративный компьютер исследований Бэнь"
+	research_only = TRUE
+	circuit = /obj/item/circuitboard/computer/corporate_data_terminal/benn
+
+/obj/machinery/modular_computer/preset/corporate_terminal/research/ryaznov
+	name = "корпоративный компьютер исследований Рязнова"
+	corporation_id = CYBERPUNK_CORP_RYAZNOV
+	corp_manufacturer = "Ryaznov"
+	circuit = /obj/item/circuitboard/computer/corporate_data_terminal/ryaznov
+
+/obj/machinery/modular_computer/preset/corporate_terminal/research/starlight
+	name = "корпоративный компьютер исследований Транс Трэвел"
+	corporation_id = CYBERPUNK_CORP_STARLIGHT
+	corp_manufacturer = "Starlight"
+	circuit = /obj/item/circuitboard/computer/corporate_data_terminal/starlight
+
+/obj/machinery/modular_computer/preset/corporate_terminal/external_market
+	name = "терминал внешних заказов Бэнь"
+	desc = "Заказы с внешнего рынка за счёт покупателя."
+	public_market = TRUE
+	cyberpunk_public_access = TRUE
+	starting_programs = list(/datum/computer_file/program/corporate_market)
+
+/obj/machinery/modular_computer/preset/corporate_terminal/external_market/starlight
+	name = "терминал внешних заказов Транс Трэвел"
+	corporation_id = CYBERPUNK_CORP_STARLIGHT
+	corp_manufacturer = "Starlight"
+
+/obj/machinery/modular_computer/preset/corporate_terminal/external_market/ryaznov
+	name = "терминал внешних заказов Рязнова"
+	corporation_id = CYBERPUNK_CORP_RYAZNOV
+	corp_manufacturer = "Ryaznov"
 
 /obj/machinery/modular_computer/preset/corporate_terminal/ryaznov
 	name = "корпоративный компьютер Рязнова"
 	corporation_id = CYBERPUNK_CORP_RYAZNOV
 	corp_manufacturer = "Ryaznov"
+	circuit = /obj/item/circuitboard/computer/corporate_terminal/ryaznov
 
 /obj/machinery/modular_computer/preset/corporate_terminal/starlight
 	name = "корпоративный компьютер Старлайт"
 	corporation_id = CYBERPUNK_CORP_STARLIGHT
 	corp_manufacturer = "Starlight"
+	circuit = /obj/item/circuitboard/computer/corporate_terminal/starlight
+
+/obj/machinery/modular_computer/preset/corporate_terminal/government
+	name = "компьютер городского совета"
+	desc = "Терминал для управления городскими сборами и голосования."
+	corporation_id = CYBERPUNK_CORP_GOVERNMENT
+	corp_manufacturer = "Government"
+	light_color = COLOR_RED
+	req_one_access = list("city:council", "government:all")
+	circuit = /obj/item/circuitboard/computer/corporate_terminal/government
+	starting_programs = list(/datum/computer_file/program/cyberpunk_council)
+
+/datum/computer_file/program/cyberpunk_council
+	filename = "city_council"
+	filedesc = "Городской совет"
+	program_icon = "landmark"
+	tgui_id = "NtosCorporations"
+	program_flags = NONE
+	can_run_on_flags = PROGRAM_ALL
+
+/datum/computer_file/program/cyberpunk_council/can_store_file(obj/item/modular_computer/potential_host)
+	return istype(potential_host.loc, /obj/machinery/modular_computer/preset/corporate_terminal/government)
+
+/datum/computer_file/program/cyberpunk_council/can_run(mob/user, loud = FALSE, access_to_check, downloading = FALSE, list/access)
+	var/obj/machinery/modular_computer/preset/corporate_terminal/government/terminal = computer?.loc
+	var/datum/cyberpunk_corporation/city = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_GOVERNMENT)
+	return istype(terminal) && terminal.is_operational && (city.can_manage(user) || city.can_vote_council(user))
+
+/datum/computer_file/program/cyberpunk_council/ui_data(mob/user)
+	if(!can_run(user))
+		return list("accessDenied" = TRUE)
+	return cyberpunk_corporations_ui_data(user, CYBERPUNK_CORP_GOVERNMENT, CYBERPUNK_CORP_GOVERNMENT, computer.loc)
+
+/datum/computer_file/program/cyberpunk_council/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
+	. = ..()
+	if(.)
+		return
+	if(!can_run(ui.user))
+		return FALSE
+	params["corporation_id"] = CYBERPUNK_CORP_GOVERNMENT
+	return cyberpunk_corporations_ui_act(action, params, ui.user, computer.loc)
 
 /obj/machinery/computer/corporate_terminal
 	name = "корпоративный терминал"
@@ -544,6 +782,7 @@
 		data["hireCandidates"] = corporation?.get_hire_candidates(trader, src)
 		if(corporation?.has_technical_policy_access(trader, "head"))
 			data["supplyVendors"] = corporation.get_supply_vendors_ui()
+			data["canManageSupply"] = TRUE
 	return data
 
 /obj/machinery/computer/corporate_terminal/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
@@ -569,6 +808,8 @@
 	return cyberpunk_corporations_ui_act(action, params, ui.user, src, src)
 
 /obj/machinery/proc/handle_external_trade(action, list/params, mob/living/trader)
+	if(is_cyberpunk_public_market())
+		return handle_personal_external_trade(action, params, trader)
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(get_cyberpunk_market_company())
 	if(!can_access_external_trade(trader, corporation))
 		return FALSE
@@ -582,7 +823,16 @@
 	return TRUE
 
 /obj/machinery/proc/can_access_external_trade(mob/living/user, datum/cyberpunk_corporation/corporation)
-	return istype(user) && corporation && !corporation.hidden && corporation.can_manage(user) && is_operational && anchored && isturf(loc) && !is_area_virtual(get_area(src)) && get_cyberpunk_market_company() == corporation.id
+	if(is_cyberpunk_public_market())
+		return istype(user) && corporation && is_operational && anchored && isturf(loc) && !is_area_virtual(get_area(src)) && user.can_perform_action(src, FORBID_TELEKINESIS_REACH)
+	return istype(user) && cyberpunk_corporate_trade_terminal_ready(corporation) && corporation.can_manage(user)
+
+/obj/machinery/proc/cyberpunk_corporate_trade_terminal_ready(datum/cyberpunk_corporation/corporation)
+	return corporation && !corporation.hidden && is_operational && anchored && isturf(loc) && !is_area_virtual(get_area(src)) && get_cyberpunk_market_company() == corporation.id
+
+/obj/machinery/proc/is_cyberpunk_public_market()
+	var/obj/machinery/modular_computer/preset/corporate_terminal/workstation = src
+	return (istype(workstation) && workstation.public_market) || istype(src, /obj/machinery/computer/corporate_terminal/external_market)
 
 /obj/machinery/proc/get_cyberpunk_market_company()
 	return null
@@ -736,7 +986,7 @@
 		external_import_cached_landing = get_external_import_landing()
 	var/turf/landing = external_import_cached_landing
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(get_cyberpunk_market_company())
-	var/personal = istype(src, /obj/machinery/computer/corporate_terminal/external_market)
+	var/personal = is_cyberpunk_public_market()
 	var/datum/bank_account/viewer_account = personal ? user.get_bank_account() : null
 	var/list/orders = list()
 	for(var/datum/cyberpunk_external_import_order/order as anything in corporation.external_import_orders)
@@ -851,16 +1101,13 @@
 	ui_interact(user)
 	return TRUE
 
-/obj/machinery/computer/corporate_terminal/external_market/can_access_external_trade(mob/living/user, datum/cyberpunk_corporation/corporation)
-	return istype(user) && corporation && is_operational && anchored && isturf(loc) && !is_area_virtual(get_area(src)) && user.can_perform_action(src, FORBID_TELEKINESIS_REACH)
-
 /obj/machinery/computer/corporate_terminal/external_market/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	if(!(action in list("external_import", "external_export", "picker_search")))
 		return FALSE
 	return ..()
 
-/obj/machinery/computer/corporate_terminal/external_market/handle_external_trade(action, list/params, mob/living/customer)
-	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+/obj/machinery/proc/handle_personal_external_trade(action, list/params, mob/living/customer)
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(get_cyberpunk_market_company())
 	if(!can_access_external_trade(customer, corporation))
 		return FALSE
 	var/quantity = text2num("[params["quantity"]]")
@@ -905,10 +1152,27 @@
 	name = "Посадочная площадка Старлайт"
 	corporation_id = CYBERPUNK_CORP_STARLIGHT
 
+/obj/effect/landmark/cyberpunk_import_pad/starlight/Initialize(mapload)
+	. = ..()
+	if(cyberpunk_reorganized_corporations())
+		name = "Посадочная площадка Транс Трэвел"
+
 /obj/effect/landmark/cyberpunk_import_pad/ryaznov
 	name = "Посадочная площадка Рязнов"
 	icon_state = "loadingarea_white"
 	corporation_id = CYBERPUNK_CORP_RYAZNOV
+
+/obj/effect/landmark/cyberpunk_import_pad/field_medical
+	name = "Посадочная площадка Старлайт"
+	corporation_id = CYBERPUNK_CORP_MEDICAL
+
+/obj/effect/landmark/cyberpunk_import_pad/ho_shi
+	name = "Посадочная площадка Хо Ши"
+	corporation_id = CYBERPUNK_CORP_HO_SHI
+
+/obj/effect/landmark/cyberpunk_import_pad/blackrock
+	name = "Посадочная площадка Блэкрок"
+	corporation_id = CYBERPUNK_CORP_BLACKROCK
 
 /proc/cyberpunk_external_import_crate_turf(turf/landing, exclude_mobs = FALSE)
 	RETURN_TYPE(/turf)
@@ -1310,6 +1574,9 @@
 	return TRUE
 
 /obj/machinery/computer/corporate_data_terminal/proc/get_corporate_minigames()
+	if(cyberpunk_reorganized_corporations())
+		var/datum/computer_file/program/corporate_research/program = cyberpunk_corporate_minigame_program(corporation_id)
+		return program ? list(initial(program.filedesc) = initial(program.game_id), "Обработка исследований" = "research") : list()
 	switch(corporation_id)
 		if(CYBERPUNK_CORP_BENN)
 			return list("Dr. Mario" = "dr_mario", "Triple Town" = "triple_town", "Research" = "research")
@@ -1478,13 +1745,13 @@
 
 /datum/cyberpunk_corporate_minigame/proc/get_game_name()
 	switch(game_id)
-		if("dr_mario") return "Benn: Dr. Mario"
-		if("triple_town") return "Benn: Triple Town"
-		if("pipe_mania") return "Ryaznov: Pipe Mania"
-		if("robozzle") return "Ryaznov: RoboZZle"
-		if("minesweeper") return "Starlight: Minesweeper"
-		if("papers_please") return "Starlight: Papers, Please"
-		if("research") return "Corporate research cleanup"
+		if("dr_mario") return "Dr. Mario"
+		if("triple_town") return "Triple Town"
+		if("pipe_mania") return "Pipe Mania"
+		if("robozzle") return "RoboZZle"
+		if("minesweeper") return "Сапёр"
+		if("papers_please") return "Papers, Please"
+		if("research") return "Обработка исследований"
 	return "Corporate research task"
 
 /datum/cyberpunk_corporate_minigame/proc/initialize_game()
@@ -2416,6 +2683,47 @@
 	. = ..()
 	back = null
 
+/obj/item/cyberpunk_corporate_analyzer/benn/field_medical
+	name = "медицинский анализатор полевой бригады"
+	desc = "Анализатор полевой медицины. Отправляет данные обследований в сеть бригады."
+	corporation_id = CYBERPUNK_CORP_MEDICAL
+
+/obj/item/cyberpunk_corporate_analyzer/ho_shi
+	name = "анализатор аугментики Ho Shi"
+	desc = "Анализатор киберимплантов и компонентов экипировки."
+	corporation_id = CYBERPUNK_CORP_HO_SHI
+	data_type = "augmentation"
+
+/obj/item/cyberpunk_corporate_analyzer/ho_shi/can_scan_target(atom/target)
+	return istype(target, /obj/item/organ/cyberimp) || istype(target, /obj/item/cyberpunk_item_module)
+
+/obj/item/cyberpunk_corporate_analyzer/blackrock
+	name = "сетевой анализатор Blackrock"
+	desc = "Анализатор исследовательских серверов и камер наблюдения."
+	corporation_id = CYBERPUNK_CORP_BLACKROCK
+	data_type = "network"
+
+/obj/item/cyberpunk_corporate_analyzer/blackrock/can_scan_target(atom/target)
+	return istype(target, /obj/machinery/rnd/server) || istype(target, /obj/machinery/camera)
+
+/datum/outfit/job/doctor/cyberpunk_benn_ripper/field_medical
+	name = "Агент Старлайт"
+	jobtype = /datum/job/cyberpunk/corporate/field_medical_agent
+	backpack_contents = list(/obj/item/cyberpunk_corporate_analyzer/benn/field_medical = 1)
+
+/datum/outfit/job/engineer/cyberpunk_ryaznov_engineer/ho_shi
+	name = "Ho Shi Agent"
+	jobtype = /datum/job/cyberpunk/corporate/ho_shi_agent
+	backpack_contents = list(/obj/item/cyberpunk_corporate_analyzer/ho_shi = 1)
+
+/datum/outfit/job/security/cyberpunk_blackrock
+	name = "Blackrock Agent"
+	jobtype = /datum/job/cyberpunk/corporate/blackrock_agent
+	backpack_contents = list(
+		/obj/item/evidencebag = 1,
+		/obj/item/cyberpunk_corporate_analyzer/blackrock = 1,
+	)
+
 /datum/outfit/job/cyberpunk_representative
 	name = "Corporate Representative"
 	id = /obj/item/card/id/advanced/silver
@@ -2459,6 +2767,24 @@
 	belt = /obj/item/modular_computer/pda/heads/quartermaster
 	ears = /obj/item/radio/headset/heads/qm
 	l_hand = /obj/item/storage/briefcase/cyberpunk_representative/starlight
+
+/datum/outfit/job/cyberpunk_representative/field_medical
+	name = "Представитель Старлайт"
+	jobtype = /datum/job/cyberpunk/corporate/field_medical_representative
+	belt = /obj/item/modular_computer/pda/medical
+	ears = /obj/item/radio/headset/headset_med
+
+/datum/outfit/job/cyberpunk_representative/ho_shi
+	name = "Ho Shi Representative"
+	jobtype = /datum/job/cyberpunk/corporate/ho_shi_representative
+	belt = /obj/item/modular_computer/pda/science
+	ears = /obj/item/radio/headset/headset_sci
+
+/datum/outfit/job/cyberpunk_representative/blackrock
+	name = "Blackrock Representative"
+	jobtype = /datum/job/cyberpunk/corporate/blackrock_representative
+	belt = /obj/item/modular_computer/pda/security
+	ears = /obj/item/radio/headset/headset_sec
 
 /mob/living/verb/create_cyberpunk_corporate_terminal()
 	set name = "(TEMP) Create Corporate Terminal"
@@ -2681,24 +3007,24 @@
 /obj/item/circuitboard/computer/corporate_terminal
 	name = "Corporate Terminal"
 	greyscale_colors = CIRCUIT_COLOR_SCIENCE
-	build_path = /obj/machinery/computer/corporate_terminal
+	build_path = /obj/machinery/modular_computer/preset/corporate_terminal/benn
 
 /obj/item/circuitboard/computer/corporate_terminal/benn
 	name = "Benn Corporate Terminal"
-	build_path = /obj/machinery/computer/corporate_terminal/benn
+	build_path = /obj/machinery/modular_computer/preset/corporate_terminal/benn
 
 /obj/item/circuitboard/computer/corporate_terminal/ryaznov
 	name = "Ryaznov Corporate Terminal"
-	build_path = /obj/machinery/computer/corporate_terminal/ryaznov
+	build_path = /obj/machinery/modular_computer/preset/corporate_terminal/ryaznov
 
 /obj/item/circuitboard/computer/corporate_terminal/starlight
 	name = "Starlight Corporate Terminal"
-	build_path = /obj/machinery/computer/corporate_terminal/starlight
+	build_path = /obj/machinery/modular_computer/preset/corporate_terminal/starlight
 
 /obj/item/circuitboard/computer/corporate_terminal/government
 	name = "Government Corporate Terminal"
 	greyscale_colors = CIRCUIT_COLOR_COMMAND
-	build_path = /obj/machinery/computer/corporate_terminal/government
+	build_path = /obj/machinery/modular_computer/preset/corporate_terminal/government
 
 /obj/item/circuitboard/computer/cyberpunk_council_emergency
 	name = "Council Emergency Monitor"
@@ -2708,19 +3034,19 @@
 /obj/item/circuitboard/computer/corporate_data_terminal
 	name = "Corporate Data Terminal"
 	greyscale_colors = CIRCUIT_COLOR_SCIENCE
-	build_path = /obj/machinery/computer/corporate_data_terminal
+	build_path = /obj/machinery/modular_computer/preset/corporate_terminal/research
 
 /obj/item/circuitboard/computer/corporate_data_terminal/benn
 	name = "Benn Data Terminal"
-	build_path = /obj/machinery/computer/corporate_data_terminal/benn
+	build_path = /obj/machinery/modular_computer/preset/corporate_terminal/research
 
 /obj/item/circuitboard/computer/corporate_data_terminal/ryaznov
 	name = "Ryaznov Data Terminal"
-	build_path = /obj/machinery/computer/corporate_data_terminal/ryaznov
+	build_path = /obj/machinery/modular_computer/preset/corporate_terminal/research/ryaznov
 
 /obj/item/circuitboard/computer/corporate_data_terminal/starlight
 	name = "Starlight Data Terminal"
-	build_path = /obj/machinery/computer/corporate_data_terminal/starlight
+	build_path = /obj/machinery/modular_computer/preset/corporate_terminal/research/starlight
 
 /datum/design/cyberpunk_corporate_terminal_board
 	name = "Corporate Terminal Board"
@@ -2912,3 +3238,23 @@
 	var/desired_stock = max(1, product.amount - LAZYLEN(product.returned_products) + 1, LAZYACCESS(vendor.cyberpunk_supply_targets, product))
 	LAZYSET(vendor.cyberpunk_supply_targets, product, desired_stock)
 	return product
+
+/obj/machinery/modular_computer/preset/corporate_terminal/field_medical
+	name = "Терминал · Старлайт"
+	corp_manufacturer = CYBERPUNK_CORP_MEDICAL
+	corporation_id = CYBERPUNK_CORP_MEDICAL
+
+/obj/machinery/modular_computer/preset/corporate_terminal/ho_shi
+	name = "Терминал · Хо Ши"
+	corp_manufacturer = CYBERPUNK_CORP_HO_SHI
+	corporation_id = CYBERPUNK_CORP_HO_SHI
+
+/obj/machinery/modular_computer/preset/corporate_terminal/blackrock
+	name = "Терминал · Блэкрок"
+	corp_manufacturer = CYBERPUNK_CORP_BLACKROCK
+	corporation_id = CYBERPUNK_CORP_BLACKROCK
+
+/obj/machinery/modular_computer/preset/corporate_terminal/trans_travel
+	name = "Терминал · Транс Трэвел"
+	corp_manufacturer = CYBERPUNK_CORP_STARLIGHT
+	corporation_id = CYBERPUNK_CORP_STARLIGHT

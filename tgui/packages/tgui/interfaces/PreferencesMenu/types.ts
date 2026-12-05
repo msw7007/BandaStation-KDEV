@@ -80,6 +80,7 @@ export type Perk = {
 };
 
 export type Department = {
+  color?: string;
   head?: string;
 };
 
@@ -113,6 +114,7 @@ export type CyberpunkRole = {
 export type Job = {
   description: string;
   department: string;
+  role_menu_group?: string;
   supervisors?: string;
   paycheck?: number;
   paycheck_department?: string;
@@ -483,6 +485,7 @@ export type ServerData = {
   jobs: {
     departments: Record<string, Department>;
     jobs: Record<string, Job>;
+    role_menu_groups?: string[];
   };
   names: {
     types: Record<string, Name>;

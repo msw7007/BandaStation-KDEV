@@ -21,3 +21,19 @@
 	name = "Starlight technology fabricator"
 	corp_manufacturer = "Starlight"
 	stripe_color = "#83ca41"
+
+/obj/machinery/rnd/production/techfab/field_medical
+	name = "Техфаб · Полевая медицина"
+	corp_manufacturer = CYBERPUNK_CORP_MEDICAL
+
+/obj/machinery/rnd/production/techfab/ho_shi
+	name = "Техфаб · Ho Shi"
+	corp_manufacturer = CYBERPUNK_CORP_HO_SHI
+
+/obj/machinery/rnd/production/techfab/blackrock
+	name = "Техфаб · Blackrock"
+	corp_manufacturer = CYBERPUNK_CORP_BLACKROCK
+
+/obj/machinery/rnd/production/techfab/trans_travel
+	name = "Техфаб · Trans Travel"
+	corp_manufacturer = "trans_travel"

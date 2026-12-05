@@ -4,6 +4,32 @@
 
 GLOBAL_DATUM_INIT(latejoin_menu, /datum/latejoin_menu, new)
 
+/datum/latejoin_menu
+	var/list/role_menu_occupations
+	var/list/datum/job_department/role_menu_departments
+
+/datum/latejoin_menu/proc/get_role_menu_departments()
+	if(!cyberpunk_uses_role_menu_groups())
+		return SSjob.joinable_departments
+	if(role_menu_occupations == SSjob.joinable_occupations)
+		return role_menu_departments
+
+	for(var/datum/job_department/old_department as anything in role_menu_departments)
+		qdel(old_department)
+	role_menu_occupations = SSjob.joinable_occupations
+	role_menu_departments = list()
+	var/list/departments_by_type = list()
+	for(var/datum/job/job as anything in role_menu_occupations)
+		var/department_type = job.get_cyberpunk_role_menu_department() || job.departments_list?[1] || /datum/job_department/undefined
+		var/datum/job_department/department = departments_by_type[department_type]
+		if(!department)
+			department = new department_type()
+			departments_by_type[department_type] = department
+			role_menu_departments += department
+		department.department_jobs += job
+	sortTim(role_menu_departments, GLOBAL_PROC_REF(cmp_department_display_asc))
+	return role_menu_departments
+
 // BANDASTATION ADDITION: Job restrictions
 /datum/latejoin_menu/proc/is_job_allowed_for_species_with_string(job_title, mob/dead/new_player/owner)
 	var/species = owner.client?.prefs?.read_preference(/datum/preference/choiced/species)
@@ -54,7 +80,7 @@ GLOBAL_DATUM_INIT(latejoin_menu, /datum/latejoin_menu, new)
 			user.jobs_menu_mounted = FALSE
 			addtimer(CALLBACK(src, PROC_REF(scream_at_player), user), 5 SECONDS)
 
-		ui = new(user, src, "JobSelection", "Latejoin Menu")
+		ui = new(user, src, "JobSelection", "Выбор профессии")
 		ui.open()
 
 /datum/latejoin_menu/proc/scream_at_player(mob/dead/new_player/player)
@@ -80,7 +106,7 @@ GLOBAL_DATUM_INIT(latejoin_menu, /datum/latejoin_menu, new)
 		if(prioritized_job.current_positions >= prioritized_job.total_positions)
 			SSjob.prioritized_jobs -= prioritized_job
 
-	for(var/datum/job_department/department as anything in SSjob.joinable_departments)
+	for(var/datum/job_department/department as anything in get_role_menu_departments())
 		var/list/department_jobs = list()
 		var/list/department_data = list(
 			"jobs" = department_jobs,
@@ -89,8 +115,8 @@ GLOBAL_DATUM_INIT(latejoin_menu, /datum/latejoin_menu, new)
 		departments[department.department_name] = department_data
 
 		for(var/datum/job/job_datum as anything in department.department_jobs)
-			//Jobs under multiple departments should only be displayed if this is their first department or the command department
-			if(LAZYLEN(job_datum.departments_list) > 1 && job_datum.departments_list[1] != department.type && !(job_datum.departments_bitflags & DEPARTMENT_BITFLAG_COMMAND))
+			// Legacy departments may contain the same job under both command and its primary department.
+			if(!cyberpunk_uses_role_menu_groups() && LAZYLEN(job_datum.departments_list) > 1 && job_datum.departments_list[1] != department.type && !(job_datum.departments_bitflags & DEPARTMENT_BITFLAG_COMMAND))
 				continue
 
 			var/job_availability = owner.IsJobUnavailable(job_datum.title, latejoin = TRUE)
@@ -121,7 +147,7 @@ GLOBAL_DATUM_INIT(latejoin_menu, /datum/latejoin_menu, new)
 	var/list/departments = list()
 	var/mob/dead/new_player/owner = user
 
-	for(var/datum/job_department/department as anything in SSjob.joinable_departments)
+	for(var/datum/job_department/department as anything in get_role_menu_departments())
 		var/list/department_jobs = list()
 		var/list/department_data = list(
 			"jobs" = department_jobs,
@@ -130,8 +156,8 @@ GLOBAL_DATUM_INIT(latejoin_menu, /datum/latejoin_menu, new)
 		departments[department.department_name] = department_data
 
 		for(var/datum/job/job_datum as anything in department.department_jobs)
-			//Jobs under multiple departments should only be displayed if this is their first department or the command department
-			if(LAZYLEN(job_datum.departments_list) > 1 && job_datum.departments_list[1] != department.type && !(job_datum.departments_bitflags & DEPARTMENT_BITFLAG_COMMAND))
+			// Legacy departments may contain the same job under both command and its primary department.
+			if(!cyberpunk_uses_role_menu_groups() && LAZYLEN(job_datum.departments_list) > 1 && job_datum.departments_list[1] != department.type && !(job_datum.departments_bitflags & DEPARTMENT_BITFLAG_COMMAND))
 				continue
 			if((job_datum.job_flags & JOB_HIDE_WHEN_EMPTY) && owner.IsJobUnavailable(job_datum.title, latejoin = TRUE) != JOB_AVAILABLE)
 				continue
@@ -218,7 +244,7 @@ GLOBAL_DATUM_INIT(latejoin_menu, /datum/latejoin_menu, new)
 /datum/latejoin_menu/proc/get_random_job(mob/dead/new_player/owner)
 	var/list/dept_data = list()
 
-	for(var/datum/job_department/department as anything in SSjob.joinable_departments)
+	for(var/datum/job_department/department as anything in get_role_menu_departments())
 		for(var/datum/job/job_datum as anything in department.department_jobs)
 			if(owner.IsJobUnavailable(job_datum.title, latejoin = TRUE) != JOB_AVAILABLE)
 				continue

@@ -308,26 +308,24 @@
 	new_machine.setDir(dir)
 	transfer_fingerprints_to(new_machine)
 
-	if(istype(new_machine, /obj/machinery/computer))
-		var/obj/machinery/computer/new_computer = new_machine
-
+	if(istype(new_machine, /obj/machinery/computer) || istype(new_machine, /obj/machinery/modular_computer/preset/corporate_terminal))
 		new_machine.clear_components()
 
 		// Set anchor state and move the frame's parts over to the new machine.
 		// Then refresh parts and call on_construction().
-		new_computer.set_anchored(anchored)
-		new_computer.component_parts = list(circuit)
-		new_computer.circuit = circuit
+		new_machine.set_anchored(anchored)
+		new_machine.component_parts = list(circuit)
+		new_machine.circuit = circuit
 
-		circuit.forceMove(new_computer)
+		circuit.forceMove(new_machine)
 
 		for(var/atom/movable/movable_part in src)
-			movable_part.forceMove(new_computer)
-			new_computer.component_parts += movable_part
+			movable_part.forceMove(new_machine)
+			new_machine.component_parts += movable_part
 
-		new_computer.RefreshParts()
-		new_computer.on_construction(user)
-		SSeconomy.record_cyberpunk_contract_construction(user, new_computer)
+		new_machine.RefreshParts()
+		new_machine.on_construction(user)
+		SSeconomy.record_cyberpunk_contract_construction(user, new_machine)
 
 	qdel(src)
 	return TRUE

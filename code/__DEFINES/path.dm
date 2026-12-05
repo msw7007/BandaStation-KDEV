@@ -16,6 +16,9 @@
 #define DIAGONAL_REMOVE_ALL 1
 #define DIAGONAL_REMOVE_CLUNKY 2
 
+/// A search step ran out of its tick budget and must resume before delivering a result.
+#define PATHFIND_STEP_PAUSED 2
+
 // Set of delays for path_map reuse
 // The longer you go, the higher the risk of invalid paths
 #define MAP_REUSE_INSTANT (0)

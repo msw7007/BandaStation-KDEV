@@ -382,8 +382,10 @@
 	var/list/movement_path
 	///Cooldown for repathing, prevents spam
 	COOLDOWN_DECLARE(repath_cooldown)
-	///Bool used to determine if we're already making a path in JPS. this prevents us from re-pathing while we're already busy.
-	var/is_pathing = FALSE
+	/// Pending request owned by this movement loop.
+	var/datum/pathfind/jps/path_request
+	/// A terminal user encountered on this city NPC's path.
+	var/datum/weakref/cyb_workplace_blocker
 	///Callbacks to invoke once we make a path
 	var/list/datum/callback/on_finish_callbacks = list()
 
@@ -418,34 +420,47 @@
 /datum/move_loop/has_target/jps/loop_stopped()
 	. = ..()
 	movement_path = null
+	cyb_workplace_blocker = null
+	path_request?.cancel()
+	path_request = null
 
 
 /datum/move_loop/has_target/jps/Destroy()
+	path_request?.cancel()
+	path_request = null
 	avoid = null
+	cyb_workplace_blocker = null
 	on_finish_callbacks = null
 	return ..()
 
 ///Tries to calculate a new path for this moveloop.
 /datum/move_loop/has_target/jps/proc/recalculate_path()
-	if(is_pathing || QDELETED(src) || QDELETED(moving) || QDELETED(target) || !get_turf(moving) || !get_turf(target))
+	if(path_request || QDELETED(src) || QDELETED(moving) || QDELETED(target) || !get_turf(moving) || !get_turf(target))
 		return
 	if(!COOLDOWN_FINISHED(src, repath_cooldown))
 		return
 	COOLDOWN_START(src, repath_cooldown, repath_delay)
-	if(SSpathfinder.pathfind(moving, target, max_path_length, minimum_distance, access, simulated_only, avoid, skip_first, diagonal_handling, on_finish = on_finish_callbacks))
-		is_pathing = TRUE
+	var/turf/route_avoid = avoid
+	if(cyb_workplace_blocker)
+		var/mob/living/carbon/human/blocker = cyb_workplace_blocker.resolve()
+		if(blocker?.cyb_occupies_terminal_position() && isturf(blocker.loc))
+			route_avoid ||= blocker.loc
+		else
+			cyb_workplace_blocker = null
+	path_request = SSpathfinder.pathfind(moving, target, max_path_length, minimum_distance, access, simulated_only, route_avoid, skip_first, diagonal_handling, on_finish = on_finish_callbacks)
+	if(path_request)
 		SEND_SIGNAL(src, COMSIG_MOVELOOP_JPS_REPATH)
 
 ///Called when a path has finished being created
 /datum/move_loop/has_target/jps/proc/on_finish_pathing(list/path)
 	movement_path = path
-	is_pathing = FALSE
+	path_request = null
 	EVLOG_PATH(moving, EVLOG_CATEGORY_JPS, "Planned AI path", movement_path)
 	SEND_SIGNAL(src, COMSIG_MOVELOOP_JPS_FINISHED_PATHING, path)
 
 /datum/move_loop/has_target/jps/move()
 	if(!length(movement_path))
-		if(is_pathing)
+		if(path_request)
 			return MOVELOOP_NOT_READY
 		else
 			EVLOG_TEXT(moving, EVLOG_CATEGORY_JPS, "Path recalculating due to lack of path")

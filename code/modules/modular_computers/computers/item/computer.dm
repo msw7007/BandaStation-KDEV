@@ -39,7 +39,6 @@
 	var/list/datum/computer_file/starting_programs = list()
 	///Static list of default programs that come with ALL computers, here so computers don't have to repeat this.
 	var/static/list/datum/computer_file/default_programs = list(
-		/datum/computer_file/program/themeify,
 		/datum/computer_file/program/ntnetdownload,
 		/datum/computer_file/program/filemanager,
 	)
@@ -651,11 +650,17 @@
 /obj/item/modular_computer/proc/send_sound()
 	playsound(src, 'sound/machines/terminal/terminal_success.ogg', 15, TRUE)
 
+/// Whether this computer uses the CityLink desktop.
+/obj/item/modular_computer/proc/is_workstation()
+	return istype(src, /obj/item/modular_computer/laptop) || istype(src, /obj/item/modular_computer/processor)
+
 // Function used by NanoUI's to obtain data for header. All relevant entries begin with "PC_"
 /obj/item/modular_computer/proc/get_header_data()
 	var/list/data = list()
 
-	data["PC_device_theme"] = device_theme
+	var/workstation = is_workstation()
+	data["PC_device_theme"] = workstation ? PDA_THEME_NTOS : device_theme
+	data["PC_is_workstation"] = workstation
 
 	if(internal_cell)
 		data["PC_lowpower_mode"] = !internal_cell.charge

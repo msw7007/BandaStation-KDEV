@@ -8,6 +8,7 @@ import {
   Tooltip,
 } from 'tgui-core/components';
 import { classes } from 'tgui-core/react';
+import { useState } from 'react';
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
@@ -19,7 +20,9 @@ import type { Design, FabricatorData, MaterialMap } from './Fabrication/Types';
 export const Fabricator = (props) => {
   const { act, data } = useBackend<FabricatorData>();
   const { fabName, onHold, designs, busy, SHEET_MATERIAL_AMOUNT } = data;
-
+  const [neural, setNeural] = useState(false);
+  const offline = !!data.corporateRd && !data.corporateRdOnline;
+  const neuralPrint = neural && !!data.neuralManufacturer;
   // Reduce the material count array to a map of actually available materials.
   const availableMaterials: MaterialMap = {};
 
@@ -31,14 +34,43 @@ export const Fabricator = (props) => {
     <Window title={fabName} width={800} height={600}>
       <Window.Content>
         <Stack vertical fill>
+          {!!data.corporateRd && (
+            <Stack.Item>
+              <Section>
+                <Stack align="center">
+                  <Stack.Item grow>
+                    {offline ? 'Сервер R&D недоступен' : 'Сервер R&D подключён'}
+                  </Stack.Item>
+                  <Stack.Item>
+                    <Button.Checkbox
+                      checked={neuralPrint}
+                      disabled={!data.neuralManufacturer || !!busy}
+                      tooltip="Печать через нейроинтерфейс занимает на 50% больше времени"
+                      onClick={() => setNeural(!neural)}
+                    >
+                      Через нейроинтерфейс{data.neuralManufacturer ? ` · ${data.neuralManufacturer}` : ''}
+                    </Button.Checkbox>
+                  </Stack.Item>
+                  {!!data.corporatePrintPaused && (
+                    <Stack.Item>
+                      <Button onClick={() => act('cancel_corporate_print')}>
+                        Отменить оставшуюся печать
+                      </Button>
+                    </Stack.Item>
+                  )}
+                </Stack>
+              </Section>
+            </Stack.Item>
+          )}
           <Stack.Item grow>
             <DesignBrowser
               busy={!!busy}
-              designs={Object.values(designs)}
+              designs={offline ? [] : Object.values(designs)}
               availableMaterials={availableMaterials}
               buildRecipeElement={(design, availableMaterials) => (
                 <Recipe
                   design={design}
+                  neural={neuralPrint}
                   available={availableMaterials}
                   SHEET_MATERIAL_AMOUNT={SHEET_MATERIAL_AMOUNT}
                 />
@@ -69,6 +101,7 @@ export const Fabricator = (props) => {
 
 type PrintButtonProps = {
   design: Design;
+  neural: boolean;
   quantity: number;
   SHEET_MATERIAL_AMOUNT: number;
   available: MaterialMap;
@@ -76,7 +109,7 @@ type PrintButtonProps = {
 
 const PrintButton = (props: PrintButtonProps) => {
   const { act } = useBackend<FabricatorData>();
-  const { design, quantity, available, SHEET_MATERIAL_AMOUNT } = props;
+  const { design, quantity, neural, available, SHEET_MATERIAL_AMOUNT } = props;
 
   const canPrint = !Object.entries(design.cost).some(
     ([material, amount]) =>
@@ -100,7 +133,7 @@ const PrintButton = (props: PrintButtonProps) => {
           !canPrint && 'FabricatorRecipe__Button--disabled',
         ])}
         color={'transparent'}
-        onClick={() => act('build', { ref: design.id, amount: quantity })}
+        onClick={() => act('build', { ref: design.id, amount: quantity, neural: neural ? 1 : 0 })}
       >
         &times;{quantity}
       </div>
@@ -110,12 +143,13 @@ const PrintButton = (props: PrintButtonProps) => {
 
 type CustomPrintProps = {
   design: Design;
+  neural: boolean;
   available: MaterialMap;
 };
 
 const CustomPrint = (props: CustomPrintProps) => {
   const { act } = useBackend();
-  const { design, available } = props;
+  const { design, available, neural } = props;
   let maxMult = Object.entries(design.cost).reduce(
     (accumulator: number, [material, required]) => {
       return Math.min(accumulator, (available[material] || 0) / required);
@@ -139,6 +173,7 @@ const CustomPrint = (props: CustomPrintProps) => {
           act('build', {
             ref: design.id,
             amount: value,
+            neural: neural ? 1 : 0,
           })
         }
       />
@@ -148,13 +183,14 @@ const CustomPrint = (props: CustomPrintProps) => {
 
 type RecipeProps = {
   design: Design;
+  neural: boolean;
   available: MaterialMap;
   SHEET_MATERIAL_AMOUNT: number;
 };
 
 const Recipe = (props: RecipeProps) => {
   const { act } = useBackend<FabricatorData>();
-  const { design, available, SHEET_MATERIAL_AMOUNT } = props;
+  const { design, available, neural, SHEET_MATERIAL_AMOUNT } = props;
 
   const canPrint = !Object.entries(design.cost).some(
     ([material, amount]) =>
@@ -190,7 +226,7 @@ const Recipe = (props: RecipeProps) => {
             !canPrint && 'FabricatorRecipe__Title--disabled',
           ])}
           onClick={() =>
-            canPrint && act('build', { ref: design.id, amount: 1 })
+            canPrint && act('build', { ref: design.id, amount: 1, neural: neural ? 1 : 0 })
           }
         >
           <div className="FabricatorRecipe__Icon">
@@ -205,17 +241,19 @@ const Recipe = (props: RecipeProps) => {
       </Tooltip>
       <PrintButton
         design={design}
+        neural={neural}
         quantity={5}
         available={available}
         SHEET_MATERIAL_AMOUNT={SHEET_MATERIAL_AMOUNT}
       />
       <PrintButton
         design={design}
+        neural={neural}
         quantity={10}
         available={available}
         SHEET_MATERIAL_AMOUNT={SHEET_MATERIAL_AMOUNT}
       />
-      <CustomPrint design={design} available={available} />
+      <CustomPrint design={design} available={available} neural={neural} />
     </div>
   );
 };

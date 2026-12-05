@@ -307,6 +307,8 @@ function JoblessRoleDropdown() {
 }
 
 export function JobsPage() {
+  const jobsData = useServerPrefs()?.jobs;
+  const menuGroups = jobsData?.role_menu_groups;
   return (
     <Stack fill vertical g={0}>
       <Stack.Item>
@@ -314,32 +316,56 @@ export function JobsPage() {
       </Stack.Item>
       <Stack.Divider />
       <Stack.Item grow>
-        <Section fill>
-          <Stack fill g={1} align="center" className="PreferencesMenu__Jobs">
-            <Stack.Item grow minWidth={0}>
-              <Stack vertical>
-                <Department department="Engineering" />
-                <Department department="Science" />
-                <Department department="Silicon" />
-                <Department department="Assistant" />
-              </Stack>
-            </Stack.Item>
-            <Stack.Item grow minWidth={0}>
-              <Stack vertical>
-                <Department department="Captain" />
-                <Department department="NT Representation" />
-                <Department department="Service" />
-                <Department department="Cargo" />
-              </Stack>
-            </Stack.Item>
-            <Stack.Item grow minWidth={0}>
-              <Stack vertical>
-                <Department department="Security" />
-                <Department department="Justice" />
-                <Department department="Medical" />
-              </Stack>
-            </Stack.Item>
-          </Stack>
+        <Section fill scrollable={!!menuGroups?.length}>
+          {menuGroups?.length ? (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                alignItems: 'start',
+                gap: '0.5em',
+              }}
+            >
+              {menuGroups.map((name) => (
+                <Section
+                  key={name}
+                  title={
+                    <span style={{ color: jobsData?.departments[name]?.color }}>
+                      {name}
+                    </span>
+                  }
+                >
+                  <Department department={name} />
+                </Section>
+              ))}
+            </div>
+          ) : (
+            <Stack fill g={1} align="center" className="PreferencesMenu__Jobs">
+              <Stack.Item grow minWidth={0}>
+                <Stack vertical>
+                  <Department department="Engineering" />
+                  <Department department="Science" />
+                  <Department department="Silicon" />
+                  <Department department="Assistant" />
+                </Stack>
+              </Stack.Item>
+              <Stack.Item grow minWidth={0}>
+                <Stack vertical>
+                  <Department department="Captain" />
+                  <Department department="NT Representation" />
+                  <Department department="Service" />
+                  <Department department="Cargo" />
+                </Stack>
+              </Stack.Item>
+              <Stack.Item grow minWidth={0}>
+                <Stack vertical>
+                  <Department department="Security" />
+                  <Department department="Justice" />
+                  <Department department="Medical" />
+                </Stack>
+              </Stack.Item>
+            </Stack>
+          )}
         </Section>
       </Stack.Item>
     </Stack>

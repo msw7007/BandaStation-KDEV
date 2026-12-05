@@ -71,7 +71,7 @@ INITIALIZE_IMMEDIATE(/obj/effect/landmark)
 	delete_after_roundstart = FALSE
 
 /obj/effect/landmark/start/prisoner
-	name = "Criminal Contractor"
+	name = "start"
 	icon_state = "Prisoner"
 
 /obj/effect/landmark/start/janitor
@@ -127,7 +127,7 @@ INITIALIZE_IMMEDIATE(/obj/effect/landmark)
 	icon_state = "Head of Security"
 
 /obj/effect/landmark/start/captain
-	name = "Government Officer"
+	name = "Council Member"
 	icon_state = "Captain"
 
 /obj/effect/landmark/start/detective

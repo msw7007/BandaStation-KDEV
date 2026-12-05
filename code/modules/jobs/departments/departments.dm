@@ -54,6 +54,62 @@
 	var/static/list/nation_suffixes = list("stan", "topia", "land", "nia", "ca", "tova", "dor", "ador", "tia", "sia", "ano", "tica", "tide", "cis", "marea", "co", "taoide", "slavia", "stotzka")
 	return pick(nation_prefixes) + pick(nation_suffixes)
 
+/// UI categories for Cyberpunk job selection. These are not job memberships.
+/datum/job_department/cyberpunk_menu
+
+/datum/job_department/cyberpunk_menu/free
+	department_name = "Свободные"
+	display_order = 1
+	ui_color = "#ffffff"
+
+/datum/job_department/cyberpunk_menu/government
+	department_name = "Правительство"
+	display_order = 2
+	ui_color = "#6e97e2"
+	department_head = /datum/job/cyberpunk/councilor
+
+/datum/job_department/cyberpunk_menu/benn
+	department_name = "Бэнь"
+	display_order = 3
+	ui_color = "#e65a53"
+	department_head = /datum/job/cyberpunk/corporate/benn_representative
+
+/datum/job_department/cyberpunk_menu/ryaznov
+	department_name = "Рязнов"
+	display_order = 4
+	ui_color = "#ee9c53"
+	department_head = /datum/job/cyberpunk/corporate/ryaznov_representative
+
+/datum/job_department/cyberpunk_menu/starlight
+	department_name = "Старлайт"
+	display_order = 5
+	ui_color = "#72ba7a"
+	department_head = /datum/job/cyberpunk/corporate/starlight_representative
+
+/datum/job_department/cyberpunk_menu/trans_travel
+	department_name = "Транс Трэвел"
+	display_order = 5
+	ui_color = "#72c9eb"
+	department_head = /datum/job/cyberpunk/corporate/starlight_representative
+
+/datum/job_department/cyberpunk_menu/field_medical
+	department_name = "Старлайт"
+	display_order = 6
+	ui_color = "#72ba7a"
+	department_head = /datum/job/cyberpunk/corporate/field_medical_representative
+
+/datum/job_department/cyberpunk_menu/ho_shi
+	department_name = "Хо Ши"
+	display_order = 7
+	ui_color = "#ebca5b"
+	department_head = /datum/job/cyberpunk/corporate/ho_shi_representative
+
+/datum/job_department/cyberpunk_menu/blackrock
+	department_name = "Блэкрок"
+	display_order = 8
+	ui_color = "#a98adf"
+	department_head = /datum/job/cyberpunk/corporate/blackrock_representative
+
 /// A special assistant only department, primarily for use by the preferences menu
 /datum/job_department/assistant
 	department_name = DEPARTMENT_ASSISTANT

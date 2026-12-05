@@ -24,15 +24,6 @@ type ContractStats = {
   success_percent?: number;
 };
 
-type TerminalOption = {
-  label: string;
-  name: string;
-  area: string;
-  x: number;
-  y: number;
-  z: number;
-};
-
 type FundingOption = {
   id: number;
   name: string;
@@ -85,6 +76,7 @@ type Contract = {
   canRefuse: BooleanLike;
   canManage: BooleanLike;
   canConfirm?: BooleanLike;
+  canCollectResources?: BooleanLike;
   canAct: BooleanLike;
   contractorStats?: ContractStats;
   history?: string[];
@@ -129,17 +121,16 @@ type Data = {
   managedBusinessContracts?: Contract[];
   acceptedContracts: Contract[];
   directContract?: Contract;
-  terminalOptions?: TerminalOption[];
   fundingOptions?: FundingOption[];
   reservableItems?: ReservableItem[];
 };
 
 const contractTypes: [string, string][] = [
-  ['delivery', 'Доставка'],
+  ['delivery', 'Перевозка'],
   ['repair', 'Ремонт'],
   ['build', 'Стройка'],
   ['guard', 'Охрана'],
-  ['mining', 'Добыча'],
+  ['mining', 'Запрос'],
   ['sabotage', 'Саботаж'],
   ['elimination', 'Устранение'],
 ];
@@ -148,7 +139,7 @@ const destinationKinds: [string, string][] = [
   ['creator', 'Создатель'],
   ['recipient', 'Получатель'],
   ['terminal', 'Терминал'],
-  ['coordinates', 'Координаты'],
+  ['zone', 'Зона'],
 ];
 
 const deliveryTargetKinds: [string, string][] = [
@@ -593,6 +584,11 @@ const ContractList = (props: { title: string; contracts: Contract[] }) => {
 const ContractDetails = (props: { contract: Contract; collapsed?: boolean }) => {
   const { contract } = props;
   const { act, data } = useBackend<Data>();
+  const dropoff = contract.conditions?.find((condition) =>
+    condition.destinationKind && condition.destinationKind !== 'anywhere');
+  const dropoffLabel = dropoff?.destination || (dropoff?.destinationKind === 'coordinates'
+    ? `${dropoff.targetX}, ${dropoff.targetY}, Z${dropoff.targetZ}`
+    : 'Создатель');
   const routeOptions: [string, string][] = (data.recipientOptions || [])
     .filter((option) => contract.canManage || option.corporation === contract.recipientCorporation)
     .map((option) => [option.id, option.name]);
@@ -619,6 +615,7 @@ const ContractDetails = (props: { contract: Contract; collapsed?: boolean }) => 
         />
         <ContractCell label="Тип" value={contractTypeLabel(contract.type)} />
         <ContractCell label="Цель" value={contract.target} />
+        {dropoff && <ContractCell label="Пункт сдачи" value={dropoffLabel} />}
         <ContractCell label="Оплата" value={moneyText(contract.payment)} tone="good" />
         <ContractCell label="Создатель" value={contract.creator} />
         {!!contract.recipient && <ContractCell label="Адресат" value={contract.recipient} />}
@@ -753,6 +750,16 @@ const ContractActions = (props: { contract: Contract }) => {
   const { contract } = props;
   return (
     <div className="StyleGuide__actionRow">
+      {!!contract.canCollectResources && (
+        <button
+          type="button"
+          className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
+          onClick={() => act('collect_submitted_resources', { id: contract.id })}
+        >
+          <Icon name="box" />
+          <span>{contract.status === 'completed' ? 'Забрать сданное' : 'Вернуть сданное'}</span>
+        </button>
+      )}
       {!!contract.canAccept && (
         <button
           type="button"
@@ -791,14 +798,16 @@ const ContractActions = (props: { contract: Contract }) => {
             <Icon name="box" />
             <span>Сдать из рук</span>
           </button>
-          <button
-            type="button"
-            className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
-            onClick={() => act('check_target', { id: contract.id })}
-          >
-            <Icon name="search" />
-            <span>Проверить цель</span>
-          </button>
+          {contract.type !== 'mining' && (
+            <button
+              type="button"
+              className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
+              onClick={() => act('check_target', { id: contract.id })}
+            >
+              <Icon name="search" />
+              <span>Проверить цель</span>
+            </button>
+          )}
           <button
             type="button"
             className="StyleGuide__cutButton StyleGuide__cutButton--red-dark"
@@ -878,7 +887,6 @@ const Field = (props: {
 
 export const ContractCreation = (props: { disabled: boolean; corporateName?: string; corporateBalance?: number }) => {
   const { act, data } = useBackend<Data>();
-  const terminalOptions = data.terminalOptions || [];
   const fundingOptions = data.fundingOptions || [];
   const reservableItems = data.reservableItems || [];
   const [fundingBusinessId, setFundingBusinessId] = useState(0);
@@ -912,7 +920,7 @@ export const ContractCreation = (props: { disabled: boolean; corporateName?: str
   const [deliverySelection, setDeliverySelection] = useState<PickerRow>();
   const [deliveryTargetKind, setDeliveryTargetKind] = useState('item');
   const [destinationKind, setDestinationKind] = useState('creator');
-  const [destination, setDestination] = useState('');
+  const [destination, setDestination] = useState<PickerRow>();
   const [repairMode, setRepairMode] = useState('integrity');
   const [guardKind, setGuardKind] = useState('target');
   const [sabotageMode, setSabotageMode] = useState('damage');
@@ -933,10 +941,13 @@ export const ContractCreation = (props: { disabled: boolean; corporateName?: str
     : contractType === 'elimination'
       ? ['mob_map']
       : ['machine_map', 'machine_type', 'item_map', 'item_type'];
-  const usesLocation = (isDelivery && destinationKind === 'coordinates') || isRepair || isBuild || isGuard || isSabotage;
+  const usesDropoff = isDelivery || isMining;
+  const usesLocation = isRepair || isBuild || isGuard || isSabotage;
   const usesThreshold = isRepair || isBuild || isSabotage;
-  const usesDestinationName = isDelivery && ['recipient', 'terminal'].includes(destinationKind);
-  const cleanDestination = usesDestinationName ? destination : '';
+  const usesDestinationPicker = usesDropoff && ['recipient', 'terminal', 'zone'].includes(destinationKind);
+  const destinationPickerKind: PickerKind = destinationKind === 'recipient'
+    ? 'mob_map'
+    : destinationKind === 'terminal' ? 'machine_map' : 'area_map';
   const selectedReservedItem = reservableItems.find((item) => item.ref === reservedItemRef);
   const deliveryNeedsReservedItem = isDelivery && ['item', 'cargo'].includes(deliveryTargetKind);
   const effectiveTarget = !isDelivery
@@ -968,8 +979,7 @@ export const ContractCreation = (props: { disabled: boolean; corporateName?: str
   const creationDisabled =
     props.disabled ||
     ((isDelivery || isMining) && !effectiveTarget) ||
-    (usesDestinationName && !cleanDestination.trim()) ||
-    (isDelivery && destinationKind === 'coordinates' && Math.min(targetX, targetY, targetZ) < 1);
+    (usesDestinationPicker && !destination);
 
   return (
     <div className="StyleGuide__blockShell">
@@ -1002,7 +1012,7 @@ export const ContractCreation = (props: { disabled: boolean; corporateName?: str
               />
             </Field>
             {!isDelivery && (
-              <Field label={isMining ? 'Что добыть' : 'Цель'} composite wide>
+              <Field label={isMining ? 'Что запросить' : 'Цель'} composite wide>
                 <CyberpunkPicker
                   key={contractType}
                   source={isMining ? "contract-mining" : "contract-target"}
@@ -1133,35 +1143,35 @@ export const ContractCreation = (props: { disabled: boolean; corporateName?: str
         </div>
         <div className="StyleGuide__formGrid">
           {isDelivery && (
-            <>
-              <Field label="Тип доставки" composite>
-                <Dropdown
-                  options={deliveryTargetKinds}
-                  selected={deliveryTargetKind}
-                  onSelected={(value) => {
-                    if (value !== deliveryTargetKind) {
-                      setDeliveryTargetKind(value);
-                      setDeliveryTarget('');
-                      setDeliverySelection(undefined);
-                      resetRequirements();
-                      setReservedItemRef('');
-                    }
-                  }}
-                />
-              </Field>
-              <Field label="Куда доставить" composite>
-                <Dropdown
-                  options={props.corporateName ? [...destinationKinds, ['corporate_lobby', 'Вестибюль корпорации']] : destinationKinds}
-                  selected={destinationKind}
-                  onSelected={(value) => {
-                    if (value !== destinationKind) {
-                      setDestinationKind(value);
-                      setDestination('');
-                    }
-                  }}
-                />
-              </Field>
-            </>
+            <Field label="Что перевезти" composite>
+              <Dropdown
+                options={deliveryTargetKinds}
+                selected={deliveryTargetKind}
+                onSelected={(value) => {
+                  if (value !== deliveryTargetKind) {
+                    setDeliveryTargetKind(value);
+                    setDeliveryTarget('');
+                    setDeliverySelection(undefined);
+                    resetRequirements();
+                    setReservedItemRef('');
+                  }
+                }}
+              />
+            </Field>
+          )}
+          {usesDropoff && (
+            <Field label={isMining ? 'Куда сдать' : 'Куда перевезти'} composite>
+              <Dropdown
+                options={props.corporateName ? [...destinationKinds, ['corporate_lobby', 'Вестибюль корпорации']] : destinationKinds}
+                selected={destinationKind}
+                onSelected={(value) => {
+                  if (value !== destinationKind) {
+                    setDestinationKind(value);
+                    setDestination(undefined);
+                  }
+                }}
+              />
+            </Field>
           )}
           {isRepair && (
             <Field label="Критерий ремонта" composite>
@@ -1295,35 +1305,29 @@ export const ContractCreation = (props: { disabled: boolean; corporateName?: str
           )}
         </div>
 
+        {isMining && effectiveTarget && destinationKind !== 'recipient' && (
+          <div className="StyleGuide__trapezoidNote">
+            Сдайте предметы в выбранной точке или лично получателю.
+          </div>
+        )}
+
         {isDelivery && effectiveTarget && ['object', 'machine'].includes(deliveryTargetKind) && (
           <div className="StyleGuide__trapezoidNote">
             Соберите всё у точки доставки и нажмите «Проверить цель».
             Для предмета в руках можно нажать «Сдать из рук».
           </div>
         )}
-        {usesDestinationName && (
+        {usesDestinationPicker && (
           <div className="StyleGuide__formGrid">
-            {destinationKind === 'terminal' && terminalOptions.length ? (
-              <Field label="Терминал" composite>
-                <Dropdown
-                  options={terminalOptions.map((terminal) => [
-                    terminal.label,
-                    `${terminal.name} / ${terminal.area}`,
-                  ])}
-                  placeholder="Выбрать терминал"
-                  selected={destination}
-                  onSelected={setDestination}
-                />
-              </Field>
-            ) : (
-              <Field label={destinationKind === 'recipient' ? 'Имя получателя' : 'Терминал'}>
-                <input
-                  className="StyleGuide__textInput"
-                  value={destination}
-                  onChange={(event) => setDestination(event.currentTarget.value)}
-                />
-              </Field>
-            )}
+            <Field label={destinationKinds.find(([kind]) => kind === destinationKind)?.[1] || 'Пункт сдачи'} composite>
+              <CyberpunkPicker
+                key={destinationKind}
+                source={`contract-dropoff-${destinationKind}`}
+                kinds={[destinationPickerKind]}
+                selected={destination?.label}
+                onSelect={setDestination}
+              />
+            </Field>
           </div>
         )}
 
@@ -1401,8 +1405,8 @@ export const ContractCreation = (props: { disabled: boolean; corporateName?: str
             minimum_condition: usesCondition ? minimumCondition : 0,
             minimum_rarity: availableRarities.includes(minimumRarity) ? minimumRarity : 0,
             delivery_target_kind: isDelivery ? deliveryTargetKind : 'item',
-            destination_kind: isDelivery ? destinationKind : 'creator',
-            destination: cleanDestination,
+            destination_kind: usesDropoff ? destinationKind : '',
+            destination_ref: usesDestinationPicker ? destination?.id : '',
             repair_mode: isRepair ? repairMode : 'integrity',
             guard_kind: isGuard ? guardKind : 'target',
             sabotage_mode: isSabotage ? sabotageMode : 'damage',

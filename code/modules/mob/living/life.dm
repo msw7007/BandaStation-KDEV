@@ -129,7 +129,7 @@
 	var/stamina_limit = get_cyberpunk_stamina_limit()
 	if(stamina > stamina_limit)
 		adjust_stamina(0)
-	if(stamina >= stamina_limit || has_sleep_deprivation())
+	if(stamina >= stamina_limit || vertical_state == VERTICAL_STATE_HANGING || vertical_state == VERTICAL_STATE_CLIMBING || has_sleep_deprivation())
 		stamina_regen_accumulator = 0
 		return
 	if(world.time < last_stamina_spend + get_cyberpunk_stamina_regen_delay())

@@ -25,6 +25,9 @@
 	var/datum/looping_sound/lathe_print/print_sound
 	///made so we dont call addtimer() 40,000 times in on_techweb_update(). only allows addtimer() to be called on the first update
 	var/techweb_updating = FALSE
+	/// Mapped corporate equipment ships with a research module.
+	var/cyberpunk_rd_factory_link = TRUE
+	var/datum/callback/cyberpunk_paused_print
 
 /obj/machinery/rnd/production/Initialize(mapload)
 	print_sound = new(src,  FALSE)
@@ -53,10 +56,85 @@
 	update_icon(UPDATE_OVERLAYS)
 
 /obj/machinery/rnd/production/Destroy()
+	cyberpunk_paused_print = null
 	cached_designs = null
 	QDEL_NULL(print_sound)
 	QDEL_NULL(materials)
 	return ..()
+
+/obj/machinery/rnd/production/post_machine_initialize()
+	. = ..()
+	if(!cyberpunk_rd_factory_link || !requires_cyberpunk_rd_module() || get_cyberpunk_rd_module())
+		return
+	var/datum/cyberpunk_machine_module/research_link/module = new
+	module.allow_factory_link = TRUE
+	if(!install_cyberpunk_module(module))
+		qdel(module)
+
+/obj/machinery/rnd/production/proc/requires_cyberpunk_rd_module()
+	return cyberpunk_reorganized_corporations() && istype(stored_research, /datum/techweb/cyberpunk_corporate)
+
+/obj/machinery/rnd/production/proc/get_cyberpunk_rd_module()
+	for(var/datum/cyberpunk_machine_module/research_link/module as anything in cyberpunk_machine_modules)
+		if(istype(module))
+			return module
+	return null
+
+/obj/machinery/rnd/production/proc/has_cyberpunk_rd_connection()
+	if(!requires_cyberpunk_rd_module())
+		return TRUE
+	var/datum/cyberpunk_machine_module/research_link/module = get_cyberpunk_rd_module()
+	var/obj/machinery/rnd/server/server = module?.get_linked_server(src)
+	return !QDELETED(server) && server.stored_research == stored_research && server.is_operational && server.working
+
+/obj/machinery/rnd/production/multitool_act(mob/living/user, obj/item/multitool/tool)
+	var/obj/machinery/rnd/server/server = tool.buffer
+	if(requires_cyberpunk_rd_module() && istype(server))
+		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation_by_techweb(stored_research)
+		var/datum/cyberpunk_machine_module/research_link/module = get_cyberpunk_rd_module()
+		if(!module || server.stored_research != stored_research || !corporation?.can_operate_research_console(user))
+			balloon_alert(user, "привязка R&D недоступна")
+			return ITEM_INTERACT_BLOCKING
+		module.set_linked_server(server)
+		refresh_cyberpunk_rd_connection()
+		balloon_alert(user, "модуль R&D привязан к серверу")
+		return ITEM_INTERACT_SUCCESS
+	return ..()
+
+/obj/machinery/rnd/production/proc/refresh_cyberpunk_rd_connection()
+	if(cyberpunk_paused_print && has_cyberpunk_rd_connection())
+		var/datum/callback/paused_print = cyberpunk_paused_print
+		cyberpunk_paused_print = null
+		print_sound.start()
+		addtimer(paused_print, 1)
+	SStgui.update_uis(src)
+
+/obj/machinery/rnd/production/proc/apply_cyberpunk_fabrication_profile(obj/item/item, manufacturer)
+	// The vendor chip's issuer is part of its design.
+	if(istype(item, /obj/item/cyberpunk_machine_module/corporate_vending_bus))
+		return
+	item.set_cyberpunk_manufacturer(manufacturer)
+	var/obj/item/cyberpunk_item_module/component = item
+	if(!requires_cyberpunk_rd_module() || !istype(component))
+		return
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation_by_techweb(stored_research)
+	var/issuer = SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(manufacturer)
+	if(issuer == CYBERPUNK_CORP_HO_SHI && corporation?.id == issuer)
+		if(corporation.has_edict("ho_shi_reflex_calibration"))
+			component.module_variant = "lightweight"
+		else if(corporation.has_edict("ho_shi_precision_calibration"))
+			component.module_variant = "precision"
+	component.normalize_cyberpunk_item_tier_and_rarity()
+
+/obj/machinery/rnd/production/proc/get_cyberpunk_neural_print_manufacturer(mob/living/operator)
+	if(!istype(operator) || !operator.has_neural_implant())
+		return null
+	var/manufacturer = operator.get_neural_manufacturer()
+	var/company = SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(manufacturer)
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(company)
+	if(!corporation?.can_operate_research_console(operator))
+		return null
+	return cyberpunk_normalize_manufacturer_id(manufacturer)
 
 /obj/machinery/rnd/production/update_overlays()
 	. = ..()
@@ -231,11 +309,9 @@
 /obj/machinery/rnd/production/proc/get_cyberpunk_fabrication_edict_multiplier()
 	var/area/location = get_area(src)
 	var/territory = SScyberpunk_corporations.cyberpunk_normalize_corporation_id(cyberpunk_corporate_area_id(src) || location?.cyberpunk_world_owner)
-	var/multiplier = 1
-	if(territory == CYBERPUNK_CORP_RYAZNOV)
-		multiplier *= SScyberpunk_corporations.cyberpunk_corporate_edict_multiplier("Ryaznov", list("ryaznov_blueprint_tuning"), 1, 1.08)
-	if(territory == CYBERPUNK_CORP_STARLIGHT)
-		multiplier *= SScyberpunk_corporations.cyberpunk_corporate_edict_multiplier("Starlight", list("starlight_mass_production"), 1, 1.08)
+	var/multiplier = cyberpunk_property_edict_multiplier(src, CYBERPUNK_CORP_RYAZNOV, "ryaznov_blueprint_tuning", 1.08)
+	if(territory == CYBERPUNK_CORP_STARLIGHT || (territory == CYBERPUNK_CORP_BENN && cyberpunk_reorganized_corporations()))
+		multiplier *= SScyberpunk_corporations.cyberpunk_corporate_edict_multiplier(territory, list("starlight_mass_production"), 1, 1.08)
 	return multiplier
 
 /obj/machinery/rnd/production/ui_assets(mob/user)
@@ -258,6 +334,7 @@
 	var/datum/asset/spritesheet_batched/research_designs/spritesheet = get_asset_datum(/datum/asset/spritesheet_batched/research_designs)
 	var/size32x32 = "[spritesheet.name]32x32"
 
+	var/show_syndicate_tier = cyberpunk_reorganized_corporations()
 	var/coefficient
 	for(var/datum/design/design in cached_designs)
 		var/cost = list()
@@ -268,8 +345,9 @@
 			cost[mat.name] = OPTIMAL_COST(amount * coefficient)
 
 		var/icon_size = spritesheet.icon_size_id(design.id)
+		var/syndicate_design = show_syndicate_tier && get_cyberpunk_syndicate_research(design.id)
 		designs[design.id] = list(
-			"name" = design.name,
+			"name" = syndicate_design ? "[design.name] · T4" : design.name,
 			"original_name" = design.original_name, // BANDASTATION EDIT - Design Translate
 			"desc" = design.get_description(),
 			"cost" = cost,
@@ -294,6 +372,11 @@
 	data["busy"] = busy
 	data["materialMaximum"] = materials.local_size
 	data["queue"] = list()
+	if(requires_cyberpunk_rd_module())
+		data["corporateRd"] = TRUE
+		data["corporateRdOnline"] = has_cyberpunk_rd_connection()
+		data["corporatePrintPaused"] = !!cyberpunk_paused_print
+		data["neuralManufacturer"] = get_cyberpunk_neural_print_manufacturer(user)
 
 	return data
 
@@ -303,6 +386,11 @@
 		return
 
 	switch (action)
+		if("cancel_corporate_print")
+			if(!cyberpunk_paused_print)
+				return FALSE
+			finalize_build()
+			return TRUE
 		if("remove_mat")
 			var/datum/material/material = locate(params["ref"])
 			if(!istype(material))
@@ -328,6 +416,14 @@
 			if(busy)
 				say("Warning: fabricator is busy!")
 				return
+
+			if(!has_cyberpunk_rd_connection())
+				balloon_alert(ui.user, "сервер R&D недоступен")
+				return FALSE
+			var/neural_print = requires_cyberpunk_rd_module() && params["neural"]
+			var/manufacturer = neural_print ? get_cyberpunk_neural_print_manufacturer(ui.user) : get_cyberspace_manufacturer(src)
+			if(neural_print && !manufacturer)
+				return FALSE
 
 			//validate design
 			var/design_id = params["ref"]
@@ -378,6 +474,11 @@
 				charge_per_item += amount
 			charge_per_item = ROUND_UP((charge_per_item / (MAX_STACK_SIZE * SHEET_MATERIAL_AMOUNT)) * coefficient * active_power_usage)
 			var/build_time_per_item = (((design.construction_time * design.lathe_time_factor * efficiency_coeff * get_cyberpunk_machine_production_time_multiplier()) / synergy) ** 0.8)
+			var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation_by_techweb(stored_research)
+			build_time_per_item *= 1 - (company?.get_minor_edict_bonus("fabrication") || 0)
+
+			if(neural_print)
+				build_time_per_item *= 1.5
 
 			//start production
 			busy = TRUE
@@ -391,7 +492,7 @@
 					target_location = get_turf(src)
 			else
 				target_location = get_turf(src)
-			addtimer(CALLBACK(src, PROC_REF(do_make_item), design, print_quantity, build_time_per_item, coefficient, charge_per_item, target_location, ID_DATA(usr), cyberpunk_material_choice, design_materials, ui.user), build_time_per_item)
+			addtimer(CALLBACK(src, PROC_REF(do_make_item), design, print_quantity, build_time_per_item, coefficient, charge_per_item, target_location, ID_DATA(usr), cyberpunk_material_choice, design_materials, ui.user, manufacturer), build_time_per_item)
 
 			return TRUE
 
@@ -417,7 +518,8 @@
 		alist/user_data,
 		cyberpunk_material_choice,
 		list/build_materials,
-		mob/living/fabricator)
+		mob/living/fabricator,
+		manufacturer)
 	PROTECTED_PROC(TRUE)
 
 	if(!items_remaining) // how
@@ -427,6 +529,12 @@
 	if(!is_operational)
 		say("Unable to continue production, power failure.")
 		finalize_build()
+		return
+
+	if(!has_cyberpunk_rd_connection())
+		cyberpunk_paused_print = CALLBACK(src, PROC_REF(do_make_item), design, items_remaining, build_time_per_item, material_cost_coefficient, charge_per_item, target, user_data, cyberpunk_material_choice, build_materials, fabricator, manufacturer)
+		print_sound.stop()
+		SStgui.update_uis(src)
 		return
 
 	if(!directly_use_energy(charge_per_item)) // provide the wait time until lathe is ready
@@ -491,14 +599,13 @@
 		var/obj/item/created_item = created
 		if(!build_resource_quality)
 			fabricator?.apply_cyberpunk_invention_quality_bonus(created_item)
-		var/manufacturer = get_cyberspace_manufacturer(src)
-		created_item.set_cyberpunk_manufacturer(manufacturer)
+		apply_cyberpunk_fabrication_profile(created_item, manufacturer)
 		created.pixel_x = created.base_pixel_x + rand(-6, 6)
 		created.pixel_y = created.base_pixel_y + rand(-6, 6)
 		SScyberpunk_corporations.record_cyberpunk_manufacturer_activity(manufacturer, "production", 1, 0, "fabricated [design.name]")
 		var/area/location = get_area(src)
 		var/territory = SScyberpunk_corporations.cyberpunk_normalize_corporation_id(cyberpunk_corporate_area_id(src) || location?.cyberpunk_world_owner)
-		if(!is_stack && territory == CYBERPUNK_CORP_STARLIGHT && SScyberpunk_corporations.cyberpunk_corporation_has_edict(CYBERPUNK_CORP_STARLIGHT, "starlight_mass_production") && prob(10))
+		if(!is_stack && (territory == CYBERPUNK_CORP_STARLIGHT || (territory == CYBERPUNK_CORP_BENN && cyberpunk_reorganized_corporations())) && SScyberpunk_corporations.cyberpunk_corporation_has_edict(territory, "starlight_mass_production") && prob(10))
 			var/atom/movable/bonus_created = design.create_result(target, design_materials)
 			design.apply_cyberpunk_material(bonus_created, cyberpunk_material_choice)
 			if(isitem(bonus_created))
@@ -506,7 +613,7 @@
 				if(build_resource_quality)
 					bonus_item.set_resource_quality(build_resource_quality)
 				fabricator?.apply_cyberpunk_invention_quality_bonus(bonus_item)
-				bonus_item.set_cyberpunk_manufacturer(manufacturer)
+				apply_cyberpunk_fabrication_profile(bonus_item, manufacturer)
 				bonus_item.pixel_x = bonus_item.base_pixel_x + rand(-6, 6)
 				bonus_item.pixel_y = bonus_item.base_pixel_y + rand(-6, 6)
 				SScyberpunk_corporations.record_cyberpunk_manufacturer_activity(manufacturer, "production", 1, 0, "mass-production copy: [design.name]")
@@ -520,12 +627,13 @@
 	if(!items_remaining)
 		finalize_build()
 		return
-	addtimer(CALLBACK(src, PROC_REF(do_make_item), design, items_remaining, build_time_per_item, material_cost_coefficient, charge_per_item, target, user_data, cyberpunk_material_choice, design_materials, fabricator), build_time_per_item)
+	addtimer(CALLBACK(src, PROC_REF(do_make_item), design, items_remaining, build_time_per_item, material_cost_coefficient, charge_per_item, target, user_data, cyberpunk_material_choice, design_materials, fabricator, manufacturer), build_time_per_item)
 
 /// Resets the busy flag
 /// Called at the end of do_make_item's timer loop
 /obj/machinery/rnd/production/proc/finalize_build()
 	PROTECTED_PROC(TRUE)
+	cyberpunk_paused_print = null
 	print_sound.stop()
 	busy = FALSE
 	SStgui.update_uis(src)

@@ -53,25 +53,30 @@
 		new /obj/item/reagent_containers/applicator/pill/epinephrine/benn(package)
 	return TRUE
 
-/// Records in-game medical or genetic research produced at Benn equipment or on Benn territory.
-/proc/cyberpunk_record_benn_biodata(atom/source, edict_id, activity, amount = 1, credits = 0, branded_service = FALSE)
-	if(!source || !SScyberpunk_corporations?.cyberpunk_corporation_has_edict(CYBERPUNK_CORP_BENN, edict_id))
+/// Records medical or genetic data for the provider of the service.
+/proc/cyberpunk_record_benn_biodata(atom/source, edict_id, activity, amount = 1, credits = 0, branded_service = FALSE, corporation_id)
+	if(!source || !SScyberpunk_corporations)
 		return FALSE
-	if(!branded_service && cyberpunk_property_edict_multiplier(source, CYBERPUNK_CORP_BENN, edict_id, 2) == 1)
-		var/manufacturer = get_cyberspace_manufacturer(source)
-		if(SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(manufacturer) != CYBERPUNK_CORP_BENN)
-			return FALSE
-	return SScyberpunk_corporations.record_cyberpunk_corporate_activity(CYBERPUNK_CORP_BENN, "bio", amount, credits, activity)
+	var/manufacturer = SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(get_cyberspace_manufacturer(source))
+	if(!corporation_id)
+		var/company_at_source = cyberpunk_corporate_area_id(source)
+		corporation_id = (company_at_source == CYBERPUNK_CORP_MEDICAL || manufacturer == CYBERPUNK_CORP_MEDICAL) ? CYBERPUNK_CORP_MEDICAL : CYBERPUNK_CORP_BENN
+	if(!SScyberpunk_corporations?.cyberpunk_corporation_has_edict(corporation_id, edict_id))
+		return FALSE
+	if(!branded_service && manufacturer != corporation_id && cyberpunk_property_edict_multiplier(source, corporation_id, edict_id, 2) == 1)
+		return FALSE
+	return SScyberpunk_corporations.record_cyberpunk_corporate_activity(corporation_id, "bio", amount, credits, activity)
 
 /mob/living/carbon/var/cyberpunk_benn_scan_available_at = 0
 
 /datum/cyberpunk_corporation/var/list/benn_dna_sample_after = list()
 
 /// Benn services collect game research data and recognizable foreign implant or equipment signatures.
-/proc/cyberpunk_collect_benn_dna_sample(mob/living/carbon/human/patient, activity, revived = FALSE)
+/proc/cyberpunk_collect_benn_dna_sample(mob/living/carbon/human/patient, activity, revived = FALSE, corporation_id)
 	if(!istype(patient) || !patient.dna || patient.stat == DEAD)
 		return FALSE
-	var/datum/cyberpunk_corporation/benn = SScyberpunk_corporations?.cyberpunk_corporations[CYBERPUNK_CORP_BENN]
+	corporation_id ||= cyberpunk_corporate_area_id(patient) == CYBERPUNK_CORP_MEDICAL ? CYBERPUNK_CORP_MEDICAL : CYBERPUNK_CORP_BENN
+	var/datum/cyberpunk_corporation/benn = SScyberpunk_corporations?.cyberpunk_corporations[corporation_id]
 	if(!benn?.has_edict("benn_dna_storage"))
 		return FALSE
 	var/area/patient_area = get_area(patient)
@@ -109,7 +114,7 @@
 	var/mob/living/carbon/human/patient = target_ref?.resolve()
 	if(!istype(patient) || !patient.IsReachableBy(src))
 		return FALSE
-	if(cyberpunk_collect_benn_dna_sample(patient, "Benn sampling drone: DNA storage"))
+	if(cyberpunk_collect_benn_dna_sample(patient, "Clinical sampling drone: DNA storage", corporation_id = corporation_id))
 		visible_message(span_notice("[src] confirms the clinical scan of [patient]."))
 	QDEL_IN(src, 1 SECONDS)
 	return TRUE
@@ -152,7 +157,7 @@
 			drone.ai_controller.set_blackboard_key(BB_BASIC_MOB_CURRENT_TARGET, user)
 			to_chat(user, span_notice("Бэнь направила клинический дрон для анализа. Оставайся рядом."))
 	if(iscarbon(user))
-		cyberpunk_record_benn_biodata(user, "benn_gene_registry", "Benn service: genetic registry", 2, 1, branded_service = TRUE)
+		cyberpunk_record_benn_biodata(user, "benn_gene_registry", "Medical service: genetic registry", 2, 1, branded_service = TRUE, corporation_id = corporation_id)
 		if(service_id == "medical")
-			cyberpunk_record_benn_biodata(user, "benn_self_analysis", "Benn remote treatment", branded_service = TRUE)
+			cyberpunk_record_benn_biodata(user, "benn_self_analysis", "Remote treatment", branded_service = TRUE, corporation_id = corporation_id)
 	return TRUE

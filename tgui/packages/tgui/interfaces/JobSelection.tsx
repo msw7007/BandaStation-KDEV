@@ -211,7 +211,7 @@ export function JobSelection(props) {
             <>
               {shuttle_status && <NoticeBox info>{shuttle_status}</NoticeBox>}
               <Box as="span" color="label">
-                It is currently {round_duration} into the shift.
+                Раунд идёт {round_duration}.
               </Box>
             </>
           }

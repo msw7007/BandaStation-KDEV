@@ -352,7 +352,8 @@
 			if(QDELETED(source))
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_fail_task, "source missing")
 			else if(source_turf && source_route_pawn_turf && source_turf.z != source_route_pawn_turf.z && controller.cyberpunk_prepare_z_transition(CP_AI_TASK_ROUTE_TO_SOURCE))
-				return SUBTREE_RETURN_FINISH_PLANNING
+				if(controller.blackboard[BB_CP_CITY_TASK_STATE] == CP_AI_TASK_ROUTE_TO_Z_TRANSITION)
+					queue_action(controller, "route_to_z_transition")
 			else if(get_dist(controller.pawn, source) <= 1)
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_set_task_state, CP_AI_TASK_PICKUP)
 			else if(cyberpunk_city_find_climb_obstacle(controller.pawn, source))
@@ -372,7 +373,8 @@
 			if(QDELETED(target))
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_fail_task, "target missing")
 			else if(target_turf && target_route_pawn_turf && target_turf.z != target_route_pawn_turf.z && controller.cyberpunk_prepare_z_transition(CP_AI_TASK_ROUTE_TO_TARGET))
-				return SUBTREE_RETURN_FINISH_PLANNING
+				if(controller.blackboard[BB_CP_CITY_TASK_STATE] == CP_AI_TASK_ROUTE_TO_Z_TRANSITION)
+					queue_action(controller, "route_to_z_transition")
 			else if(controller.cyb_city_work_target_reached(target))
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_set_task_state, controller.blackboard[BB_CP_CARGO] ? CP_AI_TASK_DROPOFF : CP_AI_TASK_WORKING)
 			else if(controller.blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_CITY_SCHEDULE || controller.cyb_city_work_requires_exact_target(target))
@@ -386,10 +388,10 @@
 			var/atom/transition = controller.blackboard[BB_CP_ROUTE_Z_TRANSITION]
 			if(QDELETED(transition))
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_fail_task, "z transition missing")
-			else if(get_turf(controller.pawn) == get_turf(transition))
+			else if(get_turf(controller.pawn) == get_turf(transition) || controller.pawn.z != transition.z)
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_set_task_state, CP_AI_TASK_USE_Z_TRANSITION)
 			else
-				controller.queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city, BB_CP_ROUTE_Z_TRANSITION)
+				controller.queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city/z_transition, BB_CP_ROUTE_Z_TRANSITION)
 
 		if("use_z_transition")
 			controller.queue_behavior(/datum/ai_behavior/cyberpunk_use_z_transition)
@@ -406,7 +408,8 @@
 			if(!workplace)
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_fail_task, "workplace missing")
 			else if(current_turf && workplace.z != current_turf.z && controller.cyberpunk_prepare_z_transition(CP_AI_TASK_RETURNING))
-				return
+				if(controller.blackboard[BB_CP_CITY_TASK_STATE] == CP_AI_TASK_ROUTE_TO_Z_TRANSITION)
+					queue_action(controller, "route_to_z_transition")
 			else
 				controller.queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city, BB_CP_ROUTE_RETURN_POINT)
 
@@ -415,8 +418,9 @@
 			var/turf/return_turf = get_turf(return_point)
 			var/turf/current_turf = get_turf(controller.pawn)
 			if(return_turf && current_turf && return_turf.z != current_turf.z && controller.cyberpunk_prepare_z_transition(CP_AI_TASK_RETURNING))
-				return
-			if(QDELETED(return_point) || controller.cyberpunk_city_adjacent(return_point))
+				if(controller.blackboard[BB_CP_CITY_TASK_STATE] == CP_AI_TASK_ROUTE_TO_Z_TRANSITION)
+					queue_action(controller, "route_to_z_transition")
+			else if(QDELETED(return_point) || controller.cyberpunk_city_adjacent(return_point))
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_complete_task, "returned")
 			else if(cyberpunk_city_find_climb_obstacle(controller.pawn, return_point))
 				controller.queue_behavior(/datum/ai_behavior/cyberpunk_climb_obstacle, BB_CP_ROUTE_RETURN_POINT)

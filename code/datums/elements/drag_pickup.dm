@@ -32,6 +32,12 @@
 		INVOKE_ASYNC(user, TYPE_PROC_REF(/mob, put_in_hands), source)
 	else if(istype(over, /atom/movable/screen/inventory/hand))
 		var/atom/movable/screen/inventory/hand/selected_hand = over
-		user.putItemFromInventoryInHandIfPossible(source, selected_hand.held_index)
-		source.add_fingerprint(user)
+		INVOKE_ASYNC(src, PROC_REF(pick_up_in_hand), source, user, selected_hand.held_index)
 	return COMPONENT_CANCEL_MOUSEDROP_ONTO
+
+/datum/element/drag_pickup/proc/pick_up_in_hand(atom/movable/source, mob/user, hand_index)
+	if(QDELETED(source) || QDELETED(user))
+		return
+	user.putItemFromInventoryInHandIfPossible(source, hand_index)
+	if(!QDELETED(source) && !QDELETED(user))
+		source.add_fingerprint(user)

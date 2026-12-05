@@ -176,6 +176,7 @@
 	var/list/cyberpunk_armor_profile
 	/// Installed Cyberpunk item module datums.
 	var/list/datum/cyberpunk_item_module/cyberpunk_modules
+	var/list/cyberpunk_module_profile_strength
 	/// Modular equipment form id, for example vest, helmet, bracers or boots.
 	var/cyberpunk_equipment_form
 	/// Modular equipment material id. Used to rebuild protection, weight and module slots.
@@ -753,7 +754,7 @@
 		cyberpunk_manufacturer = manufacturer
 
 /obj/item/proc/get_cyberpunk_synergy_multiplier(mob/living/user)
-	if(!istype(user))
+	if(!istype(user) || cyberpunk_reorganized_corporations())
 		return 1
 	var/best_multiplier = user.get_corporate_synergy_multiplier(get_cyberpunk_manufacturer())
 	for(var/datum/cyberpunk_item_module/module as anything in cyberpunk_modules)
@@ -766,6 +767,9 @@
 	if(!istype(user) || !manufacturer_id)
 		return 0
 	var/normalized_manufacturer = cyberpunk_normalize_manufacturer_id(get_cyberpunk_manufacturer())
+	if(cyberpunk_reorganized_corporations())
+		var/frame_strength = normalized_manufacturer == manufacturer_id ? 1 : 0
+		return min(2, frame_strength + (cyberpunk_module_profile_strength?[manufacturer_id] || 0))
 	if(normalized_manufacturer != manufacturer_id)
 		return 0
 	var/synergy = user.get_corporate_synergy_multiplier(normalized_manufacturer)

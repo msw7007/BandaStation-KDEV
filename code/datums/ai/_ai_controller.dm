@@ -86,6 +86,10 @@ multiple modular subtrees with behaviors
 	var/phantom_breath_seconds = 0
 	var/processing_phantom_medicine = FALSE
 	var/phantom_route_generation = 0
+	var/datum/pathfind/jps/phantom_path_request
+	/// Corporate terminal and the exact floor tile reserved for the current staff task.
+	var/datum/weakref/cyb_staff_terminal
+	var/turf/cyb_staff_terminal_position
 	/// are we currently on failed planning timeout?
 	var/on_failed_planning_timeout = FALSE
 
@@ -360,8 +364,13 @@ multiple modular subtrees with behaviors
 
 /// Clears volatile task/route state while preserving last result/debug fields.
 /datum/ai_controller/proc/cyberpunk_clear_city_task()
-	phantom_route_generation++
+	cyb_release_staff_terminal()
+	cyberpunk_cancel_phantom_path()
 	cyberpunk_materialize_phantom("task finished")
+	var/mob/living/carbon/human/patient = blackboard["cp_staff_clinic_patient"]
+	var/mob/living/carbon/human/carrier = pawn
+	if(patient && patient.buckled == carrier && istype(carrier))
+		carrier.unbuckle_mob(patient, force = TRUE)
 	var/static/list/city_task_blackboard_keys = list(
 		BB_CP_CITY_TASK,
 		BB_CP_CITY_TASK_STATE,
@@ -403,12 +412,15 @@ multiple modular subtrees with behaviors
 		BB_CP_PHANTOM_RISK_RESULT,
 		BB_CP_STAFF_DUTY,
 		BB_CP_STAFF_WORK_BUSY,
+		"cp_staff_clinic_patient",
 	)
 	for(var/blackboard_key as anything in city_task_blackboard_keys)
 		clear_blackboard_key(blackboard_key)
 	set_blackboard_key(BB_CP_PHANTOM_STATE, CP_AI_PHANTOM_INACTIVE)
 
 /datum/ai_controller/proc/cyb_city_work_requires_exact_target(atom/target)
+	if(cyb_staff_terminal_position && target == cyb_staff_terminal_position)
+		return TRUE
 	var/task = blackboard[BB_CP_CITY_TASK]
 	return (task == CP_AI_TASK_EMERGENCY_RESPONSE && blackboard[BB_CP_STAFF_DISPATCH]) || (task == CP_AI_TASK_PATROL && blackboard[BB_CP_STAFF_POST] && isturf(target)) || blackboard[BB_CP_STAFF_DUTY] == "xenobiology"
 
@@ -430,12 +442,15 @@ multiple modular subtrees with behaviors
 /datum/ai_controller/proc/cyberpunk_fail_city_task(reason = "failed")
 	if(blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_EMERGENCY_RESPONSE && blackboard[BB_CP_STAFF_DISPATCH])
 		cyb_finish_staff_dispatch("Точка недоступна")
-	var/mob/living/carbon/human/cyberpunk_npc/escort = pawn
-	if(istype(escort) && escort.cyberpunk_staff_slot && blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_GUARD && escort.pulling && escort.pulling == blackboard[BB_CP_CARGO])
-		escort.stop_pulling()
-		var/message = "Конвой остановлен. Прошу подмену, [get_area_name(escort)]."
-		if(!escort.cyb_staff_transmit(message))
-			escort.say(message)
+	var/mob/living/carbon/human/cyberpunk_npc/npc = pawn
+	if(istype(npc) && blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_CITY_SCHEDULE)
+		// Avoid retrying every inaccessible activity point on the same scheduler tick.
+		npc.cyberpunk_schedule_failure_retry_at = world.time + rand(10 SECONDS, 15 SECONDS)
+	if(istype(npc) && npc.cyberpunk_staff_slot && blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_GUARD && npc.pulling && npc.pulling == blackboard[BB_CP_CARGO])
+		npc.stop_pulling()
+		var/message = "Конвой остановлен. Прошу подмену, [get_area_name(npc)]."
+		if(!npc.cyb_staff_transmit(message))
+			npc.say(message)
 	cyberpunk_record_contract_task_result(FALSE, reason)
 	set_blackboard_key(BB_CP_CITY_TASK_FAILURE_REASON, reason)
 	cyberpunk_clear_city_task()
@@ -453,7 +468,7 @@ multiple modular subtrees with behaviors
 	if(succeeded)
 		if(istype(living_pawn))
 			contract.check_nearby_target(living_pawn)
-		return contract.complete("AI task: [reason]")
+		return contract.complete_with_resource_delivery("AI task: [reason]")
 	return contract.fail("AI task: [reason]")
 
 /// TRUE when the controller should keep logical city-task processing while physically idle.
@@ -626,7 +641,7 @@ multiple modular subtrees with behaviors
 	var/turf/target_turf = get_turf(route_target)
 	if(!current_turf || !target_turf || current_turf.z == target_turf.z)
 		return FALSE
-	var/list/edge = cyberpunk_service_z_next_edge(current_turf, target_turf, cyberpunk_city_z_edges(current_turf, target_turf), blackboard[BB_CP_ROUTE_Z_REJECTED])
+	var/list/edge = cyberpunk_service_z_next_edge(current_turf, target_turf, cyberpunk_city_z_edges(current_turf, target_turf), blackboard[BB_CP_ROUTE_Z_REJECTED], walking = !cyberpunk_has_capability(CP_AI_CAP_FLY))
 	if(!edge)
 		cyberpunk_fail_city_task("no z transition")
 		return TRUE
@@ -638,11 +653,20 @@ multiple modular subtrees with behaviors
 	else
 		set_blackboard_key(BB_CP_ROUTE_Z_METHOD, CP_AI_ROUTE_Z_METHOD_FLY)
 	override_blackboard_key(BB_CP_ROUTE_Z_EDGE, edge)
-	set_blackboard_key(BB_CP_ROUTE_Z_TRANSITION, edge["entry"])
+	set_blackboard_key(BB_CP_ROUTE_Z_TRANSITION, cyberpunk_z_edge_approach(edge))
 	set_blackboard_key(BB_CP_ROUTE_TARGET_Z, target_turf.z)
 	set_blackboard_key(BB_CP_CITY_TASK_STATE, CP_AI_TASK_ROUTE_TO_Z_TRANSITION)
 	set_blackboard_key(BB_CP_ROUTE_PHASE, next_state)
 	return TRUE
+
+/datum/ai_controller/proc/cyberpunk_finish_z_leg(succeeded)
+	var/list/edge = blackboard[BB_CP_ROUTE_Z_EDGE]
+	if(!succeeded && edge)
+		set_blackboard_key_assoc_lazylist(BB_CP_ROUTE_Z_REJECTED, cyberpunk_service_z_edge_key(edge), TRUE)
+	clear_blackboard_key(BB_CP_ROUTE_Z_TRANSITION)
+	clear_blackboard_key(BB_CP_ROUTE_Z_EDGE)
+	set_blackboard_key(BB_CP_ROUTE_CURRENT_Z, pawn.z)
+	set_blackboard_key(BB_CP_CITY_TASK_STATE, blackboard[BB_CP_ROUTE_PHASE] || CP_AI_TASK_ROUTE_TO_TARGET)
 
 /datum/ai_controller/proc/cyberpunk_city_z_edges(turf/start, turf/target)
 	var/list/edges = list()
@@ -716,6 +740,9 @@ multiple modular subtrees with behaviors
 		return FALSE
 	var/obj/item/item = cargo
 	if(istype(item))
+		var/datum/cyberpunk_contract/organization_job = blackboard[BB_CP_CONTRACT_REF]
+		if(organization_job?.is_organization_resource_job())
+			return organization_job.record_organization_resource(carrier, item, receiver)
 		if(carrier.is_holding(item))
 			if(!carrier.dropItemToGround(item))
 				return FALSE
@@ -778,7 +805,7 @@ multiple modular subtrees with behaviors
 /datum/ai_controller/proc/cyberpunk_materialize_phantom(reason = "observable")
 	if(!blackboard[BB_CP_PHANTOM_STATE] || blackboard[BB_CP_PHANTOM_STATE] == CP_AI_PHANTOM_INACTIVE)
 		return FALSE
-	phantom_route_generation++
+	cyberpunk_cancel_phantom_path()
 	for(var/key in list(BB_CP_PHANTOM_PATH, BB_CP_PHANTOM_PATH_PENDING, BB_CP_PHANTOM_Z_EDGE, BB_CP_PHANTOM_Z_REJECTED, BB_CP_PHANTOM_FINISH_AT))
 		clear_blackboard_key(key)
 	var/mob/living/living_pawn = pawn
@@ -1117,6 +1144,12 @@ multiple modular subtrees with behaviors
 				cyberpunk_complete_city_task("phantom cargo delivered")
 	return TRUE
 
+/// Stop work on a phantom route that will no longer be followed.
+/datum/ai_controller/proc/cyberpunk_cancel_phantom_path()
+	phantom_route_generation++
+	phantom_path_request?.cancel()
+	phantom_path_request = null
+
 /// Queue the native JPS search from the virtual position, without materializing or blocking an AI tick.
 /datum/ai_controller/proc/cyberpunk_prepare_phantom_route(target_key)
 	var/atom/target = blackboard[target_key]
@@ -1144,9 +1177,9 @@ multiple modular subtrees with behaviors
 		min_distance = 0
 	set_blackboard_key(BB_CP_ROUTE_TARGET_Z, target_turf.z)
 	set_blackboard_key(BB_CP_PHANTOM_STATE, CP_AI_PHANTOM_TRAVELING)
-	var/generation = ++phantom_route_generation
+	cyberpunk_cancel_phantom_path()
 	set_blackboard_key(BB_CP_PHANTOM_PATH_PENDING, TRUE)
-	var/datum/callback/on_path = CALLBACK(src, PROC_REF(cyberpunk_phantom_path_ready), generation)
+	var/datum/callback/on_path = CALLBACK(src, PROC_REF(cyberpunk_phantom_path_ready), phantom_route_generation)
 	if(get_dist(current_turf, leg_target) <= min_distance)
 		on_path.Invoke(list(current_turf))
 		return
@@ -1156,12 +1189,16 @@ multiple modular subtrees with behaviors
 	path.setup(moving_pawn, access, max(world.maxx, world.maxy) * 2, !HAS_TRAIT(pawn, TRAIT_SPACEWALK), null, list(on_path), leg_target, min_distance, FALSE, DIAGONAL_REMOVE_CLUNKY)
 	path.start = current_turf
 	if(path.start())
+		phantom_path_request = path
 		SSpathfinder.run_pathfind(path)
 	else
 		qdel(path)
 
 /datum/ai_controller/proc/cyberpunk_phantom_path_ready(generation, list/path)
-	if(generation != phantom_route_generation || !phantom_body || !blackboard[BB_CP_PHANTOM_PATH_PENDING])
+	if(generation != phantom_route_generation)
+		return
+	phantom_path_request = null
+	if(!phantom_body || !blackboard[BB_CP_PHANTOM_PATH_PENDING])
 		return
 	clear_blackboard_key(BB_CP_PHANTOM_PATH_PENDING)
 	if(!length(path))
@@ -1289,6 +1326,10 @@ multiple modular subtrees with behaviors
 /datum/ai_controller/proc/reset_ai_status()
 	set_ai_status(get_expected_ai_status())
 
+/// Called when the last client leaves the controller's Z level.
+/datum/ai_controller/proc/on_last_client_left_z()
+	set_ai_status(AI_STATUS_OFF)
+
 /**
  * Gets the AI status we expect the AI controller to be on at this current moment.
  * Returns AI_STATUS_OFF if it's inhabited by a Client and shouldn't be, if it's dead and cannot act while dead, or is on a z level without clients.
@@ -1348,6 +1389,7 @@ multiple modular subtrees with behaviors
 ///Proc for deinitializing the pawn to the old controller
 /datum/ai_controller/proc/UnpossessPawn(destroy)
 	SHOULD_CALL_PARENT(TRUE)
+	cyb_release_staff_terminal()
 	if(isnull(pawn))
 		return // instantiated without an applicable pawn, fine
 	cyberpunk_materialize_phantom("controller released")

@@ -1,5 +1,5 @@
 //CYBERPUNK CORPORATIONS - corporations UI bridge.
-/proc/cyberpunk_corporations_ui_data(mob/user, selected_corporation_id = null, locked_corporation_id = null, obj/machinery/computer/corporate_terminal/source_terminal)
+/proc/cyberpunk_corporations_ui_data(mob/user, selected_corporation_id = null, locked_corporation_id = null, obj/machinery/source_terminal)
 	SScyberpunk_corporations.ensure_cyberpunk_corporations_seeded()
 	var/mob/living/living_user = isliving(user) ? user : null
 	var/list/corporations = list()
@@ -33,7 +33,7 @@
 		"selected" = selected_corporation?.to_ui_data(include_hidden || selected_corporation.can_manage(user) || selected_corporation.can_vote_council(user), user, source_terminal),
 	)
 
-/proc/cyberpunk_corporations_ui_act(action, list/params, mob/user, obj/machinery/computer/corporate_terminal/source_terminal, atom/personnel_origin)
+/proc/cyberpunk_corporations_ui_act(action, list/params, mob/user, obj/machinery/source_terminal, atom/personnel_origin)
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(params && params["corporation_id"])
 	if(!corporation)
 		return FALSE
@@ -46,32 +46,33 @@
 			if("hire_employee")
 				success = corporation.hire_employee(employee, personnel_origin, params["candidate"])
 			if("set_employee_access")
-				success = corporation.change_employee_access(employee, personnel_origin, params["employee_key"], text2num("[params["clearance"]]"), text2num("[params["enabled"]]"))
+				success = corporation.set_employee_access_level(employee, personnel_origin, params["employee_key"], params["level"])
 			if("remove_employee")
 				success = corporation.remove_employee(params["employee_key"], employee)
 			if("employee_bonus")
 				success = corporation.pay_employee_bonus(employee, params["employee_key"], text2num("[params["amount"]]"))
 			if("toggle_payroll")
-				if(corporation.has_technical_policy_access(employee, "head"))
+				if(corporation.can_represent(employee))
 					corporation.payroll_enabled = !corporation.payroll_enabled
 					corporation.add_history("[employee.real_name] changed automatic payroll")
 					success = TRUE
 			if("supply_toggle")
-				if(corporation.has_technical_policy_access(employee, "head"))
+				if(corporation.can_represent(employee))
 					corporation.supply_enabled = !corporation.supply_enabled
 					success = TRUE
 			if("supply_auto_toggle")
-				if(corporation.has_technical_policy_access(employee, "head") && corporation.supply_enabled)
+				if(corporation.can_represent(employee) && corporation.supply_enabled)
 					corporation.supply_auto_enabled = !corporation.supply_auto_enabled
 					success = TRUE
 			if("supply_order")
-				if(corporation.has_technical_policy_access(employee, "head"))
+				if(corporation.can_represent(employee))
 					success = corporation.request_vendor_restock(params["vendor"])
 		if(!success)
 			to_chat(user, span_warning("Действие недоступно. Проверьте полномочия и условия операции."))
 		return TRUE
 	var/manage_action = action in list(
 		"unlock_technology",
+		"buy_level_upgrade",
 		"choose_edict",
 		"convert_data",
 		"exchange_research",
@@ -128,6 +129,13 @@
 				to_chat(user, span_notice("[corporation.name] unlocked a technology."))
 			else
 				to_chat(user, span_warning("Unable to unlock this technology."))
+			return TRUE
+		if("buy_level_upgrade")
+			var/target_level = text2num("[params["target_level"]]")
+			if(corporation.buy_level_upgrade(target_level))
+				to_chat(user, span_notice("[corporation.name] повышает уровень до L[target_level]."))
+			else
+				to_chat(user, span_warning("Повышение не куплено. Проверьте текущий уровень и средства на счёте корпорации."))
 			return TRUE
 		if("choose_edict")
 			if(!params["confirmed"])
@@ -231,7 +239,7 @@
 				to_chat(user, span_warning("Unable to apply this sanction."))
 			return TRUE
 		if("government_emergency_vote", "government_sign_directive")
-			if(corporation.id != CYBERPUNK_CORP_GOVERNMENT || source_terminal?.corporation_id != CYBERPUNK_CORP_GOVERNMENT)
+			if(corporation.id != CYBERPUNK_CORP_GOVERNMENT || source_terminal?.get_cyberpunk_market_company() != CYBERPUNK_CORP_GOVERNMENT)
 				return FALSE
 			var/signing = action == "government_sign_directive"
 			if(!SScyberpunk_corporations.cast_cyberpunk_government_emergency_vote(user, signing || params["vote"], source_terminal, signing))

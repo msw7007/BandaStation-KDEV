@@ -58,6 +58,12 @@ type VendingData = {
     price: number;
   };
   corporateChip?: { name: string; price: number };
+  corporateSubscription?: {
+    name: string;
+    price: number;
+    subscribed: BooleanLike;
+    services: { id: string; label: string; description: string }[];
+  };
   corporateMarkup?: number;
   ryaznovScrapPrice?: number;
   corporateAid?: { label: string; drone: BooleanLike; cost: number };
@@ -207,6 +213,28 @@ export const Vending = () => {
                   Сдать обломки · {data.ryaznovScrapPrice} кр. за шт.
                 </Button>
               )}
+            </Section>
+          )}
+          {data.corporateSubscription && (
+            <Section title={data.corporateSubscription.name}>
+              <Button
+                icon="id-card"
+                disabled={!!data.corporateSubscription.subscribed}
+                onClick={() => act('buy_corporate_subscription')}
+              >
+                {data.corporateSubscription.subscribed
+                  ? 'Подписка активна'
+                  : `Оформить подписку · ${data.corporateSubscription.price} кр.`}
+              </Button>
+              {data.corporateSubscription.services?.map((service) => (
+                <Button
+                  key={service.id}
+                  tooltip={service.description}
+                  onClick={() => act('request_corporate_service', { service: service.id })}
+                >
+                  {service.label}
+                </Button>
+              ))}
             </Section>
           )}
           {data.corporateChip && (

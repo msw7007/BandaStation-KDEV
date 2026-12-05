@@ -55,9 +55,10 @@ type CorporateEdict = {
   name: string;
   level: number;
   description: string;
+  rank?: number;
   active: BooleanLike;
   locked: BooleanLike;
-  currentEdict?: string;
+  replacements?: { id: string; name: string }[];
   switchCost: number;
 };
 
@@ -88,6 +89,7 @@ type CorporateContract = {
   deadline: string;
   canCancel?: BooleanLike;
   canConfirm?: BooleanLike;
+  canCollectResources?: BooleanLike;
 };
 
 type CorporateVendor = {
@@ -178,6 +180,9 @@ type Corporation = {
   level: number;
   experience: number;
   nextLevelAt?: number;
+  paidLevels?: BooleanLike;
+  minorEdictProgression?: BooleanLike;
+  nextLevelCost?: number;
   researchPoints: number;
   influence: number;
   accountId: number;
@@ -190,6 +195,7 @@ type Corporation = {
   agentPool: number;
   agentsAvailable: number;
   personnelClearance?: number;
+  ownEmployeeKey?: string;
   payrollEnabled?: BooleanLike;
   supplyEnabled?: BooleanLike;
   supplyAutoEnabled?: BooleanLike;
@@ -284,10 +290,13 @@ type SupplyVendor = {
 
 export type CorporateInterfaceData = {
   accessDenied?: BooleanLike;
-  availableCatalogs?: { id: string; name: string; installed: BooleanLike }[];
+  availableCatalogs?: { id: string; name: string; installed: BooleanLike; canInstall: BooleanLike }[];
+  corporateSoftwareKey?: BooleanLike;
   programSection?: string;
   hireCandidates?: PickerRow[];
   supplyVendors?: SupplyVendor[];
+  canManageSupply?: BooleanLike;
+  canManageTrade?: BooleanLike;
   corporateApps?: { id: string; name: string; installed: BooleanLike }[];
   staffDispatch?: StaffDispatchData;
   accountName?: string;
@@ -312,10 +321,10 @@ const displayGovernmentTabs = [
   ['contracts', 'Контракты'],
 ];
 const contractTypes = [
-  ['delivery', 'Доставка'],
+  ['delivery', 'Перевозка'],
   ['repair', 'Ремонт'],
   ['build', 'Стройка'],
-  ['mining', 'Добыча'],
+  ['mining', 'Запрос'],
   ['sabotage', 'Саботаж'],
   ['dungeon', 'Экспедиция в подземелье'],
 ];
@@ -359,7 +368,7 @@ export function NtosCorporationsContent(props: {
         ? [...displayTabs, ['trade', 'Внешний рынок']]
         : displayTabs;
   const supplements = [
-    ...(data.staffDispatch ? [['staff', 'Обеспечение']] : []),
+    ...(data.staffDispatch ? [['staff', 'Диспетчерская НПЦ']] : []),
     ...(data.supplyVendors ? [['supply', 'Снабжение']] : []),
   ];
   const sectionTabs: Record<string, string[][]> = {
@@ -431,9 +440,9 @@ export function NtosCorporationsContent(props: {
               <div className="StyleGuide__blockShell CorporateInterface__actions">
                 {data.availableCatalogs.map((catalog) => (
                   <button key={catalog.id} type="button" className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
-                    disabled={!!catalog.installed}
+                    disabled={!!catalog.installed || !catalog.canInstall}
                     onClick={() => act('install_corporate_catalog', { corporation_id: catalog.id })}>
-                    {catalog.installed ? 'Каталог установлен' : 'Скачать каталог'} · {catalog.name}
+                    {catalog.installed ? 'Каталог установлен' : catalog.canInstall ? 'Скачать каталог' : 'Нужен ключ'} · {catalog.name}
                   </button>
                 ))}
               </div>
@@ -464,13 +473,18 @@ export function NtosCorporationsContent(props: {
                 ) : activeCorporationTab === 'personnel' ? (
                   <EmployeesPanel corporation={visibleCorporation} candidates={data.hireCandidates || []} />
                 ) : activeCorporationTab === 'supply' ? (
-                  <SupplyPanel corporation={visibleCorporation} vendors={data.supplyVendors || []} />
+                  <SupplyPanel
+                    corporation={visibleCorporation}
+                    vendors={data.supplyVendors || []}
+                    canManage={!!data.canManageSupply}
+                  />
                 ) : activeCorporationTab === 'catalog' ? (
-                  <CatalogPanel apps={data.corporateApps || []} />
+                  <CatalogPanel apps={data.corporateApps || []} canInstall={!!data.corporateSoftwareKey} />
                 ) : activeCorporationTab === 'trade' ? (
                   data.externalTrade ? <ExternalTradeTab
                     offer={data.externalTrade}
                     balance={visibleCorporation.balance}
+                    canTrade={data.canManageTrade === undefined || !!data.canManageTrade}
                     act={act}
                   /> : <div className="StyleGuide__placeholder">Корпоративный пункт доставки недоступен.</div>
                 ) : (
@@ -494,6 +508,7 @@ export function NtosCorporationsContent(props: {
 function ExternalTradeTab(props: {
   offer: ExternalTradeOffer;
   balance: number;
+  canTrade?: boolean;
   act: (action: string, payload: Record<string, unknown>) => void;
 }) {
   const { hasDropSpace, landing, deliveryMinutes, personal, orders } =
@@ -514,6 +529,27 @@ function ExternalTradeTab(props: {
         : !hasDropSpace
           ? 'Посадочная площадка АВИ недоступна.'
           : '';
+  const history = (
+    <section className="CorporateTrade__form">
+      <div className="StyleGuide__blockTitle">Заказы</div>
+      {orders?.length ? (
+        orders.map((order) => (
+          <ExternalTradeOrderCard key={order.id} order={order} />
+        ))
+      ) : (
+        <p>Доставок пока нет.</p>
+      )}
+    </section>
+  );
+
+  if (props.canTrade === false) {
+    return (
+      <div className="CorporateTrade">
+        <p>Закупки и продажи доступны представителю корпорации.</p>
+        {history}
+      </div>
+    );
+  }
 
   return (
     <div className="CorporateTrade">
@@ -622,14 +658,7 @@ function ExternalTradeTab(props: {
           )}
         </section>
       </div>
-      {!!orders?.length && (
-        <section className="CorporateTrade__form">
-          <div className="StyleGuide__blockTitle">Заказы</div>
-          {orders.map((order) => (
-            <ExternalTradeOrderCard key={order.id} order={order} />
-          ))}
-        </section>
-      )}
+      {!!orders?.length && history}
     </div>
   );
 }
@@ -695,7 +724,7 @@ function CorporateTab(props: {
         />
       );
     case 'edicts':
-      return <EdictsTab corporation={props.corporation} />;
+      return <EdictsTab key={props.corporation.id} corporation={props.corporation} />;
     case 'contracts':
       return <ContractsTab corporation={props.corporation} />;
     case 'taxes':
@@ -716,10 +745,18 @@ function StateTab(props: { corporation: Corporation }) {
       <MetricPanel title="Состояние">
         <LabeledList>
           <LabeledList.Item label="Уровень">{corporation.level}/5</LabeledList.Item>
-          <LabeledList.Item label="Опыт">
-            {corporation.experience}
-            {corporation.nextLevelAt ? ` / ${corporation.nextLevelAt}` : ''}
-          </LabeledList.Item>
+          {corporation.paidLevels ? (
+            <LabeledList.Item label="Повышение">
+              {corporation.nextLevelCost
+                ? formatCredits(corporation.nextLevelCost)
+                : 'Достигнут максимум'}
+            </LabeledList.Item>
+          ) : (
+            <LabeledList.Item label="Опыт">
+              {corporation.experience}
+              {corporation.nextLevelAt ? ` / ${corporation.nextLevelAt}` : ''}
+            </LabeledList.Item>
+          )}
           <LabeledList.Item label="Исследования">
             {corporation.researchPoints} RP
           </LabeledList.Item>
@@ -1770,67 +1807,130 @@ export function ForeignTechnologyPanel(props: { corporation: CorporateResearch }
 function EdictsTab(props: { corporation: Corporation }) {
   const { act } = useBackend<CorporateInterfaceData>();
   const { corporation } = props;
-  const [pending, setPending] = useState<CorporateEdict>();
+  const [selectedId, setSelectedId] = useState('');
+  const [replacement, setReplacement] = useState('');
+  const edicts = corporation.edicts || [];
+  const levels = corporation.minorEdictProgression
+    ? [0, 1, 2, 3, 4, 5]
+    : [...new Set(edicts.map((edict) => edict.level))].sort((a, b) => a - b);
+  const upgrades = {
+    2: 'Усиливается выбор L1 до 20%',
+    4: 'Усиливается выбор L3 до 20%',
+    5: 'Оба выбора усиливаются до 30%',
+  };
+  const selected = edicts.find((edict) => edict.id === selectedId);
+  const replacements = selected?.replacements || [];
+  const selectedReplacement = replacements.length === 1
+    ? replacements[0].id
+    : replacements.find((edict) => edict.id === replacement)?.id;
+  const restrictions = selected && (
+    (selected.level === 0 && 'Подписка действует с начала раунда.') ||
+    (selected.active && 'Эдикт уже действует.') ||
+    (selected.locked && `Требуется уровень корпорации L${selected.level}.`) ||
+    (!corporation.canManage && 'Эдикты принимает представитель корпорации.') ||
+    (corporation.balance < selected.switchCost && 'На счёте корпорации недостаточно средств.')
+  );
 
   return (
     <div className="StyleGuide__blockShell CorporateInterface__wide">
       <div className="StyleGuide__blockTitle">Эдикты</div>
-      {!corporation.edicts?.length ? (
+      {!edicts.length ? (
         <div className="StyleGuide__placeholder">Эдиктов для этой сущности пока нет.</div>
+      ) : levels.map((level) => corporation.minorEdictProgression && level in upgrades ? (
+        <div
+          key={level}
+          className="CorporateInterface__edictUpgrade"
+          data-unlocked={corporation.level >= level}
+        >
+          <b>L{level}</b> {upgrades[level as keyof typeof upgrades]}
+          <span>{corporation.level >= level ? 'Открыто' : 'При повышении'}</span>
+        </div>
       ) : (
-        <div className="CorporateInterface__edictGrid">
-          {corporation.edicts.map((edict) => (
-            <Tooltip
+        <div
+          key={level}
+          className={[
+            'CorporateInterface__edictGrid',
+            level === 0 && 'CorporateInterface__edictGrid--subscription',
+            level > 0 && corporation.minorEdictProgression && 'CorporateInterface__edictGrid--minor',
+          ].filter(Boolean).join(' ')}
+        >
+          {edicts.filter((edict) => edict.level === level).map((edict) => (
+            <button
               key={edict.id}
-              content={edict.switchCost
-                ? `${edict.description} · Переориентация ${formatCredits(edict.switchCost)}`
-                : edict.description}
-              position="bottom"
+              type="button"
+              title={edict.rank ? `${edict.name} · ${edict.rank * 10}%` : edict.name}
+              aria-pressed={edict.id === selectedId}
+              className={[
+                'CorporateInterface__edictSwitch',
+                'StyleGuide__switch',
+                edict.active && 'active',
+                edict.locked && 'locked',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              onClick={() => {
+                setSelectedId(edict.id);
+                setReplacement('');
+              }}
             >
-              <button
-                type="button"
-                disabled={!!edict.active || !!edict.locked || !corporation.canManage}
-                className={[
-                  'CorporateInterface__edictSwitch',
-                  'StyleGuide__switch',
-                  edict.active && 'active',
-                  edict.locked && 'locked',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-                onClick={() => setPending(edict)}
-              >
-                <span>L{edict.level}</span>
-                <b>{edict.name}</b>
-              </button>
-            </Tooltip>
+              <span>{edict.rank ? `${edict.rank * 10}%` : `L${edict.level}`}</span>
+              <b>{edict.name}</b>
+            </button>
           ))}
         </div>
+      ))}
+      {!!corporation.nextLevelCost && (
+        <div className="CorporateInterface__actions">
+          <button
+            type="button"
+            className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
+            disabled={!corporation.canManage || corporation.balance < corporation.nextLevelCost}
+            onClick={() => act('buy_level_upgrade', {
+              corporation_id: corporation.id,
+              target_level: corporation.level + 1,
+            })}
+          >
+            Повысить до L{corporation.level + 1} за {formatCredits(corporation.nextLevelCost)}
+          </button>
+          {!corporation.canManage
+            ? <span>Повышение покупает представитель.</span>
+            : corporation.balance < corporation.nextLevelCost && <span>На счёте корпорации недостаточно средств.</span>}
+        </div>
       )}
-      {pending && (
-        <div className="StyleGuide__innerPanel CorporateInterface__actions">
-          <span>
-            {pending.switchCost
-              ? `Переориентация на «${pending.name}» за ${formatCredits(pending.switchCost)}?`
-              : `Принять эдикт «${pending.name}»?`}
-          </span>
-          <button type="button" className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
-            disabled={corporation.balance < pending.switchCost}
-            onClick={() => {
-              act('choose_edict', {
-                corporation_id: corporation.id,
-                edict_id: pending.id,
-                expected_edict: pending.currentEdict || '',
-                confirmed: 1,
-              });
-              setPending(undefined);
-            }}>
-            Подтвердить
-          </button>
-          <button type="button" className="StyleGuide__cutButton StyleGuide__cutButton--red-dark"
-            onClick={() => setPending(undefined)}>
-            Отмена
-          </button>
+      {selected && (
+        <div className="StyleGuide__innerPanel">
+          <div className="StyleGuide__blockTitle">{selected.name}</div>
+          {!!corporation.minorEdictProgression && selected.level > 0 && (
+            <p>{selected.rank ? `Текущий бонус ${selected.rank * 10}%.` : 'Бонус с первого ранга 10%.'}</p>
+          )}
+          <Box mb={1}>{selected.description}</Box>
+          {restrictions ? (
+            <div className="StyleGuide__placeholder">{restrictions}</div>
+          ) : (
+            <div className="CorporateInterface__actions">
+              {replacements.length > 1 && (
+                <CyberpunkDropdown
+                  options={replacements.map((edict) => ({ value: edict.id, displayText: edict.name }))}
+                  selected={replacement}
+                  displayText={replacements.find((edict) => edict.id === replacement)?.name || 'Какой эдикт заменить?'}
+                  onSelected={setReplacement}
+                />
+              )}
+              <button
+                type="button"
+                className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
+                disabled={!!selected.switchCost && !selectedReplacement}
+                onClick={() => act('choose_edict', {
+                  corporation_id: corporation.id,
+                  edict_id: selected.id,
+                  expected_edict: selectedReplacement,
+                  confirmed: 1,
+                })}
+              >
+                {selected.switchCost ? `Заменить за ${formatCredits(selected.switchCost)}` : 'Принять эдикт'}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -1911,6 +2011,12 @@ function ContractsTab(props: { corporation: Corporation }) {
                 <Table.Cell>{compactDeadline(contract.deadline)}</Table.Cell>
                 {data.programSection === 'contracts' && (
                   <Table.Cell>
+                    {!!contract.canCollectResources && (
+                      <button type="button" className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
+                        onClick={() => act('collect_submitted_resources', { contract_id: contract.id })}>
+                        {contract.status === 'completed' ? 'Забрать добычу' : 'Вернуть сданное'}
+                      </button>
+                    )}
                     {!!contract.canConfirm && (
                       <button type="button" className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
                         onClick={() => act('confirm_corporate_contract', { contract_id: contract.id })}>
@@ -2168,12 +2274,12 @@ function ProfitPanel(props: { corporation: Corporation }) {
   );
 }
 
-const clearances = [
-  [1, 'Посещение'],
-  [2, 'Гостевой'],
-  [4, 'Технический'],
-  [8, 'Управление'],
-] as const;
+const employeeAccessLevels = [
+  { value: 'none', displayText: 'Нет', clearance: 0 },
+  { value: 'guest', displayText: 'Гостевой', clearance: 3 },
+  { value: 'agent', displayText: 'Агентурный', clearance: 7 },
+  { value: 'management', displayText: 'Управление', clearance: 15 },
+];
 
 function EmployeesPanel(props: { corporation: Corporation; candidates: PickerRow[] }) {
   const { corporation, candidates } = props;
@@ -2184,6 +2290,11 @@ function EmployeesPanel(props: { corporation: Corporation; candidates: PickerRow
   const [confirmDismissal, setConfirmDismissal] = useState(false);
   const employee = corporation.employees.find((person) => person.key === selected);
   const canManage = !!(Number(corporation.personnelClearance) & 8);
+  const clearance = employee?.clearance || 0;
+  const accessLevel = employeeAccessLevels.find((level) => level.clearance === clearance);
+  const accessLabel = accessLevel?.displayText || 'Настроить допуск';
+  const accessReadOnly = employee?.key === corporation.ownEmployeeKey
+    || employee?.class === 'representative';
   const dispatch = (action: string, params = {}) =>
     act(action, { corporation_id: corporation.id, ...params });
 
@@ -2236,23 +2347,22 @@ function EmployeesPanel(props: { corporation: Corporation; candidates: PickerRow
         <div className="StyleGuide__innerPanel">
           <div className="StyleGuide__blockTitle">{employee.name} · {employee.role}</div>
           {employee.wage > 0 && <div>Оклад корпорации · {formatCredits(employee.wage)}</div>}
-          <div className="StyleGuide__formGrid">
-            {clearances.map(([flag, label]) => {
-              const enabled = !!(employee.clearance & flag);
-              const canRequest = flag === 4 && !enabled;
-              return (
-                <CyberpunkToggle
-                  key={flag}
-                  label={label}
-                  checked={enabled}
-                  disabled={!(Number(corporation.personnelClearance) & flag) && !canRequest}
-                  onClick={() => dispatch('set_employee_access', {
-                    employee_key: employee.key, clearance: flag, enabled: enabled ? 0 : 1,
-                  })}
-                />
-              );
-            })}
-          </div>
+          {accessReadOnly ? (
+            <div>Допуск · {accessLabel}</div>
+          ) : (
+            <div className="StyleGuide__formGrid">
+              <CyberpunkDropdown
+                options={employeeAccessLevels}
+                selected={accessLevel?.value || ''}
+                displayText={accessLabel}
+                onSelected={(level) => {
+                  if (level !== accessLevel?.value) {
+                    dispatch('set_employee_access', { employee_key: employee.key, level });
+                  }
+                }}
+              />
+            </div>
+          )}
           {canManage && (
             <div className="CorporateInterface__actions">
               <label>Премия
@@ -2284,8 +2394,8 @@ function EmployeesPanel(props: { corporation: Corporation; candidates: PickerRow
   );
 }
 
-function SupplyPanel(props: { corporation: Corporation; vendors: SupplyVendor[] }) {
-  const { corporation, vendors } = props;
+function SupplyPanel(props: { corporation: Corporation; vendors: SupplyVendor[]; canManage: boolean }) {
+  const { corporation, vendors, canManage } = props;
   const { act } = useBackend<CorporateInterfaceData>();
   return (
     <div className="StyleGuide__blockShell CorporateInterface__wide">
@@ -2294,15 +2404,17 @@ function SupplyPanel(props: { corporation: Corporation; vendors: SupplyVendor[] 
         <CyberpunkToggle
           label={`Пополнение · ${corporation.supplyEnabled ? 'вкл.' : 'выкл.'}`}
           checked={!!corporation.supplyEnabled}
+          disabled={!canManage}
           onClick={() => act('supply_toggle', { corporation_id: corporation.id })}
         />
         <CyberpunkToggle
           label={`Автопополнение · ${corporation.supplyAutoEnabled ? 'вкл.' : 'выкл.'}`}
           checked={!!corporation.supplyAutoEnabled}
-          disabled={!corporation.supplyEnabled}
+          disabled={!canManage || !corporation.supplyEnabled}
           onClick={() => act('supply_auto_toggle', { corporation_id: corporation.id })}
         />
       </div>
+      {!vendors.length && <div className="StyleGuide__placeholder">Нет автоматов снабжения.</div>}
       {vendors.map((vendor) => (
         <details key={vendor.id} className="StyleGuide__innerPanel">
           <summary>{vendor.name} · {vendor.area}
@@ -2325,7 +2437,7 @@ function SupplyPanel(props: { corporation: Corporation; vendors: SupplyVendor[] 
           <button
             type="button"
             className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
-            disabled={!corporation.supplyEnabled || !vendor.canRefill || !!vendor.pending}
+            disabled={!canManage || !corporation.supplyEnabled || !vendor.canRefill || !!vendor.pending}
             onClick={() => act('supply_order', { corporation_id: corporation.id, vendor: vendor.id })}
           >
             Пополнить
@@ -2336,16 +2448,17 @@ function SupplyPanel(props: { corporation: Corporation; vendors: SupplyVendor[] 
   );
 }
 
-function CatalogPanel(props: { apps: NonNullable<CorporateInterfaceData['corporateApps']> }) {
+function CatalogPanel(props: { apps: NonNullable<CorporateInterfaceData['corporateApps']>; canInstall: boolean }) {
   const { act } = useBackend<CorporateInterfaceData>();
   return (
     <div className="StyleGuide__blockShell CorporateInterface__wide">
       <div className="StyleGuide__blockTitle">Корпоративное ПО</div>
+      {!props.canInstall && <div className="StyleGuide__placeholder">Вставьте ключ этой корпорации.</div>}
       {props.apps.map((app) => (
         <div key={app.id} className="StyleGuide__innerPanel CorporateInterface__actions">
           <span>{app.name}</span>
           <button type="button" className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
-            disabled={!!app.installed} onClick={() => act('install_corporate_app', { app: app.id })}>
+            disabled={!!app.installed || !props.canInstall} onClick={() => act('install_corporate_app', { app: app.id })}>
             {app.installed ? 'Установлено' : 'Скачать'}
           </button>
         </div>

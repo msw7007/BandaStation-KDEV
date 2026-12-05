@@ -18,40 +18,93 @@
 	TEST_ASSERT(findtext(movement_cache[3], "Moved from"),"Movement step 3 was not a Moved() call.\nMovement Log\n[jointext(movement_cache, "\n")]")
 	TEST_ASSERT(findtext(movement_cache[4], "Moved from"),"Movement step 4 was not a Moved() call.\nMovement Log\n[jointext(movement_cache, "\n")]")
 
+/datum/unit_test/cyberpunk_pedestrian_swap
+	var/player_move_attempts = 0
+	var/player_steps = 0
+
 /datum/unit_test/cyberpunk_pedestrian_swap/Run()
+	var/previous_map_name = SSmapping.current_map.map_name
+	SSmapping.current_map.map_name = "Cyberpunk Test"
+	check_swaps()
+	SSmapping.current_map.map_name = previous_map_name
+
+/datum/unit_test/cyberpunk_pedestrian_swap/proc/check_swaps()
 	var/turf/start = run_loc_floor_bottom_left
 	var/turf/occupied = get_step(start, EAST)
 	var/mob/living/carbon/human/consistent/player_mob = allocate(__IMPLIED_TYPE__, start)
-	var/mob/living/carbon/human/cyberpunk_npc/bystander/npc = allocate(__IMPLIED_TYPE__, occupied)
-	player_mob.set_combat_mode(FALSE)
+	var/mob/living/carbon/human/cyberpunk_npc/corporate_specialist/npc = allocate(__IMPLIED_TYPE__, occupied, CYBERPUNK_CORP_BENN)
+	player_mob.move_intent = MOVE_INTENT_WALK
+	npc.move_intent = MOVE_INTENT_WALK
 	npc.set_combat_mode(FALSE)
 
 	TEST_ASSERT(!npc.CanAllowThrough(player_mob, WEST), "A peaceful pedestrian tile must still be dense to another pedestrian.")
 	player_mob.set_combat_mode(TRUE)
-	TEST_ASSERT(!player_mob.cyberpunk_try_pedestrian_swap(npc), "A combatant cannot swap with a peaceful blocker.")
-	TEST_ASSERT(!npc.cyberpunk_can_swap_with(player_mob), "A peaceful pedestrian cannot swap with a combatant.")
+	TEST_ASSERT(!step(player_mob, EAST), "A combatant cannot swap with a peaceful NPC.")
+	TEST_ASSERT(!step(npc, WEST), "A peaceful NPC cannot swap with a combatant.")
 	TEST_ASSERT_EQUAL(player_mob.loc, start, "A blocked combatant must stay on the starting tile.")
 	TEST_ASSERT_EQUAL(npc.loc, occupied, "The peaceful blocker must stay on its tile.")
 	player_mob.set_combat_mode(FALSE)
 
+	npc.set_combat_mode(TRUE)
+	TEST_ASSERT(!step(player_mob, EAST), "An NPC in combat mode blocks swaps.")
+	npc.set_combat_mode(FALSE)
 	npc.ai_controller.set_blackboard_key(BB_CP_THREAT_TARGET, player_mob)
-	TEST_ASSERT(!player_mob.cyberpunk_try_pedestrian_swap(npc), "An NPC with an active threat blocks swaps even with combat mode off.")
+	TEST_ASSERT(!step(player_mob, EAST), "An NPC with an active threat blocks swaps even with combat mode off.")
 	npc.ai_controller.clear_blackboard_key(BB_CP_THREAT_TARGET)
 
-	player_mob.move_intent = MOVE_INTENT_WALK
-	if(cyberpunk_uses_city_comms())
-		step(player_mob, EAST)
-	else
-		TEST_ASSERT(player_mob.cyberpunk_try_pedestrian_swap(npc), "Peaceful pedestrians must be able to swap.")
+	RegisterSignal(player_mob, COMSIG_MOVABLE_PRE_MOVE, PROC_REF(block_step))
+	TEST_ASSERT(!player_mob.Move(occupied, EAST), "A canceled step must not swap.")
+	TEST_ASSERT_EQUAL(npc.loc, occupied, "Canceling the forward step must leave the NPC on its tile.")
+	UnregisterSignal(player_mob, COMSIG_MOVABLE_PRE_MOVE)
+
+	ADD_TRAIT(npc, TRAIT_IMMOBILIZED, TRAIT_SOURCE_UNIT_TESTS)
+	npc.setDir(NORTH)
+	RegisterSignal(player_mob, COMSIG_MOVABLE_ATTEMPTED_MOVE, PROC_REF(count_attempt))
+	RegisterSignal(player_mob, COMSIG_MOVABLE_MOVED, PROC_REF(count_step))
+	TEST_ASSERT(player_mob.Move(occupied, EAST), "Walking into a peaceful stationary specialist must complete the standard swap.")
+	TEST_ASSERT_EQUAL(player_move_attempts, 1, "The bump must not re-enter the player's movement proc.")
+	TEST_ASSERT_EQUAL(player_steps, 1, "The swap must emit one successful movement for the player.")
+	UnregisterSignal(player_mob, list(COMSIG_MOVABLE_ATTEMPTED_MOVE, COMSIG_MOVABLE_MOVED))
+	REMOVE_TRAIT(npc, TRAIT_IMMOBILIZED, TRAIT_SOURCE_UNIT_TESTS)
 	TEST_ASSERT_EQUAL(player_mob.loc, occupied, "The moving pedestrian must end on the other pedestrian's tile.")
 	TEST_ASSERT_EQUAL(npc.loc, start, "The other pedestrian must move to the starting tile.")
-	TEST_ASSERT(!npc.cyberpunk_try_pedestrian_swap(player_mob), "An NPC must not immediately undo the swap.")
+	TEST_ASSERT_EQUAL(player_mob.dir, EAST, "The player must still face in the direction of the step.")
+	TEST_ASSERT_EQUAL(npc.dir, NORTH, "The displaced NPC keeps its facing.")
+	TEST_ASSERT(!step(npc, EAST), "An NPC must not immediately undo the swap.")
 
 	var/mob/living/carbon/human/consistent/third_pedestrian = allocate(__IMPLIED_TYPE__, start)
-	TEST_ASSERT(!player_mob.cyberpunk_try_pedestrian_swap(npc), "A swap must not allow passage through a third pedestrian.")
+	TEST_ASSERT(!step(player_mob, WEST), "A swap must not allow passage through a third pedestrian.")
 	TEST_ASSERT_EQUAL(player_mob.loc, occupied, "A failed swap must leave the mover at its starting tile.")
 	TEST_ASSERT_EQUAL(npc.loc, start, "A failed swap must return the other pedestrian to its starting tile.")
 	TEST_ASSERT_EQUAL(third_pedestrian.loc, start, "The third pedestrian must not be displaced.")
+
+	var/turf/npc_start = get_step(start, NORTH)
+	npc.forceMove(npc_start)
+	third_pedestrian.set_combat_mode(TRUE)
+	TEST_ASSERT(!step(player_mob, WEST), "Combat on the other player body must block a swap.")
+	third_pedestrian.set_combat_mode(FALSE)
+	TEST_ASSERT(step(player_mob, WEST), "Two peaceful player bodies can swap while walking.")
+	TEST_ASSERT_EQUAL(player_mob.loc, start, "The first player must reach the other player's tile.")
+	TEST_ASSERT_EQUAL(third_pedestrian.loc, occupied, "The second player must reach the vacated tile.")
+
+	var/turf/npc_destination = get_step(npc_start, EAST)
+	var/mob/living/carbon/human/cyberpunk_npc/bystander/other_npc = allocate(__IMPLIED_TYPE__, npc_destination)
+	other_npc.set_combat_mode(FALSE)
+	TEST_ASSERT(step(npc, EAST), "Two peaceful NPCs can swap while walking.")
+	TEST_ASSERT_EQUAL(npc.loc, npc_destination, "The first NPC must reach the other NPC's tile.")
+	TEST_ASSERT_EQUAL(other_npc.loc, npc_start, "The second NPC must reach the vacated tile.")
+
+/datum/unit_test/cyberpunk_pedestrian_swap/proc/block_step(datum/source)
+	SIGNAL_HANDLER
+	return COMPONENT_MOVABLE_BLOCK_PRE_MOVE
+
+/datum/unit_test/cyberpunk_pedestrian_swap/proc/count_attempt(datum/source)
+	SIGNAL_HANDLER
+	player_move_attempts++
+
+/datum/unit_test/cyberpunk_pedestrian_swap/proc/count_step(datum/source)
+	SIGNAL_HANDLER
+	player_steps++
 
 /datum/unit_test/cyberpunk_temporary_skill_cleanup/Run()
 	var/datum/skill/physical/dexterity/acrobatics/skill = new
@@ -151,6 +204,126 @@
 	var/list/edges = list(list("entry" = start, "exit" = middle), backward, forward)
 	TEST_ASSERT(!cyberpunk_service_z_connected(start.z, middle.z, list()), "Stack membership alone must not authorize travel.")
 	TEST_ASSERT_EQUAL(cyberpunk_service_z_next_edge(middle, destination, edges), forward, "A nearby reverse ladder must not win over a route toward the destination.")
+
+/datum/unit_test/cyberpunk_law_z_follow/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/turf/other_floor
+	for(var/level in SSmapping.get_connected_levels(start))
+		if(level != start.z)
+			other_floor = locate(start.x, start.y, level)
+			break
+	var/can_witness_transition = !!other_floor
+	if(!other_floor && world.maxz > 1)
+		other_floor = locate(start.x, start.y, start.z == 1 ? 2 : 1)
+	if(!other_floor)
+		TEST_NOTICE(src, "A second Z level is required to test pursuit.")
+		return
+	var/mob/living/carbon/human/cyberpunk_npc/corporate_guard/guard = allocate(__IMPLIED_TYPE__, start)
+	var/mob/living/carbon/human/consistent/suspect = allocate(__IMPLIED_TYPE__, get_step(start, EAST))
+	var/turf/last_seen = get_turf(suspect)
+	var/datum/ai_controller/controller = guard.ai_controller
+	controller.cyb_report_law_case(last_seen, suspect, "test pursuit", 4, officer_injured = TRUE)
+	var/datum/cyberpunk_law_case/incident = controller.blackboard[BB_CP_LAW_CASE]
+	incident.z_edge = list("entry" = start, "exit" = last_seen)
+	if(can_witness_transition)
+		SEND_SIGNAL(suspect, COMSIG_MOVABLE_Z_CHANGED, last_seen, other_floor, TRUE)
+	else
+		controller.cyb_report_law_case(other_floor, suspect, "test pursuit", 4, officer_injured = TRUE)
+	TEST_ASSERT_EQUAL(incident.last_seen, other_floor, "A known transition must replace the stale tile on the previous floor.")
+	TEST_ASSERT_EQUAL(incident.z_follow_until, world.time + 20 SECONDS, "A known transition must grant time to follow.")
+	TEST_ASSERT_NULL(incident.z_edge, "A new destination floor invalidates the old route.")
+	TEST_ASSERT_EQUAL(controller.get_expected_ai_status(), AI_STATUS_ON, "The pursuing guard must stay active during the grace period.")
+	controller.on_last_client_left_z()
+	TEST_ASSERT_EQUAL(controller.ai_status, AI_STATUS_ON, "The last client leaving cannot shut off a guard pursuing across Z levels.")
+	controller.cyb_clear_law_case()
+
+/datum/unit_test/cyberpunk_staff_console_work_hand/Run()
+	var/turf/approach = run_loc_floor_bottom_left
+	var/staff_type = /mob/living/carbon/human/cyberpunk_npc/corporate_specialist
+	var/datum/cyberpunk_city_staff_slot/slot = allocate(__IMPLIED_TYPE__, 1, "acting", CYBERPUNK_CORP_BENN, staff_type, list(approach))
+	var/mob/living/carbon/human/cyberpunk_npc/npc = allocate(staff_type, approach, CYBERPUNK_CORP_BENN, slot)
+	var/obj/item/storage/briefcase/cyberpunk_representative/briefcase = npc.get_active_held_item()
+	TEST_ASSERT(istype(briefcase), "The acting representative starts with a briefcase in the active hand.")
+	var/obj/machinery/modular_computer/preset/corporate_terminal/benn/console = allocate(__IMPLIED_TYPE__, get_step(approach, EAST))
+	console.cpu.shutdown_computer(loud = FALSE)
+	var/start_integrity = console.get_integrity()
+	var/datum/ai_controller/controller = npc.ai_controller
+	TEST_ASSERT(controller.cyberpunk_has_capability(CP_AI_CAP_USE_TERMINAL), "The acting representative must be able to use the terminal.")
+	controller.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, console, null, null, 2 MINUTES, approach)
+	controller.set_blackboard_key(BB_CP_CITY_WORK_STARTED, TRUE)
+
+	var/obj/item/storage/briefcase/empty/second_briefcase = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(npc.put_in_inactive_hand(second_briefcase), "Fill the second hand with another briefcase.")
+	npc.next_move = 0
+	controller.cyberpunk_work_city_task(1)
+	TEST_ASSERT(!console.cpu.enabled, "With a briefcase in each hand the NPC must skip using the console.")
+	TEST_ASSERT_EQUAL(console.get_integrity(), start_integrity, "Skipping the interaction must preserve the console.")
+	TEST_ASSERT(npc.is_holding(briefcase) && npc.is_holding(second_briefcase), "The NPC must keep both briefcases.")
+
+	var/obj/item/crowbar/tool = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(npc.temporarilyRemoveItemFromInventory(second_briefcase), "Free the second hand for an ordinary item.")
+	TEST_ASSERT(npc.put_in_inactive_hand(tool), "Fill the second hand with an item the NPC can put down.")
+	npc.next_move = 0
+	controller.cyberpunk_work_city_task(1)
+	var/console_started = console.cpu.enabled
+	console.cpu.shutdown_computer(loud = FALSE)
+	TEST_ASSERT_EQUAL(tool.loc, approach, "The NPC must put the spare item on the ground.")
+	TEST_ASSERT_NULL(npc.get_active_held_item(), "The NPC must switch to the empty hand.")
+	TEST_ASSERT(npc.is_holding(briefcase), "The briefcase must stay in the other hand.")
+	TEST_ASSERT(console_started, "The NPC must turn the terminal on with the empty hand.")
+	TEST_ASSERT_EQUAL(console.get_integrity(), start_integrity, "Operating the terminal must preserve its integrity.")
+
+	TEST_ASSERT(npc.put_in_active_hand(tool), "Give the NPC a tool in the working hand.")
+	TEST_ASSERT(npc.swap_hand(npc.get_held_index_of_item(briefcase), silent = TRUE), "Select the other item before requesting the tool.")
+	TEST_ASSERT(npc.cyberpunk_select_work_hand(tool), "The NPC must find the selected tool in its other hand.")
+	TEST_ASSERT_EQUAL(npc.get_active_held_item(), tool, "A task that needs a tool must select that tool.")
+
+/datum/unit_test/cyberpunk_corporate_console_care/Run()
+	var/turf/approach = run_loc_floor_bottom_left
+	var/datum/cyberpunk_city_staff_slot/slot = allocate(__IMPLIED_TYPE__, 1, "specialist", CYBERPUNK_CORP_RYAZNOV, /mob/living/carbon/human/cyberpunk_npc/corporate_specialist/ryaznov, list(approach))
+	var/mob/living/carbon/human/cyberpunk_npc/corporate_specialist/ryaznov/specialist = allocate(__IMPLIED_TYPE__, approach, CYBERPUNK_CORP_RYAZNOV, slot)
+	var/obj/machinery/modular_computer/preset/corporate_terminal/ryaznov/console = allocate(__IMPLIED_TYPE__, get_step(approach, EAST))
+	var/obj/item/modular_computer/processor/computer = console.cpu
+	TEST_ASSERT(computer, "A mapped corporate workstation needs an internal computer.")
+	TEST_ASSERT(!cyb_staff_machine_needs_repair(console), "An undamaged console must not be sent for repairs.")
+	var/datum/ai_controller/controller = specialist.ai_controller
+	controller.cyberpunk_assign_city_task(CP_AI_TASK_WORK, null, console, null, null, 5 MINUTES, approach)
+	controller.set_blackboard_key(BB_CP_CITY_WORK_STARTED, TRUE)
+	computer.update_integrity(computer.max_integrity * 0.4)
+	TEST_ASSERT_EQUAL(console.get_integrity(), console.max_integrity, "The fault is only in the internal computer.")
+	TEST_ASSERT(controller.cyberpunk_work_city_task(1) & AI_BEHAVIOR_SUCCEEDED, "Routine research must yield to nearby repair without waiting for the shift to end.")
+	TEST_ASSERT_EQUAL(controller.blackboard[BB_CP_STAFF_DUTY], "corporate_repair", "A technician must notice a damaged internal computer.")
+	TEST_ASSERT_EQUAL(controller.blackboard[BB_CP_ROUTE_TARGET], console, "The technician must take the workstation as the repair target.")
+	TEST_ASSERT(cyb_staff_restore_machine(console), "Corporate repair must restore the internal computer.")
+	TEST_ASSERT_EQUAL(computer.get_integrity(), computer.max_integrity, "The CPU must be repaired as well as the housing.")
+	console.set_machine_stat(console.machine_stat | BROKEN)
+	TEST_ASSERT(cyb_staff_machine_needs_repair(console), "A broken machine flag is a fault even at full integrity.")
+	TEST_ASSERT(cyb_staff_restore_machine(console), "Repair must clear the broken flag.")
+	TEST_ASSERT(!(console.machine_stat & BROKEN), "The repaired workstation must no longer be broken.")
+
+/datum/unit_test/cyberpunk_corporate_equipment_care/Run()
+	var/turf/approach = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/cyberpunk_npc/corporate_specialist/ryaznov/specialist = allocate(__IMPLIED_TYPE__, approach)
+	var/obj/machinery/rnd/production/techfab/ryaznov/fabricator = allocate(__IMPLIED_TYPE__, get_step(approach, NORTH))
+	var/obj/machinery/rnd/server/ryaznov/server = allocate(__IMPLIED_TYPE__, get_step(fabricator, NORTH))
+	var/obj/machinery/vending/cyberpunk_corporate/ryaznov/vendor = allocate(__IMPLIED_TYPE__, get_step(approach, EAST))
+	vendor.cyberpunk_corporate_vendor_id = CYBERPUNK_CORP_RYAZNOV
+	fabricator.update_integrity(fabricator.max_integrity - 5)
+	server.update_integrity(server.max_integrity - 5)
+	vendor.tilted = TRUE
+	var/datum/ai_controller/controller = specialist.ai_controller
+	TEST_ASSERT(controller.cyb_plan_corporate_care(specialist, approach), "A fallen corporate vendor must be serviced even at full integrity.")
+	TEST_ASSERT_EQUAL(controller.blackboard[BB_CP_ROUTE_TARGET], vendor, "A fallen vendor takes priority over nearby minor damage.")
+	vendor.untilt()
+	controller.cyberpunk_clear_city_task()
+	controller.clear_blackboard_key("cp_staff_next_care")
+	TEST_ASSERT(controller.cyb_plan_corporate_care(specialist, approach), "Minor structural damage must trigger repairs.")
+	TEST_ASSERT_EQUAL(controller.blackboard[BB_CP_ROUTE_TARGET], fabricator, "The nearest damaged machine must be selected.")
+	TEST_ASSERT(cyb_staff_restore_machine(fabricator), "The fabricator must be restored.")
+	controller.cyberpunk_clear_city_task()
+	controller.clear_blackboard_key("cp_staff_next_care")
+	TEST_ASSERT(controller.cyb_plan_corporate_care(specialist, approach), "The specialist must move on to the damaged R&D server.")
+	TEST_ASSERT_EQUAL(controller.blackboard[BB_CP_ROUTE_TARGET], server, "Repaired machines must no longer be selected.")
 
 /datum/unit_test/cyberpunk_avi_cargo_location/Run()
 	var/obj/vehicle/ridden/cyberpunk/avi/courier = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)

@@ -679,7 +679,7 @@
 /turf/open/floor/iron/dark/textured,
 /area/cyberpunk/city/government)
 "abQ" = (
-/obj/machinery/computer/corporate_terminal/external_market,
+/obj/machinery/modular_computer/preset/corporate_terminal/external_market,
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/benn)
 "abR" = (
@@ -703,7 +703,7 @@
 /turf/open/floor/iron/dark/textured,
 /area/cyberpunk/city/government)
 "abX" = (
-/obj/machinery/computer/corporate_terminal/external_market/starlight,
+/obj/machinery/modular_computer/preset/corporate_terminal/external_market/starlight,
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/starlight)
 "abY" = (
@@ -737,7 +737,7 @@
 /turf/open/floor/iron/white/textured,
 /area/cyberpunk/city/corporate/benn)
 "acg" = (
-/obj/machinery/computer/corporate_terminal/external_market/ryaznov,
+/obj/machinery/modular_computer/preset/corporate_terminal/external_market/ryaznov,
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/ryaznov)
 "ach" = (
@@ -4085,7 +4085,7 @@
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/benn)
 "arV" = (
-/obj/machinery/computer/corporate_terminal/government,
+/obj/machinery/modular_computer/preset/corporate_terminal/government,
 /turf/open/floor/iron,
 /area/cyberpunk/city/government)
 "arW" = (
@@ -7802,7 +7802,7 @@
 /turf/open/floor/iron/white/textured,
 /area/cyberpunk/city/corporate/benn/lobby)
 "aea" = (
-/obj/machinery/computer/corporate_terminal/external_market,
+/obj/machinery/modular_computer/preset/corporate_terminal/external_market,
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/benn/management)
 "aeb" = (
@@ -8064,7 +8064,7 @@
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/ryaznov)
 "aft" = (
-/obj/machinery/computer/corporate_terminal/external_market/ryaznov,
+/obj/machinery/modular_computer/preset/corporate_terminal/external_market/ryaznov,
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/ryaznov/management)
 "afv" = (
@@ -8132,7 +8132,7 @@
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/starlight/management)
 "afV" = (
-/obj/machinery/computer/corporate_terminal/external_market/starlight,
+/obj/machinery/modular_computer/preset/corporate_terminal/external_market/starlight,
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/starlight/management)
 "afW" = (

@@ -119,6 +119,7 @@
 	return business
 /// Public off-map suppliers trade standard civilian hardware and consumables.
 /proc/cyberpunk_external_trade_catalog()
+	RETURN_TYPE(/list)
 	var/static/list/catalog
 	if(!catalog)
 		catalog = list()

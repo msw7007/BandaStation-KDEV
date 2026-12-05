@@ -82,3 +82,21 @@
 	TEST_ASSERT_EQUAL(body.satiety, starting_satiety, "Ordinary food should not satisfy the elf's network diet.")
 	body.adjust_satiation(10, network_feed = TRUE)
 	TEST_ASSERT(body.satiety > starting_satiety, "A network meal should restore satiation.")
+
+/datum/unit_test/cyberpunk_pelt_worn_sprite/Run()
+	var/mob/living/carbon/human/consistent/donor = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	donor.set_species(/datum/species/tajaran)
+	var/mob/living/carbon/human/consistent/wearer = allocate(__IMPLIED_TYPE__, run_loc_floor_top_right)
+	var/obj/item/clothing/suit/cp13_pelt/pelt = allocate(__IMPLIED_TYPE__, run_loc_floor_top_right)
+	var/dummy_slot = "pelt_test_[REF(src)]"
+	var/mob/living/carbon/human/dummy/model = generate_dummy_lookalike(dummy_slot, donor)
+	var/captured = pelt.capture_disguise(model)
+	clear_human_dummy(dummy_slot)
+	TEST_ASSERT(captured, "A Tajaran pelt must have a visible sprite in all four directions.")
+	wearer.equip_to_slot(pelt, ITEM_SLOT_OCLOTHING)
+	var/mutable_appearance/worn_pelt = wearer.overlays_standing[SUIT_LAYER]
+	TEST_ASSERT(worn_pelt, "Equipping the pelt must create a suit overlay.")
+	TEST_ASSERT_EQUAL(worn_pelt.icon_state, "pelt", "Equipping the pelt must render the captured sprite.")
+	TEST_ASSERT_EQUAL(pelt.disguised_wearer?.resolve(), wearer, "The pelt must only mask the body after the suit overlay is drawn.")
+	wearer.dropItemToGround(pelt, force = TRUE)
+	TEST_ASSERT_NULL(pelt.disguised_wearer, "Removing the pelt must clear the visual disguise.")

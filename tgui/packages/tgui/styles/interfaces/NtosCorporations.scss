@@ -478,8 +478,14 @@
 
   .CorporateInterface__edictGrid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .CorporateInterface__edictGrid--subscription {
+    grid-template-columns: minmax(0, calc((100% - 1.5rem) / 4));
+    justify-content: center;
   }
 
   .CorporateInterface__edictSwitch {
@@ -507,7 +513,11 @@
 
     &.locked {
       opacity: 0.55;
-      cursor: default;
+    }
+
+    &[aria-pressed='true'] {
+      box-shadow: inset 0 0 0 1px var(--sg-cyan);
+      opacity: 1;
     }
   }
 
@@ -757,4 +767,25 @@
       font-style: normal;
     }
   }
+}
+.CorporateInterface__edictUpgrade {
+  align-items: center;
+  border-block-start: 1px solid #285057;
+  color: #a5bdc0;
+  display: flex;
+  gap: 0.7em;
+  padding: 0.45em 0.3em;
+
+  &[data-unlocked='true'] {
+    color: #90dfca;
+  }
+
+  span {
+    margin-inline-start: auto;
+    opacity: 0.8;
+  }
+}
+
+.CorporateInterface .CorporateInterface__edictGrid--minor {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }

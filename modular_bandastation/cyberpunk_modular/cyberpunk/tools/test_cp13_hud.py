@@ -7,7 +7,10 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from build_cp13_hud import DOLL_AIM_INK, DOLL_AIM_SHADOW, DOLL_DMI, DOLL_FACE_MARKERS, DOLL_HIT_COLORS, OUTPUT
+from build_cp13_hud import (
+    DOLL_AIM_HALO, DOLL_AIM_INK, DOLL_DMI, DOLL_FACE_MARKERS, DOLL_HIT_COLORS,
+    DOLL_SIZE, OUTPUT, doll_marker_halo,
+)
 from tools.dmi import Dmi
 
 
@@ -92,16 +95,16 @@ class HudAssetTests(unittest.TestCase):
     def test_precise_doll_regions_and_visible_size(self):
         doll = Dmi.from_file(OUTPUT / f"{DOLL_DMI}.dmi")
         frames = {state.name: state.get_frame() for state in doll.states}
-        self.assertEqual((doll.width, doll.height), (32, 48))
-        self.assertEqual(frames["silhouette"].getbbox(), (5, 4, 26, 46))
+        self.assertEqual((doll.width, doll.height), DOLL_SIZE)
+        self.assertEqual(frames["silhouette"].getbbox(), (1, 4, 30, 60))
         silhouette = np.asarray(frames["silhouette"])
         body = silhouette[:, :, 3] > 0
         np.testing.assert_array_equal(body[:, :31], body[:, 30::-1])
-        self.assertTrue(body[14:16, 13:18].all())
-        self.assertFalse(body[14:16, [12, 18]].any())
-        self.assertTrue(body[22:31, 11:20].all())
-        self.assertFalse(body[22:31, [10, 20]].any())
-        self.assertEqual(np.count_nonzero(body[45, :15]), 7)
+        self.assertTrue(body[6:14, 11:20].all())
+        self.assertTrue(body[16:18, 14:17].all())
+        self.assertFalse(body[19:24, [10, 20]].any())
+        self.assertEqual(np.count_nonzero(body[25, :10]), 6)
+        self.assertEqual(np.count_nonzero(body[40, :15]), 7)
         hit = np.asarray(frames["hit_mask"])
         aim_surface = np.asarray(frames["aim_surface"])
         hit_area = hit[:, :, 3] > 0
@@ -116,23 +119,30 @@ class HudAssetTests(unittest.TestCase):
             for state in ("numb", "hurt", "severe", "missing"):
                 self.assertEqual(frames[f"{zone}_{state}"].getchannel("A"), frames[f"{zone}_healthy"].getchannel("A"))
         self.assertEqual(healthy.tobytes(), frames["silhouette"].tobytes())
-        for zone in ("eyes", "ears", "nose", "mouth", "neck", "abdomen", "groin"):
+        for zone, color in DOLL_HIT_COLORS.items():
             with self.subTest(zone=zone):
-                area = np.all(hit[:, :, :3] == DOLL_HIT_COLORS[zone], axis=2)
+                area = np.all(hit[:, :, :3] == color, axis=2)
                 selected = np.asarray(frames[f"{zone}_selected"])
-                highlight = np.all(selected == DOLL_AIM_INK, axis=2)
-                shadow = np.all(selected == DOLL_AIM_SHADOW, axis=2)
-                self.assertGreaterEqual(area.sum(), 10)
-                self.assertTrue(highlight.any() and shadow.any())
-                self.assertFalse(np.any(highlight & ~area))
+                visible = selected[:, :, 3] > 0
+                self.assertTrue(visible.any())
+                self.assertFalse(np.any(visible & ~area))
                 if zone in DOLL_FACE_MARKERS:
+                    highlight = np.all(selected == DOLL_AIM_INK, axis=2)
+                    halo = np.all(selected == DOLL_AIM_HALO, axis=2)
                     self.assertEqual({(x, y) for y, x in zip(*np.where(highlight))}, set(DOLL_FACE_MARKERS[zone]))
-                else:
-                    self.assertFalse(np.any(shadow & ~area))
-        self.assertEqual(np.count_nonzero(np.all(np.asarray(frames["eyes_selected"]) == DOLL_AIM_SHADOW, axis=2)), 8)
-        self.assertEqual(np.count_nonzero(np.all(np.asarray(frames["ears_selected"]) == DOLL_AIM_SHADOW, axis=2)), 6)
-        self.assertEqual(DOLL_FACE_MARKERS["mouth"], ((15, 13),))
-        self.assertTrue(np.all(hit[14:16, 13:18, :3] == DOLL_HIT_COLORS["neck"]))
+                    self.assertEqual({(x, y) for y, x in zip(*np.where(halo))}, doll_marker_halo(zone))
+                    np.testing.assert_array_equal(visible, area)
+        self.assertEqual(DOLL_FACE_MARKERS["eyes"], ((13, 7), (17, 7)))
+        self.assertEqual(doll_marker_halo("eyes"), {
+            (13, 6), (13, 8), (12, 7), (14, 7),
+            (17, 6), (17, 8), (16, 7), (18, 7),
+        })
+        self.assertEqual(tuple(hit[7, 15, :3]), DOLL_HIT_COLORS["head"])
+        self.assertEqual(DOLL_FACE_MARKERS["nose"], ((15, 10), (15, 11)))
+        self.assertEqual(len(DOLL_FACE_MARKERS["ears"]), 4)
+        self.assertEqual(DOLL_FACE_MARKERS["mouth"], ((15, 14),))
+        self.assertTrue(np.all(hit[15, [14, 16], :3] == DOLL_HIT_COLORS["neck"]))
+        self.assertTrue(np.all(hit[18, 14:17, :3] == DOLL_HIT_COLORS["neck"]))
 
     def test_active_hand_outline_does_not_cover_items(self):
         hands = Dmi.from_file(OUTPUT / "hands_32x32.dmi")

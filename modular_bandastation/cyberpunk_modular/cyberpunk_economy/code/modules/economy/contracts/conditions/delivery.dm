@@ -1,14 +1,30 @@
 //CYBERPUNK BUILD - rebuild and delete before release
 
-/datum/cyberpunk_contract_condition/delivery
-	id = CYBERPUNK_CONTRACT_DELIVERY
-	name = "Delivery"
+/datum/cyberpunk_contract_condition/dropoff
 	var/destination_kind = "creator"
 	var/destination_text = ""
+	var/datum/weakref/destination_ref
+	var/datum/weakref/orderer_ref
+
+/datum/cyberpunk_contract_condition/dropoff/configure_from_contract(datum/cyberpunk_contract/contract, list/params)
+	. = ..()
+	var/new_kind = params?["destination_kind"]
+	if(new_kind in list("creator", "recipient", "terminal", "coordinates", "zone", "corporate_lobby"))
+		destination_kind = new_kind
+	destination_text = reject_bad_text(params?["destination"], max_length = 64, ascii_only = FALSE) || ""
+
+/datum/cyberpunk_contract_condition/dropoff/to_ui_data()
+	. = ..()
+	.["destinationKind"] = destination_kind
+	.["destination"] = destination_text
+
+/datum/cyberpunk_contract_condition/delivery
+	parent_type = /datum/cyberpunk_contract_condition/dropoff
+	id = CYBERPUNK_CONTRACT_DELIVERY
+	name = "Delivery"
 	var/target_kind = "item"
 	var/target_species
 	var/target_role
-	var/datum/weakref/orderer_ref
 	var/datum/weakref/person_contract_ref
 	var/datum/weakref/person_deliverable_ref
 	var/datum/weakref/person_contractor_ref
@@ -19,12 +35,6 @@
 /datum/cyberpunk_contract_condition/delivery/configure_from_contract(datum/cyberpunk_contract/contract, list/params)
 	. = ..()
 	if(params)
-		var/new_kind = reject_bad_text(params["destination_kind"], max_length = 32, ascii_only = TRUE)
-		if(new_kind in list("creator", "recipient", "terminal", "coordinates", "corporate_lobby"))
-			destination_kind = new_kind
-		var/new_destination = reject_bad_text(params["destination"], max_length = 64, ascii_only = FALSE)
-		if(new_destination)
-			destination_text = new_destination
 		var/new_target_kind = reject_bad_text(params["delivery_target_kind"], max_length = 32, ascii_only = TRUE)
 		if(new_target_kind in list("item", "object", "mob", "machine", "cargo"))
 			target_kind = new_target_kind
@@ -35,8 +45,6 @@
 
 /datum/cyberpunk_contract_condition/delivery/to_ui_data()
 	. = ..()
-	.["destinationKind"] = destination_kind
-	.["destination"] = destination_text
 	.["targetKind"] = target_kind
 
 
@@ -48,17 +56,23 @@
 	)
 
 
-/datum/cyberpunk_contract_condition/delivery/proc/item_at_destination(datum/cyberpunk_contract/contract, atom/movable/deliverable, mob/living/holder, mob/living/known_recipient)
+/datum/cyberpunk_contract_condition/dropoff/proc/item_at_destination(datum/cyberpunk_contract/contract, atom/deliverable, mob/living/holder, mob/living/known_recipient)
 	if(!contract || !deliverable)
 		return FALSE
+	if(destination_kind == "anywhere")
+		return TRUE
+	if(destination_kind == "zone")
+		var/area/zone = destination_ref?.resolve()
+		var/turf/position = get_turf(deliverable)
+		return zone && position && get_area(position) == zone
 	if(destination_kind == "corporate_lobby")
 		var/area/cyberpunk/city/corporate/zone = get_area(deliverable)
 		return istype(zone) && zone.cyberpunk_corporation_id == contract.source_corporation && zone.cyberpunk_corporate_clearance == CYBERPUNK_CORP_VISIT
 	if(destination_kind == "coordinates")
 		return matches_location(deliverable)
 	if(destination_kind == "terminal")
-		for(var/obj/machinery/vending/nearby in view(1, deliverable))
-			if(nearby.has_contract_terminal_module() && terminal_matches(nearby))
+		for(var/obj/machinery/vending/nearby in view(1, get_turf(deliverable)))
+			if(nearby.is_operational && nearby.has_contract_terminal_module() && terminal_matches(nearby))
 				return TRUE
 		return FALSE
 	var/mob/living/recipient = known_recipient || get_person_recipient(contract, holder)
@@ -67,7 +81,13 @@
 	return recipient_turf && cargo_turf && recipient_turf.z == cargo_turf.z && get_dist(recipient_turf, cargo_turf) <= 1
 
 
-/datum/cyberpunk_contract_condition/delivery/proc/get_ai_destination(datum/cyberpunk_contract/contract, obj/machinery/vending/source_terminal)
+/datum/cyberpunk_contract_condition/dropoff/proc/get_ai_destination(datum/cyberpunk_contract/contract, obj/machinery/vending/source_terminal)
+	if(destination_kind == "zone")
+		var/area/zone = destination_ref?.resolve()
+		for(var/turf/tile as anything in zone?.get_turfs_from_all_zlevels())
+			if(cyberpunk_turf_is_clear_for_city_spawn(tile))
+				return tile
+		return null
 	if(destination_kind == "corporate_lobby")
 		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(contract.source_corporation)
 		return corporation?.get_contract_lobby()
@@ -76,6 +96,9 @@
 			return null
 		return locate(target_x, target_y, target_z)
 	if(destination_kind == "terminal")
+		if(destination_ref)
+			var/obj/machinery/vending/selected = destination_ref.resolve()
+			return selected && selected != source_terminal && selected.has_contract_terminal_module() && selected.is_operational ? selected : null
 		for(var/obj/machinery/vending/vendor as anything in SSmachines.get_machines_by_type_and_subtypes(/obj/machinery/vending))
 			if(!vendor.has_contract_terminal_module())
 				continue
@@ -164,8 +187,11 @@
 			return TRUE
 	return FALSE
 
-/datum/cyberpunk_contract_condition/delivery/proc/get_person_recipient(datum/cyberpunk_contract/contract, mob/living/holder)
+/datum/cyberpunk_contract_condition/dropoff/proc/get_person_recipient(datum/cyberpunk_contract/contract, mob/living/holder)
 	if(destination_kind == "recipient")
+		if(destination_ref)
+			var/mob/living/carbon/human/cyberpunk_npc/npc = destination_ref.resolve()
+			return npc && !npc.client && npc.stat != DEAD && isturf(npc.loc) ? npc : null
 		return SSeconomy.find_cyberpunk_contract_person(destination_text)
 	if(destination_kind == "creator")
 		if(contract.creator_business_id)
@@ -290,10 +316,10 @@
 	var/amount = 1
 	if(isstack(held))
 		var/obj/item/stack/stack = held
-		amount = min(stack.amount, required_amount - delivered_amount)
-		stack.use(amount)
-	else
-		qdel(held)
+		amount = stack.amount
+	amount = min(amount, required_amount - delivered_amount)
+	if(!store_submitted_resource(user, held, amount))
+		return FALSE
 	delivered_amount += amount
 	add_history("[user.real_name || user.name] submitted [amount]x [submitted_name]")
 	if(delivered_amount >= required_amount && !creator_confirm_required)

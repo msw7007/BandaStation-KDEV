@@ -176,8 +176,11 @@
 
 /datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_government_council_ui()
 	var/list/votes = list()
+	var/list/eligible = cyberpunk_reorganized_corporations() ? get_cyberpunk_emergency_council() : null
 	var/yes_votes = 0
 	for(var/voter_key in cyberpunk_government_emergency_chips)
+		if(eligible && !eligible[voter_key])
+			continue
 		var/list/vote_record = cyberpunk_government_emergency_chips[voter_key]
 		if(!islist(vote_record))
 			continue
@@ -188,18 +191,21 @@
 		"emergencyActive" = cyberpunk_government_emergency_active,
 		"directive" = cyberpunk_government_directive,
 		"pendingDirective" = cyberpunk_pending_government_directive,
-		"directiveVotes" = length(cyberpunk_directive_votes),
-		"requiredDirectiveVotes" = get_cyberpunk_government_required_votes(directive_ballot = TRUE),
+		"directiveVotes" = eligible ? count_cyberpunk_government_yes_votes(cyberpunk_directive_votes, eligible) : length(cyberpunk_directive_votes),
+		"requiredDirectiveVotes" = get_cyberpunk_government_required_votes(directive_ballot = TRUE, eligible = eligible),
 		"yesVotes" = yes_votes,
 		"noVotes" = length(votes) - yes_votes,
-		"requiredVotes" = get_cyberpunk_government_required_votes(),
+		"requiredVotes" = get_cyberpunk_government_required_votes(eligible = eligible),
 		"votes" = votes,
 	)
 
 /datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_government_council_seats()
 	return 7
 
-/datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_government_required_votes(directive_ballot = FALSE)
+/datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_government_required_votes(directive_ballot = FALSE, list/eligible)
+	if(cyberpunk_reorganized_corporations())
+		eligible = eligible || get_cyberpunk_emergency_council()
+		return max(1, CEILING(length(eligible) * 0.75, 1))
 	if(!directive_ballot)
 		return 5
 	var/total_seats = get_cyberpunk_government_council_seats()
@@ -207,6 +213,20 @@
 	while((required / total_seats) <= 0.75)
 		required++
 	return min(total_seats, required)
+
+/mob/living/proc/get_cyberpunk_city_emergency_vote_eligible()
+	var/datum/job/job = mind?.assigned_role
+	return mind?.current == src && stat != DEAD && istype(job, /datum/job/cyberpunk/councilor)
+
+/datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_emergency_council()
+	var/list/eligible = list()
+	for(var/mob/living/person as anything in GLOB.mob_living_list)
+		if(!person.get_cyberpunk_city_emergency_vote_eligible())
+			continue
+		var/key = get_cyberpunk_government_voter_key(person)
+		if(key)
+			eligible[key] = TRUE
+	return eligible
 
 /datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_government_voter_key(mob/user)
 	var/mob/living/living_user = user
@@ -220,7 +240,9 @@
 	var/mob/living/living_user = user
 	if(!istype(living_user))
 		return "unknown"
-	if(living_user.has_cyberpunk_crypto_access("government:all"))
+	if(istype(living_user.mind?.assigned_role, /datum/job/cyberpunk/councilor))
+		return "[living_user.real_name || living_user.name] / council"
+	if(living_user.has_cyberpunk_crypto_exact_access("government:all"))
 		return "[living_user.real_name || living_user.name] / government"
 	if(living_user.has_cyberpunk_crypto_access("city:council"))
 		return "[living_user.real_name || living_user.name] / council"
@@ -245,6 +267,11 @@
 	var/voter_key = get_cyberpunk_government_voter_key(user)
 	if(!voter_key || chip.registered_council_key != voter_key)
 		return FALSE
+	var/list/eligible
+	if(cyberpunk_reorganized_corporations())
+		eligible = get_cyberpunk_emergency_council()
+		if(!eligible[voter_key])
+			return FALSE
 	var/datum/job/job = user.mind?.assigned_role
 	var/seat = job?.get_cyberpunk_role_class() == "representative" ? job.get_cyberpunk_corporation_id() : null
 	var/ballot_key = seat ? "corp:[seat]" : voter_key
@@ -255,12 +282,8 @@
 		"at" = round_timestamp(),
 		"terminal" = get_area_name(source_terminal, TRUE),
 	)
-	var/approved = 0
-	for(var/key in ballot)
-		var/list/entry = ballot[key]
-		if(entry["vote"])
-			approved++
-	var/required_chips = get_cyberpunk_government_required_votes(directive_ballot)
+	var/approved = count_cyberpunk_government_yes_votes(ballot, eligible)
+	var/required_chips = get_cyberpunk_government_required_votes(directive_ballot, eligible)
 	to_chat(user, span_notice("Чип принят. Голосов за [approved] из [required_chips]."))
 	if(approved >= required_chips)
 		if(directive_ballot)
@@ -271,6 +294,14 @@
 		else
 			start_cyberpunk_government_emergency(user.real_name)
 	return TRUE
+
+/datum/controller/subsystem/cyberpunk_corporations/proc/count_cyberpunk_government_yes_votes(list/ballot, list/eligible)
+	var/approved = 0
+	for(var/key in ballot)
+		var/list/entry = ballot[key]
+		if(entry["vote"] && (!eligible || eligible[key]))
+			approved++
+	return approved
 
 /datum/controller/subsystem/cyberpunk_corporations/proc/start_cyberpunk_government_emergency(actor = "council")
 	if(cyberpunk_government_emergency_active)

@@ -240,7 +240,13 @@
 	if(isliving(user))
 		var/mob/living/living_user = user
 		speed_bonus = max(speed_bonus, living_user.get_cyberpunk_skill_perk_bonus(SKILL_ANALYSIS, 1))
-	return cyberpunk_property_edict_multiplier(src, CYBERPUNK_CORP_BENN, "benn_gene_combo", 0.75) / max(0.1, 1 + speed_bonus * 0.01)
+	var/multiplier = cyberpunk_property_edict_multiplier(src, CYBERPUNK_CORP_BENN, "benn_gene_combo", 0.75)
+	var/area/location = get_area(src)
+	var/owner = cyberpunk_corporate_area_id(src) || location?.cyberpunk_world_owner
+	if(owner == CYBERPUNK_CORP_MEDICAL)
+		var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation(owner)
+		multiplier *= 1 - (company?.get_minor_edict_bonus("genetics") || 0)
+	return multiplier / max(0.1, 1 + speed_bonus * 0.01)
 
 /obj/machinery/computer/dna_console/proc/get_analysis_decode_bonus(mob/user)
 	var/bonus = max(0, get_analysis_level(user) * 5)

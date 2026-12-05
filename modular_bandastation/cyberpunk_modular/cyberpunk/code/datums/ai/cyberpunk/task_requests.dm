@@ -130,42 +130,43 @@
 	qdel(request)
 	return succeeded
 
-/proc/cyberpunk_request_avi_delivery(atom/pickup, atom/dropoff, list/cargo_atoms, mob/living/customer = null)
+/proc/cyberpunk_request_avi_delivery(atom/pickup, atom/dropoff, list/cargo_atoms, mob/living/customer = null, corporation_id = CYBERPUNK_CORP_STARLIGHT)
 	var/turf/pickup_turf = get_turf(pickup)
 	var/turf/dropoff_turf = get_turf(dropoff)
 	if(!pickup_turf || !dropoff_turf || !length(cargo_atoms))
 		return FALSE
 	var/obj/vehicle/ridden/cyberpunk/avi/automated/delivery_drone/avi = new(pickup_turf)
-	avi.cyberpunk_route_corporation_id = CYBERPUNK_CORP_STARLIGHT
+	avi.cyberpunk_route_corporation_id = corporation_id
 	if(!avi.start_cyberpunk_avi_delivery(pickup_turf, dropoff_turf, cargo_atoms))
 		qdel(avi)
 		return FALSE
 	avi.track_starlight_delivery(customer, cargo_atoms, dropoff_turf)
 	return TRUE
 
-/proc/cyberpunk_request_mule_delivery(atom/pickup, atom/dropoff, list/cargo_atoms, mob/living/customer = null)
+/proc/cyberpunk_request_mule_delivery(atom/pickup, atom/dropoff, list/cargo_atoms, mob/living/customer = null, corporation_id = CYBERPUNK_CORP_STARLIGHT)
 	var/turf/pickup_turf = get_turf(pickup)
 	var/turf/dropoff_turf = get_turf(dropoff)
 	if(!pickup_turf || !dropoff_turf || pickup_turf.z != dropoff_turf.z || !length(cargo_atoms))
 		return FALSE
 	var/obj/vehicle/ridden/cyberpunk/cargo/mule = new(pickup_turf)
-	mule.cyberpunk_route_corporation_id = CYBERPUNK_CORP_STARLIGHT
+	mule.cyberpunk_route_corporation_id = corporation_id
 	if(!mule.start_cyberpunk_mule_delivery(pickup_turf, dropoff_turf, cargo_atoms))
 		qdel(mule)
 		return FALSE
 	mule.track_starlight_delivery(customer, cargo_atoms, dropoff_turf)
 	return TRUE
 
-/proc/cyberpunk_starlight_delivery_cost(transport, list/cargo_atoms)
+/proc/cyberpunk_starlight_delivery_cost(transport, list/cargo_atoms, corporation_id = CYBERPUNK_CORP_STARLIGHT)
 	var/base_cost = transport == "mule" ? 35 : 75
-	return base_cost + max(1, length(cargo_atoms)) * 15
+	var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+	return round((base_cost + max(1, length(cargo_atoms)) * 15) * (1 - (company?.get_minor_edict_bonus("freight") || 0)))
 
-/proc/cyberpunk_request_starlight_delivery(mob/living/customer, atom/pickup, atom/dropoff, list/cargo_atoms, transport = "avi")
+/proc/cyberpunk_request_starlight_delivery(mob/living/customer, atom/pickup, atom/dropoff, list/cargo_atoms, transport = "avi", corporation_id = CYBERPUNK_CORP_STARLIGHT)
 	if(!pickup || !dropoff || !length(cargo_atoms))
 		return FALSE
 	transport = lowertext("[transport]")
-	var/cost = cyberpunk_starlight_delivery_cost(transport, cargo_atoms)
-	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_STARLIGHT)
+	var/cost = cyberpunk_starlight_delivery_cost(transport, cargo_atoms, corporation_id)
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
 	var/datum/bank_account/customer_account = customer?.get_bank_account()
 	if(customer)
 		if(!customer_account || !customer_account.adjust_money(-cost, "Starlight [transport] delivery"))
@@ -174,7 +175,7 @@
 	if(!corporation?.service_auto_enabled || !corporation.dispatch_agent("courier route", 5 MINUTES))
 		customer_account?.adjust_money(cost, "Starlight delivery unavailable refund")
 		return FALSE
-	var/succeeded = transport == "mule" ? cyberpunk_request_mule_delivery(pickup, dropoff, cargo_atoms, customer) : cyberpunk_request_avi_delivery(pickup, dropoff, cargo_atoms, customer)
+	var/succeeded = transport == "mule" ? cyberpunk_request_mule_delivery(pickup, dropoff, cargo_atoms, customer, corporation_id) : cyberpunk_request_avi_delivery(pickup, dropoff, cargo_atoms, customer, corporation_id)
 	if(!succeeded)
 		if(customer)
 			customer_account?.adjust_money(cost, "Starlight delivery refund")
@@ -583,6 +584,8 @@ SUBSYSTEM_DEF(cyberpunk_city_ai)
 	var/list/datum/cyberpunk_city_staff_slot/ryaznov_robots = list()
 	var/turf/staff_custody_fallback
 	var/list/staff_power_machines = list()
+	/// Position -> controller weakref, populated only for active terminal assignments.
+	var/list/staff_terminal_positions = list()
 	var/list/datum/cyberpunk_city_staff_slot/staff_vacancies = list()
 	var/list/datum/weakref/staff_remains = list()
 	var/staff_initialized = FALSE
@@ -618,6 +621,8 @@ SUBSYSTEM_DEF(cyberpunk_city_ai)
 	var/obj/effect/landmark/cyberpunk_city_point/cyberpunk_home_point
 	var/obj/effect/landmark/cyberpunk_city_point/cyberpunk_work_point
 	var/cyberpunk_idle_social_elapsed = 0
+	/// Delay the next attempt to reach the same scheduled activity after a failed task.
+	var/cyberpunk_schedule_failure_retry_at = 0
 	var/cyberpunk_next_safe_recovery = 0
 	var/cyberpunk_next_supply_check = 0
 	var/cyberpunk_next_schedule_emote = 0
@@ -993,11 +998,14 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		staff_initialized = TRUE
 		RegisterSignal(SSdcs, COMSIG_GLOB_EXPLOSION, PROC_REF(on_city_explosion))
 		var/test_map = SSmapping.current_map.map_name == "Cyberpunk Test"
-		var/list/corporations = list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT)
+		var/list/corporations = SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids()
 		for(var/corporation_id in corporations)
 			var/area_type = corporate_area_type(corporation_id)
-			add_city_staff_slots("specialist", corporation_id, corporate_specialist_type(corporation_id), area_type, test_map ? 2 : 5)
-			add_city_staff_slots("guard", corporation_id, /mob/living/carbon/human/cyberpunk_npc/corporate_guard, area_type, test_map ? 2 : 8)
+			var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+			var/specialists = corporation.is_small_corporation() ? 1 : (test_map ? 3 : 5)
+			var/guards = corporation.is_small_corporation() ? 1 : (test_map ? 2 : 8)
+			add_city_staff_slots("specialist", corporation_id, corporate_specialist_type(corporation_id), area_type, specialists)
+			add_city_staff_slots("guard", corporation_id, /mob/living/carbon/human/cyberpunk_npc/corporate_guard, area_type, guards)
 		index_staff_power_machines()
 		add_city_staff_slots("police", null, /mob/living/carbon/human/cyberpunk_npc/security, /area/cyberpunk/city/civic/police, max_security)
 	for(var/datum/cyberpunk_city_staff_slot/slot as anything in staff_slots)
@@ -1017,7 +1025,9 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		qdel(body)
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/process_city_staff_vacancies(list/active_players)
-	for(var/corporation_id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT))
+	for(var/corporation_id in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids())
+		if(cyberpunk_reorganized_corporations() && corporation_id != CYBERPUNK_CORP_BENN)
+			continue
 		var/represented = FALSE
 		for(var/mob/living/player as anything in active_players)
 			var/datum/job/role = player.mind?.assigned_role
@@ -1074,6 +1084,10 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		return AI_STATUS_ON
 	return ..()
 
+/datum/ai_controller/basic_controller/simple/cyberpunk_city/corporate/staff/on_last_client_left_z()
+	if(get_expected_ai_status() != AI_STATUS_ON)
+		return ..()
+
 /datum/ai_controller/proc/cyberpunk_plan_staff_work()
 	var/mob/living/carbon/human/cyberpunk_npc/npc = pawn
 	var/datum/cyberpunk_city_staff_slot/staff = npc.cyberpunk_staff_slot
@@ -1113,16 +1127,11 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		return
 	set_blackboard_key(BB_CP_STAFF_NEXT_PLAN, world.time + 5 SECONDS)
 	var/turf/post = blackboard[BB_CP_STAFF_POST]
+	if(cyb_staff_terminal_position && !cyb_staff_terminal_duty_available(npc))
+		CancelActions()
+		cyberpunk_clear_city_task()
 	if(staff.role == "specialist" && cyb_plan_corporate_care(npc, post))
 		return
-	var/available_medic = staff.role == "specialist" && staff.corporation_id == CYBERPUNK_CORP_BENN && !blackboard[BB_CP_CONTRACT_REF] && !blackboard[BB_CP_STAFF_DISPATCH] && !blackboard[BB_CP_STAFF_WORK_BUSY] && blackboard[BB_CP_STAFF_DUTY] != "medicine"
-	if(available_medic && world.time >= blackboard["cp_staff_cooldown_medicine"])
-		for(var/mob/living/carbon/human/patient in view(6, npc))
-			if(patient == npc || !cyb_benn_can_treat(patient))
-				continue
-			cyberpunk_assign_city_task(CP_AI_TASK_WORK, null, patient, null, null, 30 SECONDS, post)
-			set_blackboard_key(BB_CP_STAFF_DUTY, "medicine")
-			return
 	var/hour = FLOOR(SScyberpunk_round.cyberpunk_round_ingame_minutes / 60, 1)
 	var/shift = (hour + staff.number) % 4
 	if(staff.role == "specialist")
@@ -1141,15 +1150,13 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	if((staff.role in list("guard", "police")) && (cyb_plan_staff_recharge(npc, post) || cyb_plan_staff_recover_equipment(npc, post)))
 		return
 	if(staff.role == "acting")
-		var/obj/machinery/desk = SScyberpunk_city_ai.find_corporate_data_terminal(staff.corporation_id, npc)
-		cyberpunk_staff_activity("acting", "Дежурный представитель на месте.")
-		cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, desk || post, null, null, 2 MINUTES, post)
+		if(cyb_assign_staff_terminal(npc, post, working = FALSE))
+			cyberpunk_staff_activity("acting", "Дежурный представитель на месте.")
+		else if(post && !SScyberpunk_city_ai.cyb_terminal_position_owner(post) && !post.is_blocked_turf(source_atom = npc))
+			cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, post, null, null, 2 MINUTES, post)
 		return
-	if(staff.role == "specialist" && shift == 0)
-		var/obj/machinery/terminal = SScyberpunk_city_ai.find_corporate_data_terminal(staff.corporation_id, npc, working_only = TRUE)
-		if(terminal)
-			cyberpunk_assign_city_task(CP_AI_TASK_WORK, null, terminal, null, null, 5 MINUTES, post)
-			return
+	if(staff.role == "specialist" && shift == 0 && cyb_assign_staff_terminal(npc, post, working = TRUE))
+		return
 	if(shift == 3)
 		cyberpunk_staff_activity("break", "Возвращаюсь на пост. Короткий перерыв.")
 		cyberpunk_assign_city_task(CP_AI_TASK_WORK, null, post, null, null, 30 SECONDS, post)
@@ -1262,31 +1269,55 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
 
 /datum/ai_controller/proc/cyb_plan_corporate_care(mob/living/carbon/human/cyberpunk_npc/npc, turf/post)
-	if(blackboard[BB_CP_STAFF_DUTY] || blackboard[BB_CP_STAFF_WORK_BUSY] || blackboard[BB_CP_STAFF_DISPATCH] || blackboard[BB_CP_CONTRACT_REF])
+	if(npc.client || npc.stat != CONSCIOUS || blackboard[BB_CP_THREAT_TARGET] || blackboard[BB_CP_LAW_CASE] || blackboard[BB_CP_STAFF_DUTY] || blackboard[BB_CP_STAFF_WORK_BUSY] || blackboard[BB_CP_STAFF_DISPATCH] || blackboard[BB_CP_CONTRACT_REF])
 		return FALSE
 	if(world.time < blackboard["cp_staff_next_care"])
 		return FALSE
 	set_blackboard_key("cp_staff_next_care", world.time + 20 SECONDS)
 	var/company = npc.cyberpunk_corporation_id
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.cyberpunk_corporations[company]
-	for(var/mob/living/carbon/human/patient in view(6, npc))
-		if(patient == npc || patient.buckled || patient.stat == DEAD || !(patient.stat == SOFT_CRIT || patient.stat == HARD_CRIT))
+	var/list/nearby = view(6, npc)
+	var/mob/living/carbon/human/evacuee
+	var/mob/living/carbon/human/field_patient
+	for(var/mob/living/carbon/human/patient in nearby)
+		if(patient == npc || patient.buckled || patient.pulledby || patient.stat == DEAD || patient.body_position != LYING_DOWN)
 			continue
+		var/critical = patient.stat == SOFT_CRIT || patient.stat == HARD_CRIT
+		if(!critical && !cyb_benn_can_treat(patient))
+			continue
+		if((company in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)))
+			field_patient ||= patient
 		var/mob/living/carbon/human/cyberpunk_npc/staff_patient = patient
-		if((!istype(staff_patient) || staff_patient.cyberpunk_corporation_id != company) && !corporation?.get_employee(patient))
+		if((!istype(staff_patient) || staff_patient.cyberpunk_corporation_id != company) && cyberpunk_faction_of(patient) != company && !corporation?.get_employee(patient) && !(company == CYBERPUNK_CORP_MEDICAL && corporation?.is_subscribed(patient)))
 			continue
-		if(!cyb_find_staff_clinic(npc))
+		evacuee ||= patient
+		if(critical)
+			evacuee = patient
 			break
-		cyberpunk_assign_city_task(CP_AI_TASK_WORK, null, patient, null, null, 15 SECONDS, post)
+	if(evacuee && cyb_find_staff_clinic(npc))
+		cyberpunk_assign_city_task(CP_AI_TASK_WORK, null, evacuee, null, null, 15 SECONDS, post)
 		set_blackboard_key(BB_CP_STAFF_DUTY, "evacuate")
 		set_blackboard_key(BB_CP_CITY_TASK_FINISH_AT, world.time + 1 MINUTES)
 		return TRUE
-	var/atom/fault = cyb_find_corporate_power_fault(npc)
-	if(!fault)
-		for(var/obj/machinery/machine in view(6, npc))
-			if(machine.uses_integrity && machine.get_integrity() < machine.max_integrity && get_cyberpunk_corporate_zone_company(get_area(machine)) == company)
-				fault = machine
-				break
+	if(field_patient && world.time >= blackboard["cp_staff_cooldown_medicine"])
+		cyberpunk_assign_city_task(CP_AI_TASK_WORK, null, field_patient, null, null, 30 SECONDS, post)
+		set_blackboard_key(BB_CP_STAFF_DUTY, "medicine")
+		return TRUE
+	var/atom/fault
+	var/nearest_fault = INFINITY
+	for(var/obj/machinery/machine in nearby)
+		if(!cyb_staff_machine_needs_repair(machine) || cyb_staff_machine_company(machine) != company)
+			continue
+		var/distance = get_dist(machine, npc)
+		if(distance <= 1 && !npc.Adjacent(machine))
+			continue
+		var/obj/machinery/vending/vendor = machine
+		// A fallen vendor can pin someone underneath it. Repair the other equipment afterwards.
+		var/priority = distance - (istype(vendor) && vendor.tilted ? 7 : 0)
+		if(priority < nearest_fault)
+			fault = machine
+			nearest_fault = priority
+	fault ||= cyb_find_corporate_power_fault(npc)
 	if(!fault)
 		for(var/obj/effect/landmark/cyberpunk_city_point/staff_infrastructure/point as anything in SScyberpunk_city_ai.city_points["staff_infrastructure"])
 			if(!QDELETED(point) && get_cyberpunk_corporate_zone_company(get_area(point)) == company && point.needs_repair())
@@ -1298,6 +1329,66 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	set_blackboard_key(BB_CP_STAFF_DUTY, "corporate_repair")
 	set_blackboard_key(BB_CP_CITY_TASK_FINISH_AT, world.time + 4 MINUTES)
 	return TRUE
+
+/proc/cyb_staff_machine_company(obj/machinery/machine)
+	var/obj/machinery/computer/corporate_terminal/corporate_console = machine
+	if(istype(corporate_console))
+		return corporate_console.corporation_id
+	var/obj/machinery/vending/vendor = machine
+	if(istype(vendor) && vendor.cyberpunk_corporate_vendor_id)
+		return vendor.cyberpunk_corporate_vendor_id
+	var/company = machine.get_cyberpunk_staff_research_company() || get_cyberpunk_corporate_zone_company(get_area(machine))
+	if(!company && (istype(machine, /obj/machinery/rnd) || istype(machine, /obj/machinery/mecha_part_fabricator)))
+		company = SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(get_cyberspace_manufacturer(machine))
+	return company
+
+/proc/cyb_staff_machine_needs_repair(obj/machinery/machine)
+	if(istype(machine, /obj/machinery/power/apc) || istype(machine, /obj/machinery/power/smes))
+		return cyb_staff_power_needs_repair(machine)
+	var/obj/machinery/vending/vendor = machine
+	if(istype(vendor) && vendor.tilted && !vendor.throwing)
+		return TRUE
+	var/obj/machinery/modular_computer/modular_console = machine
+	if(istype(modular_console))
+		var/obj/item/modular_computer/computer = modular_console.cpu
+		if(QDELETED(computer))
+			return FALSE
+		if(computer.get_integrity() < computer.max_integrity)
+			return TRUE
+	if(machine.uses_integrity && machine.get_integrity() < machine.max_integrity)
+		return TRUE
+	return machine.cyberpunk_machine_failure_state || ((machine.machine_stat & BROKEN) && cyb_staff_can_restore_broken(machine))
+
+/proc/cyb_staff_can_restore_broken(obj/machinery/machine)
+	return istype(machine, /obj/machinery/computer) || istype(machine, /obj/machinery/modular_computer) || istype(machine, /obj/machinery/rnd)
+
+/proc/cyb_staff_restore_machine(obj/machinery/machine)
+	var/obj/machinery/modular_computer/modular_console = machine
+	if(istype(modular_console))
+		var/obj/item/modular_computer/computer = modular_console.cpu
+		if(QDELETED(computer))
+			return FALSE
+		computer.repair_damage(computer.max_integrity)
+		computer.update_appearance()
+	if(machine.uses_integrity)
+		machine.repair_damage(machine.max_integrity)
+	if(machine.cyberpunk_machine_failure_state)
+		machine.repair_cyberpunk_machine_wear(machine.cyberpunk_machine_wear_limit)
+		if(machine.cyberpunk_machine_wear < machine.cyberpunk_machine_wear_damage_threshold)
+			machine.clear_cyberpunk_failure_state()
+	if(!machine.cyberpunk_machine_failure_state && (machine.machine_stat & BROKEN) && cyb_staff_can_restore_broken(machine))
+		machine.set_machine_stat(machine.machine_stat & ~BROKEN)
+	machine.power_change()
+	machine.update_appearance()
+	return !cyb_staff_machine_needs_repair(machine)
+
+/proc/cyb_staff_power_needs_repair(obj/machinery/power/machine)
+	var/obj/machinery/power/apc/apc = machine
+	if(istype(apc) && apc.has_electronics && apc.terminal)
+		var/cover_removed = apc.opened == APC_COVER_REMOVED
+		return (apc.machine_stat & BROKEN) ? cover_removed : (length(apc.wires?.cut_wires) || (!cover_removed && apc.get_integrity() < apc.max_integrity))
+	var/obj/machinery/power/smes/smes = machine
+	return istype(smes) && smes.terminal && ((smes.machine_stat & BROKEN) || smes.get_integrity() < smes.max_integrity)
 
 /datum/ai_controller/proc/cyb_find_staff_clinic(mob/living/carbon/human/cyberpunk_npc/npc)
 	var/obj/effect/landmark/cyberpunk_city_point/best
@@ -1325,8 +1416,8 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 			clear_blackboard_key("cp_staff_project_until")
 			set_blackboard_key("cp_staff_next_project", world.time + 5 MINUTES)
 			return FALSE
-		if(npc.cyberpunk_corporation_id == CYBERPUNK_CORP_BENN && shift == 1 && !blackboard[BB_CP_CITY_TASK] && world.time >= blackboard["cp_staff_cooldown_genetics"])
-			var/obj/effect/landmark/cyberpunk_city_point/lab = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_genetics", npc)
+		if((npc.cyberpunk_corporation_id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)) && shift == 1 && !blackboard[BB_CP_CITY_TASK] && world.time >= blackboard["cp_staff_cooldown_genetics"])
+			var/obj/effect/landmark/cyberpunk_city_point/lab = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_genetics", npc, corporation_id = npc.cyberpunk_corporation_id)
 			if(lab)
 				cyberpunk_assign_city_task(CP_AI_TASK_WORK, null, lab, null, null, 30 SECONDS, post)
 				set_blackboard_key(BB_CP_STAFF_DUTY, "genetics")
@@ -1339,16 +1430,22 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	var/atom/workplace
 	var/duty
 	switch(npc.cyberpunk_corporation_id)
-		if(CYBERPUNK_CORP_BENN)
-			var/obj/effect/landmark/cyberpunk_city_point/staff_xenobio/pen = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_xenobio", npc)
+		if(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)
+			var/obj/effect/landmark/cyberpunk_city_point/staff_xenobio/pen = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_xenobio", npc, corporation_id = npc.cyberpunk_corporation_id)
 			workplace = pen
 			duty = "xenobiology"
+			if(!workplace && npc.cyberpunk_corporation_id == CYBERPUNK_CORP_BENN && cyberpunk_reorganized_corporations())
+				workplace = SScyberpunk_city_ai.find_corporate_research_workplace(CYBERPUNK_CORP_BENN)
+				duty = "research_inspection"
 		if(CYBERPUNK_CORP_RYAZNOV)
-			workplace = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_robotics", npc)
+			workplace = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_robotics", npc, corporation_id = npc.cyberpunk_corporation_id)
 			duty = "robotics"
 		if(CYBERPUNK_CORP_STARLIGHT)
 			workplace = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_mining_pad", npc)
 			duty = "mine_outbound"
+		if(CYBERPUNK_CORP_HO_SHI, CYBERPUNK_CORP_BLACKROCK)
+			workplace = SScyberpunk_city_ai.find_corporate_research_workplace(npc.cyberpunk_corporation_id)
+			duty = "research_inspection"
 	if(!workplace)
 		clear_blackboard_key("cp_staff_project_until")
 		set_blackboard_key("cp_staff_next_project", world.time + 5 MINUTES)
@@ -1380,15 +1477,7 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		var/obj/machinery/power/machine = reference.resolve()
 		if(!machine || get_cyberpunk_corporate_zone_company(get_area(machine)) != company)
 			continue
-		var/obj/machinery/power/apc/apc = machine
-		var/obj/machinery/power/smes/smes = machine
-		var/fault = FALSE
-		if(istype(apc) && apc.has_electronics && apc.terminal)
-			var/cover_removed = apc.opened == APC_COVER_REMOVED
-			fault = (apc.machine_stat & BROKEN) ? cover_removed : (length(apc.wires?.cut_wires) || (!cover_removed && apc.get_integrity() < apc.max_integrity))
-		if(istype(smes) && smes.terminal)
-			fault = (smes.machine_stat & BROKEN) || smes.get_integrity() < smes.max_integrity
-		if(!fault)
+		if(!cyb_staff_power_needs_repair(machine))
 			continue
 		var/distance = max(abs(npc.x - machine.x), abs(npc.y - machine.y)) + 30 * abs(npc.z - machine.z)
 		if(distance < nearest_distance)
@@ -1427,6 +1516,8 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 				succeeded = cyb_treat_in_clinic(npc, target)
 			if("corporate_repair")
 				succeeded = cyb_repair_at_workplace(npc, target)
+			if("research_inspection")
+				succeeded = cyb_inspect_research_workplace(npc, target)
 			if("robotics")
 				var/obj/effect/landmark/cyberpunk_city_point/staff_robotics/workshop = target
 				succeeded = workshop.assemble_guard(npc)
@@ -1466,8 +1557,12 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 /datum/ai_controller/proc/cyb_benn_treat(mob/living/carbon/human/cyberpunk_npc/npc, mob/living/carbon/human/patient)
 	if(!cyb_benn_can_treat(patient))
 		return FALSE
+	if(!HAS_TRAIT(patient, TRAIT_READY_TO_OPERATE))
+		return cyb_provide_first_aid(npc, patient)
 	var/obj/item/hemostat/tool = locate() in npc.contents
-	if(!tool || !npc.put_in_active_hand(tool))
+	if(!tool || !npc.cyberpunk_select_work_hand(tool))
+		return FALSE
+	if(npc.get_active_held_item() != tool && !npc.put_in_active_hand(tool))
 		return FALSE
 	cyberpunk_staff_activity("treatment", "Вижу раненого. Начинаю обработку.")
 	var/succeeded = FALSE
@@ -1480,7 +1575,8 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 			var/datum/surgery_operation/operation = entry[1]
 			if(!istype(operation, /datum/surgery_operation/limb/clamp_bleeders) && !istype(operation, /datum/surgery_operation/basic/tend_wounds))
 				continue
-			var/list/operation_args = entry[3].Copy()
+			var/list/operation_args = entry[3]
+			operation_args = operation_args.Copy()
 			operation_args[OPERATION_TARGET_ZONE] = limb.body_zone
 			succeeded = !!(operation.try_perform(entry[2], npc, tool, operation_args) & ITEM_INTERACT_SUCCESS)
 			break
@@ -1490,6 +1586,23 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		npc.temporarilyRemoveItemFromInventory(tool, force = TRUE)
 		tool.forceMove(npc)
 	return succeeded
+
+/datum/ai_controller/proc/cyb_provide_first_aid(mob/living/carbon/human/cyberpunk_npc/npc, mob/living/carbon/human/patient)
+	for(var/obj/item/stack/medical/supply in npc.contents)
+		for(var/obj/item/bodypart/limb as anything in patient.bodyparts)
+			if(!supply.try_heal_checks(patient, npc, limb.body_zone, silent = TRUE))
+				continue
+			if(!npc.cyberpunk_select_work_hand(supply) || (npc.get_active_held_item() != supply && !npc.put_in_active_hand(supply)))
+				return FALSE
+			var/damage_before = patient.get_brute_loss() + patient.get_fire_loss()
+			var/bleeding_before = patient.get_total_bleed_rate()
+			cyberpunk_staff_activity("treatment", "Вижу раненого. Начинаю обработку.")
+			supply.try_heal(patient, npc, limb.body_zone)
+			if(!QDELETED(npc) && !QDELETED(supply) && npc.is_holding(supply))
+				npc.temporarilyRemoveItemFromInventory(supply, force = TRUE)
+				supply.forceMove(npc)
+			return !QDELETED(patient) && (patient.get_brute_loss() + patient.get_fire_loss() < damage_before || patient.get_total_bleed_rate() < bleeding_before)
+	return FALSE
 
 /datum/ai_controller/proc/cyb_ryaznov_service_apc(mob/living/carbon/human/cyberpunk_npc/npc, obj/machinery/power/apc/apc)
 	if(!apc.has_electronics || !apc.terminal)
@@ -1512,8 +1625,9 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	if(length(apc.wires?.cut_wires))
 		var/obj/item/wirecutters/cutters = locate() in npc.contents
 		if(cutters?.use_tool(apc, npc, 3 SECONDS) && !QDELETED(apc) && apc.wires)
-			for(var/wire in apc.wires.cut_wires.Copy())
-				apc.wires.cut(wire, npc)
+			var/datum/wires/wires = apc.wires
+			for(var/wire in wires.cut_wires.Copy())
+				wires.cut(wire, npc)
 			return TRUE
 		return FALSE
 	var/obj/item/weldingtool/welder = locate() in npc.contents
@@ -1551,7 +1665,7 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 /mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_equip_staff()
 	var/headset_type
 	switch(cyberpunk_corporation_id)
-		if(CYBERPUNK_CORP_BENN)
+		if(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)
 			headset_type = /obj/item/radio/headset/headset_med
 			cyberpunk_staff_channel = RADIO_CHANNEL_MEDICAL
 		if(CYBERPUNK_CORP_RYAZNOV)
@@ -1578,9 +1692,11 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		else
 			new /obj/item/melee/baton/security/cattleprod/loaded(src)
 	if(cyberpunk_staff_slot.role == "specialist")
-		if(cyberpunk_corporation_id == CYBERPUNK_CORP_BENN)
+		if(cyberpunk_corporation_id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL))
 			new /obj/item/hemostat(src)
-		if(cyberpunk_corporation_id == CYBERPUNK_CORP_RYAZNOV)
+			new /obj/item/stack/medical/suture(src, 4)
+			new /obj/item/stack/medical/mesh(src, 4)
+		if(cyberpunk_corporation_id == CYBERPUNK_CORP_RYAZNOV || (cyberpunk_corporation_id == CYBERPUNK_CORP_BENN && cyberpunk_reorganized_corporations()))
 			new /obj/item/weldingtool(src)
 			new /obj/item/wirecutters(src)
 			new /obj/item/stack/cable_coil(src, 20)
@@ -1597,6 +1713,7 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 
 /mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_staff_died(datum/source, gibbed)
 	SIGNAL_HANDLER
+	ai_controller?.cyb_release_staff_terminal()
 	if(!cyberpunk_staff_slot)
 		return
 	cyberpunk_staff_slot.replacement_at = world.time + 15 MINUTES
@@ -1612,7 +1729,7 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 
 /mob/living/carbon/human/cyberpunk_npc/proc/cyb_staff_transmit(message, dead = FALSE)
 	var/obj/item/radio/headset/headset = ears
-	if(!cyberpunk_staff_slot || !istype(headset) || headset.emped || !headset.on || !headset.channels[cyberpunk_staff_channel])
+	if(!cyberpunk_staff_slot || !istype(headset) || headset.emped || !headset.is_on() || !headset.channels[cyberpunk_staff_channel])
 		return FALSE
 	headset.talk_into(dead ? headset : src, message, cyberpunk_staff_channel)
 	return TRUE
@@ -1646,14 +1763,15 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		return null
 	return list("sender" = WEAKREF(actor), "turf" = scene, "witnesses" = witnesses, "expires" = world.time + 30 SECONDS)
 
-/mob/living/proc/cyb_staff_injured_by(mob/living/attacker)
+/mob/living/proc/cyb_staff_injured_by(mob/living/attacker, inflicted_injury = TRUE)
 	var/mob/living/carbon/human/cyberpunk_npc/officer = src
 	if(!attacker || attacker == src || !istype(officer) || officer.stat == DEAD || !(officer.cyberpunk_staff_slot?.role in list("guard", "police")))
 		return
 	if(!cyb_staff_can_detain(officer, attacker) || cyb_security_handles(attacker, officer))
 		return
-	officer.cyberpunk_staff_report()
-	officer.ai_controller?.cyb_report_law_case(get_turf(attacker), attacker, "нападение", 4, officer_injured = TRUE)
+	if(inflicted_injury)
+		officer.cyberpunk_staff_report()
+	officer.ai_controller?.cyb_report_law_case(get_turf(attacker), attacker, "нападение", inflicted_injury ? 4 : 2, officer_injured = inflicted_injury)
 
 /// A response to the handcuff action or an aimed shot must use the same team rules.
 /proc/cyb_staff_can_detain(mob/living/carbon/human/cyberpunk_npc/officer, mob/living/person)
@@ -1732,7 +1850,9 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 
 /datum/cyberpunk_law_case
 	var/turf/last_seen
+	var/last_seen_at
 	var/datum/weakref/suspect
+	var/datum/weakref/officer_ref
 	var/reason
 	var/severity
 	var/expires_at
@@ -1748,19 +1868,71 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	var/datum/weakref/weapon_search_target
 	var/list/z_edge
 	var/list/rejected_z_edges
+	var/z_follow_until = 0
+	var/next_z_route_at = 0
+
+/datum/cyberpunk_law_case/proc/observe(turf/location)
+	last_seen = location
+	last_seen_at = world.time
+
+/// Keep the last known position long enough to take a physical route between floors.
+/datum/cyberpunk_law_case/proc/begin_z_follow()
+	z_follow_until = world.time + 20 SECONDS
+	expires_at = max(expires_at, z_follow_until)
+	z_edge = null
+	rejected_z_edges = null
+	next_z_route_at = 0
+
+/datum/cyberpunk_law_case/proc/track_z_changes(datum/ai_controller/controller, mob/living/person)
+	officer_ref = WEAKREF(controller.pawn)
+	RegisterSignal(controller, COMSIG_QDELETING, PROC_REF(on_controller_deleted))
+	if(person)
+		RegisterSignal(person, COMSIG_MOVABLE_Z_CHANGED, PROC_REF(on_suspect_z_changed))
+
+/datum/cyberpunk_law_case/proc/on_controller_deleted(datum/source)
+	SIGNAL_HANDLER
+	qdel(src)
+
+/datum/cyberpunk_law_case/proc/on_suspect_z_changed(mob/living/source, turf/old_turf, turf/new_turf)
+	SIGNAL_HANDLER
+	if(severity < 2 || world.time >= expires_at || !old_turf || !new_turf || old_turf.z == new_turf.z || !(new_turf.z in SSmapping.get_connected_levels(old_turf)))
+		return
+	var/mob/living/carbon/human/cyberpunk_npc/officer = officer_ref?.resolve()
+	var/datum/ai_controller/controller = officer?.ai_controller
+	if(controller?.blackboard[BB_CP_LAW_CASE] != src || officer.stat == DEAD || officer.client)
+		return
+	var/witnessed = officer.stat == CONSCIOUS && officer.z == old_turf.z && !officer.is_blind() && can_see(officer, old_turf, 7)
+	var/recent_contact = last_seen?.z == old_turf.z && world.time <= last_seen_at + 4 SECONDS && get_dist(last_seen, old_turf) <= 2
+	if(!witnessed && !recent_contact)
+		return
+	observe(new_turf)
+	begin_z_follow()
+	controller.reset_ai_status()
+
+/datum/cyberpunk_law_case/proc/can_detain(mob/living/carbon/human/cyberpunk_npc/officer, mob/living/carbon/person)
+	if(QDELETED(src) || QDELETED(officer) || !cyb_staff_can_detain(officer, person))
+		return FALSE
+	if(reason != "вторжение" || officer.cyberpunk_staff_slot?.role != "guard")
+		return TRUE
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.cyberpunk_corporations[officer.cyberpunk_corporation_id]
+	return !cyb_corporate_guest_is_escorted(person, corporation)
 
 /datum/ai_controller/proc/cyb_report_law_case(turf/scene, mob/living/suspect, reason, severity, officer_injured = FALSE)
 	var/datum/cyberpunk_law_case/current = blackboard[BB_CP_LAW_CASE]
 	if(current && current.suspect?.resolve() == suspect && world.time < current.expires_at && (current.reason == reason || officer_injured))
-		current.last_seen = scene
+		var/changed_floor = scene?.z != current.last_seen?.z
+		current.observe(scene)
 		current.officer_injured ||= officer_injured
 		current.severity = max(current.severity, severity)
+		if(scene && suspect && current.severity >= 2 && scene.z != pawn?.z && (changed_floor || world.time >= current.z_follow_until))
+			current.begin_z_follow()
+			reset_ai_status()
 		return
 	if(current && world.time < current.expires_at && current.severity >= severity && !officer_injured)
 		return
 	qdel(current)
 	current = new
-	current.last_seen = scene
+	current.observe(scene)
 	current.suspect = WEAKREF(suspect)
 	current.reason = reason
 	current.severity = severity
@@ -1768,6 +1940,9 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	current.pursuit_started_at = world.time
 	current.expires_at = world.time + 1 MINUTES
 	set_blackboard_key(BB_CP_LAW_CASE, current)
+	current.track_z_changes(src, suspect)
+	if(scene && scene.z != pawn?.z && suspect && severity >= 2)
+		current.begin_z_follow()
 	if(blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_EMERGENCY_RESPONSE && blackboard[BB_CP_STAFF_DISPATCH])
 		cyb_finish_staff_dispatch("Прерван происшествием")
 		cyberpunk_clear_city_task()
@@ -1775,10 +1950,36 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 
 /datum/ai_controller/proc/cyb_clear_law_case()
 	var/datum/cyberpunk_law_case/current = blackboard[BB_CP_LAW_CASE]
+	var/had_z_follow = current?.z_follow_until
 	clear_blackboard_key(BB_CP_LAW_CASE)
 	clear_blackboard_key(BB_CP_THREAT_TARGET)
 	clear_blackboard_key(BB_CP_THREAT_LEVEL)
 	qdel(current)
+	if(had_z_follow)
+		reset_ai_status()
+
+/datum/ai_controller/basic_controller/simple/cyberpunk_city/security/proc/cyb_is_following_z()
+	var/datum/cyberpunk_law_case/current = blackboard[BB_CP_LAW_CASE]
+	var/mob/living/carbon/human/cyberpunk_npc/officer = pawn
+	return current && world.time < current.z_follow_until && istype(officer) && officer.stat == CONSCIOUS && !officer.client && isturf(officer.loc) && able_to_run && !on_failed_planning_timeout
+
+/datum/ai_controller/basic_controller/simple/cyberpunk_city/security/get_expected_ai_status()
+	if(cyb_is_following_z())
+		return AI_STATUS_ON
+	return ..()
+
+/datum/ai_controller/basic_controller/simple/cyberpunk_city/security/on_last_client_left_z()
+	if(!cyb_is_following_z())
+		return ..()
+
+/datum/ai_controller/basic_controller/simple/cyberpunk_city/security/should_idle()
+	return !cyb_is_following_z() && ..()
+
+/datum/ai_controller/basic_controller/simple/cyberpunk_city/security/on_changed_z_level(atom/source, turf/old_turf, turf/new_turf, same_z_layer, notify_contents)
+	var/datum/cyberpunk_law_case/current = blackboard[BB_CP_LAW_CASE]
+	if(current?.severity >= 2 && world.time < current.expires_at && current.suspect?.resolve() && old_turf && new_turf && current.last_seen?.z == old_turf.z && new_turf.z != old_turf.z)
+		current.begin_z_follow()
+	return ..()
 
 /datum/ai_controller/proc/cyb_staff_watch(mob/living/carbon/human/cyberpunk_npc/officer)
 	if(world.time < blackboard["cp_staff_next_watch"])
@@ -1793,6 +1994,9 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		if(officer.cyberpunk_staff_slot.role == "guard")
 			var/corp = officer.cyberpunk_corporation_id
 			if(cyberpunk_corporate_area_id(person) == corp && !cyberpunk_living_has_corporate_zone_access(person, corp))
+				var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.cyberpunk_corporations[corp]
+				if(cyb_corporate_guest_is_escorted(person, corporation))
+					continue
 				cyb_report_law_case(position, person, "вторжение", 2)
 				return
 			continue
@@ -1851,7 +2055,7 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	if(!current)
 		return FALSE
 	var/mob/living/carbon/suspect = current.suspect?.resolve()
-	if(world.time >= current.expires_at || (suspect && !cyb_staff_can_detain(officer, suspect)))
+	if(world.time >= current.expires_at || (suspect && !current.can_detain(officer, suspect)))
 		cyb_clear_law_case()
 		return FALSE
 	var/turf/officer_turf = get_turf(officer)
@@ -1861,17 +2065,22 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	if(phantom_body)
 		cyberpunk_materialize_phantom("law incident")
 	if(current.last_seen.z != officer_turf.z)
+		if(world.time >= current.z_follow_until)
+			cyb_clear_law_case()
+			return FALSE
 		return cyb_plan_law_z_pursuit(current, officer_turf)
 	current.z_edge = null
 	if(!istype(suspect) || suspect.z != officer_turf.z || officer.is_blind() || !can_see(officer, suspect, 7))
 		if(get_dist(officer, current.last_seen) <= 1)
+			if(world.time < current.z_follow_until)
+				return TRUE
 			cyberpunk_staff_activity("investigate", "Осматриваю место происшествия.")
 			cyb_clear_law_case()
 			return FALSE
 		set_blackboard_key(BB_CP_THREAT_TARGET, current.last_seen)
 		queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city/adjacent, BB_CP_THREAT_TARGET)
 		return TRUE
-	current.last_seen = get_turf(suspect)
+	current.observe(get_turf(suspect))
 	if(current.severity == 1)
 		if(get_dist(officer, suspect) <= 2)
 			officer.say("Остановитесь. Требуется помощь раненому? Куда его несёте?")
@@ -1954,31 +2163,52 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	var/list/edge = current.z_edge
 	var/turf/entry = edge?["entry"]
 	if(entry?.z != origin.z)
-		edge = cyberpunk_service_z_next_edge(origin, current.last_seen, cyberpunk_city_z_edges(origin, current.last_seen), current.rejected_z_edges)
+		if(world.time < current.next_z_route_at)
+			return TRUE
+		current.next_z_route_at = world.time + 3 SECONDS
+		edge = cyberpunk_service_z_next_edge(origin, current.last_seen, cyberpunk_city_z_edges(origin, current.last_seen), current.rejected_z_edges, walking = TRUE)
 		current.z_edge = edge
-		entry = edge?["entry"]
-	if(!entry)
-		cyb_clear_law_case()
-		return FALSE
-	if(origin == entry)
-		queue_behavior(/datum/ai_behavior/cyberpunk_staff_follow_z, current)
+	if(edge)
+		queue_behavior(/datum/ai_behavior/cyberpunk_staff_follow_z, current, edge)
 	else
-		set_blackboard_key(BB_CP_THREAT_TARGET, entry)
-		queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city, BB_CP_THREAT_TARGET)
+		current.rejected_z_edges = null
 	return TRUE
 
 /datum/ai_behavior/cyberpunk_staff_follow_z
+	behavior_flags = AI_BEHAVIOR_REQUIRE_MOVEMENT | AI_BEHAVIOR_MOVE_AND_PERFORM
+	required_distance = 0
 	action_cooldown = 1 SECONDS
 
-/datum/ai_behavior/cyberpunk_staff_follow_z/perform(seconds_per_tick, datum/ai_controller/controller, datum/cyberpunk_law_case/current)
-	if(QDELETED(current) || controller.blackboard[BB_CP_LAW_CASE] != current || !current.z_edge)
+/datum/ai_behavior/cyberpunk_staff_follow_z/setup(datum/ai_controller/controller, datum/cyberpunk_law_case/current, list/edge)
+	var/turf/approach = cyberpunk_z_edge_approach(edge)
+	if(!approach)
+		current.z_edge = null
+		LAZYSET(current.rejected_z_edges, cyberpunk_service_z_edge_key(edge), TRUE)
+		return FALSE
+	set_movement_target(controller, approach, /datum/ai_movement/jps/cyberpunk_city)
+	return TRUE
+
+/datum/ai_behavior/cyberpunk_staff_follow_z/perform(seconds_per_tick, datum/ai_controller/controller, datum/cyberpunk_law_case/current, list/edge)
+	if(QDELETED(current) || controller.blackboard[BB_CP_LAW_CASE] != current || current.z_edge != edge || world.time >= current.z_follow_until)
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
-	var/list/edge = current.z_edge
-	current.z_edge = null
-	if(cyberpunk_travel_z_edge(controller.pawn, edge))
+	var/mob/living/officer = controller.pawn
+	var/turf/exit = edge["exit"]
+	if(officer.z == exit.z)
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
-	LAZYSET(current.rejected_z_edges, cyberpunk_service_z_edge_key(edge), TRUE)
-	return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
+	var/turf/approach = controller.current_movement_target
+	if(!approach || officer.z != approach.z)
+		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
+	if(officer.loc != approach || !(officer.mobility_flags & MOBILITY_MOVE))
+		return AI_BEHAVIOR_DELAY
+	return AI_BEHAVIOR_DELAY | (cyberpunk_walk_z_edge(officer, edge) ? AI_BEHAVIOR_SUCCEEDED : AI_BEHAVIOR_FAILED)
+
+/datum/ai_behavior/cyberpunk_staff_follow_z/finish_action(datum/ai_controller/controller, succeeded, datum/cyberpunk_law_case/current, list/edge)
+	if(!QDELETED(current) && current.z_edge == edge)
+		current.z_edge = null
+		var/turf/exit = edge["exit"]
+		if(!succeeded && controller.pawn?.z != exit.z)
+			LAZYSET(current.rejected_z_edges, cyberpunk_service_z_edge_key(edge), TRUE)
+	return ..()
 
 /datum/ai_controller/proc/cyb_law_needs_stun(datum/cyberpunk_law_case/current)
 	return current.failed_cuffs >= 3 || world.time >= current.pursuit_started_at + 30 SECONDS
@@ -2053,7 +2283,7 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	if(QDELETED(current) || controller.blackboard[BB_CP_LAW_CASE] != current || officer.stat != CONSCIOUS)
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
 	var/mob/living/carbon/suspect = current.suspect?.resolve()
-	if(!suspect || !cyb_staff_can_detain(officer, suspect) || suspect.handcuffed || suspect.z != officer.z || !can_see(officer, suspect, 7))
+	if(!suspect || !current.can_detain(officer, suspect) || suspect.handcuffed || suspect.z != officer.z || !can_see(officer, suspect, 7))
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
 	var/mob/living/cuffing_officer = suspect.cyb_cuffing_officer?.resolve()
 	if(cuffing_officer && cuffing_officer != officer)
@@ -2108,11 +2338,14 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 
 /datum/ai_controller/proc/cyb_staff_attempt_cuff(datum/cyberpunk_law_case/current, mob/living/carbon/human/cyberpunk_npc/officer, mob/living/carbon/suspect, obj/item/restraints/handcuffs/cuffs)
 	var/attempted = FALSE
-	if(!QDELETED(current) && blackboard[BB_CP_LAW_CASE] == current && !QDELETED(officer) && !QDELETED(cuffs) && officer.stat == CONSCIOUS && cyb_staff_can_detain(officer, suspect) && officer.Adjacent(suspect) && !suspect.handcuffed && suspect.canBeHandcuffed() && (!current.officer_injured || HAS_TRAIT(suspect, TRAIT_CRITICAL_CONDITION)) && world.time >= current.next_cuff_at)
+	if(!QDELETED(current) && blackboard[BB_CP_LAW_CASE] == current && !QDELETED(officer) && !QDELETED(cuffs) && officer.stat == CONSCIOUS && current.can_detain(officer, suspect) && officer.Adjacent(suspect) && !suspect.handcuffed && suspect.canBeHandcuffed() && (!current.officer_injured || HAS_TRAIT(suspect, TRAIT_CRITICAL_CONDITION)) && world.time >= current.next_cuff_at)
 		if(cyb_staff_ready_weapon(officer, cuffs))
 			attempted = TRUE
 			current.next_cuff_at = world.time + 5 SECONDS
-			cuffs.attempt_to_cuff(suspect, officer)
+			var/datum/callback/can_finish
+			if(current.reason == "вторжение" && officer.cyberpunk_staff_slot?.role == "guard")
+				can_finish = CALLBACK(current, TYPE_PROC_REF(/datum/cyberpunk_law_case, can_detain), officer, suspect)
+			cuffs.attempt_to_cuff(suspect, officer, can_finish)
 	if(!QDELETED(suspect) && suspect.cyb_cuffing_officer == WEAKREF(officer))
 		suspect.cyb_cuffing_officer = null
 	if(QDELETED(current) || blackboard[BB_CP_LAW_CASE] != current)
@@ -2257,7 +2490,12 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	var/mob/living/living_user = user
 	if(living_user.has_cyberpunk_crypto_access("government:all"))
 		return TRUE
-	return corporation_id ? living_user.has_cyberpunk_crypto_access("corp:[corporation_id]:head") : living_user.has_cyberpunk_crypto_access("city:council")
+	if(!corporation_id)
+		return living_user.has_cyberpunk_crypto_access("city:council")
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+	if(corporation?.reorganized)
+		return corporation.can_represent(living_user) || corporation.has_technical_policy_access(living_user, "technical")
+	return living_user.has_cyberpunk_crypto_access("corp:[corporation_id]:head")
 
 /proc/cyb_staff_dispatch_ui_act(mob/living/user, corporation_id, list/params)
 	var/x = text2num("[params["x"]]")
@@ -2342,13 +2580,13 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/corporate_specialist_type(corporation_id)
 	switch(corporation_id)
-		if(CYBERPUNK_CORP_BENN)
+		if(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)
 			return /mob/living/carbon/human/cyberpunk_npc/corporate_specialist/benn
 		if(CYBERPUNK_CORP_RYAZNOV)
 			return /mob/living/carbon/human/cyberpunk_npc/corporate_specialist/ryaznov
 		if(CYBERPUNK_CORP_STARLIGHT)
 			return /mob/living/carbon/human/cyberpunk_npc/corporate_specialist/starlight
-	return null
+	return /mob/living/carbon/human/cyberpunk_npc/corporate_specialist
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/corporate_area_type(corporation_id)
 	switch(corporation_id)
@@ -2357,24 +2595,151 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		if(CYBERPUNK_CORP_RYAZNOV)
 			return /area/cyberpunk/city/corporate/ryaznov
 		if(CYBERPUNK_CORP_STARLIGHT)
-			return /area/cyberpunk/city/corporate/starlight
+			return cyberpunk_reorganized_corporations() ? /area/cyberpunk/city/corporate/trans_travel : /area/cyberpunk/city/corporate/starlight
+		if(CYBERPUNK_CORP_MEDICAL)
+			return /area/cyberpunk/city/corporate/field_medical
+		if(CYBERPUNK_CORP_HO_SHI)
+			return /area/cyberpunk/city/corporate/ho_shi
+		if(CYBERPUNK_CORP_BLACKROCK)
+			return /area/cyberpunk/city/corporate/blackrock
 	return /area/cyberpunk/city/corporate
 
-/datum/controller/subsystem/cyberpunk_city_ai/proc/find_corporate_data_terminal(corporation_id, atom/nearby, working_only = FALSE)
-	var/obj/machinery/best_terminal
+/datum/controller/subsystem/cyberpunk_city_ai/proc/find_corporate_research_workplace(corporation_id)
+	var/machine_type
+	switch(corporation_id)
+		if(CYBERPUNK_CORP_BENN)
+			machine_type = /obj/machinery/rnd/production/techfab/benn
+		if(CYBERPUNK_CORP_HO_SHI)
+			machine_type = /obj/machinery/rnd/production/techfab/ho_shi
+		if(CYBERPUNK_CORP_BLACKROCK)
+			machine_type = /obj/machinery/rnd/server/blackrock
+		else
+			return null
+	for(var/obj/machinery/machine as anything in SSmachines.get_machines_by_type_and_subtypes(machine_type))
+		if(machine.is_operational && get_cyberpunk_corporate_zone_company(get_area(machine)) == corporation_id)
+			return machine
+	return null
+
+/datum/ai_controller/proc/cyb_inspect_research_workplace(mob/living/carbon/human/cyberpunk_npc/npc, obj/machinery/machine)
+	if(!machine.is_operational)
+		return FALSE
+	var/corporation_id = npc.cyberpunk_corporation_id
+	var/phrase = "Проверяю техфаб R&D."
+	if(corporation_id == CYBERPUNK_CORP_HO_SHI)
+		phrase = "Проверяю калибровку техфаба аугментики."
+	else if(corporation_id == CYBERPUNK_CORP_BLACKROCK)
+		phrase = "Проверяю состояние исследовательского сервера."
+	cyberpunk_staff_activity("research_inspection", phrase)
+	if(!do_after(npc, 8 SECONDS, target = machine) || QDELETED(machine) || QDELETED(npc) || !machine.is_operational)
+		return FALSE
+	if(get_cyberpunk_corporate_zone_company(get_area(machine)) != corporation_id)
+		return FALSE
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+	return corporation?.add_data(corporation.get_primary_data_type(), 2, "Проверка оборудования R&D")
+
+/obj/machinery/modular_computer/preset/corporate_terminal
+	/// Only the researcher currently assigned to this console may operate it.
+	var/datum/weakref/staff_terminal_operator
+
+/obj/machinery/modular_computer/preset/corporate_terminal/proc/cyb_terminal_has_player()
+	for(var/datum/tgui/window as anything in cpu?.open_uis)
+		if(window.status == UI_INTERACTIVE && window.user?.client && Adjacent(window.user))
+			return TRUE
+	return FALSE
+
+/datum/ai_controller/proc/cyb_staff_terminal_assignment_active()
+	var/mob/living/carbon/human/cyberpunk_npc/npc = pawn
+	return cyb_staff_terminal_position && istype(npc) && npc.stat == CONSCIOUS && !npc.client && !npc.pulledby && !blackboard[BB_CP_THREAT_TARGET] && !blackboard[BB_CP_LAW_CASE] && world.time < blackboard[BB_CP_CITY_TASK_FINISH_AT]
+
+/datum/controller/subsystem/cyberpunk_city_ai/proc/cyb_terminal_position_owner(turf/position)
+	var/datum/weakref/reference = staff_terminal_positions[position]
+	var/datum/ai_controller/owner = reference?.resolve()
+	if(owner?.cyb_staff_terminal_assignment_active())
+		return owner
+	if(reference)
+		staff_terminal_positions -= position
+	return null
+
+/datum/ai_controller/proc/cyb_release_staff_terminal()
+	if(!cyb_staff_terminal_position)
+		return
+	var/datum/weakref/assignment = weak_reference
+	var/obj/machinery/modular_computer/preset/corporate_terminal/terminal = cyb_staff_terminal?.resolve()
+	if(terminal && terminal.staff_terminal_operator == assignment)
+		terminal.staff_terminal_operator = null
+	if(SScyberpunk_city_ai.staff_terminal_positions[cyb_staff_terminal_position] == assignment)
+		SScyberpunk_city_ai.staff_terminal_positions -= cyb_staff_terminal_position
+	cyb_staff_terminal = null
+	cyb_staff_terminal_position = null
+
+/// Players with an interactive console open and NPCs on their assigned tiles are given room by city AI.
+/mob/living/carbon/human/proc/cyb_occupies_terminal_position()
+	if(ai_controller?.cyb_staff_terminal_position && ai_controller.cyb_staff_terminal_position == loc && ai_controller.cyb_staff_terminal_assignment_active())
+		return TRUE
+	if(!client)
+		return FALSE
+	for(var/datum/tgui/window as anything in tgui_open_uis)
+		if(window.status != UI_INTERACTIVE)
+			continue
+		var/obj/item/modular_computer/processor/processor = window.src_object
+		if(!istype(processor))
+			continue
+		var/obj/machinery/modular_computer/preset/corporate_terminal/terminal = processor.loc
+		if(istype(terminal) && Adjacent(terminal))
+			return TRUE
+	return FALSE
+
+/datum/ai_controller/proc/cyb_staff_terminal_duty_available(mob/living/carbon/human/cyberpunk_npc/npc)
+	var/obj/machinery/modular_computer/preset/corporate_terminal/terminal = cyb_staff_terminal?.resolve()
+	if(!terminal || !cyb_staff_terminal_position.Adjacent(terminal) || SScyberpunk_city_ai.staff_terminal_positions[cyb_staff_terminal_position] != weak_reference || cyb_staff_terminal_position.is_blocked_turf(source_atom = npc))
+		return FALSE
+	return blackboard[BB_CP_CITY_TASK] != CP_AI_TASK_WORK || (terminal.staff_terminal_operator == weak_reference && terminal.is_operational && !terminal.cyb_terminal_has_player())
+
+/datum/ai_controller/proc/cyb_assign_staff_terminal(mob/living/carbon/human/cyberpunk_npc/npc, turf/post, working)
+	var/obj/machinery/modular_computer/preset/corporate_terminal/best_terminal
+	var/turf/best_position
 	var/best_distance = INFINITY
 	var/list/machines = SSmachines.get_machines_by_type_and_subtypes(/obj/machinery/modular_computer/preset/corporate_terminal)
-	for(var/obj/machinery/terminal as anything in machines)
-		if(QDELETED(terminal) || !isturf(terminal.loc) || (working_only && !terminal.is_operational))
+	for(var/obj/machinery/modular_computer/preset/corporate_terminal/terminal as anything in machines)
+		if(QDELETED(terminal) || !isturf(terminal.loc) || terminal.corporation_id != npc.cyberpunk_corporation_id)
 			continue
-		if(terminal.get_cyberpunk_staff_research_company() != corporation_id)
+		if(working && (!terminal.is_operational || terminal.cyb_terminal_has_player()))
 			continue
-		var/distance = max(abs(nearby.x - terminal.x), abs(nearby.y - terminal.y)) + 30 * abs(nearby.z - terminal.z)
-		if(distance >= best_distance)
+		var/datum/ai_controller/operator = terminal.staff_terminal_operator?.resolve()
+		if(working && operator != src && operator?.cyb_staff_terminal_assignment_active())
 			continue
-		best_terminal = terminal
-		best_distance = distance
-	return best_terminal
+		var/turf/position = cyb_find_staff_terminal_position(npc, terminal, working)
+		if(position)
+			var/distance = max(abs(npc.x - position.x), abs(npc.y - position.y)) + 30 * abs(npc.z - position.z)
+			if(distance < best_distance)
+				best_terminal = terminal
+				best_position = position
+				best_distance = distance
+	if(!best_position)
+		return FALSE
+	cyberpunk_assign_city_task(working ? CP_AI_TASK_WORK : CP_AI_TASK_PATROL, null, best_position, null, null, working ? 5 MINUTES : 2 MINUTES, post)
+	cyb_staff_terminal_position = best_position
+	cyb_staff_terminal = WEAKREF(best_terminal)
+	SScyberpunk_city_ai.staff_terminal_positions[best_position] = WEAKREF(src)
+	if(working)
+		best_terminal.staff_terminal_operator = WEAKREF(src)
+		set_blackboard_key(BB_CP_CITY_TASK_FINISH_AT, world.time + 2 MINUTES)
+	return TRUE
+
+/datum/ai_controller/proc/cyb_find_staff_terminal_position(mob/living/carbon/human/cyberpunk_npc/npc, obj/machinery/terminal, working)
+	// The acting representative takes a side position, leaving the front for hands-on work.
+	var/front = terminal.dir
+	var/list/directions = list(turn(front, 90), turn(front, -90), turn(front, 45), turn(front, -45), turn(front, 180), turn(front, 135), turn(front, -135))
+	if(working)
+		directions.Insert(1, front)
+	for(var/direction in directions)
+		var/turf/position = get_step(terminal, direction)
+		if(!position || isspaceturf(position) || isgroundlessturf(position) || !position.Adjacent(terminal) || position.is_blocked_turf(source_atom = npc))
+			continue
+		var/datum/ai_controller/owner = SScyberpunk_city_ai.cyb_terminal_position_owner(position)
+		if(!owner || owner == src)
+			return position
+	return null
 
 /proc/cyberpunk_corporate_area_id(atom/location)
 	var/area/current_area = get_area(location)
@@ -2397,6 +2762,30 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		return FALSE
 	var/clearance = zone.cyberpunk_corporate_clearance
 	return corporation.has_employee_access(person, clearance) || (clearance == CYBERPUNK_CORP_VISIT && corporation.has_contract_visit(person)) || person.has_cyberpunk_crypto_exact_access("government:all")
+
+/// An employee can accompany a guest by hand or carry them. A nearby agent can also vouch for a free guest.
+/proc/cyb_corporate_guest_is_escorted(mob/living/carbon/person, datum/cyberpunk_corporation/corporation)
+	if(!corporation || !isturf(person?.loc))
+		return FALSE
+	var/mob/living/carbon/human/escort = person.buckled
+	if(!istype(escort))
+		escort = person.pulledby
+		if(!istype(escort) || escort.pulling != person || escort.grab_state != GRAB_PASSIVE)
+			escort = null
+	if(escort && (corporation.get_employee(escort) || cyberpunk_faction_of(escort) == corporation.id))
+		return TRUE
+
+	if(HAS_TRAIT(person, TRAIT_RESTRAINED))
+		return FALSE
+	for(var/mob/living/carbon/human/agent in range(2, person))
+		if(agent == person || agent.stat != CONSCIOUS || agent.incapacitated || agent.cyberpunk_passage_blocked_by_combat())
+			continue
+		if(cyberpunk_corporate_area_id(agent) != corporation.id)
+			continue
+		var/list/record = corporation.get_employee(agent)
+		if(record?["class"] == "agent" && (record["clearance"] & CYBERPUNK_CORP_TECHNICAL))
+			return TRUE
+	return FALSE
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/maintain_roaming(list/active_players)
 	for(var/mob/living/candidate as anything in GLOB.mob_living_list)
@@ -2429,6 +2818,7 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	return TRUE
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/nearest_traffic_node(atom/location, node_kind, max_distance = 12)
+	RETURN_TYPE(/obj/effect/cyberpunk_traffic_node)
 	var/obj/effect/cyberpunk_traffic_node/best_node
 	var/best_distance = INFINITY
 	for(var/obj/effect/cyberpunk_traffic_node/node as anything in traffic_nodes)
@@ -2704,14 +3094,13 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		return FALSE
 	var/turf/post = blackboard[BB_CP_STAFF_POST]
 	cyberpunk_assign_city_task(CP_AI_TASK_WORK, null, clinic, null, null, 4 MINUTES, post)
-	set_blackboard_key("cp_staff_clinic_patient", WEAKREF(patient))
+	set_blackboard_key("cp_staff_clinic_patient", patient)
 	set_blackboard_key(BB_CP_STAFF_DUTY, "clinic")
 	set_blackboard_key(BB_CP_CITY_TASK_FINISH_AT, world.time + 5 MINUTES)
 	return TRUE
 
 /datum/ai_controller/proc/cyb_treat_in_clinic(mob/living/carbon/human/cyberpunk_npc/npc, atom/clinic)
-	var/datum/weakref/patient_ref = blackboard["cp_staff_clinic_patient"]
-	var/mob/living/carbon/human/patient = patient_ref?.resolve()
+	var/mob/living/carbon/human/patient = blackboard["cp_staff_clinic_patient"]
 	clear_blackboard_key("cp_staff_clinic_patient")
 	if(!patient || patient.buckled != npc)
 		return FALSE
@@ -2723,8 +3112,8 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	if(bed?.is_operational)
 		bed.buckle_mob(patient, force = TRUE)
 	cyberpunk_staff_activity("treatment", "Пациент в медблоке. Начинаю лечение.")
-	var/duration = npc.cyberpunk_corporation_id == CYBERPUNK_CORP_BENN ? 1 MINUTES : 3 MINUTES
-	var/treated = do_after(npc, duration, target = patient) && !QDELETED(patient) && patient.stat != DEAD && !blackboard[BB_CP_THREAT_TARGET]
+	var/duration = (npc.cyberpunk_corporation_id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)) ? 1 MINUTES : 3 MINUTES
+	var/treated = do_after(npc, duration, target = patient, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST) && !QDELETED(patient) && patient.stat != DEAD && !blackboard[BB_CP_THREAT_TARGET]
 	if(treated)
 		patient.fully_heal(HEAL_DAMAGE | HEAL_WOUNDS | HEAL_BLOOD | HEAL_ORGANS)
 	if(bed && patient?.buckled == bed)
@@ -2732,9 +3121,23 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	return treated
 
 /datum/ai_controller/proc/cyb_repair_at_workplace(mob/living/carbon/human/cyberpunk_npc/npc, atom/target)
+	var/obj/machinery/machine = target
+	if(istype(machine))
+		if(cyb_staff_machine_company(machine) != npc.cyberpunk_corporation_id)
+			return FALSE
+		if(!cyb_staff_machine_needs_repair(machine))
+			return TRUE
+	var/obj/machinery/vending/vendor = target
+	if(istype(vendor) && vendor.tilted)
+		cyberpunk_staff_activity("right_vendor", "Поднимаю упавший торговый автомат.")
+		if(!do_after(npc, 5 SECONDS, target = vendor) || QDELETED(vendor) || blackboard[BB_CP_THREAT_TARGET] || vendor.throwing || cyb_staff_machine_company(vendor) != npc.cyberpunk_corporation_id)
+			return FALSE
+		if(vendor.tilted)
+			vendor.untilt(npc)
+		return TRUE
 	var/duration = npc.cyberpunk_corporation_id == CYBERPUNK_CORP_RYAZNOV ? 1 MINUTES : 2.5 MINUTES
 	cyberpunk_staff_activity("repair", "Начинаю ремонт оборудования.")
-	if(!do_after(npc, duration, target = target) || QDELETED(target) || blackboard[BB_CP_THREAT_TARGET])
+	if(!do_after(npc, duration, target = target, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST) || QDELETED(target) || blackboard[BB_CP_THREAT_TARGET])
 		return FALSE
 	if(istype(target, /obj/machinery/power/apc))
 		return cyb_ryaznov_service_apc(npc, target)
@@ -2743,7 +3146,7 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	var/obj/effect/landmark/cyberpunk_city_point/staff_infrastructure/point = target
 	if(istype(point))
 		return point.fix_network(npc)
-	return target.uses_integrity && target.repair_damage(target.max_integrity) > 0
+	return istype(machine) && cyb_staff_machine_company(machine) == npc.cyberpunk_corporation_id && cyb_staff_restore_machine(machine)
 
 /obj/effect/landmark/cyberpunk_city_point/staff_infrastructure
 	purpose = "staff_infrastructure"
@@ -2848,7 +3251,7 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	return TRUE
 
 /obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/container_resist_act(mob/living/user)
-	if(user.loc == src && avi_state in list("city_boarding", "mine_boarding"))
+	if(user.loc == src && (avi_state in list("city_boarding", "mine_boarding")))
 		avi_cargo -= user
 		mining_crew -= WEAKREF(user)
 		user.forceMove(get_turf(src))
@@ -2913,6 +3316,7 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 					var/mob/living/miner = ore?.loc
 					if(istype(miner) && (WEAKREF(miner) in mining_crew) && miner.z == z)
 						ore.forceMove(get_turf(src))
+						ore.merge_with_loc()
 				qdel(src)
 
 /obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/proc/land_at(turf/landing)
@@ -2936,8 +3340,12 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		if(!miner || miner.stat != CONSCIOUS || get_area(miner) != get_area(mine_landing) || miner.client)
 			continue
 		var/ore_type = pick(ore_types)
-		var/obj/item/stack/ore/ore = new ore_type(miner, 1, FALSE)
-		mined_ore += WEAKREF(ore)
+		var/obj/item/stack/ore/batch = locate(ore_type) in miner
+		if(batch && batch.get_amount() < batch.max_amount && (WEAKREF(batch) in mined_ore))
+			batch.add(1)
+		else
+			batch = new ore_type(miner, 1, FALSE)
+			mined_ore += WEAKREF(batch)
 		miner.ai_controller?.cyberpunk_staff_activity("mining", "Собираю руду на выработке.")
 
 /obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/Destroy()
@@ -2964,7 +3372,7 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 			occupants -= occupant
 	return length(occupants) < capacity || (WEAKREF(npc) in occupants)
 
-/datum/controller/subsystem/cyberpunk_city_ai/proc/find_cyberpunk_city_point(purpose, atom/nearby, mob/living/carbon/human/cyberpunk_npc/npc, role_key, needs_meal = FALSE)
+/datum/controller/subsystem/cyberpunk_city_ai/proc/find_cyberpunk_city_point(purpose, atom/nearby, mob/living/carbon/human/cyberpunk_npc/npc, role_key, needs_meal = FALSE, corporation_id)
 	var/turf/origin = get_turf(nearby)
 	var/area/origin_area = get_area(origin)
 	var/obj/effect/landmark/cyberpunk_city_point/best_point
@@ -2972,6 +3380,8 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	var/minute = SScyberpunk_round?.cyberpunk_round_ingame_minutes || 0
 	for(var/obj/effect/landmark/cyberpunk_city_point/point as anything in city_points[purpose])
 		if(QDELETED(point) || (role_key && point.role_key != role_key) || (point.role_key && point.role_key != role_key))
+			continue
+		if(corporation_id && cyberpunk_reorganized_corporations() && get_cyberpunk_corporate_zone_company(get_area(point)) != corporation_id)
 			continue
 		if(minute < point.opens_at || minute >= point.closes_at)
 			continue
@@ -3082,8 +3492,10 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 			controller.set_blackboard_key(BB_CP_SCHEDULE_ACTIVITY, "work")
 		vendor.cyb_run_vendor_counter()
 		return
-	if(!task && world.time < controller.blackboard[BB_CP_SCHEDULE_RETRY_AT] && (current_activity == activity || (activity == "lunch" && current_activity == "rest")))
-		if(!QDELETED(current_point) && controller.cyberpunk_city_turf() == get_turf(current_point))
+	if(!task && !QDELETED(current_point) && (current_activity == activity || (activity == "lunch" && current_activity == "rest")))
+		if(world.time < npc.cyberpunk_schedule_failure_retry_at)
+			return
+		if(world.time < controller.blackboard[BB_CP_SCHEDULE_RETRY_AT] && controller.cyberpunk_city_turf() == get_turf(current_point))
 			return
 
 	if(QDELETED(npc.cyberpunk_home_point))
@@ -3121,6 +3533,7 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	controller.set_blackboard_key(BB_CP_SCHEDULE_POINT, point)
 	controller.set_blackboard_key(BB_CP_SCHEDULE_DAY, day)
 	controller.set_blackboard_key(BB_CP_SCHEDULE_RETRY_AT, world.time + 10 SECONDS)
+	npc.cyberpunk_schedule_failure_retry_at = 0
 	point.occupants |= WEAKREF(npc)
 	if(task)
 		controller.CancelActions()

@@ -436,12 +436,13 @@ GLOBAL_LIST_EMPTY(station_turfs)
 	return FALSE
 
 //There's a lot of QDELETED() calls here if someone can figure out how to optimize this but not runtime when something gets deleted by a Bump/CanPass/Cross call, lemme know or go ahead and fix this mess - kevinz000
-/turf/Enter(atom/movable/mover)
+/turf/Enter(atom/movable/mover, atom/old_loc, allow_pedestrian_swap = FALSE)
 	// Do not call ..()
 	// Byond's default turf/Enter() doesn't have the behaviour we want with Bump()
 	// By default byond will call Bump() on the first dense object in contents
 	// Here's hoping it doesn't stay like this for years before we finish conversion to step_
 	var/atom/first_bump
+	var/multiple_blockers = FALSE
 	var/can_pass_self = CanPass(mover, get_dir(src, mover))
 
 	if(can_pass_self)
@@ -459,6 +460,8 @@ GLOBAL_LIST_EMPTY(station_turfs)
 						return FALSE
 					continue
 				else
+					if(first_bump)
+						multiple_blockers = TRUE
 					if(!first_bump || ((thing.layer > first_bump.layer || thing.flags_1 & ON_BORDER_1) && !(first_bump.flags_1 & ON_BORDER_1)))
 						first_bump = thing
 	if(QDELETED(mover)) //Mover deleted from Cross/CanPass/Bump, do not proceed.
@@ -466,7 +469,9 @@ GLOBAL_LIST_EMPTY(station_turfs)
 	if(!can_pass_self) //Even if mover is unstoppable they need to bump us.
 		first_bump = src
 	if(first_bump)
-		mover.Bump(first_bump)
+		var/bump_result = mover.Bump(first_bump)
+		if(allow_pedestrian_swap && !multiple_blockers && bump_result == first_bump && ishuman(first_bump))
+			return bump_result
 		return (mover.movement_type & PHASING)
 	return TRUE
 

@@ -76,7 +76,7 @@
 	if(!istype(user) || user.stat != CONSCIOUS)
 		return FALSE
 	var/kind = params["kind"]
-	if(!(kind in list("item_type", "item_map", "inventory", "mob_map", "mob_type", "mob_role", "machine_map", "machine_type")))
+	if(!(kind in list("item_type", "item_map", "inventory", "mob_map", "mob_type", "mob_role", "machine_map", "machine_type", "area_map")))
 		return FALSE
 
 	var/list/results = list()
@@ -88,6 +88,8 @@
 	var/items_only = params["source"] == "contract-mining"
 	var/for_item_contract = items_only || params["source"] == "delivery-target"
 	var/assignee_search = params["source"] == "contract-assignee"
+	var/npc_search = params["source"] == "contract-dropoff-recipient"
+	var/terminal_search = params["source"] == "contract-dropoff-terminal"
 	var/list/types
 	switch(kind)
 		if("item_type")
@@ -95,7 +97,17 @@
 		if("machine_type")
 			types = machine_types
 
-	if(kind == "mob_type" || kind == "mob_role")
+	if(kind == "area_map")
+		for(var/area/zone as anything in cyberpunk_contract_map_areas(user))
+			if(!cyberpunk_picker_matches(query, zone.name, ""))
+				continue
+			if(offset > 0)
+				offset--
+				continue
+			results += list(list("id" = REF(zone), "label" = zone.name))
+			if(length(results) > 24)
+				break
+	else if(kind == "mob_type" || kind == "mob_role")
 		var/list/catalog = cyberpunk_picker_mob_catalog(kind)
 		for(var/list/row as anything in catalog)
 			if(!cyberpunk_picker_matches(query, row["label"], row["search"]))
@@ -163,8 +175,13 @@
 						continue
 					if(assignee_search && (person == user || !person.get_bank_account()))
 						continue
+					if(npc_search && (!istype(person, /mob/living/carbon/human/cyberpunk_npc) || person.client))
+						continue
 				if("machine_map")
 					if(!ismachinery(target))
+						continue
+					var/obj/machinery/vending/vendor = target
+					if(terminal_search && (!istype(vendor) || !vendor.has_contract_terminal_module()))
 						continue
 			var/turf/position = get_turf(target)
 			var/label = target.declent_ru()
@@ -190,6 +207,32 @@
 				break
 	cyberpunk_picker_send(ui, params, raw_query, results)
 	return TRUE
+
+/proc/cyberpunk_contract_map_areas(mob/living/user)
+	var/list/areas = list()
+	if(!user.z)
+		return areas
+	for(var/level in (list(user.z) | SSmapping.get_connected_levels(user.z)))
+		for(var/area/zone as anything in SSmapping.areas_in_z["[level]"])
+			if(!istype(zone, /area/space))
+				areas |= zone
+	return areas
+
+/proc/cyberpunk_contract_dropoff(mob/living/user, kind, target_ref)
+	if(!istext(target_ref))
+		return null
+	var/atom/target = locate(target_ref)
+	if(!isatom(target) || QDELETED(target))
+		return null
+	if(kind == "zone")
+		return (target in cyberpunk_contract_map_areas(user)) ? target : null
+	if(!isturf(target.loc) || target.invisibility > user.see_invisible || (target.z != user.z && !(target.z in SSmapping.get_connected_levels(user.z))))
+		return null
+	if(kind == "recipient")
+		var/mob/living/carbon/human/cyberpunk_npc/npc = target
+		return istype(npc) && !npc.client && npc.stat != DEAD ? npc : null
+	var/obj/machinery/vending/terminal = target
+	return istype(terminal) && terminal.has_contract_terminal_module() ? terminal : null
 
 /// Named contracts use the identity bound to the selected character's account.
 /proc/cyberpunk_contract_assignee(mob/living/user, candidate_ref)
@@ -352,6 +395,25 @@
 	var/is_build = contract_type == CYBERPUNK_CONTRACT_BUILD
 	var/is_guard = contract_type == CYBERPUNK_CONTRACT_GUARD
 	var/is_sabotage = contract_type == CYBERPUNK_CONTRACT_SABOTAGE
+	var/uses_dropoff = is_delivery || is_mining
+	var/destination_kind = uses_dropoff ? (params["destination_kind"] || "creator") : null
+	var/atom/destination_target
+	if(uses_dropoff)
+		switch(destination_kind)
+			if("recipient", "terminal", "zone")
+				destination_target = cyberpunk_contract_dropoff(creator, destination_kind, params["destination_ref"])
+				if(!destination_target)
+					return null
+				params["destination"] = destination_target.name
+			if("corporate_lobby")
+				if(!funding_corporation?.get_contract_lobby())
+					return null
+				params["destination"] = "Вестибюль [funding_corporation.name]"
+			if("creator")
+				params["destination"] = ""
+			else
+				return null
+		params["destination_kind"] = destination_kind
 	var/uses_amount = is_mining || is_guard
 	var/uses_threshold = is_repair || is_build || is_sabotage
 	var/delivery_target_kind = reject_bad_text(params["delivery_target_kind"], max_length = 32, ascii_only = TRUE)
@@ -375,18 +437,6 @@
 			if(role && ((role != "bandit" && !SSjob.type_occupations[text2path(role)]) || selected_type))
 				return null
 			if(selected_type && !ispath(selected_type, /mob/living))
-				return null
-		if(params["destination_kind"] == "corporate_lobby")
-			if(!funding_corporation?.get_contract_lobby())
-				return null
-			params["destination"] = "Вестибюль [funding_corporation.name]"
-		if(params["destination_kind"] == "recipient" && !length(trim(params["destination"] || "")))
-			return null
-		if(params["destination_kind"] == "coordinates")
-			var/target_x = round(text2num(params["target_x"]))
-			var/target_y = round(text2num(params["target_y"]))
-			var/target_z = round(text2num(params["target_z"]))
-			if(target_x < 1 || target_x > world.maxx || target_y < 1 || target_y > world.maxy || target_z < 1 || target_z > world.maxz)
 				return null
 
 	var/title = reject_bad_text(params["title"], max_length = 48, ascii_only = FALSE)
@@ -474,11 +524,7 @@
 	contract.direct_access_code = uppertext(random_string(8, GLOB.hex_characters))
 	contract.due_time = world.time + clamp(round(text2num(params["duration_minutes"]) || 30), 1, 180) MINUTES
 	contract.created_at = world.time
-	var/destination_kind = reject_bad_text(params["destination_kind"], max_length = 32, ascii_only = TRUE)
-	if(!is_delivery)
-		params["destination_kind"] = "creator"
-		params["destination"] = ""
-	var/uses_location = (is_delivery && destination_kind == "coordinates") || is_repair || is_build || is_guard || is_sabotage
+	var/uses_location = is_repair || is_build || is_guard || is_sabotage
 	if(!uses_location)
 		params["target_area"] = ""
 		params["target_x"] = 0
@@ -490,9 +536,12 @@
 	if(!is_guard)
 		params["partial_guard_payment"] = 0
 	contract.setup_default_condition(params)
-	if(is_delivery && (funding_business || funding_corporation))
-		var/datum/cyberpunk_contract_condition/delivery/delivery = locate() in contract.completion_conditions
-		delivery.orderer_ref = WEAKREF(creator)
+	if(uses_dropoff)
+		var/datum/cyberpunk_contract_condition/dropoff/dropoff = locate() in contract.completion_conditions
+		if(destination_target)
+			dropoff.destination_ref = WEAKREF(destination_target)
+		if(is_mining || funding_business || funding_corporation)
+			dropoff.orderer_ref = WEAKREF(creator)
 	if(reserved_item)
 		for(var/datum/cyberpunk_contract_condition/delivery/condition as anything in contract.completion_conditions)
 			if(!condition.matches_type(reserved_item) || !condition.item_meets_requirements(reserved_item) || condition.get_item_amount(reserved_item) < condition.required_amount)

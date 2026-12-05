@@ -357,8 +357,9 @@ def vital_meter(kind, fill_percent, show_readout=False):
 
 
 # Hit colors are mirrored in the CP13 zone selector.
-DOLL_SIZE = (32, 48)  # DMI stores width before height.
-DOLL_DMI = "health_doll_height48_width32"
+DOLL_SIZE = (32, 64)  # DMI stores width before height.
+DOLL_DMI = "health_doll_height64_width32"
+DOLL_REFERENCE = ROOT / "icons/hud/HUB.dmi"
 DOLL_HIT_COLORS = {
     "head": (17, 1, 1), "chest": (17, 1, 2), "l_arm": (17, 1, 3),
     "r_arm": (17, 1, 4), "l_leg": (17, 1, 5), "r_leg": (17, 1, 6),
@@ -369,45 +370,33 @@ DOLL_HIT_COLORS = {
 # Keep the visible aim points smaller than their clickable regions.
 DOLL_FACE_MARKERS = {
     "eyes": ((13, 7), (17, 7)),
-    "ears": ((10, 8), (20, 8)),
-    "nose": ((15, 8),),
-    "mouth": ((15, 13),),
-    "neck": ((15, 14), (15, 15)),
+    "ears": ((10, 9), (10, 10), (20, 9), (20, 10)),
+    "nose": ((15, 10), (15, 11)),
+    "mouth": ((15, 14),),
+    "neck": ((15, 17),),
 }
 DOLL_AIM_INK = (105, 226, 249, 255)
+DOLL_AIM_HALO = (105, 226, 249, 128)
 DOLL_AIM_SHADOW = (28, 64, 76, 192)
 
 
-def doll_hit_zone(part, x, y):
-    if part == "head":
-        if y >= 14:
-            return "neck"
-        if 6 <= y <= 9 and x in (11, 19):
-            return "ears"
-        if 6 <= y <= 7 and (12 <= x <= 14 or 16 <= x <= 18):
-            return "eyes"
-        if 7 <= y <= 9 and 13 <= x <= 17:
-            return "nose"
-        if 11 <= y <= 13 and 12 <= x <= 18:
-            return "mouth"
+def doll_hit_zone(part, y):
     if part == "chest":
-        if y >= 28:
+        if y >= 33:
             return "groin"
-        if y >= 22:
+        if y >= 26:
             return "abdomen"
     return part
 
 
-def doll_face_shadow(zone):
+def doll_marker_halo(zone):
     points = DOLL_FACE_MARKERS[zone]
-    shadow = set()
+    halo = set()
     for x, y in points:
-        shadow.update(((x, y - 1), (x, y + 1)))
-        if zone == "ears":
-            shadow.add((x + (-1 if x < DOLL_SIZE[0] // 2 else 1), y))
-        else:
-            shadow.update(((x - 1, y), (x + 1, y)))
-    return shadow.difference(points)
+        halo.update(((x, y - 1), (x, y + 1), (x - 1, y), (x + 1, y)))
+    if zone == "neck":
+        halo.update(((14, 15), (16, 15), (14, 16), (16, 16), (14, 18), (16, 18)))
+    return halo.difference(points)
 
 
 def doll_interior(mask):
@@ -415,33 +404,87 @@ def doll_interior(mask):
     return mask & padded[:-2, 1:-1] & padded[2:, 1:-1] & padded[1:-1, :-2] & padded[1:-1, 2:]
 
 
-def doll_selection(mask, zone=None):
+def doll_selection(mask, zone, outline_shape):
     selected = np.zeros((*mask.shape, 4), dtype=np.uint8)
     points = DOLL_FACE_MARKERS.get(zone)
     if points:
-        for x, y in doll_face_shadow(zone):
-            selected[y, x] = DOLL_AIM_SHADOW
+        for x, y in doll_marker_halo(zone):
+            assert mask[y, x], f"Aim halo ({x}, {y}) is outside its hit zone."
+            selected[y, x] = DOLL_AIM_HALO
         for x, y in points:
             assert mask[y, x], f"Aim point ({x}, {y}) is outside its hit zone."
             selected[y, x] = DOLL_AIM_INK
     else:
-        interior = doll_interior(mask)
-        selected[interior & ~doll_interior(interior)] = DOLL_AIM_SHADOW
+        interior = doll_interior(outline_shape)
+        selected[mask & interior & ~doll_interior(interior)] = DOLL_AIM_SHADOW
         selected[mask & ~interior] = DOLL_AIM_INK
     return Image.fromarray(selected)
 
 
-def health_doll_states(source_dir):
-    """Build the combined HUD from the approved, separated Midnight silhouette."""
-    size = DOLL_SIZE
-    files = {
-        "head": "head-neck", "chest": "torso-groin", "l_arm": "left-arm",
-        "r_arm": "right-arm", "l_leg": "left-leg", "r_leg": "right-leg",
+def doll_rows(first_row, spans):
+    """Draw inclusive horizontal spans at the sprite's native pixel size."""
+    mask = np.zeros((DOLL_SIZE[1], DOLL_SIZE[0]), dtype=bool)
+    for row, (left, right) in enumerate(spans, start=first_row):
+        mask[row, left:right + 1] = True
+    return mask
+
+
+def hub_doll_parts(reference):
+    """Draw the widened silhouette with the reference aligned at its native scale."""
+    source = Dmi.from_file(reference).get_state("usual").get_frame().convert("RGBA")
+    if source.size != DOLL_SIZE:
+        raise ValueError(f"{reference.name} needs a 32x64 neutral doll state")
+    reference_pixels = Image.new("RGBA", DOLL_SIZE)
+    reference_pixels.paste(source, (-1, -3))
+    rgba = np.asarray(reference_pixels)
+    reference_seams = (rgba[:, :, 3] == 125)
+    head = doll_rows(4, [(13, 17), (12, 18)] + [(11, 19)] * 8
+                     + [(12, 18), (13, 17), (14, 16), (14, 16)])
+    chest = doll_rows(18, [(12, 18)] + [(11, 19)] * 9 + [(10, 20)] * 5
+                      + [(9, 21)] * 2 + [(10, 20), (11, 19), (12, 18)])
+    right_arm = doll_rows(16, [
+        (8, 10), (7, 10), (6, 10), (6, 9), (5, 9),
+        (5, 9), (4, 9), (4, 9), (4, 8), (3, 8),
+        (3, 8), (3, 8), (2, 7), (2, 7), (2, 7),
+        (2, 6), (1, 6), (1, 7), (1, 6), (2, 5),
+    ])
+    right_leg = doll_rows(37, [
+        (8, 10), (7, 13), (7, 13), (7, 13), (7, 13), (7, 13),
+        (7, 13), (7, 13), (7, 13), (7, 12), (7, 12), (8, 12),
+        (8, 12), (8, 12), (8, 12), (8, 12), (8, 11), (8, 11),
+        (8, 11), (7, 11), (6, 11), (4, 11), (4, 10),
+    ])
+    # Mirror around the central face pixel, leaving column 31 transparent.
+    left_arm, left_leg = np.zeros_like(right_arm), np.zeros_like(right_leg)
+    left_arm[:, :31] = right_arm[:, 30::-1]
+    left_leg[:, :31] = right_leg[:, 30::-1]
+    masks = {
+        "head": head, "chest": chest,
+        "l_arm": left_arm, "r_arm": right_arm,
+        "l_leg": left_leg, "r_leg": right_leg,
     }
+    parts = {}
+    for zone, mask in masks.items():
+        inside = doll_interior(mask)
+        drawing = np.zeros_like(rgba)
+        drawing[mask] = (40, 87, 118, 255)
+        drawing[inside] = (76, 146, 182, 255)
+        if zone != "head":
+            drawing[inside & reference_seams] = (56, 111, 145, 255)
+        else:
+            crown = drawing[:9]
+            crown[inside[:9]] = (90, 163, 198, 255)
+        parts[zone] = Image.fromarray(drawing)
+    return parts
+
+
+def health_doll_states(reference):
+    """Build the damage and targeting states from the same six body shapes."""
+    size = DOLL_SIZE
     cuts = {
-        "head": [(12, 7), (17, 10)], "chest": [(12, 19), (17, 23)],
-        "l_arm": [(24, 22), (22, 25)], "r_arm": [(6, 22), (8, 25)],
-        "l_leg": [(17, 36), (19, 40)], "r_leg": [(13, 36), (11, 40)],
+        "head": [(13, 8), (17, 12)], "chest": [(12, 23), (18, 30)],
+        "l_arm": [(22, 18), (26, 27)], "r_arm": [(8, 18), (4, 27)],
+        "l_leg": [(19, 42), (22, 52)], "r_leg": [(11, 42), (8, 52)],
     }
     inks = {
         "numb": (141, 157, 167),
@@ -454,16 +497,15 @@ def health_doll_states(source_dir):
     states = {"blank": blank, "silhouette": silhouette, "hit_mask": hit_mask}
     occupied = np.zeros((size[1], size[0]), dtype=bool)
     yy, xx = np.indices(occupied.shape)
-    for zone, file in files.items():
-        with Image.open(source_dir / f"{file}.png") as source:
-            part = source.convert("RGBA")
+    parts = hub_doll_parts(reference)
+    for zone, part in parts.items():
         pixels = np.array(part)
         opaque = pixels[:, :, 3] > 0
         assert part.size == size and opaque.any() and not (occupied & opaque).any()
         occupied |= opaque
         silhouette.alpha_composite(part)
         for x, y in zip(xx[opaque], yy[opaque]):
-            hit = doll_hit_zone(zone, x, y)
+            hit = doll_hit_zone(zone, y)
             hit_mask.putpixel((int(x), int(y)), (*DOLL_HIT_COLORS[hit], 255))
 
         states[f"{zone}_healthy"] = part
@@ -474,8 +516,6 @@ def health_doll_states(source_dir):
             shadow = np.array((5, 9, 13)) if state != "missing" else np.array((6, 7, 10))
             shaded[opaque, :3] = np.rint(shadow + light * (np.array(ink) - shadow))
             states[f"{zone}_{state}"] = Image.fromarray(shaded)
-
-        states[f"{zone}_selected"] = doll_selection(opaque)
 
         disabled = np.zeros_like(pixels)
         disabled[opaque & ((xx - yy) % 4 == 0)] = (180, 204, 219, 220)
@@ -495,24 +535,24 @@ def health_doll_states(source_dir):
         states[f"{zone}_cut"] = Image.fromarray(cut_pixels)
     left, top, right, bottom = silhouette.getbbox()
     assert 0 < left < right < size[0] and 0 < top < bottom < size[1], "The silhouette needs space around its edges."
-    # Keep the ear hit pixels mouse-visible without drawing them on the silhouette.
-    external_hits = {
-        "ears": set(DOLL_FACE_MARKERS["ears"]) | doll_face_shadow("ears"),
-    }
+    # Face markers and their halos are also the precise click areas.
     aim_surface = silhouette.copy()
-    for zone, points in external_hits.items():
-        for x, y in points:
-            assert not occupied[y, x], f"{zone} hit point ({x}, {y}) overlaps the body."
+    used_markers = set()
+    for zone, points in DOLL_FACE_MARKERS.items():
+        for x, y in set(points) | doll_marker_halo(zone):
+            assert (x, y) not in used_markers, f"Overlapping face hit zones at ({x}, {y})."
+            used_markers.add((x, y))
             hit_mask.putpixel((x, y), (*DOLL_HIT_COLORS[zone], 255))
-            aim_surface.putpixel((x, y), (0, 0, 0, 1))
+            if not occupied[y, x]:
+                assert zone == "ears", f"{zone} hit point ({x}, {y}) is outside the body."
+                aim_surface.putpixel((x, y), (0, 0, 0, 1))
     states["aim_surface"] = aim_surface
     hit_pixels = np.asarray(hit_mask)[:, :, :3]
     for zone, color in DOLL_HIT_COLORS.items():
         precise = np.all(hit_pixels == color, axis=2)
         assert precise.any(), f"Missing targeting area: {zone}"
-        state = f"{zone}_selected"
-        if state not in states:
-            states[state] = doll_selection(precise, zone)
+        outline_shape = np.asarray(parts["head"].getchannel("A")) > 0 if zone == "head" else precise
+        states[f"{zone}_selected"] = doll_selection(precise, zone, outline_shape)
     return states
 
 
@@ -623,7 +663,7 @@ def main():
                    for percent in range(101)})
     write_dmi(OUTPUT, "vital_meters_56x16", (56, 16), meters)
 
-    doll = health_doll_states(OUTPUT / "sources" / "doll")
+    doll = health_doll_states(DOLL_REFERENCE)
     write_dmi(OUTPUT, DOLL_DMI, DOLL_SIZE, doll)
 
     movement = {}
@@ -721,6 +761,7 @@ def main():
         "slot_palette": ["#%02x%02x%02x" % color[:3] for color in SLOT_PALETTE],
         "palette": {"accent": "#be485b", "panel": "#07090e", "idle_border": "#3d1e29", "active_border": "#376975"},
         "sources": {p.relative_to(OUTPUT / "sources").as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((OUTPUT / "sources").rglob("*")) if p.is_file()},
+        "doll_reference": {"path": DOLL_REFERENCE.relative_to(ROOT).as_posix(), "sha256": hashlib.sha256(DOLL_REFERENCE.read_bytes()).hexdigest()},
         "dmi": {},
     }
     for path in sorted(OUTPUT.glob("*.dmi")):

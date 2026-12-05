@@ -3,6 +3,7 @@ import { Icon } from 'tgui-core/components';
 import { useBackend } from '../backend';
 import { NtosWindow } from '../layouts';
 import type { NTOSData } from '../layouts/NtosWindow';
+import { NtosDesktop } from './NtosDesktop';
 
 export enum alert_relevancies {
   ALERT_RELEVANCY_SAFE,
@@ -11,6 +12,11 @@ export enum alert_relevancies {
 }
 
 export const NtosMain = (props) => {
+  const { data } = useBackend<NTOSData>();
+  return data.PC_is_workstation ? <NtosDesktop /> : <NtosHandheld />;
+};
+
+const NtosHandheld = () => {
   const { act, data } = useBackend<NTOSData>();
   const {
     alert_style,
@@ -36,7 +42,7 @@ export const NtosMain = (props) => {
     'NtOS Главное Меню';
 
   return (
-    <NtosWindow title={title} width={400} height={500} z>
+    <NtosWindow title={title} width={400} height={500}>
       <NtosWindow.Content scrollable className="CyberpunkPanel StyleGuide">
         <div className="StyleGuide__compactHeader">
           <div>
@@ -223,15 +229,19 @@ export const NtosMain = (props) => {
                   className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
                   onClick={() => act('PC_runprogram', { name: program.name })}
                 >
-                  {!!program.icon && <Icon name={program.icon} />}
-                  <span>{program.desc}</span>
+                  <span>
+                    {!!program.icon && <Icon name={program.icon} />}{' '}
+                    {program.desc}
+                  </span>
                 </button>
                 {!!program.running && (
                   <button
                     type="button"
                     className="StyleGuide__iconButton StyleGuide__iconButton--red StyleGuide__iconButton--compact"
                     title="Закрыть программу"
-                    onClick={() => act('PC_killprogram', { name: program.name })}
+                    onClick={() =>
+                      act('PC_killprogram', { name: program.name })
+                    }
                   >
                     <Icon name="times" />
                   </button>

@@ -155,6 +155,16 @@
 	if(!object_ice)
 		object_ice = create_cyber_object_ice(target)
 		object_ice_by_ref[ref_key] = object_ice
+	var/obj/machinery/rnd/server/research_server = target
+	if(istype(research_server) && cyberpunk_reorganized_corporations())
+		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation_by_techweb(research_server.stored_research)
+		if(corporation?.id == CYBERPUNK_CORP_BLACKROCK)
+			var/reserve = corporation.has_edict("blackrock_research_protection") ? 15 : 10
+			if(object_ice.max_reserve_override != reserve)
+				var/remaining = object_ice.current_reserve
+				var/was_full = remaining >= object_ice.get_max_reserve()
+				object_ice.max_reserve_override = reserve
+				object_ice.current_reserve = was_full ? reserve : min(remaining, reserve)
 	return object_ice
 
 /datum/cyberspace_node/proc/get_object_protection_integrity_percent(atom/movable/target)

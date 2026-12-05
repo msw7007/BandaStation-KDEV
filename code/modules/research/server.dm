@@ -77,13 +77,15 @@
 
 /// Checks if we should be working or not, and updates accordingly.
 /obj/machinery/rnd/server/proc/refresh_working()
-	if(machine_stat & (NOPOWER|EMPED) || research_disabled)
+	if(machine_stat & (NOPOWER|EMPED|BROKEN) || research_disabled)
 		working = FALSE
 	else
 		working = TRUE
 
 	update_current_power_usage()
 	update_appearance(UPDATE_ICON_STATE)
+	if(cyberpunk_reorganized_corporations())
+		SEND_SIGNAL(src, "cyberpunk_rd_state_changed")
 
 /obj/machinery/rnd/server/emp_act(severity)
 	. = ..()
@@ -123,6 +125,12 @@
 	if(!stored_research)
 		return
 	if(istype(stored_research, /datum/techweb/cyberpunk_corporate))
+		if(cyberpunk_reorganized_corporations())
+			var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation_by_techweb(stored_research)
+			if(corporation?.can_operate_research_console(user))
+				tool.set_buffer(src)
+				balloon_alert(user, "сервер записан в мультитул")
+				return ITEM_INTERACT_SUCCESS
 		balloon_alert(user, "используйте корпоративный ключ")
 		return ITEM_INTERACT_BLOCKING
 	tool.set_buffer(stored_research)
@@ -295,3 +303,19 @@
 #undef HDD_PANEL_OPEN
 #undef HDD_PRIED
 #undef SERVER_NOMINAL_TEXT
+
+/obj/machinery/rnd/server/field_medical
+	name = "Сервер R&D · Полевая медицина"
+	corp_manufacturer = CYBERPUNK_CORP_MEDICAL
+
+/obj/machinery/rnd/server/ho_shi
+	name = "Сервер R&D · Ho Shi"
+	corp_manufacturer = CYBERPUNK_CORP_HO_SHI
+
+/obj/machinery/rnd/server/blackrock
+	name = "Сервер R&D · Blackrock"
+	corp_manufacturer = CYBERPUNK_CORP_BLACKROCK
+
+/obj/machinery/rnd/server/trans_travel
+	name = "Сервер R&D · Trans Travel"
+	corp_manufacturer = CYBERPUNK_CORP_STARLIGHT

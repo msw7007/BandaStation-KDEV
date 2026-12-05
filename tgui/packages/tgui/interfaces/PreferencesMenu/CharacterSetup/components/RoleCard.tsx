@@ -1,3 +1,4 @@
+import { JOBS_RU } from 'tgui/bandastation/ru_jobs';
 import { Button, Tooltip } from 'tgui-core/components';
 import { classes } from 'tgui-core/react';
 
@@ -9,25 +10,6 @@ const priorityText: Record<number, string> = {
   [JobPriority.High]: 'Высокий',
 };
 
-const roleNameText: Record<string, string> = {
-  'City Worker': 'Житель',
-  'Council Member': 'Член совета',
-  'Government Officer': 'Правительство',
-  'Police Officer': 'Офицер полиции',
-  'Benn Agent': 'Агент Бэнь',
-  'Ryaznov Agent': 'Агент Рязнов',
-  'Starlight Agent': 'Агент Старлайт',
-  'Benn Ripper Specialist': 'Специалист Бэнь',
-  'Ryaznov Engineering Specialist': 'Инженер Рязнов',
-  'Starlight Logistics Specialist': 'Мастер Старлайт',
-  'Benn Representative': 'Глава представительства Бэнь',
-  'Ryaznov Representative': 'Глава представительства Рязнов',
-  'Starlight Representative': 'Глава представительства Старлайт',
-  Mercenary: 'Наемник',
-  Netrunner: 'Нетраннер',
-  'Criminal Contractor': 'Серый подрядчик',
-};
-
 const roleClassText: Record<string, string> = {
   agent: 'Корпоративный агент',
   council: 'Совет города',
@@ -35,8 +17,10 @@ const roleClassText: Record<string, string> = {
   mercenary: 'Наемная работа',
   netrunner: 'Сетевая роль',
   officer: 'Силовая структура',
+  representative: 'Представитель корпорации',
   special_response: 'Спецподразделение',
   specialist: 'Профильный специалист',
+  worker: 'Житель города',
 };
 
 const corporationText: Record<string, string> = {
@@ -48,6 +32,7 @@ const corporationText: Record<string, string> = {
 type RoleCardProps = {
   id: string;
   job: Job;
+  groupColor?: string;
   selected?: boolean;
   priority?: JobPriority;
   disabled?: boolean;
@@ -61,13 +46,14 @@ type RoleCardProps = {
 };
 
 export function roleDisplayName(id: string) {
-  return roleNameText[id] || id;
+  return JOBS_RU[id] || id;
 }
 
 export function RoleCard(props: RoleCardProps) {
   const {
     disabled,
     displayName,
+    groupColor,
     id,
     job,
     newcomer,
@@ -83,9 +69,11 @@ export function RoleCard(props: RoleCardProps) {
   const roleClass = cyberRole?.role_class
     ? roleClassText[cyberRole.role_class] || cyberRole.role_class
     : 'Городская роль';
-  const roleGroup = cyberRole?.corporation
-    ? corporationText[cyberRole.corporation] || cyberRole.corporation
-    : cyberRole?.group || job.department;
+  const roleGroup =
+    job.role_menu_group ||
+    (cyberRole?.corporation
+      ? corporationText[cyberRole.corporation] || cyberRole.corporation
+      : cyberRole?.group || job.department);
   const tooltip = (
     <div className="RoleCard__tooltip">
       <strong>{displayName || roleDisplayName(id)}</strong>
@@ -113,7 +101,12 @@ export function RoleCard(props: RoleCardProps) {
   );
 
   return (
-    <div className={classes(['RoleCard', selected && 'selected'])}>
+    <div
+      className={classes(['RoleCard', selected && 'selected'])}
+      style={
+        groupColor ? { borderInlineStart: `3px solid ${groupColor}` } : undefined
+      }
+    >
       <div className="RoleCard__top">
         <Tooltip content={tooltip} position="top">
           <button

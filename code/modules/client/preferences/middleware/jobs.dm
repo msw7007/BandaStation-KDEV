@@ -64,7 +64,8 @@
 	for (var/datum/job/job as anything in SSjob.joinable_occupations)
 		if (job.job_flags & JOB_LATEJOIN_ONLY)
 			continue
-		var/datum/job_department/department_type = job.department_for_prefs || job.departments_list?[1]
+		var/datum/job_department/menu_department = job.get_cyberpunk_role_menu_department()
+		var/datum/job_department/department_type = menu_department || job.department_for_prefs || job.departments_list?[1]
 		if (isnull(department_type))
 			stack_trace("[job] does not have a department set, yet is a joinable occupation!")
 			continue
@@ -79,11 +80,13 @@
 
 			departments[department_name] = list(
 				"head" = department_head_type && initial(department_head_type.title),
+				"color" = menu_department ? initial(menu_department.ui_color) : null,
 			)
 
 		jobs[job.title] = list(
 			"description" = job.description,
 			"department" = department_name,
+			"role_menu_group" = menu_department ? department_name : null,
 			"supervisors" = job.supervisors,
 			"paycheck" = job.paycheck,
 			"paycheck_department" = job.paycheck_department,
@@ -93,6 +96,12 @@
 			"outfit_items" = serialize_outfit_preview(job),
 		)
 
+	if(cyberpunk_uses_role_menu_groups())
+		var/list/role_menu_groups = list()
+		for(var/datum/job_department/department as anything in GLOB.latejoin_menu.get_role_menu_departments())
+			if(departments[department.department_name])
+				role_menu_groups += department.department_name
+		data["role_menu_groups"] = role_menu_groups
 	data["departments"] = departments
 	data["jobs"] = jobs
 
@@ -237,20 +246,12 @@
 		return FALSE
 	var/datum/mind/cyberpunk_allocation_preview/view = preferences.build_character_role_view(job)
 	var/value = view.get_attribute_base_value(attribute_id)
-	var/changed = delta > 0 ? (view.level_points > 0 && value < ATTRIBUTE_MAXIMUM) : can_reduce_role_attribute(view, attribute_id, value)
+	var/changed = delta > 0 ? (view.level_points > 0 && value < ATTRIBUTE_MAXIMUM) : value > preferences.get_character_role_attribute_minimum(view, attribute_id)
 	if(changed)
 		view.set_attribute_value(attribute_id, value + delta)
 		save_role_allocation(job, view)
 	qdel(view)
 	return changed
-
-/datum/preference_middleware/jobs/proc/can_reduce_role_attribute(datum/mind/view, attribute_id, value)
-	var/maximum_spent = view.get_attribute_physical_perk_points(attribute_id)
-	for(var/skill_type in view.character_skill_perks + view.character_skill_levels)
-		var/datum/skill/skill = GetSkillRef(skill_type)
-		if(skill?.attribute_id == attribute_id && skill.skill_kind != CHARACTER_SKILL_KIND_PHYSICAL)
-			maximum_spent = max(maximum_spent, view.get_character_skill_spent_points(skill_type))
-	return value > max(ATTRIBUTE_MINIMUM, maximum_spent)
 
 /datum/preference_middleware/jobs/proc/adjust_role_perk(list/params, mob/user)
 	var/datum/job/job = SSjob.get_job(params["job"])
@@ -312,7 +313,7 @@
 		attributes[attribute_id] = list(
 			"value" = value,
 			"can_increase" = view.level_points > 0 && value < ATTRIBUTE_MAXIMUM,
-			"can_decrease" = can_reduce_role_attribute(view, attribute_id, value),
+			"can_decrease" = value > preferences.get_character_role_attribute_minimum(view, attribute_id),
 		)
 
 	var/list/skills = list()

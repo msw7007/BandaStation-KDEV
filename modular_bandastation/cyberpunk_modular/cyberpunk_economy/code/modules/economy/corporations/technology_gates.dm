@@ -27,6 +27,8 @@
 	design_ids = list(
 		"cable_coil", "welding_tool", "mini_welding_tool", "welding_helmet", "tscanner", "multitool",
 		"wrench", "crowbar", "screwdriver", "wirecutters", "light_bulb", "light_tube",
+		"cyberpunk_research_link", "business_vending_bus", "benn_corporate_vending_bus", "ryaznov_corporate_vending_bus",
+		"cyberpunk_supplier_medical", "cyberpunk_supplier_trans_travel", "cyberpunk_supplier_ho_shi", "cyberpunk_supplier_blackrock",
 	)
 
 /datum/techweb_node/cyberpunk_first_aid
@@ -154,9 +156,78 @@
 	SScyberpunk_corporations.cyberpunk_techweb_node_corporation_cache[node.id] = null
 	return null
 
+/proc/cyberpunk_is_syndicate_research(technology_id)
+	return technology_id == TECHWEB_NODE_SYNDICATE_BASIC || technology_id == TECHWEB_NODE_UNREGULATED_BLUESPACE
+
+/// Accept the ID of an existing recipe or its exact output type.
+/proc/get_cyberpunk_syndicate_research(design_or_item_type)
+	var/static/list/syndicate_research
+	if(isnull(syndicate_research))
+		if(!SSresearch?.initialized)
+			return null
+		syndicate_research = list()
+		for(var/node_id in list(TECHWEB_NODE_SYNDICATE_BASIC, TECHWEB_NODE_UNREGULATED_BLUESPACE))
+			var/datum/techweb_node/node = SSresearch.techweb_nodes[node_id]
+			for(var/design_id in node?.design_ids)
+				var/datum/design/design = SSresearch.techweb_designs[design_id]
+				if(!design)
+					continue
+				syndicate_research[design_id] = node_id
+				if(ispath(design.build_path, /obj/item))
+					syndicate_research[design.build_path] = node_id
+	return syndicate_research[design_or_item_type]
+
+/datum/cyberpunk_corporation/proc/get_profile_research_cost(datum/techweb_node/node)
+	var/initial_cost = get_cyberpunk_techweb_node_cost(node)
+	if(is_small_corporation() && cyberpunk_is_syndicate_research(node.id))
+		return initial_cost * 5
+	return initial_cost
+
+/datum/cyberpunk_corporation/proc/profile_allows_node(datum/techweb_node/node)
+	if(node.cyberpunk_standard)
+		return TRUE
+	if(cyberpunk_is_syndicate_research(node.id))
+		return is_small_corporation() && (node.id == TECHWEB_NODE_SYNDICATE_BASIC || id == CYBERPUNK_CORP_STARLIGHT)
+	if(is_conglomerate)
+		return !node.hidden
+	switch(id)
+		if(CYBERPUNK_CORP_MEDICAL)
+			return node.id in list(TECHWEB_NODE_MEDBAY_EQUIP, TECHWEB_NODE_MEDBAY_EQUIP_ADV, TECHWEB_NODE_CHEM_SYNTHESIS, TECHWEB_NODE_GENE_ENGINEERING, TECHWEB_NODE_CYBER_IMPLANTS, TECHWEB_NODE_CYBER_ORGANS)
+		if(CYBERPUNK_CORP_RYAZNOV)
+			return (node.id == TECHWEB_NODE_ENERGY_MANIPULATION || get_cyberpunk_techweb_node_corporation_id(node) == id) && !node.hidden
+		if(CYBERPUNK_CORP_STARLIGHT)
+			return node.id in list(TECHWEB_NODE_SHUTTLE_ENG, TECHWEB_NODE_MATERIAL_PROC, TECHWEB_NODE_BLUESPACE_THEORY, TECHWEB_NODE_APPLIED_BLUESPACE, TECHWEB_NODE_OFFICE_EQUIP, TECHWEB_NODE_TELECOMS)
+		if(CYBERPUNK_CORP_HO_SHI)
+			return node.id in list(TECHWEB_NODE_CYBER_IMPLANTS, TECHWEB_NODE_AUGMENTATION, TECHWEB_NODE_CYBERNETICS, TECHWEB_NODE_CYBER_ORGANS, TECHWEB_NODE_CYBER_ORGANS_ADV, TECHWEB_NODE_CYBER_ORGANS_UPGRADED)
+		if(CYBERPUNK_CORP_BLACKROCK)
+			return node.id in list(TECHWEB_NODE_TELECOMS, TECHWEB_NODE_CYBER_IMPLANTS, TECHWEB_NODE_APPLIED_BLUESPACE)
+	return FALSE
+
+/datum/cyberpunk_corporation/proc/profile_allows_special_design(datum/design/design, technology_id)
+	if(!cyberpunk_is_syndicate_research(technology_id))
+		return TRUE
+	if(!is_small_corporation() || !has_technology(TECHWEB_NODE_SYNDICATE_BASIC))
+		return FALSE
+	if(technology_id == TECHWEB_NODE_UNREGULATED_BLUESPACE)
+		return id == CYBERPUNK_CORP_STARLIGHT && design.id == "desynchronizer"
+	switch(id)
+		if(CYBERPUNK_CORP_MEDICAL)
+			return design.id == "rapidsyringe"
+		if(CYBERPUNK_CORP_RYAZNOV)
+			return design.id in list("borg_syndicate_module", "mag_autorifle", "mag_autorifle_ap", "mag_autorifle_ic")
+		if(CYBERPUNK_CORP_STARLIGHT)
+			return design.id == "super_pointy_tape"
+		if(CYBERPUNK_CORP_HO_SHI)
+			return design.id == "suppressor"
+		if(CYBERPUNK_CORP_BLACKROCK)
+			return design.id in list("advanced_camera", "ai_cam_upgrade")
+	return FALSE
+
 /datum/cyberpunk_corporation/proc/can_view_technology_node(datum/techweb_node/node)
 	if(!node)
 		return FALSE
+	if(reorganized)
+		return profile_allows_node(node)
 	if(node.cyberpunk_standard || node.cyberpunk_open_research)
 		return id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT)
 	return get_cyberpunk_techweb_node_corporation_id(node) == id
@@ -170,6 +241,8 @@
 	if(!technology_id)
 		return FALSE
 	var/datum/techweb_node/node = SSresearch.techweb_node_by_id(technology_id)
+	if(reorganized)
+		return has_technology(technology_id) && profile_allows_special_design(design, technology_id)
 	if((node?.cyberpunk_standard || node?.cyberpunk_open_research) && (design.id in node.design_ids))
 		return has_technology(technology_id)
 	var/source_id = design.get_cyberpunk_design_source(technology_id)
@@ -186,7 +259,7 @@
 
 /proc/get_cyberpunk_corporate_research_web(atom/movable/device, corporation_id)
 	corporation_id ||= SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(get_cyberspace_manufacturer(device))
-	if(!(corporation_id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT)))
+	if(!(corporation_id in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids()))
 		return null
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
 	if(!corporation.research_web)
@@ -220,6 +293,8 @@
 		researched_nodes[technology_id] = TRUE
 		hidden_nodes -= technology_id
 		for(var/datum/design/design as anything in designs_by_technology[technology_id])
+			if(corporation.reorganized && !corporation.profile_allows_special_design(design, technology_id))
+				continue
 			if(!researched_designs[design.id])
 				add_design(design)
 
@@ -274,6 +349,22 @@
 	return null
 
 /datum/design/proc/get_cyberpunk_required_technology_id()
+	if(cyberpunk_reorganized_corporations())
+		var/syndicate_research = get_cyberpunk_syndicate_research(id)
+		if(syndicate_research)
+			return syndicate_research
+		// Modules use regular NT research even in a company that has Syndicate blueprints.
+		switch(id)
+			if("starlight_medfoam_injector_t3", "starlight_trauma_mesh_t3")
+				return TECHWEB_NODE_MEDBAY_EQUIP_ADV
+			if("starlight_armor_plate_t3", "starlight_blast_padding_t3", "starlight_deflection_laminate_t3")
+				return TECHWEB_NODE_ENERGY_MANIPULATION
+			if("starlight_lightweight_frame_t3", "starlight_mobility_servo_t3")
+				return TECHWEB_NODE_APPLIED_BLUESPACE
+			if("starlight_speed_trigger_t3", "starlight_reflex_sight_t3")
+				return TECHWEB_NODE_CYBER_ORGANS_UPGRADED
+			if("starlight_sensor_bus_t3", "starlight_grounding_bus_t3")
+				return TECHWEB_NODE_TELECOMS
 	if(cyberpunk_required_technology_id)
 		return resolve_cyberpunk_corporate_technology_id(cyberpunk_required_technology_id)
 	var/source_id = get_cyberpunk_technology_corporation_id()
@@ -365,6 +456,20 @@
 	return FALSE
 
 /datum/cyberpunk_corporation/proc/get_service_required_technology(service_id)
+	if(reorganized)
+		switch(service_id)
+			if("medical", "technical", "delivery")
+				return null
+			if("body")
+				return TECHWEB_NODE_GENE_ENGINEERING
+			if("stealth")
+				return TECHWEB_NODE_CYBER_IMPLANTS
+			if("chemistry")
+				return TECHWEB_NODE_CHEM_SYNTHESIS
+			if("transport")
+				return TECHWEB_NODE_SHUTTLE_ENG
+			if("influence")
+				return TECHWEB_NODE_TELECOMS
 	switch(id)
 		if(CYBERPUNK_CORP_BENN)
 			switch(service_id)

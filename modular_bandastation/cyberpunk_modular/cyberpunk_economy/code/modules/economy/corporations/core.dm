@@ -7,6 +7,9 @@
 	var/direction = ""
 	var/combat_doctrine = ""
 	var/hidden = FALSE
+	var/reorganized = FALSE
+	var/is_conglomerate = FALSE
+	var/edict_slot_count = 1
 	var/account_id
 	var/level = 1
 	/// Shares still available from the exchange this round.
@@ -25,7 +28,7 @@
 	var/list/employees = list()
 	var/list/former_employees = list()
 	var/list/former_employee_accounts = list()
-	var/list/technical_access_votes = list()
+	var/list/access_level_votes = list()
 	var/list/contract_passes = list()
 	var/payroll_enabled = TRUE
 	var/supply_enabled = FALSE
@@ -46,6 +49,7 @@
 	var/list/stolen_technologies = list()
 	var/list/technology_discount_points = list()
 	var/list/edicts = list()
+	var/list/edict_effect_options = list()
 	var/list/history = list()
 	var/next_external_import_id = 0
 	var/list/datum/cyberpunk_external_import_order/external_import_orders
@@ -55,6 +59,8 @@
 	. = ..()
 	id = corporation_id
 	setup_profile()
+	if(cyberpunk_reorganized_corporations() && id != CYBERPUNK_CORP_GOVERNMENT)
+		setup_reorganized_profile()
 	add_history("corporation initialized")
 
 /datum/cyberpunk_corporation/proc/setup_profile()
@@ -106,6 +112,161 @@
 				new /datum/cyberpunk_corporate_subsidiary(id, "gov_treasury", "City Treasury", "City Treasury", "Taxes, debt, registered finance.", "finance", 1, 1, 1),
 			)
 			edicts = list()
+
+/datum/cyberpunk_corporation/proc/setup_reorganized_profile()
+	reorganized = TRUE
+	is_conglomerate = id == CYBERPUNK_CORP_BENN
+	var/list/medical = cyberpunk_benn_edicts()
+	var/list/industrial = cyberpunk_ryaznov_edicts()
+	var/list/commercial = cyberpunk_starlight_edicts()
+	var/list/catalog = list()
+	for(var/list/edict as anything in medical + industrial + commercial)
+		catalog[edict["id"]] = edict
+	switch(id)
+		if(CYBERPUNK_CORP_BENN)
+			group = "Городской конгломерат"
+			direction = "Снабжение, медицина, промышленность, безопасность и исследования."
+			combat_doctrine = "Штатные корпоративные технологии и совместная работа отделов."
+			edict_slot_count = 2
+			subsidiaries = list()
+			set_edict_options(catalog, list(
+				list("benn_self_analysis", "ryaznov_self_diagnostics", "starlight_self_statistics", list("benn_supply_cert", "ryaznov_supply_cert", "starlight_supply_cert")),
+				list(list("benn_med_report", "benn_gene_registry"), "benn_chem_synthesis", list("ryaznov_industrial_analysis", "ryaznov_route_registry", "ryaznov_energy_supply"), list("starlight_trade_analysis", "starlight_route_registry", "starlight_return_program")),
+				list(list("benn_med_tracking", "benn_donor_program"), list("ryaznov_tech_tracking", "ryaznov_salvage_program"), list("starlight_cargo_tracking", "starlight_aggressive_ads"), list("benn_chem_recycling", "ryaznov_overload_loop", "starlight_suppression_loop")),
+				list(list("benn_med_help", "benn_gene_combo", "benn_chem_tuning"), list("ryaznov_field_support", "ryaznov_blueprint_tuning", "ryaznov_power_tuning"), list("starlight_log_help", "starlight_phase_tuning"), "starlight_mass_production"),
+				list(list("benn_med_observation", "benn_dna_storage"), list("ryaznov_tech_observation", "ryaznov_blueprint_archive"), list("starlight_log_observation", "starlight_route_archive"), list("benn_chem_guardians", "ryaznov_shield_guardians", "starlight_phase_guardians")),
+			))
+		if(CYBERPUNK_CORP_RYAZNOV)
+			set_minor_edict_options(list(
+				list("level" = 1, "name" = "Полевой сервис", "description" = "Диагностика снаряжения, сервисные чипы и локальный ремонт. Услуги для подписчиков дешевле.", "bonus" = "service", "effects" = list("ryaznov_self_diagnostics", "ryaznov_tech_tracking", "ryaznov_field_support")),
+				list("level" = 1, "name" = "Промышленный оборот", "description" = "Журнал работы техники и переработка лома. Данные дают больше очков исследований.", "bonus" = "research", "effects" = list("ryaznov_route_registry", "ryaznov_salvage_program")),
+				list("level" = 3, "name" = "Точное производство", "description" = "Техническое наблюдение и настройка чертежей. Производственные циклы короче.", "bonus" = "fabrication", "effects" = list("ryaznov_tech_observation", "ryaznov_blueprint_tuning")),
+				list("level" = 3, "name" = "Энергоконтур", "description" = "Энергоснабжение, настройка питания и щитовые дроны. Зарядка ускоряется.", "bonus" = "charging", "effects" = list("ryaznov_energy_supply", "ryaznov_power_tuning", "ryaznov_shield_guardians")),
+			))
+		if(CYBERPUNK_CORP_STARLIGHT)
+			name = "Транс Трэвел"
+			group = "Независимый перевозчик"
+			direction = "Публичные перевозки, грузовые маяки и фазовый транспорт."
+			combat_doctrine = "Мобильность и реколл."
+			subsidiaries = list()
+			set_minor_edict_options(list(
+				list("level" = 1, "name" = "Грузовая линия", "description" = "Адресные заказы и отслеживание грузов. Перевозки дешевле.", "bonus" = "freight", "effects" = list("starlight_trade_analysis", "starlight_cargo_tracking")),
+				list("level" = 1, "name" = "Торговый маршрут", "description" = "Регистрация маршрутов и возврат сторонних товаров. Подписка дешевле.", "bonus" = "subscription", "effects" = list("starlight_route_registry", "starlight_return_program")),
+				list("level" = 3, "name" = "Диспетчерская сеть", "description" = "Грузовые дроны и постоянное наблюдение. Услуги для подписчиков дешевле.", "bonus" = "service", "effects" = list("starlight_log_help", "starlight_log_observation")),
+				list("level" = 3, "name" = "Фазовая логистика", "description" = "Фазовая настройка и архив перевозок. Данные дают больше очков исследований.", "bonus" = "research", "effects" = list("starlight_phase_tuning", "starlight_route_archive")),
+			))
+		if(CYBERPUNK_CORP_MEDICAL)
+			name = "Старлайт"
+			group = "Экстренная медицина"
+			direction = "Лечение, стабилизация и эвакуация."
+			combat_doctrine = "Мобильные медицинские бригады."
+			set_minor_edict_options(list(
+				list("level" = 1, "name" = "Медицинская диагностика", "description" = "Автоматы Старлайт показывают состояние пациента. Медицинские данные дают больше очков исследований.", "bonus" = "research", "effects" = list("benn_self_analysis", "benn_med_report")),
+				list("level" = 1, "name" = "Полевая помощь", "description" = "Чип Старлайт отслеживает травмы, а автодок и бригада оказывают помощь. Услуги для подписчиков дешевле.", "bonus" = "service", "effects" = list("benn_med_tracking", "benn_med_help")),
+				list("level" = 3, "name" = "Покрытие Старлайт", "description" = "Медицинские дроны и расширенный запас в автоматах Старлайт. Подписка дешевле.", "bonus" = "subscription", "effects" = list("benn_med_observation", "benn_supply_cert")),
+				list("level" = 3, "name" = "Клиническая генетика", "description" = "Генетический анализ Старлайт и сбор клинических данных. ДНК-консоли Старлайт работают быстрее.", "bonus" = "genetics", "effects" = list("benn_gene_combo", "benn_dna_storage")),
+			))
+		if(CYBERPUNK_CORP_HO_SHI)
+			name = "Хо Ши Текнолоджис"
+			group = "Рефлексная аугментика"
+			direction = "Мобильность, темп и точная настройка экипировки."
+			combat_doctrine = "Ускорение и точность."
+			subsidiaries = list(new /datum/cyberpunk_corporate_subsidiary(id, "sun_yon", "Sun Yon Corporation", "Sun Yon", "Precision systems and ranged weapon modules.", "precision"))
+			set_minor_edict_options(list(
+				list("level" = 1, "name" = "Биоматериалы", "description" = "Переработка реагентов и анализ исследовательских данных. Данные дают больше очков исследований.", "bonus" = "research", "effects" = list("benn_chem_recycling", "benn_self_analysis")),
+				list("level" = 1, "name" = "Диагностика аугментов", "description" = "Техническая диагностика и скидка подписчикам на услуги.", "bonus" = "service", "effects" = list("ryaznov_self_diagnostics")),
+				list("level" = 3, "name" = "Калибровка рефлексов", "description" = "Техфаб выпускает облегчённые модули. Производственные циклы короче.", "bonus" = "fabrication", "effects" = list("ho_shi_reflex_calibration")),
+				list("level" = 3, "name" = "Точная калибровка Sun Yon", "description" = "Техфаб выпускает модули точности. Производственные циклы короче.", "bonus" = "fabrication", "effects" = list("ho_shi_precision_calibration")),
+			))
+		if(CYBERPUNK_CORP_BLACKROCK)
+			name = "Блэкрок Инвестигейт"
+			group = "Корпоративная кибербезопасность"
+			direction = "Защита R&D, нейрозащита и расследования."
+			combat_doctrine = "Контроль и скрытность."
+			subsidiaries = list(
+				new /datum/cyberpunk_corporate_subsidiary(id, "ishikawa", "Ishikawa Industries", "Ishikawa", "Stealth systems and covert equipment.", "stealth"),
+				new /datum/cyberpunk_corporate_subsidiary(id, "samanthas_keir", "Samantha's Keir", "Samantha's Keir", "Psychological support and protection.", "social"),
+			)
+			set_minor_edict_options(list(
+				list("level" = 1, "name" = "Психологическое сопровождение", "description" = "Открывает импульс влияния после исследований. Услуги для подписчиков дешевле.", "bonus" = "service", "effects" = list("starlight_aggressive_ads")),
+				list("level" = 1, "name" = "Контур подавления", "description" = "Поддержка контрольных эффектов. Подписка дешевле.", "bonus" = "subscription", "effects" = list("starlight_suppression_loop")),
+				list("level" = 3, "name" = "Наблюдение и реагирование", "description" = "Фазовое прикрытие и наблюдение за грузом. Данные дают больше очков исследований.", "bonus" = "research", "effects" = list("starlight_phase_guardians", "starlight_log_observation")),
+				list("level" = 3, "name" = "Защита R&D", "description" = "Усиливает защиту исследований. Производственные циклы короче.", "bonus" = "fabrication", "effects" = list("blackrock_research_protection")),
+			))
+
+/datum/cyberpunk_corporation/proc/set_edict_options(list/catalog, list/options_by_level)
+	edicts = list()
+	for(var/option_level in 1 to length(options_by_level))
+		for(var/option in options_by_level[option_level])
+			var/list/effects = islist(option) ? option : list(option)
+			var/edict_id = effects[1]
+			var/list/details = catalog[edict_id]?.Copy()
+			if(!details)
+				switch(edict_id)
+					if("ho_shi_reflex_calibration")
+						details = list("id" = edict_id, "name" = "Калибровка рефлексов", "description" = "Фирменная настройка ускоряющих модулей.")
+					if("ho_shi_precision_calibration")
+						details = list("id" = edict_id, "name" = "Калибровка Sun Yon", "description" = "Фирменная настройка модулей точности.")
+					if("blackrock_research_protection")
+						details = list("id" = edict_id, "name" = "Защита R&D", "description" = "Усиленная защита технологической сети.")
+			if(!details)
+				continue
+			details["level"] = option_level
+			details["effects"] = effects.Copy()
+			if(length(effects) > 1)
+				var/list/descriptions = list()
+				for(var/effect_id in effects)
+					var/list/effect = catalog[effect_id]
+					if(effect)
+						descriptions += "[effect["name"]] — [effect["description"]]"
+				details["description"] = descriptions.Join(" · ")
+			edicts += list(details)
+			for(var/effect_id in effects)
+				edict_effect_options[effect_id] = edict_id
+
+/datum/cyberpunk_corporation/proc/set_minor_edict_options(list/options)
+	edicts = options
+	edict_effect_options = list()
+	for(var/list/option as anything in edicts)
+		var/list/effects = option["effects"]
+		var/option_id = effects[1]
+		option["id"] = option_id
+		for(var/effect_id in effects)
+			edict_effect_options[effect_id] = option_id
+
+/datum/cyberpunk_corporation/proc/get_minor_edict_rank(list/option)
+	var/option_level = option["level"]
+	if(!is_small_corporation() || level < option_level || !has_edict(option["id"]))
+		return 0
+	return 1 + (level >= option_level + 1) + (level >= 5)
+
+/datum/cyberpunk_corporation/proc/get_minor_edict_bonus(bonus)
+	if(!is_small_corporation())
+		return 0
+	var/total = 0
+	for(var/list/option as anything in edicts)
+		if(option["bonus"] == bonus)
+			total += 0.1 * get_minor_edict_rank(option)
+	return total
+
+/datum/cyberpunk_corporation/proc/is_small_corporation()
+	return reorganized && !is_conglomerate
+
+/datum/cyberpunk_corporation/proc/can_represent(mob/living/user)
+	return has_technical_policy_access(user, "head")
+
+/datum/cyberpunk_corporation/proc/is_subscription_edict(edict_id)
+	if(id == CYBERPUNK_CORP_GOVERNMENT)
+		return FALSE
+	if(edict_id == "corporate_subscription")
+		return TRUE
+	if(edict_id == "benn_med_insurance")
+		return id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)
+	if(edict_id == "ryaznov_tech_contract")
+		return id == CYBERPUNK_CORP_RYAZNOV || is_conglomerate
+	if(edict_id == "starlight_trade_subscription")
+		return id == CYBERPUNK_CORP_STARLIGHT || is_conglomerate
+	return FALSE
 
 /datum/cyberpunk_corporation/proc/ensure_account()
 	if(account_id && SSeconomy.get_bank_accounts()["[account_id]"])
@@ -181,7 +342,7 @@
 	var/list/record = get_employee(manager)
 	if(record?["class"] == "representative" && (record["clearance"] & CYBERPUNK_CORP_MANAGEMENT))
 		return CYBERPUNK_CORP_ALL_ACCESS
-	if(record?["class"] == "agent")
+	if(record?["class"] == "agent" && (record["clearance"] & CYBERPUNK_CORP_TECHNICAL))
 		return record["clearance"] & (CYBERPUNK_CORP_VISIT | CYBERPUNK_CORP_GUEST)
 	return 0
 
@@ -219,53 +380,60 @@
 	if(!register_employee(person, "Сотрудник", PAYCHECK_LOWER, give_service_chip = FALSE, appointment = TRUE))
 		return FALSE
 	var/list/record = get_employee(person)
-	record["clearance"] = clearance & CYBERPUNK_CORP_VISIT
 	former_employee_accounts -= "[record["accountId"]]"
 	add_history("[manager.real_name] hired [person.real_name]")
 	to_chat(person, span_notice("Вы приняты в [name]."))
 	return TRUE
 
-/datum/cyberpunk_corporation/proc/change_employee_access(mob/living/manager, atom/origin, employee_key, clearance, enabled)
-	if(!istext(employee_key))
+/datum/cyberpunk_corporation/proc/set_employee_access_level(mob/living/manager, atom/origin, employee_key, level)
+	var/manager_key = get_employee_key(manager)
+	if(!manager_key || !istext(employee_key) || employee_key == manager_key)
 		return FALSE
 	var/list/employee = employees[employee_key]
-	if(!employee || !(clearance in list(CYBERPUNK_CORP_VISIT, CYBERPUNK_CORP_GUEST, CYBERPUNK_CORP_TECHNICAL, CYBERPUNK_CORP_MANAGEMENT)))
+	if(!employee || employee["class"] == "representative")
 		return FALSE
-	if(employee["class"] == "representative" && employee_key != get_employee_key(manager))
-		return FALSE
+
+	var/static/list/levels = list(
+		"none" = 0,
+		"guest" = CYBERPUNK_CORP_VISIT | CYBERPUNK_CORP_GUEST,
+		"agent" = CYBERPUNK_CORP_VISIT | CYBERPUNK_CORP_GUEST | CYBERPUNK_CORP_TECHNICAL,
+		"management" = CYBERPUNK_CORP_ALL_ACCESS,
+	)
+	var/clearance = istext(level) ? levels[level] : null
 	var/allowed = personnel_clearance(manager)
-	if(!allowed)
+	if(isnull(clearance) || !allowed || clearance == employee["clearance"])
 		return FALSE
-	if(!(allowed & clearance))
-		var/list/manager_record = get_employee(manager)
-		if(clearance != CYBERPUNK_CORP_TECHNICAL || !enabled || manager_record?["class"] != "agent" || !near_personnel_terminal(manager, origin))
+	if(!(allowed & CYBERPUNK_CORP_MANAGEMENT))
+		if(manager.stat != CONSCIOUS || !near_personnel_terminal(manager, origin))
 			return FALSE
-		var/list/votes = technical_access_votes[employee_key]
+		var/list/votes = access_level_votes[employee_key]
 		if(!votes)
 			votes = list()
-			technical_access_votes[employee_key] = votes
-		votes[get_employee_key(manager)] = world.time + 5 MINUTES
+			access_level_votes[employee_key] = votes
+		votes[manager_key] = list("level" = level, "expires" = world.time + 5 MINUTES)
 		var/valid_votes = 0
 		var/representative_present = FALSE
 		for(var/mob/living/person as anything in GLOB.player_list)
-			if(!person.client || person.stat != CONSCIOUS || !near_personnel_terminal(person, origin))
+			if(!person.client || person.stat == DEAD)
 				continue
 			var/list/record = get_employee(person)
-			if(record?["class"] == "representative")
+			var/datum/job/job = person.mind?.assigned_role
+			if(record?["class"] == "representative" || (job?.get_cyberpunk_corporation_id() == id && job.get_cyberpunk_role_class() == "representative"))
 				representative_present = TRUE
-			else if(record?["class"] == "agent" && votes[get_employee_key(person)] > world.time)
+				continue
+			if(record?["class"] != "agent" || !(record["clearance"] & CYBERPUNK_CORP_TECHNICAL) || person.stat != CONSCIOUS)
+				continue
+			var/list/vote = votes[get_employee_key(person)]
+			if(vote?["level"] == level && vote["expires"] > world.time && near_personnel_terminal(person, origin))
 				valid_votes++
 		var/required_votes = representative_present ? 3 : 2
 		if(valid_votes < required_votes)
 			to_chat(manager, span_notice("Подпись принята. Подписей [valid_votes] из [required_votes]."))
 			return TRUE
-	if(clearance == CYBERPUNK_CORP_TECHNICAL)
-		technical_access_votes -= employee_key
-	if(enabled)
-		employee["clearance"] |= clearance
-	else
-		employee["clearance"] &= ~clearance
-	add_history("[manager.real_name] changed technical credential for [employee["name"]]")
+	access_level_votes -= employee_key
+	employee["clearance"] = clearance
+	add_history("[manager.real_name] set [employee["name"]]'s access level to [level]")
+	to_chat(manager, span_notice("Уровень допуска для [employee["name"]] обновлён."))
 	return TRUE
 
 /datum/cyberpunk_corporation/proc/pay_employee_bonus(mob/living/manager, employee_key, amount)
@@ -289,18 +457,20 @@
 /datum/cyberpunk_corporation/proc/get_head_access_id()
 	return cyberpunk_corporation_access_id(id, "head")
 
-/datum/cyberpunk_corporation/proc/can_manage(mob/user, obj/machinery/computer/corporate_terminal/source_terminal)
+/datum/cyberpunk_corporation/proc/can_manage(mob/user, obj/machinery/source_terminal)
 	var/mob/living/living_user = user
 	if(!istype(living_user))
 		return FALSE
 	if(id == CYBERPUNK_CORP_GOVERNMENT)
 		return living_user.has_cyberpunk_crypto_access("government:all") || living_user.has_cyberpunk_crypto_access("city:council")
-	return has_technical_policy_access(living_user, "head") || living_user.has_cyberpunk_crypto_exact_access("government:all")
+	return can_represent(living_user) || living_user.has_cyberpunk_crypto_exact_access("government:all")
 
 /datum/cyberpunk_corporation/proc/can_vote_council(mob/user)
 	var/mob/living/living_user = user
 	if(!istype(living_user) || id != CYBERPUNK_CORP_GOVERNMENT)
 		return FALSE
+	if(cyberpunk_reorganized_corporations())
+		return living_user.get_cyberpunk_city_emergency_vote_eligible()
 	if(living_user.has_cyberpunk_crypto_access("government:all") || living_user.has_cyberpunk_crypto_access("city:council") || living_user.has_cyberpunk_crypto_access("corp:heads"))
 		return TRUE
 	for(var/corporation_id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT))
@@ -329,7 +499,7 @@
 			"accountId" = account?.account_id,
 			"lastSeen" = round_timestamp(),
 			"class" = role_class,
-			"clearance" = role_class == "representative" ? CYBERPUNK_CORP_ALL_ACCESS : (CYBERPUNK_CORP_VISIT | CYBERPUNK_CORP_GUEST | ((appointment || role_class == "agent") ? 0 : CYBERPUNK_CORP_TECHNICAL)),
+			"clearance" = role_class == "representative" ? CYBERPUNK_CORP_ALL_ACCESS : (CYBERPUNK_CORP_VISIT | CYBERPUNK_CORP_GUEST | (appointment ? 0 : CYBERPUNK_CORP_TECHNICAL)),
 		)
 		employees[character_key] = employee
 	else
@@ -364,7 +534,7 @@
 	return null
 
 /datum/cyberpunk_corporation/proc/remove_employee(employee_key, mob/living/manager)
-	if(!istext(employee_key) || !has_technical_policy_access(manager, "head"))
+	if(!istext(employee_key) || employee_key == get_employee_key(manager) || !has_technical_policy_access(manager, "head"))
 		return FALSE
 	var/list/employee = employees[employee_key]
 	if(!employee || employee["class"] == "representative")
@@ -374,7 +544,7 @@
 	former_employees[employee_key] = TRUE
 	if(employee["accountId"])
 		former_employee_accounts["[employee["accountId"]]"] = TRUE
-	technical_access_votes -= employee_key
+	access_level_votes -= employee_key
 	return TRUE
 
 /datum/cyberpunk_corporation/proc/process_payroll()
@@ -424,7 +594,7 @@
 		agent_pool = 0
 		agents_available = 0
 		return
-	var/new_pool = clamp(2 + level + round(influence / 75), 2, 8)
+	var/new_pool = is_small_corporation() ? clamp(level, 1, 3) : clamp(2 + level + round(influence / 75), 2, 8)
 	var/used_agents = max(0, agent_pool - agents_available)
 	agent_pool = new_pool
 	agents_available = clamp(new_pool - used_agents, 0, new_pool)
@@ -566,7 +736,7 @@
 /datum/cyberpunk_corporation/proc/get_cyberpunk_technology_node_record(datum/techweb_node/node)
 	if(!node)
 		return null
-	var/base_cost = get_cyberpunk_techweb_node_cost(node)
+	var/base_cost = get_profile_research_cost(node)
 	var/current_cost = get_technology_cost(list("id" = node.id, "cost" = base_cost))
 	var/list/prereq_ids = list()
 	for(var/prereq_id in node.prereq_ids)
@@ -584,10 +754,13 @@
 			prereqs_unlocked = FALSE
 			break
 	var/is_unlocked = has_technology(node.id)
+	var/research_tier = max(1, length(prereq_ids) + 1)
+	if(reorganized)
+		research_tier = cyberpunk_is_syndicate_research(node.id) ? 4 : min(3, research_tier)
 	return list(
 		"id" = node.id,
 		"name" = node.display_name,
-		"tier" = max(1, length(prereq_ids) + 1),
+		"tier" = research_tier,
 		"cost" = current_cost,
 		"baseCost" = base_cost,
 		"discount" = max(0, base_cost - current_cost),
@@ -644,15 +817,16 @@
 	amount = max(0, round(amount))
 	if(!amount)
 		return FALSE
-	if(has_edict("[id]_self_analysis") || has_edict("[id]_self_diagnostics") || has_edict("[id]_self_statistics"))
+	if(has_edict("benn_self_analysis") || has_edict("ryaznov_self_diagnostics") || has_edict("starlight_self_statistics"))
 		amount = max(1, round(amount * 1.25))
+	var/points = round(amount * (1 + get_minor_edict_bonus("research")))
 	research_data[data_type] = (research_data[data_type] || 0) + amount
-	research_points += amount
+	research_points += points
 	experience += amount
 	influence += max(1, round(amount / 5))
 	apply_technology_discounts(data_type, amount, source)
 	update_level()
-	add_history("[source]: +[amount] [data_type] data, +[amount] RP")
+	add_history("[source]: +[amount] [data_type] data, +[points] RP")
 	return TRUE
 
 /datum/cyberpunk_corporation/proc/add_funds(amount, source = "activity")
@@ -710,8 +884,35 @@
 	add_history("[source]: paid [amount][MONEY_SYMBOL] tax")
 	return TRUE
 
+/datum/cyberpunk_corporation/proc/get_level_experience(target_level)
+	if(reorganized || target_level < 2 || target_level > 5)
+		return null
+	return (target_level - 1) * CYBERPUNK_CORP_LEVEL_STEP
+
+/datum/cyberpunk_corporation/proc/get_level_upgrade_cost(target_level)
+	if(!reorganized || target_level < 2 || target_level > 5)
+		return null
+	var/static/list/prices = list(30000, 90000, 180000, 300000, 450000)
+	return prices[target_level - 1 + is_conglomerate]
+
+/datum/cyberpunk_corporation/proc/buy_level_upgrade(target_level)
+	// A duplicate or stale request must never buy the next level by accident.
+	if(target_level != level + 1)
+		return FALSE
+	var/cost = get_level_upgrade_cost(target_level)
+	if(!cost || !charge_funds(cost, "Повышение корпорации до L[target_level]"))
+		return FALSE
+	level = target_level
+	update_agent_pool()
+	return TRUE
+
 /datum/cyberpunk_corporation/proc/update_level()
-	level = clamp(1 + FLOOR(experience / CYBERPUNK_CORP_LEVEL_STEP, 1), 1, 5)
+	if(!reorganized)
+		level = 1
+		for(var/next_level in 2 to 5)
+			if(experience < get_level_experience(next_level))
+				break
+			level = next_level
 	update_agent_pool()
 
 /datum/cyberpunk_corporation/proc/exchange_data_to_research(data_type, amount)
@@ -778,7 +979,7 @@
 
 /// Use the same prerequisites, point balance, and technology effects as the player program.
 /datum/cyberpunk_corporation/proc/process_research_and_edicts(round_started_at)
-	if(!round_started_at || !(id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT)))
+	if(!round_started_at || id == CYBERPUNK_CORP_GOVERNMENT)
 		return
 	if(research_points > 0 && world.time >= max(round_started_at, last_technology_acquired_at) + 10 MINUTES)
 		var/list/selection
@@ -787,44 +988,65 @@
 				selection = technology
 		if(selection && unlock_technology(selection["id"]))
 			add_history("NPC specialists chose [selection["name"]]")
-	if(world.time < round_started_at + 30 MINUTES || length(active_edicts) >= level)
+	if(world.time < round_started_at + 30 MINUTES)
+		return
+	var/edict_levels = min(level, 5)
+	var/available_slots = is_small_corporation() ? (level >= 3 ? 2 : 1) : edict_levels * edict_slot_count
+	if(length(active_edicts) >= available_slots)
 		return
 	for(var/mob/living/person as anything in GLOB.player_list)
 		if(!person.client || person.stat == DEAD)
 			continue
 		var/datum/job/job = person.mind?.assigned_role
-		if((job?.get_cyberpunk_corporation_id() == id && job.get_cyberpunk_role_class() == "representative") || get_employee(person)?["class"] == "representative")
+		if(can_represent(person) || (job?.get_cyberpunk_corporation_id() == id && job.get_cyberpunk_role_class() == "representative" && !get_employee(person)))
 			return
-	var/list/choices = list()
-	var/next_level = level + 1
-	for(var/list/edict as anything in edicts)
-		var/edict_level = edict["level"] || 1
-		if(edict_level > level || edict_level > next_level || active_edicts["[edict_level]"])
-			continue
-		if(edict_level < next_level)
-			choices.Cut()
-			next_level = edict_level
-		choices += edict["id"]
-	if(length(choices))
-		choose_edict(pick(choices), get_corporate_workstation())
+	for(var/edict_level in 1 to edict_levels)
+		var/list/active = get_active_edicts_at_level(edict_level)
+		var/list/choices = list()
+		for(var/list/edict as anything in edicts)
+			if(edict["level"] == edict_level && !(edict["id"] in active))
+				choices += edict["id"]
+		while(length(active) < edict_slot_count && length(choices))
+			var/choice = pick(choices)
+			choices -= choice
+			if(choose_edict(choice, get_corporate_workstation()))
+				active += choice
+
+/datum/cyberpunk_corporation/proc/get_edict_slot_key(edict_level, slot)
+	return slot == 1 ? "[edict_level]" : "[edict_level]:[slot]"
+
+/datum/cyberpunk_corporation/proc/get_active_edicts_at_level(edict_level)
+	var/list/result = list()
+	for(var/slot in 1 to edict_slot_count)
+		var/current_edict = active_edicts[get_edict_slot_key(edict_level, slot)]
+		if(current_edict)
+			result += current_edict
+	return result
 
 /datum/cyberpunk_corporation/proc/choose_edict(edict_id, atom/announcer, expected_edict, allow_switch = FALSE)
 	for(var/list/edict as anything in edicts)
 		if(edict["id"] != edict_id)
 			continue
 		var/edict_level = edict["level"] || 1
-		var/current_edict = active_edicts["[edict_level]"]
-		if(level < edict_level || current_edict == edict_id || current_edict != expected_edict)
+		var/list/current = get_active_edicts_at_level(edict_level)
+		if(level < edict_level || (edict_id in current))
 			return FALSE
-		if(current_edict && (!allow_switch || !charge_funds(CYBERPUNK_EDICT_SWITCH_COST, "edict reorientation")))
+		if(expected_edict && (!(expected_edict in current) || !allow_switch || length(current) < edict_slot_count))
 			return FALSE
-		active_edicts["[edict_level]"] = edict_id
-		refresh_cyberpunk_edict_vendors()
-		var/edict_name = edict["name"]
-		add_history("activated level [edict_level] edict: [edict_name]")
-		if(announcer)
-			broadcast_edict(edict_name, announcer)
-		return TRUE
+		for(var/slot in 1 to edict_slot_count)
+			var/key = get_edict_slot_key(edict_level, slot)
+			if(active_edicts[key] != expected_edict)
+				continue
+			if(expected_edict && !charge_funds(CYBERPUNK_EDICT_SWITCH_COST, "edict reorientation"))
+				return FALSE
+			active_edicts[key] = edict_id
+			refresh_cyberpunk_edict_vendors()
+			var/edict_name = edict["name"]
+			add_history("activated level [edict_level] edict: [edict_name]")
+			if(announcer)
+				broadcast_edict(edict_name, announcer)
+			return TRUE
+		return FALSE
 	return FALSE
 
 /datum/cyberpunk_corporation/proc/refresh_cyberpunk_edict_vendors()
@@ -839,8 +1061,11 @@
 		vendor.update_static_data_for_all_viewers()
 
 /datum/cyberpunk_corporation/proc/has_edict(edict_id)
+	if(reorganized && is_subscription_edict(edict_id))
+		return TRUE
+	var/choice_id = edict_effect_options[edict_id] || edict_id
 	for(var/level_key in active_edicts)
-		if(active_edicts[level_key] == edict_id)
+		if(active_edicts[level_key] == choice_id)
 			return TRUE
 	return FALSE
 
@@ -859,7 +1084,7 @@
 	var/datum/techweb_node/node = SSresearch.techweb_node_by_id(technology_id)
 	if(node?.cyberpunk_standard)
 		return can_view_technology_node(node)
-	return !!node?.starting_node && get_cyberpunk_techweb_node_corporation_id(node) == id
+	return !!node?.starting_node && can_view_technology_node(node)
 
 /datum/cyberpunk_corporation/proc/subscribe(mob/living/user)
 	if(!user || !offers_cyberpunk_subscription())
@@ -886,6 +1111,8 @@
 	return !!subscribers[character_key]
 
 /datum/cyberpunk_corporation/proc/offers_cyberpunk_subscription()
+	if(reorganized)
+		return TRUE
 	switch(id)
 		if(CYBERPUNK_CORP_BENN)
 			return has_edict("benn_med_insurance")
@@ -896,6 +1123,12 @@
 	return FALSE
 
 /datum/cyberpunk_corporation/proc/get_subscription_cost()
+	var/cost = get_base_subscription_cost()
+	return round(cost * (1 - get_minor_edict_bonus("subscription")))
+
+/datum/cyberpunk_corporation/proc/get_base_subscription_cost()
+	if(reorganized && is_small_corporation() && !(id in list(CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT)))
+		return 125
 	switch(id)
 		if(CYBERPUNK_CORP_BENN)
 			return 150
@@ -913,12 +1146,22 @@
 			return "engineering"
 		if(CYBERPUNK_CORP_STARLIGHT)
 			return "market"
+		if(CYBERPUNK_CORP_MEDICAL)
+			return "bio"
+		if(CYBERPUNK_CORP_HO_SHI)
+			return "augmentation"
+		if(CYBERPUNK_CORP_BLACKROCK)
+			return "network"
 		if(CYBERPUNK_CORP_GOVERNMENT)
 			return "civic"
 	return "general"
 
 /datum/cyberpunk_corporation/proc/get_service_cost(service_id, mob/living/user)
 	var/subscribed = is_subscribed(user)
+	var/cost = get_base_service_cost(service_id, subscribed)
+	return subscribed ? round(cost * (1 - get_minor_edict_bonus("service"))) : cost
+
+/datum/cyberpunk_corporation/proc/get_base_service_cost(service_id, subscribed)
 	switch(service_id)
 		if("medical")
 			return subscribed ? 75 : 150
@@ -948,8 +1191,21 @@
 
 /datum/cyberpunk_corporation/proc/can_request_service(service_id)
 	var/required_technology = get_service_required_technology(service_id)
-	if(required_technology && !can_use_technology(id, required_technology))
+	if(required_technology && !(reorganized ? has_technology(required_technology) : can_use_technology(id, required_technology)))
 		return FALSE
+	if(reorganized)
+		if(service_id == "return")
+			return (is_conglomerate || id == CYBERPUNK_CORP_STARLIGHT) && has_edict("starlight_return_program")
+		if(service_id == "influence")
+			return (is_conglomerate || id == CYBERPUNK_CORP_BLACKROCK) && has_edict("starlight_aggressive_ads")
+		if(service_id == "chemistry" && is_conglomerate)
+			return has_edict("benn_chem_synthesis") || has_edict("benn_chem_tuning")
+		if(is_conglomerate)
+			return service_id in list("medical", "body", "stealth", "technical", "salvage", "fortify", "power", "delivery", "transport")
+		if(id == CYBERPUNK_CORP_MEDICAL)
+			return service_id == "medical" || (service_id == "body" && has_edict("benn_gene_combo")) || service_id == "chemistry"
+		if(id == CYBERPUNK_CORP_HO_SHI)
+			return service_id == "stealth"
 	switch(id)
 		if(CYBERPUNK_CORP_BENN)
 			if(service_id == "medical")
@@ -982,6 +1238,12 @@
 
 /datum/cyberpunk_corporation/proc/get_available_services_ui()
 	var/list/services = list()
+	if(reorganized)
+		for(var/list/service as anything in get_profile_service_catalog())
+			if(can_request_service(service["id"]))
+				service["enabled"] = TRUE
+				services += list(service)
+		return services
 	switch(id)
 		if(CYBERPUNK_CORP_BENN)
 			services += cyberpunk_service_ui_entry("medical", "Medical aid", "Remote treatment and medical telemetry.", "truck-medical", can_request_service("medical"))
@@ -1000,6 +1262,22 @@
 			services += cyberpunk_service_ui_entry("influence", "Influence pulse", "Mood and market telemetry pulse.", "bullhorn", can_request_service("influence"))
 	return services
 
+/datum/cyberpunk_corporation/proc/get_profile_service_catalog()
+	var/list/services = list()
+	services += cyberpunk_service_ui_entry("medical", "Medical aid", "Remote treatment and medical telemetry.", "truck-medical", can_request_service("medical"))
+	services += cyberpunk_service_ui_entry("body", "Body stabilization", has_edict("benn_dna_storage") ? "Humanoidity support and a clinical drone scan near Benn equipment." : "Humanoidity and body retuning support.", "dna", can_request_service("body"))
+	services += cyberpunk_service_ui_entry("stealth", "Stealth conditioning", "Short tactical stamina and signature support.", "user-ninja", can_request_service("stealth"))
+	services += cyberpunk_service_ui_entry("chemistry", "Chemistry kit", "Combat chemistry starter delivery.", "flask", can_request_service("chemistry"))
+	services += cyberpunk_service_ui_entry("technical", "Technical support", "Nearby machine and structure repair.", "screwdriver-wrench", can_request_service("technical"))
+	services += cyberpunk_service_ui_entry("salvage", "Salvage pack", "Industrial material and salvage delivery.", "recycle", can_request_service("salvage"))
+	services += cyberpunk_service_ui_entry("fortify", "Field fortify", "Broad nearby integrity patch.", "shield", can_request_service("fortify"))
+	services += cyberpunk_service_ui_entry("power", "Power tune", "Nearby machinery wear and power tuning.", "bolt", can_request_service("power"))
+	services += cyberpunk_service_ui_entry("delivery", "Cargo delivery", "Deliver your held cargo to coordinates or your active beacon.", "box", can_request_service("delivery"))
+	services += cyberpunk_service_ui_entry("return", "Return program", "Sell a held non-Starlight item back into logistics.", "rotate-left", can_request_service("return"))
+	services += cyberpunk_service_ui_entry("transport", "Passenger transport", "Request an AVI ride to coordinates or your active beacon.", "location-arrow", can_request_service("transport"))
+	services += cyberpunk_service_ui_entry("influence", "Influence pulse", "Mood and market telemetry pulse.", "bullhorn", can_request_service("influence"))
+	return services
+
 /proc/cyberpunk_service_ui_entry(service_id, label, description, icon, enabled = FALSE)
 	return list(list(
 		"id" = service_id,
@@ -1012,12 +1290,12 @@
 /datum/cyberpunk_corporation/proc/request_service(mob/living/user, service_id)
 	if(!can_request_service(service_id) || !user)
 		return FALSE
-	if(id == CYBERPUNK_CORP_STARLIGHT && (service_id in list("delivery", "transport")))
+	if((id == CYBERPUNK_CORP_STARLIGHT || is_conglomerate) && (service_id in list("delivery", "transport")))
 		return request_starlight_route_service(user, service_id)
-	if(id == CYBERPUNK_CORP_STARLIGHT && service_id == "return" && !cyberpunk_starlight_return_eligible(user.get_active_held_item()))
+	if((id == CYBERPUNK_CORP_STARLIGHT || is_conglomerate) && service_id == "return" && !cyberpunk_starlight_return_eligible(user.get_active_held_item()))
 		to_chat(user, span_warning("The return program only accepts non-Starlight, non-contract items."))
 		return FALSE
-	if((id == CYBERPUNK_CORP_BENN && service_id == "medical") || (id == CYBERPUNK_CORP_RYAZNOV && service_id == "technical"))
+	if(((id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)) && service_id == "medical") || (id == CYBERPUNK_CORP_RYAZNOV && service_id == "technical"))
 		if(request_daily_observation_drone(user))
 			return TRUE
 	var/cost = get_service_cost(service_id, user)
@@ -1072,7 +1350,7 @@
 			addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(cyberpunk_complete_starlight_service), WEAKREF(user), id, service_id), 30 SECONDS, TIMER_STOPPABLE)
 	return TRUE
 
-/datum/cyberpunk_corporation/proc/to_ui_data(include_hidden = FALSE, mob/user = null, obj/machinery/computer/corporate_terminal/source_terminal)
+/datum/cyberpunk_corporation/proc/to_ui_data(include_hidden = FALSE, mob/user = null, obj/machinery/source_terminal)
 	if(hidden && !include_hidden)
 		return null
 	update_agent_pool()
@@ -1082,19 +1360,35 @@
 	for(var/data_type in research_data)
 		data_records += list(list("type" = data_type, "amount" = research_data[data_type]))
 	var/list/edict_records = list()
+	if(reorganized)
+		edict_records += list(list(
+			"id" = "corporate_subscription",
+			"name" = "Подписка",
+			"description" = "Подписка доступна с начала раунда.",
+			"level" = 0,
+			"active" = TRUE,
+			"locked" = FALSE,
+			"switchCost" = 0,
+		))
 	for(var/list/edict as anything in edicts)
 		var/edict_level = edict["level"] || 1
 		var/edict_id = edict["id"]
-		var/current_edict = active_edicts["[edict_level]"]
+		var/list/current_edicts = get_active_edicts_at_level(edict_level)
+		var/list/replacements = list()
+		if(length(current_edicts) >= edict_slot_count)
+			for(var/list/active_edict as anything in edicts)
+				if(active_edict["id"] in current_edicts)
+					replacements += list(list("id" = active_edict["id"], "name" = active_edict["name"]))
 		edict_records += list(list(
 			"id" = edict_id,
 			"name" = edict["name"],
 			"level" = edict_level,
 			"description" = edict["description"],
-			"active" = current_edict == edict_id,
+			"rank" = get_minor_edict_rank(edict),
+			"active" = (edict_id in current_edicts),
 			"locked" = level < edict_level,
-			"currentEdict" = current_edict,
-			"switchCost" = current_edict && current_edict != edict_id ? CYBERPUNK_EDICT_SWITCH_COST : 0,
+			"replacements" = replacements,
+			"switchCost" = length(replacements) && !(edict_id in current_edicts) ? CYBERPUNK_EDICT_SWITCH_COST : 0,
 		))
 	var/list/subsidiary_records = list()
 	for(var/datum/cyberpunk_corporate_subsidiary/subsidiary as anything in subsidiaries)
@@ -1108,11 +1402,14 @@
 		"combatDoctrine" = combat_doctrine,
 		"hidden" = hidden,
 		"canManage" = can_manage(user, source_terminal),
-		"canCouncilVote" = id == CYBERPUNK_CORP_GOVERNMENT && source_terminal?.corporation_id == id && source_terminal.is_operational && can_vote_council(user),
+		"canCouncilVote" = id == CYBERPUNK_CORP_GOVERNMENT && source_terminal?.get_cyberpunk_market_company() == id && source_terminal.is_operational && can_vote_council(user),
 		"subsidiaries" = subsidiary_records,
 		"level" = level,
 		"experience" = experience,
-		"nextLevelAt" = level < 5 ? level * CYBERPUNK_CORP_LEVEL_STEP : null,
+		"nextLevelAt" = get_level_experience(level + 1),
+		"paidLevels" = reorganized,
+		"minorEdictProgression" = is_small_corporation(),
+		"nextLevelCost" = get_level_upgrade_cost(level + 1),
 		"researchPoints" = research_points,
 		"influence" = influence,
 		"accountId" = account.account_id,
@@ -1125,6 +1422,7 @@
 		"agentPool" = agent_pool,
 		"agentsAvailable" = agents_available,
 		"employees" = personnel_clearance(living_user) ? get_employee_records_ui() : list(),
+		"ownEmployeeKey" = get_employee_key(living_user),
 		"personnelClearance" = personnel_clearance(living_user),
 		"payrollEnabled" = payroll_enabled,
 		"supplyEnabled" = supply_enabled,
@@ -1175,6 +1473,5 @@
 /obj/item/radio/corporate_announcement
 	name = "корпоративная радиостанция"
 	subspace_transmission = TRUE
-	broadcasting = FALSE
 
 #undef CYBERPUNK_EDICT_SWITCH_COST

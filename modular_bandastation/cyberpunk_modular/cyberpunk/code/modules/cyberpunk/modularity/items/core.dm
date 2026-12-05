@@ -112,8 +112,10 @@
 
 /obj/item/proc/normalize_cyberpunk_item_tier_and_rarity()
 	var/explicit_tier = cyberpunk_item_tier > 0
+	if(cyberpunk_reorganized_corporations() && (cyberpunk_weapon_form || cyberpunk_equipment_form || istype(src, /obj/item/cyberpunk_item_module)))
+		cyberpunk_item_tier = initial(cyberpunk_item_tier)
 	cyberpunk_item_tier = get_cyberpunk_item_tier()
-	if(is_cyberpunk_tiered_weapon_or_armor(explicit_tier))
+	if(is_cyberpunk_tiered_weapon_or_armor(explicit_tier || cyberpunk_item_tier == 4))
 		var/tier_rarity = get_cyberpunk_rarity_for_tier(cyberpunk_item_tier)
 		if(tier_rarity)
 			cyberpunk_rarity = tier_rarity
@@ -134,13 +136,17 @@
 			return "common"
 		if(2)
 			return "rare"
-		if(3)
+		if(3, 4)
 			return "legendary"
 	return null
 
 /obj/item/proc/get_cyberpunk_item_tier()
+	var/reorganized = cyberpunk_reorganized_corporations()
+	if(reorganized && get_cyberpunk_syndicate_research(type))
+		return 4
+	var/max_tier = reorganized ? 3 : 4
 	if(cyberpunk_item_tier > 0)
-		return clamp(round(cyberpunk_item_tier), 1, 3)
+		return clamp(round(cyberpunk_item_tier), 1, max_tier)
 	var/derived_tier = 1
 	if(("module_tier" in vars) && isnum(vars["module_tier"]))
 		derived_tier = max(derived_tier, vars["module_tier"])
@@ -161,7 +167,7 @@
 		derived_tier = max(derived_tier, get_cyberpunk_equipment_frame_tier())
 	else if(istype(src, /obj/item/clothing) && get_armor().has_any_armor())
 		derived_tier = max(derived_tier, get_cyberpunk_armor_stat_tier())
-	return clamp(round(derived_tier), 1, 3)
+	return clamp(round(derived_tier), 1, max_tier)
 
 /datum/cyberpunk_sale_entry
 	/// Item type sold by this entry.
@@ -716,6 +722,8 @@
 /proc/get_cyberpunk_item_tier_for_type(item_type)
 	if(!ispath(item_type, /obj/item))
 		return 1
+	if(cyberpunk_reorganized_corporations() && get_cyberpunk_syndicate_research(item_type))
+		return 4
 	var/obj/item/item = item_type
 	var/explicit_tier = initial(item.cyberpunk_item_tier)
 	if(explicit_tier > 0)
@@ -1341,9 +1349,21 @@
 			cyberpunk_base_caliber = gun.vars["caliber"]
 	cyberpunk_weapon_baseline_ready = TRUE
 
+/obj/item/proc/rebuild_cyberpunk_module_profiles()
+	cyberpunk_module_profile_strength = null
+	if(!cyberpunk_reorganized_corporations())
+		return
+	for(var/datum/cyberpunk_item_module/module as anything in cyberpunk_modules)
+		var/profile = cyberpunk_normalize_manufacturer_id(module.manufacturer)
+		if(!profile || profile == "none")
+			continue
+		LAZYINITLIST(cyberpunk_module_profile_strength)
+		cyberpunk_module_profile_strength[profile] = min(2, (cyberpunk_module_profile_strength[profile] || 0) + module.get_effective_scale())
+
 /obj/item/proc/recalculate_cyberpunk_weapon_stats()
 	if(!is_cyberpunk_modular_weapon())
 		return
+	rebuild_cyberpunk_module_profiles()
 	capture_cyberpunk_weapon_baseline()
 	force = cyberpunk_base_force
 	throwforce = cyberpunk_base_throwforce
@@ -1593,6 +1613,7 @@
 /obj/item/proc/recalculate_cyberpunk_equipment_stats()
 	if(!cyberpunk_equipment_form)
 		return
+	rebuild_cyberpunk_module_profiles()
 	capture_cyberpunk_modular_baseline()
 	var/list/final_armor = cyberpunk_base_armor_values?.Copy() || list()
 	var/list/material_armor = get_cyberpunk_equipment_material_armor()
