@@ -237,6 +237,10 @@
 	if(attacker.body_position == LYING_DOWN)
 		return MARTIAL_ATTACK_INVALID
 
+	INVOKE_ASYNC(src, PROC_REF(resolve_grab), attacker, defender)
+	return MARTIAL_ATTACK_SUCCESS
+
+/datum/martial_art/cqc/proc/resolve_grab(mob/living/attacker, mob/living/defender)
 	var/old_grab_state = attacker.grab_state
 	defender.grabbedby(attacker, TRUE)
 	if(old_grab_state == GRAB_PASSIVE)
@@ -251,7 +255,6 @@
 			attacker,
 		)
 		to_chat(attacker, span_danger("Вы яростно хватаете [defender.declent_ru(ACCUSATIVE)]!"))
-	return MARTIAL_ATTACK_SUCCESS
 
 /datum/martial_art/cqc/harm_act(mob/living/attacker, mob/living/defender)
 	if(attacker.grab_state == GRAB_KILL \

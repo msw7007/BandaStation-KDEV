@@ -2,6 +2,7 @@
 	name = "Body Part Prosthesis"
 	abstract_type = /datum/body_modification/bodypart_prosthesis
 	modification_kind = "prosthesis"
+	grade = "T1-T3"
 	var/obj/item/bodypart/replacement_bodypart_type = null
 	var/manufacturers = list(
 		"Сульфур T1",
@@ -43,8 +44,6 @@
 		body_zone = get_body_zone()
 	if(isnull(body_part))
 		body_part = body_zone_to_character_setup_part(body_zone)
-	grade = "T1-T3"
-	tier = null
 	if(isnull(icon))
 		icon = initial(replacement_bodypart_type.icon)
 	if(isnull(icon_state))
@@ -71,7 +70,9 @@
 		return TRUE
 
 	var/obj/item/bodypart/replacement_bodypart = new type_to_spawn()
-	replacement_bodypart.replace_limb(target, TRUE)
+	if(!replacement_bodypart.replace_limb(target))
+		qdel(replacement_bodypart)
+		return FALSE
 
 	if(current_bodypart)
 		qdel(current_bodypart)
@@ -119,6 +120,40 @@
 
 /datum/body_modification/bodypart_prosthesis/proc/get_body_zone()
 	return initial(replacement_bodypart_type.body_zone)
+
+/datum/body_modification/bodypart_prosthesis/morpheus
+	abstract_type = /datum/body_modification/bodypart_prosthesis/morpheus
+	grade = null
+
+/datum/body_modification/bodypart_prosthesis/morpheus/New()
+	. = ..()
+	manufacturers = list()
+	for(var/chassis_name in get_cp13_prosthetic_chassis_icons(body_zone))
+		manufacturers += chassis_name
+
+/datum/body_modification/bodypart_prosthesis/morpheus/get_replacement_type(manufacturer)
+	return replacement_bodypart_type
+
+/datum/body_modification/bodypart_prosthesis/morpheus/apply_to_human(mob/living/carbon/target, additional_params)
+	. = ..()
+	if(.)
+		var/obj/item/bodypart/installed = target.get_bodypart(body_zone)
+		installed?.set_cp13_prosthetic_chassis(additional_params["selected_manufacturer"] || get_default_manufacturer())
+
+/datum/body_modification/bodypart_prosthesis/morpheus/get_description()
+	return "Роботизированное шасси со штатными внутренними органами персонажа."
+
+/datum/body_modification/bodypart_prosthesis/morpheus/head
+	key = "head_prosthesis"
+	name = "Роботизированная голова"
+	replacement_bodypart_type = /obj/item/bodypart/head/robot/ipc/prosthesis
+	category = "Голова"
+
+/datum/body_modification/bodypart_prosthesis/morpheus/torso
+	key = "torso_prosthesis"
+	name = "Роботизированный торс"
+	replacement_bodypart_type = /obj/item/bodypart/chest/robot/ipc/prosthesis
+	category = "Торс"
 
 /datum/body_modification/bodypart_prosthesis/arm
 	abstract_type = /datum/body_modification/bodypart_prosthesis/arm

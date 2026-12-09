@@ -717,7 +717,8 @@
 		return
 
 	if(pulledby && is_zero_amount(delete_if_zero = FALSE))
-		pulledby.start_pulling(target_stack)
+		// Pulling a stack cannot enter the timed grab paths for living targets.
+		UNLINT(pulledby.start_pulling(target_stack))
 
 	target_stack.copy_evidences(src)
 	var/target_previous_amount = target_stack.get_amount()

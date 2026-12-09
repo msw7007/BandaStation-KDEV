@@ -1076,6 +1076,15 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 
 /datum/ai_controller/basic_controller/simple/cyberpunk_city/corporate/staff
 	can_idle = FALSE
+	background_planning = TRUE
+
+/datum/ai_controller/basic_controller/simple/cyberpunk_city/corporate/staff/can_lower_planning_frequency()
+	var/mob/living/carbon/human/cyberpunk_npc/npc = pawn
+	if(npc?.cyberpunk_staff_slot?.role != "specialist")
+		return FALSE
+	if(blackboard[BB_CP_STAFF_DISPATCH] || blackboard[BB_CP_CONTRACT_REF] || blackboard[BB_CP_THREAT_TARGET] || blackboard[BB_CP_LAW_CASE] || blackboard[BB_CP_ROUTE_VISIBLE] || blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_EMERGENCY_RESPONSE)
+		return FALSE
+	return ..()
 
 /datum/ai_controller/basic_controller/simple/cyberpunk_city/corporate/staff/get_expected_ai_status()
 	var/mob/living/carbon/human/cyberpunk_npc/npc = pawn
@@ -1817,7 +1826,14 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 	var/mob/living/carbon/human/cyberpunk_npc/hurt_staff = victim
 	if(istype(hurt_staff) && reason == "нападение")
 		hurt_staff.cyberpunk_staff_report()
-		if(ismob(actor) && !hurt_staff.cyberpunk_staff_slot && prob(25) && hurt_staff.Adjacent(actor))
+		var/datum/ai_controller/basic_controller/simple/cyberpunk_city/civilian = hurt_staff.ai_controller
+		if(hurt_staff.pulledby && !hurt_staff.client && actor && istype(civilian) && !civilian.cyberpunk_has_capability(CP_AI_CAP_COMBAT))
+			civilian.cyb_escort_attack_until = world.time + 12 SECONDS
+			civilian.set_blackboard_key(BB_CP_PANIC_UNTIL, civilian.cyb_escort_attack_until)
+			civilian.set_blackboard_key(BB_BASIC_MOB_FLEE_TARGET, actor)
+			civilian.cyberpunk_interrupt_schedule()
+			civilian.reset_ai_status()
+		else if(ismob(actor) && !hurt_staff.cyberpunk_staff_slot && prob(25) && hurt_staff.Adjacent(actor))
 			hurt_staff.ai_controller?.cyberpunk_report_threat(actor, 1, "self defense")
 	var/victim_faction = cyberpunk_faction_of(victim)
 	var/list/listeners = audible_range ? get_hearers_in_view(audible_range, scene) : null
@@ -2377,6 +2393,8 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 
 /datum/ai_behavior/cyberpunk_civilian_panic/perform(seconds_per_tick, datum/ai_controller/controller)
 	var/mob/living/actor = controller.pawn
+	if(actor.pulledby)
+		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
 	var/turf/danger = get_turf(controller.blackboard[BB_BASIC_MOB_FLEE_TARGET])
 	if(!danger || !isturf(actor.loc) || actor.z != danger.z)
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
@@ -3034,6 +3052,7 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 
 /obj/effect/landmark/cyberpunk_city_point/staff_xenobio
 	purpose = "staff_xenobio"
+	var/specimen_type = /mob/living/basic/slime
 	var/next_specimen = 0
 
 /obj/effect/landmark/cyberpunk_city_point/staff_xenobio/proc/raise_specimen(mob/living/carbon/human/cyberpunk_npc/npc)
@@ -3041,14 +3060,14 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		return FALSE
 	next_specimen = world.time + 3 MINUTES
 	var/count = 0
-	for(var/mob/living/basic/slime/slime in range(5, src))
-		if(slime.stat != DEAD && get_area(slime) == get_area(src) && ++count >= 12)
+	for(var/mob/living/basic/specimen in range(5, src))
+		if(istype(specimen, specimen_type) && specimen.stat != DEAD && get_area(specimen) == get_area(src) && ++count >= 12)
 			return FALSE
 	var/turf/nursery = get_turf(src)
 	if(!nursery || nursery.density)
 		return FALSE
-	new /mob/living/basic/slime(nursery)
-	npc.ai_controller.cyberpunk_staff_activity("xenobiology", "Переношу нового слайма в вольер.")
+	new specimen_type(nursery)
+	npc.ai_controller.cyberpunk_staff_activity("xenobiology", "Переношу новый образец в вольер.")
 	return TRUE
 
 /obj/effect/landmark/cyberpunk_city_point/staff_robotics/proc/assemble_guard(mob/living/carbon/human/cyberpunk_npc/npc)
@@ -3477,8 +3496,12 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		activity = "lunch"
 	var/task = controller.blackboard[BB_CP_CITY_TASK]
 	var/current_activity = controller.blackboard[BB_CP_SCHEDULE_ACTIVITY]
-	if(npc.stat != CONSCIOUS || npc.on_fire || npc.pulledby || npc.buckled || HAS_TRAIT(npc, TRAIT_RESTRAINED) || (!isturf(npc.loc) && !controller.phantom_body) || npc.cyberpunk_has_active_threat())
+	if(npc.stat != CONSCIOUS || npc.on_fire || npc.buckled || HAS_TRAIT(npc, TRAIT_RESTRAINED) || (!isturf(npc.loc) && !controller.phantom_body) || npc.cyberpunk_has_active_threat())
 		controller.cyberpunk_interrupt_schedule()
+		return
+	if(npc.pulledby)
+		if(is_vendor)
+			vendor.cyberpunk_set_vendor_open(FALSE)
 		return
 	if(task && task != CP_AI_TASK_CITY_SCHEDULE)
 		return
@@ -4449,6 +4472,9 @@ GLOBAL_LIST_EMPTY(cyberpunk_starlight_beacons)
 		return
 	if(in_transit && !delivered)
 		report_result("Маршрут до [destination?.x], [destination?.y], Z[destination?.z] прерван до выполнения задания.", failed = TRUE)
+		// Try the other stops before dispatching another drone to the failed one.
+		if(route_kind == "drone")
+			next_stop = next_stop % 3 + 1
 	in_transit = FALSE
 	delivered = FALSE
 	destination = get_turf(get_stop(next_stop))

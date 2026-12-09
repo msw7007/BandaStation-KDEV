@@ -23,6 +23,18 @@ GLOBAL_LIST_INIT(character_setup_hidden_organ_replacements, list(
 GLOBAL_LIST_INIT_TYPED(body_modifications, /datum/body_modification, init_body_modifications())
 
 /proc/init_body_modifications()
+	var/static/list/mirrored_zones = list(
+		BODY_ZONE_L_ARM = BODY_ZONE_R_ARM,
+		BODY_ZONE_R_ARM = BODY_ZONE_L_ARM,
+		BODY_ZONE_L_LEG = BODY_ZONE_R_LEG,
+		BODY_ZONE_R_LEG = BODY_ZONE_L_LEG,
+	)
+	var/static/list/limb_slots = list(
+		BODY_ZONE_L_ARM = ORGAN_SLOT_LEFT_ARM_AUG,
+		BODY_ZONE_R_ARM = ORGAN_SLOT_RIGHT_ARM_AUG,
+		BODY_ZONE_L_LEG = ORGAN_SLOT_LEFT_LEG_AUG,
+		BODY_ZONE_R_LEG = ORGAN_SLOT_RIGHT_LEG_AUG,
+	)
 	var/list/body_modifications = list()
 	for(var/datum/body_modification/body_modification_type as anything in subtypesof(/datum/body_modification))
 		if(body_modification_type == body_modification_type::abstract_type)
@@ -40,6 +52,12 @@ GLOBAL_LIST_INIT_TYPED(body_modifications, /datum/body_modification, init_body_m
 
 		var/implant_slot = initial(implant_type.slot)
 		var/implant_zone = initial(implant_type.zone)
+		// BYOND does not expose per-instance list initializers on a type path.
+		if(initial(implant_type.character_setup_mirror_limb) && mirrored_zones[implant_zone])
+			var/mirrored_zone = mirrored_zones[implant_zone]
+			register_character_setup_cyberimp(body_modifications, implant_type, implant_slot, implant_zone)
+			register_character_setup_cyberimp(body_modifications, implant_type, limb_slots[mirrored_zone], mirrored_zone)
+			continue
 		var/list/valid_zones = initial(implant_type.valid_zones)
 		if(length(valid_zones))
 			for(var/target_zone in valid_zones)

@@ -194,7 +194,7 @@
 				list("level" = 3, "name" = "Защита R&D", "description" = "Усиливает защиту исследований. Производственные циклы короче.", "bonus" = "fabrication", "effects" = list("blackrock_research_protection")),
 			))
 
-/datum/cyberpunk_corporation/proc/set_edict_options(list/catalog, list/options_by_level)
+/datum/cyberpunk_corporation/proc/set_edict_options(list/list/catalog, list/options_by_level)
 	edicts = list()
 	for(var/option_level in 1 to length(options_by_level))
 		for(var/option in options_by_level[option_level])
@@ -269,6 +269,7 @@
 	return FALSE
 
 /datum/cyberpunk_corporation/proc/ensure_account()
+	RETURN_TYPE(/datum/bank_account)
 	if(account_id && SSeconomy.get_bank_accounts()["[account_id]"])
 		return SSeconomy.get_bank_accounts()["[account_id]"]
 	var/datum/bank_account/account = new /datum/bank_account/cyberpunk_corporation("[name] corporate account")

@@ -133,6 +133,9 @@
 		return
 
 	var/obj/item/organ/organ_to_apply = new replacement_organ
+	if(!organ_to_apply.biogenic_can_implant(target))
+		qdel(organ_to_apply)
+		return FALSE
 	if(chromity_cost && organ_to_apply.chromity_overheat <= 0)
 		organ_to_apply.chromity_overheat = chromity_cost
 	organ_to_apply.replace_into(target)
@@ -156,6 +159,10 @@
 	icon = initial(implant_type.icon)
 	icon_state = initial(implant_type.icon_state)
 	implant_description = initial(implant_type.desc)
+	if(ispath(implant_type, /obj/item/organ/cyberimp/chest/ipc_upgrade/repair))
+		locked_reason = "Требуется батарея КПБ."
+	else if(ispath(implant_type, /obj/item/organ/cyberimp/chest/ipc_upgrade))
+		locked_reason = "Требуется роботизированный торс."
 	grade = null
 	tier = null
 	chromity_cost = max(1, initial(implant_type.chromity_overheat) || 5)
@@ -187,5 +194,8 @@
 	var/obj/item/organ/cyberimp/implant = new implant_type()
 	implant.slot = slot_id
 	implant.zone = body_zone
+	if(!implant.biogenic_can_implant(target))
+		qdel(implant)
+		return FALSE
 	implant.replace_into(target)
 	return TRUE

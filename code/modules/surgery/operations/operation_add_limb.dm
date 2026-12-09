@@ -2,8 +2,8 @@
 
 // This surgery is so snowflake that it doesn't use any of the operation subtypes, it forges its own path
 /datum/surgery_operation/limb/prosthetic_replacement
-	name = "prosthetic replacement"
-	desc = "Замена отсутствующей конечности протезом (или произвольным предметом)."
+	name = "Установка конечности"
+	desc = "Установка совместимой конечности или протеза на место утраченной части тела."
 	implements = list(
 		/obj/item/bodypart = 1,
 		/obj/item = 1,
@@ -30,7 +30,7 @@
 
 /datum/surgery_operation/limb/prosthetic_replacement/all_required_strings()
 	. = ..()
-	. += "конечность должна отсутствовать / быть повреждённой"
+	. += "конечность должна отсутствовать"
 
 /datum/surgery_operation/limb/prosthetic_replacement/any_required_strings()
 	return list("руки можно заменить любым подходящим предметом") + ..()
@@ -39,8 +39,8 @@
 	var/datum/radial_menu_choice/option = LAZYACCESS(cached_prosthetic_options, tool.type)
 	if(!option)
 		option = new()
-		option.name = "прикрепить [initial(tool.name)]"
-		option.info = "Замените отсутствующую конечность пациента на [initial(tool.name)]."
+		option.name = "Присоединить [initial(tool.name)]"
+		option.info = "Присоединить [initial(tool.name)] на место утраченной конечности."
 		option.image = image(tool.type)
 		LAZYSET(cached_prosthetic_options, tool.type, option)
 
@@ -88,9 +88,9 @@
 		surgeon,
 		limb.owner,
 		// "You begin to attach the right arm to john doe's right arm stump"
-		span_notice("Вы начинаете заменять отсутствующий [tool] в [FORMAT_LIMB_OWNER(limb)]..."),
-		span_notice("[surgeon] начинает заменять отсутствующую [tool] в [FORMAT_LIMB_OWNER(limb)]."),
-		span_notice("[surgeon] начинает присоединять [tool] в [FORMAT_LIMB_OWNER(limb)]."),
+		span_notice("Вы начинаете присоединять [tool.declent_ru(ACCUSATIVE)] к [limb.owner.declent_ru(DATIVE)]..."),
+		span_notice("[surgeon] начинает присоединять [tool.declent_ru(ACCUSATIVE)] к [limb.owner.declent_ru(DATIVE)]."),
+		span_notice("[surgeon] начинает установку конечности у [limb.owner.declent_ru(GENITIVE)]."),
 	)
 	display_pain(limb.owner, "Вы испытываете неприятное ощущение там, где должна быть ваша [parse_zone(limb.body_zone)]!")
 
@@ -118,9 +118,9 @@
 		bodypart_to_attach.bodypart_flags |= BODYPART_IMPLANTED
 	display_results(
 		surgeon, patient,
-		span_notice("Вам удалось заменить [bodypart_to_attach.plaintext_zone] у [patient]."),
-		span_notice("[surgeon] успешно заменяет [bodypart_to_attach.plaintext_zone] у [patient] на [bodypart_to_attach]!"),
-		span_notice("[surgeon] успешно заменяет [bodypart_to_attach.plaintext_zone] у [patient] !"),
+		span_notice("Вы присоединяете [bodypart_to_attach.declent_ru(ACCUSATIVE)] к [patient.declent_ru(DATIVE)]."),
+		span_notice("[surgeon] присоединяет [bodypart_to_attach.declent_ru(ACCUSATIVE)] к [patient.declent_ru(DATIVE)]!"),
+		span_notice("[surgeon] завершает установку конечности у [patient.declent_ru(GENITIVE)]!"),
 	)
 	display_pain(patient, "Вы ощущаете синтетическое чувство, которое распространяется от вашей [bodypart_to_attach.plaintext_zone], снова чувствуя её!", TRUE)
 

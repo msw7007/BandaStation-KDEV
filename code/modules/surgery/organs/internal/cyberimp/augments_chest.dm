@@ -344,12 +344,55 @@
 	implant_tier = 3
 
 /obj/item/organ/cyberimp/chest/biomonitor
-	name = "biomonitor implant"
-	desc = "A passive monitor that will feed detailed vitals into the neural interface once the full UI pass lands."
+	name = "Biomonitor"
+	desc = "При здоровье ниже 40% вводит заправленную дозу. Следующая инъекция возможна после восстановления и новой заправки."
 	corp_manufacturer = "Starlight"
 	icon_state = "reviver_implant"
 	slot = ORGAN_SLOT_CHEST_AUG
 	chromity_overheat = 1
+	implant_flags = IMPLANT_PASSIVE
+	actions_types = list(/datum/action/item_action/organ_action/cp13_biomonitor_refill)
+	var/dose_volume = 5
+	var/episode_treated = FALSE
+
+/datum/action/item_action/organ_action/cp13_biomonitor_refill
+	name = "Заправить Biomonitor"
+	desc = "Перелить аварийную дозу из открытой ёмкости в активной руке."
+
+/obj/item/organ/cyberimp/chest/biomonitor/Initialize(mapload)
+	. = ..()
+	if(!reagents)
+		create_reagents(dose_volume)
+
+/obj/item/organ/cyberimp/chest/biomonitor/on_mob_insert(mob/living/carbon/organ_owner, special, movement_flags)
+	. = ..()
+	episode_treated = FALSE
+
+/obj/item/organ/cyberimp/chest/biomonitor/ui_action_click()
+	if(!is_implant_functional())
+		return
+	var/obj/item/container = owner.get_active_held_item()
+	if(!container?.is_open_container() || !container.reagents?.total_volume)
+		to_chat(owner, span_notice("Biomonitor: [round(reagents.total_volume, 0.1)]/[dose_volume] ед. Возьмите открытую ёмкость с раствором."))
+		return
+	var/amount = container.reagents.trans_to(src, max(0, dose_volume - reagents.total_volume), transferred_by = owner)
+	if(amount > 0)
+		to_chat(owner, span_notice("Biomonitor заправлен на [round(reagents.total_volume, 0.1)]/[dose_volume] ед."))
+	else
+		to_chat(owner, span_notice("Резервуар Biomonitor заполнен."))
+
+/obj/item/organ/cyberimp/chest/biomonitor/on_life(seconds_per_tick)
+	. = ..()
+	if(!owner)
+		return
+	if(owner.health >= owner.maxHealth * 0.4)
+		episode_treated = FALSE
+		return
+	if(episode_treated || !reagents.total_volume || !is_implant_functional() || owner.cyberdemon_implants_blocked())
+		return
+	episode_treated = TRUE
+	reagents.trans_to(owner, reagents.total_volume, methods = INJECT)
+	to_chat(owner, span_warning("Biomonitor вводит аварийную дозу."))
 
 /obj/item/organ/cyberimp/chest/blood_pump
 	name = "blood pump implant"

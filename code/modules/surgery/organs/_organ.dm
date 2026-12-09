@@ -451,7 +451,7 @@ INITIALIZE_IMMEDIATE(/obj/item/organ)
 /obj/item/organ/proc/handle_organ_pain(seconds_per_tick)
 	if(!owner)
 		return
-	var/target_pain = damage * 0.5 * pain_multiplier
+	var/target_pain = damage * 0.5 * pain_multiplier * owner.biogenic_factor("M")
 	var/painkiller_strength = owner.get_medical_painkiller_strength()
 	var/new_pain = pain
 	if(painkiller_strength >= PAINKILLER_INSTANT)
@@ -461,7 +461,7 @@ INITIALIZE_IMMEDIATE(/obj/item/organ)
 	else if(painkiller_strength >= PAINKILLER_WEAK)
 		new_pain = max(damage * 0.1 * pain_multiplier, pain - 3 * seconds_per_tick)
 	else if(pain > target_pain)
-		new_pain = max(target_pain, pain - 1 * seconds_per_tick)
+		new_pain = max(target_pain, pain - seconds_per_tick * (2 - owner.biogenic_factor("L")))
 	else if(pain < target_pain)
 		new_pain = min(target_pain, pain + 1 * seconds_per_tick)
 	if(new_pain != pain)

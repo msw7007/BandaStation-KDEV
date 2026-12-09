@@ -1,6 +1,6 @@
 
 /mob/living/carbon/human/Stun(amount, ignore_canstun = FALSE)
-	amount = dna.species.spec_stun(src, amount)
+	amount = dna.species.spec_stun(src, amount) * biogenic_factor("X", 0.35)
 	return ..()
 
 /mob/living/carbon/human/Knockdown(amount, daze_amount = 0, ignore_canstun = FALSE)
@@ -8,7 +8,7 @@
 	return ..()
 
 /mob/living/carbon/human/Paralyze(amount, ignore_canstun = FALSE)
-	amount = dna.species.spec_stun(src, amount)
+	amount = dna.species.spec_stun(src, amount) * biogenic_factor("X", 0.35)
 	return ..()
 
 /mob/living/carbon/human/Immobilize(amount, ignore_canstun = FALSE)

@@ -632,7 +632,6 @@
 	if(istype(human_hud))
 		human_hud.cp13_update_health_meter()
 		if(stat == DEAD)
-			human_hud.cp13_update_stamina_meter()
 			human_hud.cp13_update_vitals()
 	// Handles changing limb colors and stuff
 	if(!(living_flags & STOP_OVERLAY_UPDATE_BODY_PARTS))

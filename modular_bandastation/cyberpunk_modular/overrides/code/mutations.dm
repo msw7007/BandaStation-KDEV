@@ -127,18 +127,6 @@
 
 	ranged_mousepointer = 'icons/effects/mouse_pointers/mindswap_target.dmi'
 
-/datum/action/cooldown/spell/pointed/mindread/Grant(mob/grant_to)
-	. = ..()
-	if (!owner)
-		return
-	ADD_TRAIT(grant_to, TRAIT_MIND_READER, GENETIC_MUTATION)
-	RegisterSignal(grant_to, COMSIG_MOB_EXAMINATE, PROC_REF(on_examining))
-
-/datum/action/cooldown/spell/pointed/mindread/Remove(mob/remove_from)
-	. = ..()
-	REMOVE_TRAIT(remove_from, TRAIT_MIND_READER, GENETIC_MUTATION)
-	UnregisterSignal(remove_from, COMSIG_MOB_EXAMINATE)
-
 /datum/action/cooldown/spell/pointed/mindread/is_valid_target(atom/cast_on)
 	if(!isliving(cast_on))
 		return FALSE
@@ -259,19 +247,6 @@
 /datum/mutation/telekinesis/New(datum/mutation/copymut)
 	..()
 
-/datum/mutation/telekinesis/on_acquiring(mob/living/carbon/human/homan)
-	. = ..()
-	if(!.)
-		return
-	RegisterSignal(homan, COMSIG_MOB_ATTACK_RANGED, PROC_REF(on_ranged_attack))
-
-/datum/mutation/telekinesis/on_losing(mob/living/carbon/human/homan)
-	. = ..()
-	if(.)
-		return
-	UnregisterSignal(homan, COMSIG_MOB_ATTACK_RANGED)
-
-
 ///Triggers on COMSIG_MOB_ATTACK_RANGED. Usually handles stuff like picking up items at range.
 /datum/mutation/telekinesis/on_ranged_attack(mob/source, atom/target)
 	if(!HAS_TRAIT(source, TRAIT_PSI_EYES))
@@ -293,21 +268,6 @@
 	difficulty = 32
 	mutation_traits = list(TRAIT_CHUNKYFINGERS, TRAIT_NO_TWOHANDING)
 
-/datum/mutation/elastic_arms/on_acquiring(mob/living/carbon/human/homan)
-	. = ..()
-	if(!.)
-		return
-	RegisterSignal(homan, COMSIG_LIVING_TRY_PUT_IN_HAND, PROC_REF(on_owner_equipping_item))
-	RegisterSignal(homan, COMSIG_LIVING_TRY_PULL, PROC_REF(on_owner_try_pull))
-	homan.reach_length++
-
-/datum/mutation/elastic_arms/on_losing(mob/living/carbon/human/homan)
-	. = ..()
-	if(.)
-		return
-	UnregisterSignal(homan, list(COMSIG_LIVING_TRY_PUT_IN_HAND, COMSIG_LIVING_TRY_PULL))
-	homan.reach_length = min(1, homan.reach_length - 1)
-
 /// signal sent when prompting if an item can be equipped
 /datum/mutation/elastic_arms/on_owner_equipping_item(mob/living/carbon/human/owner, obj/item/pick_item)
 	if((pick_item.w_class > WEIGHT_CLASS_BULKY) && !(pick_item.item_flags & (ABSTRACT|HAND_ITEM))) // cant decide if i should limit to huge or bulky.
@@ -327,3 +287,318 @@
 			item_target.balloon_alert(owner, "arms too floppy to pull this!")
 			return COMSIG_LIVING_CANCEL_PULL
 
+
+
+/datum/mutation/city_release
+	name = "Вывернуться"
+	desc = "Позволяет один раз вырваться из захвата. Рабочая рука на несколько секунд немеет."
+	quality = POSITIVE
+	locked = TRUE
+	instability = HUMANOIDITY_LOAD_MINOR
+	power_path = /datum/action/cooldown/city_gene/release
+
+/datum/mutation/city_suction
+	name = "Присоски"
+	desc = "Мгновенный перехват ближайшей стены, в том числе в падении. Вис тратит выносливость."
+	quality = POSITIVE
+	locked = TRUE
+	instability = HUMANOIDITY_LOAD_MINOR
+	power_path = /datum/action/cooldown/city_gene/suction
+
+/datum/mutation/city_tail
+	name = "Хватательный хвост"
+	desc = "Перехватывает один небольшой предмет из активной руки и возвращает его при повторном нажатии."
+	quality = POSITIVE
+	locked = TRUE
+	instability = HUMANOIDITY_LOAD_MODERATE
+	power_path = /datum/action/cooldown/city_gene/tail
+
+/datum/mutation/city_ink
+	name = "Чернильное облако"
+	desc = "На несколько секунд перекрывает обзор на вашей клетке. В глубокой воде рассеивается медленнее."
+	quality = POSITIVE
+	locked = TRUE
+	instability = HUMANOIDITY_LOAD_MODERATE
+	power_path = /datum/action/cooldown/city_gene/ink
+
+/datum/mutation/city_stasis
+	name = "Анабиоз"
+	desc = "На 20 секунд вводит тело в стазис. Помощь снаружи завершает анабиоз досрочно."
+	quality = POSITIVE
+	locked = TRUE
+	instability = HUMANOIDITY_LOAD_MODERATE
+	power_path = /datum/action/cooldown/city_gene/stasis
+
+/datum/mutation/city_squeeze
+	name = "Сжатие корпуса"
+	desc = "На 20 секунд позволяет пролезать в вентиляцию и под деревянными дверями со щелью. Нужны свободные руки и открытое тело."
+	quality = POSITIVE
+	locked = TRUE
+	instability = HUMANOIDITY_LOAD_MODERATE
+	power_path = /datum/action/cooldown/city_gene/squeeze
+
+/datum/action/cooldown/city_gene
+	button_icon = 'icons/mob/actions/actions_genetic.dmi'
+	button_icon_state = "adrenaline"
+	check_flags = AB_CHECK_CONSCIOUS
+	cooldown_time = 1 MINUTES
+
+/datum/action/cooldown/city_gene/release
+	name = "Вывернуться"
+	cooldown_time = 3 MINUTES
+
+/datum/action/cooldown/city_gene/release/Activate(atom/target)
+	var/mob/living/carbon/human/patient = owner
+	if(!istype(patient) || !ismovable(patient.pulledby))
+		return FALSE
+	var/atom/movable/puller = patient.pulledby
+	puller.stop_pulling()
+	var/arm = (patient.active_hand_index % 2) ? TRAIT_PARALYSIS_L_ARM : TRAIT_PARALYSIS_R_ARM
+	ADD_TRAIT(patient, arm, "genetic_release")
+	addtimer(CALLBACK(patient, TYPE_PROC_REF(/mob/living, remove_city_gene_trait), arm, "genetic_release"), 5 SECONDS)
+	return ..()
+
+/mob/living/proc/remove_city_gene_trait(trait, source)
+	REMOVE_TRAIT(src, trait, source)
+
+/datum/action/cooldown/city_gene/suction
+	name = "Ухватиться за стену"
+	cooldown_time = 20 SECONDS
+
+/datum/action/cooldown/city_gene/suction/Activate(atom/target)
+	var/mob/living/patient = owner
+	var/turf/anchor = patient.find_vertical_anchor()
+	if(!anchor || !patient.start_vertical_hanging(anchor_turf = anchor))
+		to_chat(owner, span_warning("Здесь не за что ухватиться."))
+		return FALSE
+	return ..()
+
+/datum/action/cooldown/city_gene/tail
+	name = "Перехватить предмет хвостом"
+	cooldown_time = 1 SECONDS
+	var/obj/item/held_item
+	var/hold_timer
+
+/datum/action/cooldown/city_gene/tail/Activate(atom/target)
+	var/mob/living/patient = owner
+	if(QDELETED(held_item) || held_item.loc != patient)
+		held_item = null
+	if(held_item)
+		if(!patient.put_in_hands(held_item, del_on_fail = FALSE))
+			return FALSE
+		held_item = null
+		if(hold_timer)
+			deltimer(hold_timer)
+			hold_timer = null
+	else
+		var/obj/item/item = patient.get_active_held_item()
+		if(!item || item.w_class > WEIGHT_CLASS_SMALL || !patient.temporarilyRemoveItemFromInventory(item))
+			return FALSE
+		item.forceMove(patient)
+		held_item = item
+		hold_timer = addtimer(CALLBACK(src, PROC_REF(drop_tail_item)), 30 SECONDS, TIMER_STOPPABLE)
+	return ..()
+
+/datum/action/cooldown/city_gene/tail/proc/drop_tail_item()
+	if(hold_timer)
+		deltimer(hold_timer)
+		hold_timer = null
+	if(!QDELETED(held_item) && held_item.loc == owner)
+		held_item.forceMove(get_turf(owner))
+	held_item = null
+
+/datum/action/cooldown/city_gene/tail/Remove(mob/living/remove_from)
+	drop_tail_item()
+	return ..()
+
+/datum/action/cooldown/city_gene/ink
+	name = "Выпустить чернила"
+
+/datum/action/cooldown/city_gene/ink/Activate(atom/target)
+	var/turf/location = get_turf(owner)
+	if(!location || locate(/obj/effect/city_genetic_ink) in location)
+		return FALSE
+	new /obj/effect/city_genetic_ink(location, HAS_TRAIT(owner, TRAIT_IMMERSED))
+	return ..()
+
+/obj/effect/city_genetic_ink
+	name = "чернильное облако"
+	desc = "Преграждает обзор."
+	icon = 'icons/effects/effects.dmi'
+	icon_state = "smoke"
+	color = "#18222d"
+	opacity = TRUE
+
+/obj/effect/city_genetic_ink/Initialize(mapload, in_water = FALSE)
+	. = ..()
+	QDEL_IN(src, in_water ? 8 SECONDS : 4 SECONDS)
+
+/datum/action/cooldown/city_gene/stasis
+	name = "Впасть в анабиоз"
+	cooldown_time = 3 MINUTES
+
+/datum/action/cooldown/city_gene/stasis/Activate(atom/target)
+	var/mob/living/patient = owner
+	if(!patient.apply_status_effect(/datum/status_effect/city_genetic_stasis))
+		return FALSE
+	return ..()
+
+/datum/action/cooldown/city_gene/stasis/Remove(mob/living/remove_from)
+	remove_from?.remove_status_effect(/datum/status_effect/city_genetic_stasis)
+	return ..()
+
+/datum/status_effect/city_genetic_stasis
+	id = "genetic_anabiosis"
+	duration = 20 SECONDS
+	alert_type = /atom/movable/screen/alert/status_effect/stasis
+
+/datum/status_effect/city_genetic_stasis/on_apply()
+	owner.add_traits(list(TRAIT_IMMOBILIZED, TRAIT_HANDS_BLOCKED, TRAIT_STASIS), id)
+	owner.reagents?.end_metabolization(owner, FALSE)
+	RegisterSignal(owner, COMSIG_CARBON_HELP_ACT, PROC_REF(wake))
+	return TRUE
+
+/datum/status_effect/city_genetic_stasis/on_remove()
+	UnregisterSignal(owner, COMSIG_CARBON_HELP_ACT)
+	owner.remove_traits(list(TRAIT_IMMOBILIZED, TRAIT_HANDS_BLOCKED, TRAIT_STASIS), id)
+
+/datum/status_effect/city_genetic_stasis/proc/wake()
+	SIGNAL_HANDLER
+	qdel(src)
+
+/datum/action/cooldown/city_gene/squeeze
+	name = "Сжать корпус"
+
+/datum/action/cooldown/city_gene/squeeze/Activate(atom/target)
+	if(!ishuman(owner))
+		return FALSE
+	var/mob/living/carbon/human/patient = owner
+	if(length(patient.get_equipped_items(INCLUDE_POCKETS | INCLUDE_HELD)))
+		to_chat(patient, span_warning("Одежда и предметы мешают сжаться."))
+		return FALSE
+	ADD_TRAIT(patient, TRAIT_VENTCRAWLER_NUDE, "genetic_squeeze")
+	addtimer(CALLBACK(src, PROC_REF(expire_squeeze), WEAKREF(patient)), 20 SECONDS)
+	return ..()
+
+/datum/action/cooldown/city_gene/squeeze/Remove(mob/living/remove_from)
+	if(remove_from)
+		expire_squeeze(WEAKREF(remove_from))
+	return ..()
+
+/obj/structure/mineral_door/wood/CanAllowThrough(atom/movable/mover, border_dir)
+	var/mob/living/carbon/human/patient = mover
+	if(istype(patient) && HAS_TRAIT_FROM(patient, TRAIT_VENTCRAWLER_NUDE, "genetic_squeeze") && !length(patient.get_equipped_items(INCLUDE_POCKETS | INCLUDE_HELD)))
+		return TRUE
+	return ..()
+
+/datum/action/cooldown/city_gene/squeeze/proc/expire_squeeze(datum/weakref/patient_ref)
+	var/mob/living/patient = patient_ref?.resolve()
+	if(!patient)
+		return
+	if(istype(patient.loc, /obj/machinery/atmospherics))
+		addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(expire_city_ventcrawl), patient_ref), 2 SECONDS)
+		return
+	patient.remove_city_gene_trait(TRAIT_VENTCRAWLER_NUDE, "genetic_squeeze")
+
+/proc/expire_city_ventcrawl(datum/weakref/patient_ref)
+	var/mob/living/patient = patient_ref?.resolve()
+	if(!patient)
+		return
+	if(istype(patient.loc, /obj/machinery/atmospherics))
+		addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(expire_city_ventcrawl), patient_ref), 2 SECONDS)
+	else
+		patient.remove_city_gene_trait(TRAIT_VENTCRAWLER_NUDE, "genetic_squeeze")
+
+/datum/mutation/city_photophobia
+	name = "Светобоязнь"
+	desc = "Яркое постоянное освещение вызывает временное помутнение зрения."
+	quality = NEGATIVE
+	locked = TRUE
+	instability = HUMANOIDITY_LOAD_MINOR
+
+/datum/mutation/city_photophobia/on_life(seconds_per_tick)
+	var/turf/location = get_turf(owner)
+	if(location?.get_lumcount() > 0.65)
+		owner.set_eye_blur_if_lower(3 SECONDS)
+
+/datum/mutation/city_tremor
+	name = "Сбой мелкой моторики"
+	desc = "Дрожь в руках снижает точность ручных действий."
+	quality = NEGATIVE
+	locked = TRUE
+	instability = HUMANOIDITY_LOAD_MINOR
+
+/datum/mutation/city_tremor/on_acquiring(mob/living/carbon/human/owner)
+	. = ..()
+	if(.)
+		ADD_TRAIT(owner, TRAIT_CLUMSY, REF(src))
+
+/datum/mutation/city_tremor/on_losing(mob/living/carbon/human/owner)
+	REMOVE_TRAIT(owner, TRAIT_CLUMSY, REF(src))
+	return ..()
+
+/datum/mutation/city_drug_reaction
+	name = "Реакция на медпрепараты II класса"
+	desc = "Лекарства второго класса во время метаболизма вызывают тошноту и боль."
+	quality = NEGATIVE
+	locked = TRUE
+	instability = HUMANOIDITY_LOAD_MINOR
+
+/datum/mutation/city_drug_reaction/on_life(seconds_per_tick)
+	if(owner.reagents?.has_reagent(/datum/reagent/medicine/c2, needs_metabolizing = TRUE, check_subtypes = TRUE))
+		owner.adjust_disgust(seconds_per_tick * 2)
+		owner.get_bodypart(BODY_ZONE_CHEST)?.add_bodypart_pain(seconds_per_tick)
+
+/datum/mutation/city_chrome_intolerance
+	name = "Непереносимость хрома"
+	desc = "Во время сильного перегрева вызывает сбои работы с нейроинтерфейсом."
+	quality = NEGATIVE
+	locked = TRUE
+	instability = HUMANOIDITY_LOAD_MODERATE
+
+/datum/mutation/hulk/rescue
+	name = "Спасательное отупление"
+	desc = "Кратковременная форма для работы в завале. Сохраняет связную речь."
+	locked = TRUE
+	scream_delay = 0
+	conflicts = list(/datum/mutation/hulk, /datum/mutation/hulk/ork, /datum/mutation/hulk/superhuman)
+	mutation_traits = list(TRAIT_HULK, TRAIT_PUSHIMMUNE)
+
+/datum/mutation/hulk/rescue/add_speechmod()
+	return
+
+/datum/mutation/hulk/rescue/proc/end_rescue()
+	if(dna)
+		dna.remove_mutation(type, GLOB.standard_mutation_sources)
+
+/datum/mutation/hulk/rescue/on_acquiring(mob/living/carbon/human/owner)
+	. = ..()
+	if(.)
+		addtimer(CALLBACK(src, PROC_REF(end_rescue)), 45 SECONDS)
+
+/datum/mutation/city_chrome_intolerance/on_life(seconds_per_tick)
+	if(owner.chromity_overheat < owner.get_effective_chromity() * 0.75 || !owner.chromity || !SPT_PROB(5, seconds_per_tick))
+		return
+	var/obj/item/organ/cyberimp/implant = locate(/obj/item/organ/cyberimp) in owner.organs
+	if(implant)
+		implant.emp_act(EMP_LIGHT)
+		to_chat(owner, span_warning("Перегрев вызвал кратковременный сбой импланта."))
+
+/mob/living
+	var/list/city_genetics_attributes
+	var/list/city_genetics_attribute_timers
+
+/mob/living/proc/apply_city_genetic_attribute(attribute_id, value)
+	LAZYINITLIST(city_genetics_attributes)
+	LAZYINITLIST(city_genetics_attribute_timers)
+	var/timer = city_genetics_attribute_timers[attribute_id]
+	if(timer)
+		deltimer(timer)
+	city_genetics_attributes[attribute_id] = value
+	city_genetics_attribute_timers[attribute_id] = addtimer(CALLBACK(src, PROC_REF(clear_city_genetic_attribute), attribute_id), 5 MINUTES, TIMER_STOPPABLE)
+	to_chat(src, span_notice("Генетическая коррекция [value > 0 ? "+" : ""][value] ([attribute_id]) действует пять минут."))
+
+/mob/living/proc/clear_city_genetic_attribute(attribute_id)
+	city_genetics_attributes -= attribute_id
+	city_genetics_attribute_timers -= attribute_id
+	to_chat(src, span_notice("Генетическая коррекция ([attribute_id]) завершилась."))

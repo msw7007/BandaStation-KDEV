@@ -1041,6 +1041,13 @@
 	return result
 
 /datum/cyberspace_demon/proc/apply_effect(mob/living/caster, atom/target, current_power, physical_world)
+	if(is_hostile_negative_effect(current_power) && !is_blocked_by_key(target))
+		var/mob/living/wearer = get_cyberspace_body_target(target)
+		if(wearer && wearer != caster)
+			var/obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice/shield = wearer.get_organ_by_type(/obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice)
+			if(shield?.absorb_intrusion())
+				to_chat(caster, span_warning("Сигнал заблокирован Self-ICE цели."))
+				return FALSE
 	var/list/application = list("power" = current_power)
 	if(!apply_primary_effect(caster, target, current_power, physical_world, application = application))
 		return FALSE
@@ -2082,7 +2089,7 @@
 			"present" = !!deck,
 			"name" = deck?.name,
 			"used_memory" = deck?.get_used_memory() || 0,
-			"memory_capacity" = deck?.memory_capacity || 0,
+			"memory_capacity" = deck?.get_memory_capacity() || 0,
 			"free_memory" = deck?.get_free_memory() || 0,
 			"cooldown" = deck ? max(0, round((deck.compile_cooldown_until - world.time) / 10)) : 0,
 			"demons" = deck_demons,
@@ -2622,12 +2629,15 @@
 	return used_memory
 
 /obj/item/clothing/gloves/cyberdeck/proc/get_free_memory()
-	return max(0, memory_capacity - get_used_memory())
+	return max(0, get_memory_capacity() - get_used_memory())
+
+/obj/item/clothing/gloves/cyberdeck/proc/get_memory_capacity()
+	return memory_capacity
 
 /obj/item/clothing/gloves/cyberdeck/proc/can_store_demon(datum/cyberspace_demon/demon, mob/user)
 	if(!demon)
 		return FALSE
-	if(demon.memory_cost > memory_capacity)
+	if(demon.memory_cost > get_memory_capacity())
 		to_chat(user, span_warning("[demon.demon_name] is too large for [src]."))
 		return FALSE
 	if(demon.memory_cost > get_free_memory())
@@ -2660,6 +2670,9 @@
 	compile_cooldown_until = world.time + CYBER_DECK_COMPILE_COOLDOWN
 
 /obj/item/clothing/gloves/cyberdeck/proc/can_run_demons(mob/user)
+	if(get_used_memory() > get_memory_capacity())
+		to_chat(user, span_warning("Память кибердека переполнена. Выгрузите лишние программы."))
+		return FALSE
 	if(world.time < compile_cooldown_until)
 		to_chat(user, span_warning("[src] is locked by its compilation cooldown."))
 		return FALSE
@@ -2831,6 +2844,15 @@
 /obj/item/clothing/gloves/cyberdeck/implant_proxy/dropped(mob/living/user)
 	. = ..()
 	return
+
+/obj/item/clothing/gloves/cyberdeck/implant_proxy/get_memory_capacity()
+	. = ..()
+	var/mob/living/wearer = loc
+	if(!istype(wearer))
+		return
+	var/obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk/disk = wearer.get_organ_by_type(/obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk)
+	if(disk?.is_implant_functional())
+		. += disk.extra_memory
 
 /datum/cyberpunk_data_payload
 	/// Generic payload type. Demons use CYBERPUNK_DATA_PAYLOAD_DEMON now; genetics will reuse this datum later.

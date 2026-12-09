@@ -104,8 +104,7 @@ SUBSYSTEM_DEF(radiation)
 	if (!can_irradiate_basic(target))
 		return FALSE
 
-	irradiate_after_basic_checks(target)
-	return TRUE
+	return irradiate_after_basic_checks(target)
 
 /datum/controller/subsystem/radiation/proc/irradiate_after_basic_checks(atom/target)
 	PRIVATE_PROC(TRUE)
@@ -113,6 +112,12 @@ SUBSYSTEM_DEF(radiation)
 	if (ishuman(target) && wearing_rad_protected_clothing(target))
 		return FALSE
 
+	var/atom/movable/specimen = target
+	if(cyberpunk_genetics_map() && istype(specimen))
+		if(specimen.react_to_biogenic_mutagen() && !CAN_IRRADIATE(target))
+			return TRUE
+		if(!CAN_IRRADIATE(target))
+			return FALSE
 	target.AddComponent(/datum/component/irradiated)
 	return TRUE
 
@@ -120,7 +125,9 @@ SUBSYSTEM_DEF(radiation)
 /// Does not check for clothing.
 /datum/controller/subsystem/radiation/proc/can_irradiate_basic(atom/target)
 	if (!CAN_IRRADIATE(target))
-		return FALSE
+		var/atom/movable/specimen = target
+		if(!istype(specimen) || !cyberpunk_genetics_map() || !specimen.can_have_biogenic_genome())
+			return FALSE
 
 	if (HAS_TRAIT(target, TRAIT_IRRADIATED) && !HAS_TRAIT(target, TRAIT_BYPASS_EARLY_IRRADIATED_CHECK))
 		return FALSE

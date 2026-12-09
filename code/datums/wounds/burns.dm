@@ -88,7 +88,7 @@
 		sanitization = max(sanitization - (WOUND_BURN_SANITIZATION_RATE * bandage_factor * seconds_per_tick), 0)
 		return
 
-	infection += infection_rate * seconds_per_tick
+	infection += infection_rate * seconds_per_tick * victim.biogenic_factor("T", 0.35)
 	limb.infection = max(limb.infection, infection)
 	switch(infection)
 		if(0 to WOUND_INFECTION_MODERATE)

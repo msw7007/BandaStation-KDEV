@@ -71,6 +71,8 @@ type SkillInterfaceData = {
       min: number;
       max: number;
       effective_value?: number;
+      genetic_modifier?: number;
+      genetic_seconds?: number;
       effective_max?: number;
       super_threshold: number;
       editable: BooleanLike;
@@ -413,6 +415,7 @@ export const CyberpunkSkillInterface = () => {
               {attributeOrder.map((attributeId) => {
                 const runtimeAttribute = runtimeAttributes[attributeId];
                 const attributeValue = runtimeAttribute?.value || 5;
+                const geneticModifier = runtimeAttribute?.genetic_modifier || 0;
                 const spentPhysicalPoints = investedByAttribute[attributeId] ?? 0;
                 return (
                   <div
@@ -442,6 +445,11 @@ export const CyberpunkSkillInterface = () => {
                       onMinus={() => adjustAttribute(attributeId, -1)}
                       onPlus={() => adjustAttribute(attributeId, 1)}
                     />
+                    {!!geneticModifier && (
+                      <div>
+                        {`Генетическая коррекция ${geneticModifier > 0 ? '+' : ''}${geneticModifier} · ${runtimeAttribute?.genetic_seconds} с`}
+                      </div>
+                    )}
                   </div>
                 );
               })}

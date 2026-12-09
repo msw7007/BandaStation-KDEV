@@ -39,7 +39,11 @@ const implantBodyParts = [
       'brain',
       'eye_sight',
       'ears',
+      'ear_module',
       'tongue',
+      'fangs',
+      'jaw',
+      'nasal_filter',
       'eyelid_device',
     ],
   },
@@ -64,9 +68,11 @@ const implantBodyParts = [
       'heart',
       'lungs',
       'stomach',
+      'stomach_aid',
       'liver',
       'belly_device',
       'chest_device',
+      'biogenic_skin',
     ],
   },
   {
@@ -182,9 +188,8 @@ type ModificationSlotOption = {
   id: string;
   label: string;
   icon: string;
-  kind: 'slot' | 'limb' | 'tattoo' | 'placeholder';
+  kind: 'slot' | 'limb' | 'tattoo';
   slotId?: string;
-  disabled?: boolean;
   state?: string;
 };
 
@@ -206,27 +211,12 @@ function getBodyPartModificationSlots(
     });
   }
 
-  if (['left_arm', 'right_arm', 'left_leg', 'right_leg'].includes(bodyPartId)) {
+  if (bodyPart) {
     options.push({
       id: `${bodyPartId}:limb`,
       label: 'Роботизация',
-      icon: bodyPartId.includes('arm') ? 'hand' : 'shoe-prints',
+      icon: bodyPart.icon,
       kind: 'limb',
-      state: 'body',
-    });
-  }
-
-  if (['head', 'torso'].includes(bodyPartId)) {
-    options.push({
-      id: `${bodyPartId}:robotization`,
-      label:
-        bodyPartId === 'head'
-          ? 'Роботизация головы'
-          : 'Роботизация торса',
-      icon: bodyPartId === 'head' ? 'head-side-virus' : 'vest',
-      kind: 'placeholder',
-      disabled: true,
-      state: 'TODO',
     });
   }
 
@@ -235,7 +225,7 @@ function getBodyPartModificationSlots(
     options.push({
       id: `slot:${slotId}`,
       label: slot?.name || slotId,
-      icon: slot?.icon || bodyPart?.icon || 'microchip',
+      icon: bodyPart?.icon || 'microchip',
       kind: 'slot',
       slotId,
       state:
@@ -351,7 +341,7 @@ function BodyModificationList(props: BodyModificationListProps) {
 
   const zoneModifications = (serverData?.body_modifications || [])
     .filter((modification) => {
-      if (!selectedSlot || !selectedBodyPart || selectedSlot.disabled) {
+      if (!selectedSlot || !selectedBodyPart) {
         return false;
       }
 
@@ -389,14 +379,6 @@ function BodyModificationList(props: BodyModificationListProps) {
     return (
       <div className="CharacterSetup__localNote">
         Выберите слот или роботизацию зоны, чтобы открыть список модификаций.
-      </div>
-    );
-  }
-
-  if (selectedSlot.disabled) {
-    return (
-      <div className="CharacterSetup__localNote">
-        Эта категория пока заготовлена под общую систему модификаций.
       </div>
     );
   }
@@ -849,7 +831,6 @@ export function CharacterTab() {
                 {modificationSlots.map((slot) => (
                   <SlotButton
                     key={slot.id}
-                    disabled={slot.disabled}
                     icon={slot.icon}
                     label={slot.label}
                     selected={selectedModificationSlotId === slot.id}
@@ -857,11 +838,6 @@ export function CharacterTab() {
                       slot.kind === 'tattoo'
                         ? `${filledTattooCount}/6`
                         : slot.state
-                    }
-                    warning={
-                      slot.disabled
-                        ? 'Заготовка под общую роботизацию зоны.'
-                        : undefined
                     }
                     onClick={() => setSelectedModificationSlotId(slot.id)}
                   />

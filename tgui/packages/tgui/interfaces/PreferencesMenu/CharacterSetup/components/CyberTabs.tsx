@@ -5,6 +5,7 @@ export type CyberTab = {
   id: string;
   label: string;
   icon?: string;
+  disabled?: boolean;
 };
 
 type CyberTabsProps = {
@@ -21,6 +22,7 @@ export function CyberTabs(props: CyberTabsProps) {
       {tabs.map((tab) => (
         <button
           key={tab.id}
+          disabled={tab.disabled}
           className={classes(['CyberTabs__tab', activeTab === tab.id && 'active'])}
           onClick={() => onSelect(tab.id)}
         >

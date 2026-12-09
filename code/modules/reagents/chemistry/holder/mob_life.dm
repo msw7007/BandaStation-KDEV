@@ -41,7 +41,7 @@
 		if(toxin && liver && !dead)
 			amount = toxin.volume
 			if(belly)
-				amount += belly.reagents.get_reagent_amount(toxin.type)
+				amount += belly.reagents.get_reagent_amount(toxin.type) * owner.biogenic_factor("K", 0.35)
 
 			if(amount <= liver_tolerance * toxin.liver_tolerance_multiplier)
 				var/toxin_metabolism = toxin.metabolization_rate * owner.metabolism_efficiency * owner.get_reagent_metabolism_organ_multiplier() * seconds_per_tick
@@ -113,7 +113,8 @@
 		return FALSE
 
 	var/need_mob_update = FALSE
-	var/metabolized_volume = reagent.compute_metabolization(owner, seconds_per_tick)
+	var/metabolism_seconds = istype(reagent, /datum/reagent/medicine) ? seconds_per_tick * (2 - owner.biogenic_factor("I")) : seconds_per_tick
+	var/metabolized_volume = reagent.compute_metabolization(owner, metabolism_seconds)
 	var/metabolization_ratio = REM * metabolized_volume
 	if(reagents_metabolized)
 		reagents_metabolized[reagent.type] = metabolization_ratio

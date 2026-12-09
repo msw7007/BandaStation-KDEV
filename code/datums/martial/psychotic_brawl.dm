@@ -18,7 +18,8 @@
 		if(1)
 			if(iscarbon(defender) && iscarbon(attacker))
 				var/mob/living/carbon/carbon_defender = defender
-				carbon_defender.help_shake_act(attacker)
+				// Helping can start a timed examination during a passive grab.
+				INVOKE_ASYNC(carbon_defender, TYPE_PROC_REF(/mob/living/carbon, help_shake_act), attacker)
 			atk_verb = "helped"
 		if(2)
 			attacker.emote("cry")
@@ -30,27 +31,7 @@
 			if(attacker.body_position == LYING_DOWN)
 				return MARTIAL_ATTACK_INVALID
 
-			if(attacker.grab_state >= GRAB_AGGRESSIVE)
-				defender.grabbedby(attacker, 1)
-			else
-				attacker.start_pulling(defender, supress_message = TRUE)
-				if(attacker.pulling)
-					defender.drop_all_held_items()
-					defender.stop_pulling()
-					if(grab_attack)
-						log_combat(attacker, defender, "grabbed", addition="aggressively")
-						defender.visible_message(
-							span_warning("[attacker] violently grabs [defender]!"),
-							span_userdanger("You're violently grabbed by [attacker]!"),
-							span_hear("You hear sounds of aggressive fondling!"),
-							null,
-							attacker,
-						)
-						to_chat(attacker, span_danger("You violently grab [defender]!"))
-						attacker.setGrabState(GRAB_AGGRESSIVE) //Instant aggressive grab
-					else
-						log_combat(attacker, defender, "grabbed", addition="passively")
-						attacker.setGrabState(GRAB_PASSIVE)
+			INVOKE_ASYNC(src, PROC_REF(psycho_grab), attacker, defender, grab_attack)
 		if(4)
 			atk_verb = "headbutt"
 			var/defender_damage = rand(5, 10)
@@ -107,3 +88,27 @@
 		return MARTIAL_ATTACK_SUCCESS
 
 	return MARTIAL_ATTACK_FAIL
+
+/// Resolve the grab outside the attack signal so any interaction delay can elapse.
+/datum/martial_art/psychotic_brawling/proc/psycho_grab(mob/living/attacker, mob/living/defender, grab_attack)
+	if(attacker.grab_state >= GRAB_AGGRESSIVE)
+		defender.grabbedby(attacker, TRUE)
+	else
+		attacker.start_pulling(defender, supress_message = TRUE)
+		if(attacker.pulling)
+			defender.drop_all_held_items()
+			defender.stop_pulling()
+			if(grab_attack)
+				log_combat(attacker, defender, "grabbed", addition="aggressively")
+				defender.visible_message(
+					span_warning("[attacker] violently grabs [defender]!"),
+					span_userdanger("You're violently grabbed by [attacker]!"),
+					span_hear("You hear sounds of aggressive fondling!"),
+					null,
+					attacker,
+				)
+				to_chat(attacker, span_danger("You violently grab [defender]!"))
+				attacker.setGrabState(GRAB_AGGRESSIVE) //Instant aggressive grab
+			else
+				log_combat(attacker, defender, "grabbed", addition="passively")
+				attacker.setGrabState(GRAB_PASSIVE)

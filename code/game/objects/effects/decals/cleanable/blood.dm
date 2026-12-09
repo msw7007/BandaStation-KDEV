@@ -665,6 +665,8 @@
 	dry_desc = "A dried spattering."
 
 /obj/effect/decal/cleanable/blood/footprints
+	var/city_trace_timer
+	var/city_trace_deadline
 	name = "footprints"
 	desc = "WHOSE FOOTPRINTS ARE THESE?"
 	icon = 'icons/effects/footprints.dmi'
@@ -690,6 +692,16 @@
 	if(mapload)
 		entered_dirs |= dir // Keep the same appearance as in the map editor
 	update_appearance()
+
+/obj/effect/decal/cleanable/blood/footprints/proc/refresh_city_trace()
+	var/duration = 6 MINUTES
+	var/deadline = world.time + duration
+	if(city_trace_deadline >= deadline)
+		return
+	if(city_trace_timer)
+		deltimer(city_trace_timer)
+	city_trace_deadline = deadline
+	city_trace_timer = QDEL_IN_STOPPABLE(src, duration)
 
 /obj/effect/decal/cleanable/blood/footprints/get_blood_string()
 	return null

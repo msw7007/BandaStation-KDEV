@@ -8,8 +8,10 @@ import numpy as np
 from PIL import Image
 
 from build_cp13_hud import (
-    DOLL_AIM_HALO, DOLL_AIM_INK, DOLL_DMI, DOLL_FACE_MARKERS, DOLL_HIT_COLORS,
-    DOLL_SIZE, OUTPUT, doll_marker_halo,
+    DOLL_DMI, DOLL_FACE_MARKERS, DOLL_GROIN_FILL_ALPHA, DOLL_HIT_COLORS, DOLL_HOVER_HALO, DOLL_HOVER_INK,
+    DOLL_OUTLINE_ALPHA,
+    DOLL_SELECTED_INK, DOLL_SIZE, OUTPUT, VITAL_COLORS, VITAL_DMI, VITAL_PULSE_DMI, VITAL_TRACK_X,
+    doll_interior, doll_marker_halo, vital_art,
 )
 from tools.dmi import Dmi
 
@@ -34,13 +36,60 @@ class HudAssetTests(unittest.TestCase):
             self.assertEqual([s.name for s in dmi.states], info["states"])
             for state in dmi.states:
                 with self.subTest(dmi=name, state=state.name):
-                    image = state.get_frame().convert("RGBA")
-                    self.assertEqual((state.dirs, state.framecount), (1, 1))
-                    self.assertEqual(hashlib.sha256(image.tobytes()).hexdigest(), info["rgba_sha256"][state.name])
-                    if (name, state.name) in {("inventory_32x32.dmi", "occupied"), (f"{DOLL_DMI}.dmi", "blank")}:
-                        self.assertIsNone(image.getbbox())
-                    else:
-                        self.assertIsNotNone(image.getbbox())
+                    frames = [frame.convert("RGBA") for frame in state.frames]
+                    animated = name == f"{VITAL_PULSE_DMI}.dmi" and state.name != "blank"
+                    self.assertEqual((state.dirs, state.framecount), (1, 9 if animated else 1))
+                    digest = hashlib.sha256(b"".join(frame.tobytes() for frame in frames)).hexdigest()
+                    self.assertEqual(digest, info["rgba_sha256"][state.name])
+                    blank = (name, state.name) in {
+                        ("inventory_32x32.dmi", "occupied"),
+                        (f"{DOLL_DMI}.dmi", "blank"),
+                        (f"{VITAL_PULSE_DMI}.dmi", "blank"),
+                    }
+                    self.assertTrue(all((image.getbbox() is None) == blank for image in frames))
+                    if animated:
+                        self.assertEqual(len(set(frame.tobytes() for frame in frames)), 9)
+                        self.assertEqual(state.delays, [1] * 9)
+
+    def test_vitals_keep_source_frame_and_track_geometry(self):
+        meters = Dmi.from_file(OUTPUT / f"{VITAL_DMI}.dmi")
+        for kind, color in VITAL_COLORS.items():
+            previous = -1
+            full_color = np.array([*bytes.fromhex(color[1:]), 255])
+            for percent in range(101):
+                frame = meters.get_state(f"{kind}_{percent}").get_frame()
+                track = frame.crop((VITAL_TRACK_X, 0, meters.width, meters.height))
+                left, _, right, _ = track.getbbox()
+                self.assertEqual(right - left, 32)
+                filled = np.count_nonzero(np.all(np.asarray(track) == full_color, axis=2))
+                self.assertGreaterEqual(filled, previous)
+                if percent == 0:
+                    self.assertEqual(filled, 0)
+                previous = filled
+            self.assertGreater(filled, 30)
+        tracks, _, badge, _ = vital_art()
+        for kind, y in (("experience", 0), ("health", 4)):
+            empty = meters.get_state(f"{kind}_0").get_frame()
+            track = empty.crop((18, y, 50, y + tracks[kind].height))
+            source = Image.alpha_composite(Image.new("RGBA", track.size), tracks[kind])
+            self.assertEqual(track.tobytes(), source.tobytes())
+        source_badge = Image.alpha_composite(Image.new("RGBA", badge.size), badge)
+        for percent in (0, 56, 100):
+            frame = meters.get_state(f"health_{percent}").get_frame()
+            self.assertEqual(frame.crop((0, 0, 17, 17)).tobytes(), source_badge.tobytes())
+        left, top, right, bottom = meters.get_state("skull").get_frame().getbbox()
+        self.assertTrue(0 < left < right < 17 and 0 < top < bottom < 17)
+
+    def test_stamina_segments_stay_separate_at_full_stamina(self):
+        meters = Dmi.from_file(OUTPUT / f"{VITAL_DMI}.dmi")
+        for percent in (0, 59, 100):
+            frame = np.asarray(meters.get_state(f"stamina_{percent}").get_frame())
+            alpha_columns = np.any(frame[:, :, 3] > 0, axis=0)
+            changes = np.diff(np.pad(alpha_columns.astype(int), 1))
+            np.testing.assert_array_equal(np.flatnonzero(changes == 1), (18, 22, 26, 30, 35, 39, 43, 47))
+            np.testing.assert_array_equal(np.flatnonzero(changes == -1), (21, 25, 29, 33, 38, 42, 46, 50))
+            cyan = np.array([*bytes.fromhex(VITAL_COLORS["stamina"][1:]), 255])
+            self.assertEqual(np.count_nonzero(np.all(frame[12] == cyan, axis=1)), 3 * round(percent * 8 / 100))
 
     def test_source_hashes(self):
         manifest = json.loads((OUTPUT / "manifest.json").read_text())
@@ -70,8 +119,9 @@ class HudAssetTests(unittest.TestCase):
         buff = np.asarray(states["buff"].getchannel("A")) > 0
         debuff = np.asarray(states["debuff"].getchannel("A")) > 0
         np.testing.assert_array_equal(buff, debuff)
-        self.assertEqual((bool(buff[0, 0]), bool(buff[0, -1])), (False, True))
-        self.assertEqual((bool(buff[-1, 0]), bool(buff[-1, -1])), (True, False))
+        self.assertEqual(states["buff"].getbbox(), (1, 3, 23, 29))
+        self.assertEqual((bool(buff[3, 1]), bool(buff[3, -2])), (False, True))
+        self.assertEqual((bool(buff[-4, 1]), bool(buff[-4, -2])), (True, False))
 
     def test_no_detached_single_pixel_glyphs(self):
         dmi = Dmi.from_file(OUTPUT / "glyphs_16x16.dmi")
@@ -96,23 +146,28 @@ class HudAssetTests(unittest.TestCase):
         doll = Dmi.from_file(OUTPUT / f"{DOLL_DMI}.dmi")
         frames = {state.name: state.get_frame() for state in doll.states}
         self.assertEqual((doll.width, doll.height), DOLL_SIZE)
-        self.assertEqual(frames["silhouette"].getbbox(), (1, 4, 30, 60))
+        self.assertEqual(frames["silhouette"].getbbox(), (0, 0, 32, 38))
         silhouette = np.asarray(frames["silhouette"])
         body = silhouette[:, :, 3] > 0
-        np.testing.assert_array_equal(body[:, :31], body[:, 30::-1])
-        self.assertTrue(body[6:14, 11:20].all())
-        self.assertTrue(body[16:18, 14:17].all())
-        self.assertFalse(body[19:24, [10, 20]].any())
-        self.assertEqual(np.count_nonzero(body[25, :10]), 6)
-        self.assertEqual(np.count_nonzero(body[40, :15]), 7)
+        np.testing.assert_array_equal(body, body[:, ::-1])
+        self.assertFalse(body[13:15, [9, 22]].any())
+        self.assertTrue(body[19, [0, 31]].all())
+        self.assertEqual(np.count_nonzero(body[24, :16]), 6)
+        self.assertFalse(body[23:, 15:17].any())
+        self.assertTrue(body[37].any())
+        for leg in ("l_leg", "r_leg"):
+            _, top, _, bottom = frames[f"{leg}_healthy"].getbbox()
+            self.assertEqual(bottom - top, 15)
+        for zone, points in DOLL_FACE_MARKERS.items():
+            for point in points:
+                self.assertEqual(frames["hit_mask"].getpixel(point)[:3], DOLL_HIT_COLORS[zone])
         hit = np.asarray(frames["hit_mask"])
         aim_surface = np.asarray(frames["aim_surface"])
         hit_area = hit[:, :, 3] > 0
         np.testing.assert_array_equal(aim_surface[:, :, 3] > 0, hit_area)
-        np.testing.assert_array_equal(aim_surface[body], silhouette[body])
-        self.assertTrue(np.all(aim_surface[hit_area & ~body, 3] == 1))
+        self.assertTrue(np.all(aim_surface[hit_area, 3] == 1))
         external_colors = {tuple(rgb) for rgb in hit[hit_area & ~body, :3]}
-        self.assertEqual(external_colors, {DOLL_HIT_COLORS["ears"]})
+        self.assertEqual(external_colors, {DOLL_HIT_COLORS["ears"], DOLL_HIT_COLORS["groin"]})
         healthy = Image.new("RGBA", (doll.width, doll.height))
         for zone in ("head", "chest", "r_arm", "l_arm", "r_leg", "l_leg"):
             healthy.alpha_composite(frames[f"{zone}_healthy"])
@@ -123,26 +178,58 @@ class HudAssetTests(unittest.TestCase):
             with self.subTest(zone=zone):
                 area = np.all(hit[:, :, :3] == color, axis=2)
                 selected = np.asarray(frames[f"{zone}_selected"])
+                hover = np.asarray(frames[f"{zone}_hover"])
                 visible = selected[:, :, 3] > 0
                 self.assertTrue(visible.any())
-                self.assertFalse(np.any(visible & ~area))
+                self.assertTrue(area.any())
+                np.testing.assert_array_equal(visible, hover[:, :, 3] > 0)
                 if zone in DOLL_FACE_MARKERS:
-                    highlight = np.all(selected == DOLL_AIM_INK, axis=2)
-                    halo = np.all(selected == DOLL_AIM_HALO, axis=2)
-                    self.assertEqual({(x, y) for y, x in zip(*np.where(highlight))}, set(DOLL_FACE_MARKERS[zone]))
+                    hit_points = set(DOLL_FACE_MARKERS[zone])
+                    for frame, ink in ((selected, DOLL_SELECTED_INK), (hover, DOLL_HOVER_INK)):
+                        highlight = np.all(frame == ink, axis=2)
+                        self.assertEqual({(x, y) for y, x in zip(*np.where(highlight))}, hit_points)
+                    halo = np.all(hover == DOLL_HOVER_HALO, axis=2)
                     self.assertEqual({(x, y) for y, x in zip(*np.where(halo))}, doll_marker_halo(zone))
-                    np.testing.assert_array_equal(visible, area)
-        self.assertEqual(DOLL_FACE_MARKERS["eyes"], ((13, 7), (17, 7)))
+                else:
+                    if zone != "groin":
+                        self.assertFalse(np.any(visible & ~body))
+                    expected_alpha = {DOLL_OUTLINE_ALPHA, DOLL_GROIN_FILL_ALPHA} if zone == "groin" else {DOLL_OUTLINE_ALPHA}
+                    self.assertEqual(set(hover[visible, 3]), expected_alpha)
+                    if zone in ("head", "l_arm", "r_arm", "l_leg", "r_leg"):
+                        shape = np.asarray(frames[f"{zone}_healthy"].getchannel("A")) > 0
+                        expected = shape & ~doll_interior(shape)
+                        if zone == "head":
+                            expected[7] &= shape[6]
+                        np.testing.assert_array_equal(visible, expected)
+                        if zone in ("l_arm", "r_arm"):
+                            spans = [np.flatnonzero(row)[[0, -1]] for row in shape if row.any()]
+                            self.assertTrue(np.all(np.abs(np.diff(spans, axis=0)) <= 1))
+                    if zone == "groin":
+                        self.assertFalse(np.any(visible & ~area))
+                        column_edges = [np.flatnonzero(visible[:, x])[[0, -1]] for x in range(10, 22)]
+                        np.testing.assert_array_equal(np.array(column_edges)[:, 1],
+                                                      (21, 21, 22, 22, 23, 23, 23, 23, 22, 22, 21, 21))
+                        self.assertEqual(frames["groin_hover"].getbbox(), (10, 19, 22, 24))
+                        self.assertGreater(np.count_nonzero(visible), 24)
+        self.assertEqual(DOLL_FACE_MARKERS["eyes"], ((13, 3), (18, 3)))
         self.assertEqual(doll_marker_halo("eyes"), {
-            (13, 6), (13, 8), (12, 7), (14, 7),
-            (17, 6), (17, 8), (16, 7), (18, 7),
+            (13, 2), (13, 4), (12, 3), (14, 3),
+            (18, 2), (18, 4), (17, 3), (19, 3),
         })
-        self.assertEqual(tuple(hit[7, 15, :3]), DOLL_HIT_COLORS["head"])
-        self.assertEqual(DOLL_FACE_MARKERS["nose"], ((15, 10), (15, 11)))
-        self.assertEqual(len(DOLL_FACE_MARKERS["ears"]), 4)
-        self.assertEqual(DOLL_FACE_MARKERS["mouth"], ((15, 14),))
-        self.assertTrue(np.all(hit[15, [14, 16], :3] == DOLL_HIT_COLORS["neck"]))
-        self.assertTrue(np.all(hit[18, 14:17, :3] == DOLL_HIT_COLORS["neck"]))
+        self.assertEqual(DOLL_FACE_MARKERS["ears"], ((12, 3), (12, 4), (19, 3), (19, 4)))
+        self.assertEqual(DOLL_FACE_MARKERS["nose"], ((15, 4), (16, 4), (15, 5), (16, 5)))
+        self.assertEqual(DOLL_FACE_MARKERS["mouth"], ((15, 7), (16, 7)))
+        self.assertTrue(np.all(hit[8:10, 12:20, :3] == DOLL_HIT_COLORS["neck"]))
+        self.assertEqual(frames["neck_hover"].getbbox(), (12, 4, 20, 10))
+        self.assertTrue(np.asarray(frames["neck_hover"])[4, 12:20, 3].all())
+        jaw = np.asarray(frames["head_hover"])[7, :, 3] > 0
+        np.testing.assert_array_equal(np.flatnonzero(jaw), np.arange(13, 19))
+        chest = np.asarray(frames["chest_hover"])[:, :, 3] > 0
+        abdomen = np.asarray(frames["abdomen_hover"])[:, :, 3] > 0
+        np.testing.assert_array_equal(np.flatnonzero(chest[15]), (14, 15, 16, 17))
+        np.testing.assert_array_equal(np.flatnonzero(abdomen[12]), (14, 15, 16, 17))
+        np.testing.assert_array_equal(np.flatnonzero(chest[14]), (10, 11, 12, 13, 18, 19, 20, 21))
+        np.testing.assert_array_equal(np.flatnonzero(abdomen[13]), (10, 11, 12, 13, 18, 19, 20, 21))
 
     def test_active_hand_outline_does_not_cover_items(self):
         hands = Dmi.from_file(OUTPUT / "hands_32x32.dmi")

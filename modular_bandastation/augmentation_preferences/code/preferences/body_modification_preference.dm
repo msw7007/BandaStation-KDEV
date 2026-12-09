@@ -59,9 +59,15 @@
 	if(!istype(target) || !length(body_modifications))
 		return
 
+	// Chassis must be in place before the modules that require it are applied.
+	for(var/key in body_modifications)
+		var/datum/body_modification/bodypart_prosthesis/morpheus/chassis = GLOB.body_modifications[key]
+		if(istype(chassis))
+			chassis.apply_to_human(target, body_modifications[key])
+
 	for(var/key in body_modifications)
 		var/datum/body_modification/modification = GLOB.body_modifications[key]
-		if(!istype(modification))
+		if(!istype(modification) || istype(modification, /datum/body_modification/bodypart_prosthesis/morpheus))
 			continue
 
 		modification.apply_to_human(target, body_modifications[key])

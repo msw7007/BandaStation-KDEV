@@ -535,7 +535,10 @@
 	var/used_min_recoil = min_recoil
 	if(user.client)
 		used_min_recoil *= (user.client.prefs.read_preference(/datum/preference/numeric/min_recoil_multiplier) / 100)
-	return clamp(recoil_amount, used_min_recoil, INFINITY)
+	var/final_recoil = clamp(recoil_amount, used_min_recoil, INFINITY)
+	if(get_cp13_arm_implant_for_item(user, src, /obj/item/organ/cyberimp/arm/shock_absorber))
+		final_recoil *= 0.55
+	return final_recoil
 
 /**
  * Simulates firearm recoil and applies camera feedback when firing.

@@ -31,6 +31,28 @@
 	var/last_cold_organ_damage = 0
 	var/last_acid_organ_damage = 0
 	COOLDOWN_DECLARE(pain_collapse_cd)
+	/// Extra durability supplied by working reinforcements, stored separately to avoid compounding on repair.
+	var/cyberpunk_augmentation_bonus = 0
+	var/cyberpunk_augmentation_damaged = FALSE
+
+/obj/item/bodypart/proc/apply_cyberpunk_augmentation()
+	if(!owner || max_damage <= 0 || cyberpunk_augmentation_bonus)
+		return FALSE
+	cyberpunk_augmentation_bonus = round(max_damage * 0.2, DAMAGE_PRECISION)
+	cyberpunk_augmentation_damaged = FALSE
+	max_damage += cyberpunk_augmentation_bonus
+	if(can_be_disabled)
+		update_disabled()
+	update_bodypart_damage_state()
+	owner.update_health_hud()
+	return TRUE
+
+/obj/item/bodypart/proc/damage_cyberpunk_augmentation()
+	if(!cyberpunk_augmentation_bonus)
+		return
+	max_damage -= cyberpunk_augmentation_bonus
+	cyberpunk_augmentation_bonus = 0
+	cyberpunk_augmentation_damaged = TRUE
 
 /obj/item/bodypart/grind_results()
 	return IS_ORGANIC_LIMB(src) ? list() : list(/datum/reagent/bone_dust = 10, /datum/reagent/consumable/liquidgibs = 5)
@@ -478,6 +500,8 @@
 		return
 	if(from_damage && owner.roll_cyberpunk_endurance_ignore_damage_pain())
 		return
+	if(amount > 0)
+		amount *= owner.biogenic_factor("M")
 	set_bodypart_pain(round(max(pain + amount, 0), DAMAGE_PRECISION))
 
 /obj/item/bodypart/proc/set_bodypart_pain(new_pain)
@@ -488,7 +512,7 @@
 /obj/item/bodypart/proc/handle_bodypart_pain(seconds_per_tick)
 	if(!owner)
 		return FALSE
-	var/target_pain = get_damage() * 0.5
+	var/target_pain = get_damage() * 0.5 * owner.biogenic_factor("M")
 	var/painkiller_strength = owner.get_medical_painkiller_strength()
 	var/new_pain = pain
 	if(painkiller_strength >= PAINKILLER_INSTANT)
@@ -498,7 +522,7 @@
 	else if(painkiller_strength >= PAINKILLER_WEAK)
 		new_pain = max(get_damage() * 0.1, pain - 3 * seconds_per_tick)
 	else if(pain > target_pain)
-		new_pain = max(target_pain, pain - 1 * seconds_per_tick)
+		new_pain = max(target_pain, pain - seconds_per_tick * (2 - owner.biogenic_factor("L")))
 	else if(pain < target_pain)
 		new_pain = min(target_pain, pain + 1 * seconds_per_tick)
 	if(new_pain != pain)
@@ -638,7 +662,7 @@
 		if(factors)
 			var/chance = wound_weight * 10 * factors
 			if(SPT_PROB(chance, seconds_per_tick))
-				infection = min(100, infection + 1)
+				infection = min(100, infection + owner.biogenic_factor("T", 0.35))
 				report_infection_stage()
 	if(infection <= 0)
 		return FALSE
@@ -823,6 +847,8 @@
 	if(!max_damage)
 		return TRAUMA_NONE
 	var/ratio = amount / max_damage
+	if(owner)
+		ratio *= owner.biogenic_factor("H", 0.2)
 	if(ratio >= critical)
 		return TRAUMA_CRITICAL
 	if(ratio >= minor)
@@ -935,6 +961,9 @@
 			return FALSE
 
 	var/dmg_multi = CONFIG_GET(number/damage_multiplier) * hit_percent
+	if(owner)
+		brute *= owner.biogenic_factor("C")
+		burn *= owner.biogenic_factor("V")
 	brute = round(max(brute * dmg_multi * brute_modifier, 0), DAMAGE_PRECISION)
 	burn = round(max(burn * dmg_multi * burn_modifier, 0), DAMAGE_PRECISION)
 

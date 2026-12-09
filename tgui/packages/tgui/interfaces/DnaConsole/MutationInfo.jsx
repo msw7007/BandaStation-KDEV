@@ -31,11 +31,11 @@ const ChromosomeInfo = (props) => {
   const { mutation, disabled } = props;
   const { data, act } = useBackend();
   if (mutation.CanChromo === CHROMOSOME_NEVER) {
-    return <Box color="label">No compatible chromosomes</Box>;
+    return <Box color="label">Совместимых хромосом нет.</Box>;
   }
   if (mutation.CanChromo === CHROMOSOME_NONE) {
     if (disabled) {
-      return <Box color="label">No chromosome applied.</Box>;
+      return <Box color="label">Хромосома не установлена.</Box>;
     }
     return (
       <>
@@ -45,8 +45,8 @@ const ChromosomeInfo = (props) => {
           disabled={mutation.ValidStoredChromos.length === 0}
           selected={
             mutation.ValidStoredChromos.length === 0
-              ? 'No Suitable Chromosomes'
-              : 'Select a chromosome'
+              ? 'Подходящих хромосом нет'
+              : 'Выбрать хромосому'
           }
           onSelected={(e) =>
             act('apply_chromo', {
@@ -56,14 +56,14 @@ const ChromosomeInfo = (props) => {
           }
         />
         <Box color="label" mt={1}>
-          Compatible with: {mutation.ValidChromos}
+          Совместимость: {mutation.ValidChromos}
         </Box>
       </>
     );
   }
   if (mutation.CanChromo === CHROMOSOME_USED) {
     return (
-      <Box color="label">Applied chromosome: {mutation.AppliedChromo}</Box>
+      <Box color="label">Установленная хромосома: {mutation.AppliedChromo}</Box>
     );
   }
   return null;
@@ -83,7 +83,7 @@ const MutationCombiner = (props) => {
       width="240px"
       options={mutations.map((mutation) => mutation.Name)}
       disabled={mutations.length === 0}
-      selected="Combine mutations"
+      selected="Объединить мутации"
       onSelected={(value) =>
         act(`combine_${source.Source}`, {
           firstref: brefFromName(value),
@@ -109,14 +109,14 @@ export const MutationInfo = (props) => {
   const mutationStorage = data.storage.console ?? [];
   const advInjectors = data.storage.injector ?? [];
   if (!mutation) {
-    return <Box color="label">Nothing to show.</Box>;
+    return <Box color="label">Выберите запись.</Box>;
   }
   if (mutation.Source === 'occupant' && !mutation.Discovered) {
     return (
       <LabeledList>
-        <LabeledList.Item label="Name">{mutation.Alias}</LabeledList.Item>
+        <LabeledList.Item label="Название">{mutation.Alias}</LabeledList.Item>
         {!!mutation.AnalysisHint && (
-          <LabeledList.Item label="Analysis">
+          <LabeledList.Item label="Анализ">
             {mutation.AnalysisHint}
           </LabeledList.Item>
         )}
@@ -134,19 +134,19 @@ export const MutationInfo = (props) => {
   return (
     <>
       <LabeledList>
-        <LabeledList.Item label="Name">
+        <LabeledList.Item label="Название">
           <Box inline color={MUT_COLORS[mutation.Quality]}>
             {mutation.Name}
           </Box>
         </LabeledList.Item>
-        <LabeledList.Item label="Description">
+        <LabeledList.Item label="Описание">
           {mutation.Description}
         </LabeledList.Item>
-        <LabeledList.Item label="Humanoidity Load">
+        <LabeledList.Item label="Нагрузка на стабильность">
           {mutation.HumanoidityLoad}
         </LabeledList.Item>
         {!!mutation.AnalysisHint && (
-          <LabeledList.Item label="Analysis">
+          <LabeledList.Item label="Анализ">
             {mutation.AnalysisHint}
           </LabeledList.Item>
         )}
@@ -173,7 +173,7 @@ export const MutationInfo = (props) => {
                   width="240px"
                   options={advInjectors.map((injector) => injector.name)}
                   disabled={advInjectors.length === 0 || !mutation.Active}
-                  selected="Add to advanced injector"
+                  selected="Добавить в составной инъектор"
                   onSelected={(value) =>
                     act('add_advinj_mut', {
                       mutref: mutation.ByondRef,
@@ -197,7 +197,7 @@ export const MutationInfo = (props) => {
                         })
                       }
                     >
-                      Print Activator
+                      Печать активатора
                     </Button>
                   </Stack.Item>
                   <Stack.Item>
@@ -212,7 +212,7 @@ export const MutationInfo = (props) => {
                         })
                       }
                     >
-                      Print Mutator
+                      Печать мутатора
                     </Button>
                   </Stack.Item>
                   <Stack.Item>
@@ -241,7 +241,7 @@ export const MutationInfo = (props) => {
                 <Button
                   icon="save"
                   disabled={savedToConsole || !mutation.Active}
-                  content="Save to Console"
+                  content="В консоль"
                   onClick={() =>
                     act('save_console', {
                       mutref: mutation.ByondRef,
@@ -262,7 +262,7 @@ export const MutationInfo = (props) => {
                     diskReadOnly ||
                     !mutation.Active
                   }
-                  content="Save to Disk"
+                  content="На диск"
                   onClick={() =>
                     act('save_disk', {
                       mutref: mutation.ByondRef,
@@ -277,7 +277,7 @@ export const MutationInfo = (props) => {
                 <Button
                   icon="times"
                   color="red"
-                  content={`Delete from ${mutation.Source}`}
+                  content="Удалить из хранилища"
                   onClick={() =>
                     act(`delete_${mutation.Source}_mut`, {
                       mutref: mutation.ByondRef,
@@ -290,7 +290,7 @@ export const MutationInfo = (props) => {
               (!!mutation.Scrambled && mutation.Source === 'occupant')) && (
               <Stack.Item>
                 <Button
-                  content="Nullify"
+                  content="Подавить"
                   onClick={() =>
                     act('nullify', {
                       mutref: mutation.ByondRef,

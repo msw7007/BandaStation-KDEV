@@ -141,10 +141,14 @@
 		return FALSE
 
 	pass_info.openspace_pass_cache = list()
+	pass_info.path_link_cache = list()
+	pass_info.path_blocker_cache = list()
 	scanned_tiles = 0
 	. = expand_nodes()
 	// Gravity, obstacles and the requester may change across ticks.
 	pass_info.openspace_pass_cache = null
+	pass_info.path_link_cache = null
+	pass_info.path_blocker_cache = null
 
 /datum/pathfind/jps/proc/scan_should_pause()
 	return TICK_CHECK
@@ -224,6 +228,8 @@
 	var/datum/can_pass_info/pass_info = src.pass_info
 	var/turf/edge_start
 	var/turf/edge_end
+	var/first_side_dir = (heading & (NORTH|SOUTH)) ? WEST : NORTH
+	var/second_side_dir = REVERSE_DIR(first_side_dir)
 
 	while(steps_taken < remaining_distance)
 		if(JPS_SCAN_TICK_CHECK)
@@ -251,25 +257,14 @@
 		else
 			found_turfs[current_turf] = TRUE
 
-		var/interesting = FALSE // have we found a forced neighbor that would make us add this turf to the open list?
-
-		switch(heading)
-			if(NORTH)
-				if(STEP_NOT_HERE_BUT_THERE(current_turf, WEST, NORTHWEST) || STEP_NOT_HERE_BUT_THERE(current_turf, EAST, NORTHEAST) \
-					|| TURF_CANT_WE_CAN(get_step(current_turf, EAST), NORTH, current_turf, NORTHEAST) || TURF_CANT_WE_CAN(get_step(current_turf, WEST), NORTH, current_turf, NORTHWEST))
-					interesting = TRUE
-			if(SOUTH)
-				if(STEP_NOT_HERE_BUT_THERE(current_turf, WEST, SOUTHWEST) || STEP_NOT_HERE_BUT_THERE(current_turf, EAST, SOUTHEAST) \
-					|| TURF_CANT_WE_CAN(get_step(current_turf, EAST), SOUTH, current_turf, SOUTHEAST) || TURF_CANT_WE_CAN(get_step(current_turf, WEST), SOUTH, current_turf, SOUTHWEST))
-					interesting = TRUE
-			if(EAST)
-				if(STEP_NOT_HERE_BUT_THERE(current_turf, NORTH, NORTHEAST) || STEP_NOT_HERE_BUT_THERE(current_turf, SOUTH, SOUTHEAST) \
-					|| TURF_CANT_WE_CAN(get_step(current_turf, SOUTH), EAST, current_turf, SOUTHEAST) || TURF_CANT_WE_CAN(get_step(current_turf, NORTH), EAST, current_turf, NORTHEAST))
-					interesting = TRUE
-			if(WEST)
-				if(STEP_NOT_HERE_BUT_THERE(current_turf, NORTH, NORTHWEST) || STEP_NOT_HERE_BUT_THERE(current_turf, SOUTH, SOUTHWEST) \
-					|| TURF_CANT_WE_CAN(get_step(current_turf, SOUTH), WEST, current_turf, SOUTHWEST) || TURF_CANT_WE_CAN(get_step(current_turf, NORTH), WEST, current_turf, NORTHWEST))
-					interesting = TRUE
+		// Each side has two ways to force the same diagonal. Check that diagonal only once.
+		var/turf/side_neighbor = get_step(current_turf, first_side_dir)
+		var/interesting = (!CAN_STEP(current_turf, side_neighbor, simulated_only, pass_info, avoid) || !JPS_CAN_STEP_IN_DIR(side_neighbor, heading)) \
+			&& JPS_CAN_STEP_IN_DIR(current_turf, heading | first_side_dir)
+		if(!interesting)
+			side_neighbor = get_step(current_turf, second_side_dir)
+			interesting = (!CAN_STEP(current_turf, side_neighbor, simulated_only, pass_info, avoid) || !JPS_CAN_STEP_IN_DIR(side_neighbor, heading)) \
+				&& JPS_CAN_STEP_IN_DIR(current_turf, heading | second_side_dir)
 
 		if(interesting)
 			var/datum/jps_node/newnode = new(current_turf, parent_node, steps_taken)

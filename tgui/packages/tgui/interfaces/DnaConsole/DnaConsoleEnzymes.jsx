@@ -12,6 +12,7 @@ import {
 } from 'tgui-core/components';
 
 import { useBackend } from '../../backend';
+import { AppearanceCodeBlocks } from './AppearanceCodeBlocks';
 import { PULSE_DURATION_MAX, PULSE_STRENGTH_MAX } from './constants';
 import { GeneticMakeupInfo } from './GeneticMakeupInfo';
 
@@ -22,21 +23,21 @@ const GeneticMakeupBufferInfo = (props) => {
   // Type of the action for applying makeup
   const ACTION_MAKEUP_APPLY = isViableSubject ? 'makeup_apply' : 'makeup_delay';
   if (!makeup) {
-    return <Box color="average">No stored subject data.</Box>;
+    return <Box color="average">Буфер пуст.</Box>;
   }
   return (
     <>
       <GeneticMakeupInfo makeup={makeup} />
       <Divider />
       <Box bold color="label" mb={1}>
-        Makeup Actions
+        Действия с образцом ДНК
       </Box>
       <LabeledList>
-        <LabeledList.Item label="Enzymes">
+        <LabeledList.Item label="Имя и группа крови">
           <Button
             icon="syringe"
             disabled={!isInjectorReady}
-            content="Print"
+            content="Печать"
             onClick={() =>
               act('makeup_injector', {
                 index,
@@ -53,15 +54,15 @@ const GeneticMakeupBufferInfo = (props) => {
               })
             }
           >
-            Transfer
-            {!isViableSubject && ' (Delayed)'}
+            Перенести
+            {!isViableSubject && ' (отложено)'}
           </Button>
         </LabeledList.Item>
-        <LabeledList.Item label="Identity">
+        <LabeledList.Item label="Внешность">
           <Button
             icon="syringe"
             disabled={!isInjectorReady}
-            content="Print"
+            content="Печать"
             onClick={() =>
               act('makeup_injector', {
                 index,
@@ -78,15 +79,15 @@ const GeneticMakeupBufferInfo = (props) => {
               })
             }
           >
-            Transfer
-            {!isViableSubject && ' (Delayed)'}
+            Перенести
+            {!isViableSubject && ' (отложено)'}
           </Button>
         </LabeledList.Item>
-        <LabeledList.Item label="Features">
+        <LabeledList.Item label="Видовые признаки">
           <Button
             icon="syringe"
             disabled={!isInjectorReady}
-            content="Print"
+            content="Печать"
             onClick={() =>
               act('makeup_injector', {
                 index,
@@ -103,15 +104,15 @@ const GeneticMakeupBufferInfo = (props) => {
               })
             }
           >
-            Transfer
-            {!isViableSubject && ' (Delayed)'}
+            Перенести
+            {!isViableSubject && ' (отложено)'}
           </Button>
         </LabeledList.Item>
-        <LabeledList.Item label="Full Makeup">
+        <LabeledList.Item label="Весь образец">
           <Button
             icon="syringe"
             disabled={!isInjectorReady}
-            content="Print"
+            content="Печать"
             onClick={() =>
               act('makeup_injector', {
                 index,
@@ -128,15 +129,15 @@ const GeneticMakeupBufferInfo = (props) => {
               })
             }
           >
-            Transfer
-            {!isViableSubject && ' (Delayed)'}
+            Перенести
+            {!isViableSubject && ' (отложено)'}
           </Button>
         </LabeledList.Item>
         <LabeledList.Item>
           <Button
             icon="save"
             disabled={!hasDisk || diskReadOnly}
-            content="Export To Disk"
+            content="Сохранить на диск"
             onClick={() =>
               act('save_makeup_disk', {
                 index,
@@ -149,7 +150,7 @@ const GeneticMakeupBufferInfo = (props) => {
   );
 };
 
-const GeneticMakeupBuffers = (props) => {
+export const GeneticMakeupBuffers = () => {
   const { data, act } = useBackend();
   const {
     diskHasMakeup,
@@ -157,21 +158,22 @@ const GeneticMakeupBuffers = (props) => {
     hasDisk,
     isViableSubject,
     makeupCapacity = 3,
-    makeupStorage,
+    makeupStorage = [],
   } = data;
   const elements = [];
   for (let i = 1; i <= makeupCapacity; i++) {
     const makeup = makeupStorage[i];
     const element = (
       <Collapsible
-        title={makeup ? makeup.label || makeup.name : `Slot ${i}`}
+        key={i}
+        title={makeup ? makeup.label || makeup.name : `Буфер ${i}`}
         buttons={
           <>
             {!!(hasDisk && diskHasMakeup) && (
               <Button
                 mr={1}
                 disabled={!hasDisk || !diskHasMakeup}
-                content="Import from disk"
+                content="Загрузить с диска"
                 onClick={() =>
                   act('load_makeup_disk', {
                     index: i,
@@ -181,7 +183,7 @@ const GeneticMakeupBuffers = (props) => {
             )}
             <Button
               disabled={!isViableSubject}
-              content="Save"
+              content="Сохранить"
               onClick={() =>
                 act('save_makeup_console', {
                   index: i,
@@ -208,11 +210,11 @@ const GeneticMakeupBuffers = (props) => {
     elements.push(element);
   }
   return (
-    <Section title="Genetic Makeup Buffers">
+    <Section title="Буферы ДНК">
       {!!geneticMakeupCooldown && (
         <Dimmer fontSize="14px" textAlign="center">
           <Icon mr={1} name="spinner" spin />
-          Genetic makeup transfer ready in...
+          До готовности переноса ДНК
           <Box mt={1} />
           {geneticMakeupCooldown}s
         </Dimmer>
@@ -222,76 +224,111 @@ const GeneticMakeupBuffers = (props) => {
   );
 };
 
-const PulseEmitterProbs = (props) => {
+const PulseEmitterProbs = () => {
   const { data } = useBackend();
   const { stdDevAcc, stdDevStr } = data;
   return (
-    <Section title="Probabilities" minHeight="100%">
+    <Section title="Вероятности" minHeight="100%">
       <LabeledList>
-        <LabeledList.Item label="Accuracy" textAlign="right">
+        <LabeledList.Item label="В цель" textAlign="right">
           {stdDevAcc}
         </LabeledList.Item>
-        <LabeledList.Item label={`P(±${stdDevStr})`} textAlign="right">
+        <LabeledList.Item label={`Сдвиг до ±${stdDevStr}`} textAlign="right">
           68 %
         </LabeledList.Item>
-        <LabeledList.Item label={`P(±${stdDevStr * 2})`} textAlign="right">
+        <LabeledList.Item
+          label={`Сдвиг до ±${stdDevStr * 2}`}
+          textAlign="right"
+        >
           95 %
         </LabeledList.Item>
       </LabeledList>
+      <Box color="label" mt={0.5}>
+        «В цель» — шанс изменить нажатый символ. «Сдвиг» — оценка изменения его
+        значения.
+      </Box>
     </Section>
   );
 };
 
 const PulseBoard = (props) => {
   const { act } = useBackend();
-  const { subjectBlock = [], type, name } = props;
-  // Build blocks of buttons of unique enzymes
-  const blocks = [];
-  let buffer = [];
-  for (let i = 0; i < subjectBlock.length; i++) {
-    const char = subjectBlock.charAt(i);
-    // Push a button into the buffer
-    const button = (
+  const { subjectBlock, type, name, layout } = props;
+  const code = typeof subjectBlock === 'string' ? subjectBlock : '';
+  const description =
+    type === 'uf'
+      ? 'Кодирует видимые особенности вида, например уши, хвост или окраску.'
+      : 'Кодирует внешность пациента, включая тон кожи, причёску и цвет глаз.';
+  const renderSymbol = (index, label) => {
+    const char = code.charAt(index);
+    const target = `Символ ${index + 1} (${char})`;
+    const tooltip = label ? `${label} · ${target}` : target;
+    return (
       <Button
-        fluid
-        key={i}
+        fluid={!label}
+        key={index}
         textAlign="center"
         content={char}
+        role="button"
+        aria-label={tooltip}
+        tooltip={tooltip}
         onClick={() =>
           act('makeup_pulse', {
-            index: i + 1,
+            index: index + 1,
             type: type,
           })
         }
       />
     );
-    buffer.push(button);
-    // Create a block from the current buffer
-    if (buffer.length >= 3) {
-      const block = (
-        <Box inline width="22px" mx="1px">
-          {buffer}
-        </Box>
+  };
+  const legacyColumns = [];
+  if (!layout?.length) {
+    for (let index = 0; index < code.length; index += 3) {
+      legacyColumns.push(
+        <Box key={index} inline width="22px" mx="1px">
+          {Array.from(code.slice(index, index + 3), (_, offset) =>
+            renderSymbol(index + offset),
+          )}
+        </Box>,
       );
-      blocks.push(block);
-      // Clear the buffer
-      buffer = [];
     }
   }
   return (
-    <Section title={`Unique ${name}`} minHeight="100%" position="relative">
-      <Box mx="-1px">{blocks}</Box>
+    <Section title={name} minHeight="100%" position="relative">
+      <Box color="label" mb={0.5}>
+        {description}
+      </Box>
+      {code ? (
+        <>
+          <Box color="average" mb={1}>
+            Клик запускает импульс. Он изменит значение одного символа и может
+            попасть в соседний.
+          </Box>
+          {layout?.length ? (
+            <AppearanceCodeBlocks
+              code={code}
+              layout={layout}
+              type={type}
+              renderSymbol={renderSymbol}
+            />
+          ) : (
+            <Box mx="-1px">{legacyColumns}</Box>
+          )}
+        </>
+      ) : (
+        <Box>Поместите пациента в сканер и закройте его.</Box>
+      )}
     </Section>
   );
 };
 
-const PulseSettings = (props) => {
+const PulseSettings = () => {
   const { data, act } = useBackend();
   const { pulseStrength, pulseDuration } = data;
   return (
-    <Section title="Emitter Configuration" minHeight="100%">
+    <Section title="Излучатель" minHeight="100%">
       <LabeledList>
-        <LabeledList.Item label="Output level">
+        <LabeledList.Item label="Мощность">
           <NumberInput
             animated
             tickWhileDragging
@@ -308,7 +345,7 @@ const PulseSettings = (props) => {
             }
           />
         </LabeledList.Item>
-        <LabeledList.Item label="Pulse duration">
+        <LabeledList.Item label="Длительность">
           <NumberInput
             animated
             tickWhileDragging
@@ -326,31 +363,40 @@ const PulseSettings = (props) => {
           />
         </LabeledList.Item>
       </LabeledList>
+      <Box color="label" mt={0.5}>
+        Выше мощность — больше разброс значения. Дольше импульс — точнее
+        попадание в символ.
+      </Box>
     </Section>
   );
 };
 
 export const DnaConsoleEnzymes = (props) => {
-  const { data, act } = useBackend();
+  const { data } = useBackend();
   const { isScannerConnected } = data;
-  const { subjectBlock, type, name } = props;
+  const { subjectBlock, type, name, layout, showBuffers = true } = props;
+  const grouped = !!layout?.length;
   if (!isScannerConnected) {
-    return <Section color="bad">DNA Scanner is not connected.</Section>;
+    return <Section color="bad">Сканер ДНК не подключён.</Section>;
   }
   return (
     <>
       <Stack mb={1}>
-        <Stack.Item width="155px">
-          <PulseSettings />
-        </Stack.Item>
-        <Stack.Item width="140px">
-          <PulseEmitterProbs />
+        <Stack.Item>
+          <Stack vertical={grouped}>
+            <Stack.Item width="155px">
+              <PulseSettings />
+            </Stack.Item>
+            <Stack.Item width={grouped ? '155px' : '140px'}>
+              <PulseEmitterProbs />
+            </Stack.Item>
+          </Stack>
         </Stack.Item>
         <Stack.Item grow={1} basis={0}>
-          <PulseBoard subjectBlock={subjectBlock} type={type} name={name} />
+          <PulseBoard subjectBlock={subjectBlock} type={type} name={name} layout={layout} />
         </Stack.Item>
       </Stack>
-      <GeneticMakeupBuffers />
+      {showBuffers && <GeneticMakeupBuffers />}
     </>
   );
 };

@@ -66,6 +66,9 @@
 		stack_trace("Organ receiver is already organ owner")
 		return FALSE
 
+	if(!biogenic_can_implant(receiver))
+		return FALSE
+
 	var/storage_key = get_slot_storage_key()
 	var/obj/item/organ/replaced = receiver.organs_slot[storage_key]
 	if(replaced)
@@ -88,6 +91,15 @@
 	owner = receiver
 
 	on_mob_insert(receiver, special, movement_flags)
+	if(istype(src, /obj/item/organ/biogenic_skin))
+		receiver.biogenic_skin_used = TRUE
+		var/obj/item/organ/armor = receiver.get_organ_slot(ORGAN_SLOT_NECK_AUG)
+		if(istype(armor, /obj/item/organ/cyberimp/utility/skull/subdermal_armor))
+			armor.Remove(receiver)
+			armor.forceMove(get_turf(receiver))
+			to_chat(receiver, span_warning("Пересаженная кожа отторгла подкожную броню."))
+	if(length(biogenic_tissue_bonuses))
+		receiver.refresh_biogenic_grafts()
 	if(cyberpunk_infusion_humanoidity_cost && receiver.dna)
 		addtimer(CALLBACK(receiver.dna, TYPE_PROC_REF(/datum/dna, update_humanoidity)), 0, TIMER_UNIQUE)
 
@@ -181,6 +193,8 @@
 
 	owner = null
 	on_mob_remove(organ_owner, special, movement_flags)
+	if(length(biogenic_tissue_bonuses))
+		organ_owner?.refresh_biogenic_grafts()
 	if(cyberpunk_infusion_humanoidity_cost && organ_owner?.dna)
 		addtimer(CALLBACK(organ_owner.dna, TYPE_PROC_REF(/datum/dna, update_humanoidity)), 0, TIMER_UNIQUE)
 	return TRUE

@@ -58,16 +58,6 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	var/datum/weakref/freight_ref
 	var/use_depot_quality = TRUE
 
-/obj/vehicle/ridden/cyberpunk/avi/warehouse/corporate_supply/advance_avi_route(turf/target)
-	var/turf/origin = get_turf(src)
-	. = ..()
-	if(. && target && origin != get_turf(src) && spend_starlight_extra_route_step())
-		addtimer(CALLBACK(src, PROC_REF(advance_corporate_drone), target, avi_state), 1 SECONDS, TIMER_UNIQUE)
-
-/obj/vehicle/ridden/cyberpunk/avi/warehouse/corporate_supply/proc/advance_corporate_drone(turf/target, expected_state)
-	if(avi_state == expected_state && !throwing && target.z == z && target != get_turf(src))
-		cyberpunk_avi_step_towards(target)
-
 /obj/vehicle/ridden/cyberpunk/avi/warehouse/corporate_supply/cyberpunk_avi_unload_cargo()
 	var/obj/structure/closet/crate/freight = freight_ref?.resolve()
 	var/arrived = freight?.loc == src

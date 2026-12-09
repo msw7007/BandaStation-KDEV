@@ -784,7 +784,13 @@
 	var/sun_yon = gun.get_cyberpunk_base_effect_strength(src, "sun_yon")
 	if(sun_yon > 0)
 		reduction = max(reduction, 10 * sun_yon)
-	return max(0.1, 1 - reduction * 0.01)
+	var/multiplier = 1 - reduction * 0.01
+	if(istype(gun, /obj/item/gun/energy) && get_cp13_arm_implant_for_item(src, gun, /obj/item/organ/cyberimp/arm/smart_link))
+		multiplier *= 0.75
+	var/obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov/reflex_implant = get_organ_by_type(/obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov)
+	if(reflex_implant && reflex_implant.aim_window_until > world.time && reflex_implant.is_implant_functional())
+		multiplier *= 0.65
+	return max(0.1, multiplier)
 
 /mob/living/proc/roll_cyberpunk_weapon_free_repeat(obj/item/weapon)
 	if(!weapon || !mind)
@@ -824,7 +830,10 @@
 	var/reduction = get_cyberpunk_skill_perk_bonus(SKILL_LIGHT_WEAPON, 1)
 	if(gun.w_class >= WEIGHT_CLASS_BULKY)
 		reduction = max(reduction, get_cyberpunk_skill_perk_bonus(SKILL_HEAVY_WEAPON, 4, "value_2"))
-	return max(0.25, 1 - reduction * 0.01)
+	var/multiplier = 1 - reduction * 0.01
+	if(gun.w_class <= WEIGHT_CLASS_NORMAL && get_cp13_arm_implant_for_item(src, gun, /obj/item/organ/cyberimp/arm/tactile_boost))
+		multiplier *= 0.8
+	return max(0.25, multiplier)
 
 /mob/living/proc/get_cyberpunk_rack_delay_multiplier(obj/item/gun/gun)
 	if(!gun || !mind)

@@ -1009,15 +1009,16 @@ GLOBAL_LIST_EMPTY(features_by_species)
 	var/attack_type = attacking_bodypart.attack_type
 	var/kicking = (atk_effect == ATTACK_EFFECT_KICK) || is_cyberpunk_kick
 	var/final_armor_block = armor_block
+	var/strike_damage = damage * (biting ? 1 : user.biogenic_factor("S", -0.25))
 	var/damage_done = 0
 	if(kicking || grappled) //kicks and punches when grappling bypass armor slightly.
 		if(damage >= 9)
 			target.force_say()
 		log_combat(user, target, grappled ? "grapple punched" : "kicked")
 		final_armor_block -= limb_accuracy
-		damage_done = target.apply_damage(damage, attack_type, affecting, final_armor_block, attack_direction = attack_direction, sharpness = limb_sharpness, precise_zone = hit_zone)
+		damage_done = target.apply_damage(strike_damage, attack_type, affecting, final_armor_block, attack_direction = attack_direction, sharpness = limb_sharpness, precise_zone = hit_zone)
 	else // Normal attacks do not gain the benefit of armor penetration.
-		damage_done = target.apply_damage(damage, attack_type, affecting, armor_block, attack_direction = attack_direction, sharpness = limb_sharpness, precise_zone = hit_zone)
+		damage_done = target.apply_damage(strike_damage, attack_type, affecting, armor_block, attack_direction = attack_direction, sharpness = limb_sharpness, precise_zone = hit_zone)
 		if(damage >= 9)
 			target.force_say()
 		log_combat(user, target, "punched")
@@ -1043,8 +1044,8 @@ GLOBAL_LIST_EMPTY(features_by_species)
 		tasty_meal.add_reagent(/datum/reagent/consumable/nutriment/protein, round(damage/3, 1))
 		tasty_meal.trans_to(user, tasty_meal.total_volume, transferred_by = user, methods = INGEST)
 
-	SEND_SIGNAL(target, COMSIG_HUMAN_GOT_PUNCHED, user, damage, attack_type, affecting, final_armor_block, kicking, limb_sharpness)
-	SEND_SIGNAL(user, COMSIG_HUMAN_PUNCHED, target, damage, attack_type, affecting, final_armor_block, kicking, limb_sharpness)
+	SEND_SIGNAL(target, COMSIG_HUMAN_GOT_PUNCHED, user, strike_damage, attack_type, affecting, final_armor_block, kicking, limb_sharpness)
+	SEND_SIGNAL(user, COMSIG_HUMAN_PUNCHED, target, strike_damage, attack_type, affecting, final_armor_block, kicking, limb_sharpness)
 
 	// If our target is staggered and has sustained enough damage, we can apply a randomly determined status effect to inflict when we punch them.
 	// The effects are based on the punching effectiveness of our attacker. Some effects are not reachable by the average human, and require augmentation to reach or being a species with a heavy punch effectiveness.

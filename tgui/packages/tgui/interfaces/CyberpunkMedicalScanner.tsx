@@ -334,7 +334,7 @@ function BodyScan({ scan }: { scan: HealthScan }) {
         </p>
       )}
       <dl className="overview">
-        <Readout label="Гуманоидность">{percent(scan.humanoidity)}</Readout>
+        <Readout label="Стабильность">{percent(scan.humanoidity)}</Readout>
         <Readout label="Хромирование">{`${number(scan.chromity)} / ${number(scan.baseChromity)}`}</Readout>
         <Readout label="Перегрев">{`${number(scan.overheat)} / ${number(scan.overheatLimit)}`}</Readout>
         <Readout label="Запас крови">{percent(scan.blood)}</Readout>

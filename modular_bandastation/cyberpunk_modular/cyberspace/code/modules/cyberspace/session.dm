@@ -516,7 +516,7 @@
 		cooling += CYBERSPACE_COLD_BODY_OVERHEAT_DECAY
 	for(var/obj/structure/cyberspace_ice_bath/bath in body_turf)
 		if(bath.has_cooling_ice())
-			cooling += CYBERSPACE_ICE_BATH_OVERHEAT_DECAY
+			cooling += CYBERSPACE_ICE_BATH_OVERHEAT_DECAY / body.get_city_chrome_heat_factor()
 			break
 	return cooling
 

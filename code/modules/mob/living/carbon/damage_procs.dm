@@ -214,7 +214,7 @@
 		return
 	var/obj/item/organ/liver = get_organ_slot(ORGAN_SLOT_LIVER)
 	if(liver && !(liver.organ_flags & ORGAN_FAILING) && liver.damage < liver.maxHealth)
-		liver.apply_organ_damage(amount / 5, required_organ_flag = ORGAN_ORGANIC)
+		liver.apply_organ_damage(amount * biogenic_factor("W", 0.35) / 5, required_organ_flag = ORGAN_ORGANIC)
 		return
 	var/list/targets = list(ORGAN_SLOT_HEART, ORGAN_SLOT_LUNGS, ORGAN_SLOT_STOMACH, ORGAN_SLOT_BRAIN, ORGAN_SLOT_EYES, ORGAN_SLOT_EARS, ORGAN_SLOT_TONGUE)
 	var/split_amount = amount / max(length(targets), 1)

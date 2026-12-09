@@ -462,6 +462,129 @@
 	maximum_length = AI_MAX_PATH_LENGTH * 4
 	repath_interval = 1.5 SECONDS
 
+/datum/ai_movement/jps/cyberpunk_city/setup_moveloop(datum/ai_controller/controller, atom/current_movement_target, atom/movable/moving, delay)
+	return GLOB.move_manager.add_to_loop(moving, SSai_movement, /datum/move_loop/has_target/jps/cyberpunk_city, MOVEMENT_DEFAULT_PRIORITY, NONE, controller,
+		delay, INFINITY, current_movement_target, repath_interval, maximum_length, controller.get_minimum_distance(), controller.get_access(),
+		!HAS_TRAIT(moving, TRAIT_SPACEWALK), null, TRUE, diagonal_flags)
+
+/// Preserves the remaining path while someone is leading the NPC.
+/datum/move_loop/has_target/jps/cyberpunk_city
+	/// Position from which the remaining path is valid.
+	var/turf/route_position
+	var/turf/blocked_step
+	var/retry_blocked_step_at
+	COOLDOWN_DECLARE(detour_cooldown)
+
+/datum/move_loop/has_target/jps/cyberpunk_city/process()
+	if(moving?.pulledby)
+		return
+	return ..()
+
+/datum/move_loop/has_target/jps/cyberpunk_city/loop_stopped()
+	. = ..()
+	route_position = null
+	blocked_step = null
+
+/datum/move_loop/has_target/jps/cyberpunk_city/recalculate_path()
+	if(path_request || moving?.pulledby)
+		return
+	var/turf/origin = get_turf(moving)
+	var/turf/destination = get_turf(target)
+	if(!origin || origin.z != destination?.z)
+		return
+	. = ..()
+	if(path_request)
+		route_position = origin
+
+/datum/move_loop/has_target/jps/cyberpunk_city/move()
+	if(path_request)
+		return MOVELOOP_NOT_READY
+	var/turf/current = get_turf(moving)
+	if(length(movement_path) && route_position && current != route_position)
+		if(!rejoin_route(current))
+			movement_path = null
+		else if(!length(movement_path))
+			return MOVELOOP_NOT_READY
+	. = ..()
+	route_position = get_turf(moving)
+	if(. == MOVELOOP_SUCCESS)
+		blocked_step = null
+
+/datum/move_loop/has_target/jps/cyberpunk_city/handle_move_attempt_failure()
+	var/turf/current = get_turf(moving)
+	var/turf/next_step = movement_path?[1]
+	if(current && next_step && current.z != next_step.z)
+		// Stepping onto a staircase can put the pawn directly on its landing.
+		movement_path = null
+		return MOVELOOP_SUCCESS
+	if(!QDELETED(src) && current && next_step)
+		if(blocked_step != next_step)
+			blocked_step = next_step
+			retry_blocked_step_at = world.time + 0.5 SECONDS
+		if(world.time < retry_blocked_step_at || rejoin_route(current, next_step))
+			return MOVELOOP_NOT_READY
+
+	movement_path = null
+	return ..()
+
+/// Try to join one of the next six waypoints using up to four cardinal steps.
+/datum/move_loop/has_target/jps/cyberpunk_city/proc/rejoin_route(turf/origin, turf/obstacle)
+	var/turf/destination = get_turf(target)
+	if(!origin || origin.z != destination?.z || !length(movement_path))
+		return FALSE
+
+	var/end_index = min(length(movement_path), 6) + 1
+	var/join_index = movement_path.Find(origin, 1, end_index)
+	if(join_index)
+		movement_path.Cut(1, join_index + 1)
+		return TRUE
+	if(!COOLDOWN_FINISHED(src, detour_cooldown))
+		return FALSE
+	COOLDOWN_START(src, detour_cooldown, repath_delay)
+
+	var/datum/ai_controller/ai = extra_info
+	var/datum/can_pass_info/pass_info = new(moving, ai?.get_access() || access)
+	var/list/turf/frontier = list(origin)
+	var/list/previous = list()
+	var/list/distances = list()
+	previous[origin] = origin
+	distances[origin] = 0
+
+	var/turf/join_tile
+	var/read_index = 1
+	while(read_index <= length(frontier) && !join_tile)
+		var/turf/from = frontier[read_index++]
+		var/next_distance = distances[from] + 1
+		for(var/direction in GLOB.cardinals)
+			var/turf/next = get_step(from, direction)
+			if(!next || previous[next] || next == obstacle || isgroundlessturf(next) || !CAN_STEP(from, next, simulated_only, pass_info, avoid))
+				continue
+			var/occupied = FALSE
+			for(var/mob/living/occupant in next)
+				if(occupant.density)
+					occupied = TRUE
+					break
+			if(occupied)
+				continue
+			previous[next] = from
+			join_index = movement_path.Find(next, 1, end_index)
+			if(join_index)
+				join_tile = next
+				break
+			if(next_distance < 4)
+				distances[next] = next_distance
+				frontier += next
+
+	qdel(pass_info)
+	if(!join_tile)
+		return FALSE
+	movement_path.Cut(1, join_index + 1)
+	while(join_tile != origin)
+		movement_path.Insert(1, join_tile)
+		join_tile = previous[join_tile]
+	EVLOG_TEXT(moving, EVLOG_CATEGORY_JPS, "City NPC rejoined its existing path with a short detour")
+	return TRUE
+
 /datum/ai_behavior/travel_towards/cyberpunk_city
 	new_movement_type = /datum/ai_movement/jps/cyberpunk_city
 
@@ -475,9 +598,18 @@
 	new_movement_type = /datum/ai_movement/jps/cyberpunk_city/z_transition
 
 /datum/ai_behavior/travel_towards/cyberpunk_city/z_transition/finish_action(datum/ai_controller/controller, succeeded, target_key)
-	if(!succeeded && !QDELETED(controller.pawn) && controller.blackboard[BB_CP_CITY_TASK_STATE] == CP_AI_TASK_ROUTE_TO_Z_TRANSITION && controller.current_movement_target == controller.blackboard[BB_CP_ROUTE_Z_TRANSITION])
-		controller.cyberpunk_finish_z_leg(FALSE)
+	var/mob/living/traveler = controller.pawn
+	var/turf/approach = controller.blackboard[BB_CP_ROUTE_Z_TRANSITION]
+	if(!succeeded && !QDELETED(traveler) && approach && controller.blackboard[BB_CP_CITY_TASK_STATE] == CP_AI_TASK_ROUTE_TO_Z_TRANSITION && controller.current_movement_target == approach)
+		if(traveler.z != approach.z)
+			controller.cyberpunk_finish_z_leg()
+		else if(controller.consecutive_pathing_attempts >= controller.ai_movement.max_pathing_attempts && !cyberpunk_z_transition_is_paused(traveler))
+			controller.cyberpunk_finish_z_leg(reject_transition = TRUE)
 	return ..()
+
+/proc/cyberpunk_z_transition_is_paused(mob/living/traveler)
+	return (!isturf(traveler.loc) || traveler.pulledby || traveler.buckled || !(traveler.mobility_flags & MOBILITY_MOVE) \
+		|| traveler.incapacitated || HAS_TRAIT(traveler, TRAIT_AI_MOVEMENT_HALTED) || HAS_TRAIT(traveler, TRAIT_NO_TRANSFORM))
 
 /datum/ai_behavior/cyberpunk_use_z_transition
 	action_cooldown = 1 SECONDS
@@ -487,10 +619,25 @@
 	if(!istype(living_pawn))
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
 
+	if(cyberpunk_z_transition_is_paused(living_pawn))
+		return AI_BEHAVIOR_DELAY
+
 	var/target_z = controller.blackboard[BB_CP_ROUTE_TARGET_Z]
 	var/list/edge = controller.blackboard[BB_CP_ROUTE_Z_EDGE]
-	var/succeeded = living_pawn.z == target_z || cyberpunk_walk_z_edge(living_pawn, edge)
-	controller.cyberpunk_finish_z_leg(succeeded)
+	if(living_pawn.z == target_z || living_pawn.loc == edge?["exit"])
+		controller.cyberpunk_finish_z_leg()
+		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
+
+	var/turf/approach = controller.blackboard[BB_CP_ROUTE_Z_TRANSITION]
+	if(living_pawn.loc != approach && living_pawn.loc != edge?["entry"])
+		if(living_pawn.z == approach?.z)
+			controller.set_blackboard_key(BB_CP_CITY_TASK_STATE, CP_AI_TASK_ROUTE_TO_Z_TRANSITION)
+		else
+			controller.cyberpunk_finish_z_leg()
+		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
+
+	var/succeeded = cyberpunk_walk_z_edge(living_pawn, edge)
+	controller.cyberpunk_finish_z_leg(reject_transition = !succeeded)
 	return AI_BEHAVIOR_DELAY | (succeeded ? AI_BEHAVIOR_SUCCEEDED : AI_BEHAVIOR_FAILED)
 
 /datum/ai_behavior/cyberpunk_work_task
@@ -502,7 +649,7 @@
 /datum/ai_controller/proc/cyberpunk_work_city_task(elapsed_seconds)
 	var/mob/living/living_pawn = pawn
 	var/task = blackboard[BB_CP_CITY_TASK]
-	if(!task)
+	if(!task || (task == CP_AI_TASK_CITY_SCHEDULE && living_pawn.pulledby))
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
 	var/mob/living/carbon/human/cyberpunk_npc/researcher = living_pawn
 	if((task == CP_AI_TASK_WORK || task == CP_AI_TASK_PATROL) && world.time >= blackboard["cp_staff_next_care"] && !blackboard[BB_CP_STAFF_DUTY] && istype(researcher) && researcher.cyberpunk_staff_slot?.role == "specialist")

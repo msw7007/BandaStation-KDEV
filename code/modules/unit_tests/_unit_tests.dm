@@ -71,7 +71,7 @@
 // Unit test bitflags
 
 /// If any unit test has this bitflag, only unit tests with UNIT_TEST_FOCUS will run.
-#define UNIT_TEST_FOCUS (1<<0)
+#define UNIT_TEST_FOCUS (1<<2)
 /// This unit test only runs on specially designated unit test maps (Should only ever be one).
 #define UNIT_TEST_DEBUG_MAP_ONLY (1<<1)
 

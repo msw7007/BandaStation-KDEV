@@ -399,7 +399,7 @@
 		effective_skill_level += living_current.get_cyberpunk_status_skill_modifier(skill)
 	var/attribute_value = get_attribute_value(skill_datum.attribute_id)
 	if(living_current)
-		attribute_value += living_current.get_cyberpunk_status_attribute_modifier(skill_datum.attribute_id)
+		attribute_value += living_current.get_cyberpunk_status_attribute_modifier(skill_datum.attribute_id) + (living_current.city_genetics_attributes?[skill_datum.attribute_id] || 0)
 	var/check_value = (effective_skill_level * 10) + (attribute_value * 5) + modifier + (living_current?.get_cyberpunk_status_check_modifier() || 0)
 	if(apply_body_penalty && living_current)
 		check_value *= (1 - living_current.get_check_penalty())
@@ -472,6 +472,9 @@
 /datum/mind/proc/adjust_experience(skill, amt, silent = FALSE, force_old_level = 0)
 	var/datum/skill/S = GetSkillRef(skill)
 	if(S && S.is_character_skill())
+		var/mob/living/body = current
+		if(amt > 0 && istype(body) && body.city_genetics_attributes?[S.attribute_id])
+			return
 		experience_multiplier = initial(experience_multiplier)
 		for(var/key in experience_multiplier_reasons)
 			experience_multiplier += experience_multiplier_reasons[key]

@@ -242,7 +242,7 @@
 	// Determines the total amount of experience earned per punch
 	var/experience_earned = round(damage/4, 1)
 
-	defender.apply_damage(damage, damage_type, affecting, armor_block, wound_bonus = possible_wound_bonus)
+	defender.apply_damage(damage * attacker.biogenic_factor("S", -0.25), damage_type, affecting, armor_block, wound_bonus = possible_wound_bonus)
 
 	log_combat(attacker, defender, "punched (boxing) ")
 

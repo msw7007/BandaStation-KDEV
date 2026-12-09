@@ -31,7 +31,8 @@
 	if(. & ZIMPACT_CANCEL_DAMAGE)
 		return .
 	// multiplier for the damage taken from falling
-	var/damage_softening_multiplier = 1
+	var/biogenic_impact_multiplier = biogenic_factor("F", 0.35)
+	var/damage_softening_multiplier = biogenic_impact_multiplier
 
 	var/obj/item/organ/cyberimp/chest/spine/potential_spine = get_cyberpunk_spine_implant()
 	if(istype(potential_spine))
@@ -39,6 +40,9 @@
 
 	// If you are incapped, you probably can't brace yourself
 	var/can_help_themselves = !INCAPACITATED_IGNORING(src, INCAPABLE_RESTRAINTS)
+	if(levels == 1 && can_help_themselves && body_position == STANDING_UP && get_cp13_leg_implant(src, /obj/item/organ/cyberimp/leg/lynx_paws))
+		damage_softening_multiplier *= 0.55
+		. |= ZIMPACT_NO_MESSAGE
 	if(levels <= 1 && can_help_themselves && get_cyberpunk_skill_perk_bonus(SKILL_ACROBATICS, 6) > 0)
 		visible_message(
 			span_notice("[capitalize(declent_ru(NOMINATIVE))] groups up and lands without taking damage."),
@@ -92,7 +96,7 @@
 		apply_damage(damage_for_each_leg, BRUTE, BODY_ZONE_L_LEG, wound_bonus = -2.5 * levels)
 		apply_damage(damage_for_each_leg, BRUTE, BODY_ZONE_R_LEG, wound_bonus = -2.5 * levels)
 	else
-		apply_damage(incoming_damage, BRUTE, spread_damage = TRUE)
+		apply_damage(incoming_damage * biogenic_impact_multiplier, BRUTE, spread_damage = TRUE)
 
 	if(!skip_knockdown)
 		Knockdown(levels * 5 SECONDS)

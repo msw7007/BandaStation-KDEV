@@ -78,6 +78,9 @@
 	var/mob/living/living_current
 	if(isliving(current))
 		living_current = current
+		var/datum/skill/skill = get_character_skill_datum(skill_key)
+		if(skill && living_current.city_genetics_attributes?[skill.attribute_id])
+			return 0
 		final_experience *= living_current.get_experience_multiplier()
 		final_experience *= living_current.get_cyberpunk_active_item_style_xp_multiplier()
 
@@ -121,7 +124,7 @@
 	return TRUE
 
 /mob/living/proc/get_attribute_value(attribute_id)
-	return clamp((mind?.get_attribute_value(attribute_id) || ATTRIBUTE_DEFAULT) + get_cyberpunk_status_attribute_modifier(attribute_id), ATTRIBUTE_MINIMUM, ATTRIBUTE_EFFECTIVE_MAXIMUM)
+	return clamp((mind?.get_attribute_value(attribute_id) || ATTRIBUTE_DEFAULT) + get_cyberpunk_status_attribute_modifier(attribute_id) + (city_genetics_attributes?[attribute_id] || 0), ATTRIBUTE_MINIMUM, ATTRIBUTE_EFFECTIVE_MAXIMUM)
 
 /mob/living/proc/get_attribute_check_value(skill_level, attribute_id)
 	if(mind)

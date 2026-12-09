@@ -75,6 +75,7 @@
 	return cyberpunk_reorganized_corporations() && istype(stored_research, /datum/techweb/cyberpunk_corporate)
 
 /obj/machinery/rnd/production/proc/get_cyberpunk_rd_module()
+	RETURN_TYPE(/datum/cyberpunk_machine_module/research_link)
 	for(var/datum/cyberpunk_machine_module/research_link/module as anything in cyberpunk_machine_modules)
 		if(istype(module))
 			return module

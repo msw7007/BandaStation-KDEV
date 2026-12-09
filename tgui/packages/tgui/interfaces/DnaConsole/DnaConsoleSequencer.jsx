@@ -1,4 +1,4 @@
-import { Box, Button, Image, Section, Stack } from 'tgui-core/components';
+import { Box, Button, Icon, Image, Section, Stack } from 'tgui-core/components';
 import { classes } from 'tgui-core/react';
 
 import { resolveAsset } from '../../assets';
@@ -15,7 +15,27 @@ import {
 import { MutationInfo } from './MutationInfo';
 
 const GenomeImage = (props) => {
-  const { url, selected, inScanner, onClick } = props;
+  const { url, selected, inScanner, onClick, cityMutation } = props;
+  if (cityMutation) {
+    const label = cityMutation.Discovered ? cityMutation.Name : cityMutation.Alias;
+    return (
+      <button
+        type="button"
+        className={classes([
+          'DnaConsole__sequence',
+          cityMutation.Discovered && 'discovered',
+          selected && 'selected',
+        ])}
+        aria-pressed={selected}
+        onClick={onClick}
+        title={label}
+      >
+        <Icon name="dna" />
+        <span>{label}</span>
+        {inScanner && <b title="Есть в ручном сканере">M</b>}
+      </button>
+    );
+  }
   let outline;
   if (selected) {
     outline = '2px solid #22aa00';
@@ -143,7 +163,7 @@ function buildGenomePairs(sequence, renderGene) {
 const GenomeSequencer = (props) => {
   const { mutation } = props;
   if (!mutation) {
-    return <Box color="average">No genome selected for sequencing.</Box>;
+    return <Box color="average">Выберите блок для секвенирования.</Box>;
   }
   if (mutation.Scrambled) {
     return (
@@ -173,8 +193,7 @@ const GenomeSequencer = (props) => {
     <>
       <Box m={-0.5}>{pairs}</Box>
       <Box color="label" mt={1}>
-        <b>Tip:</b> Ctrl+Click on the gene to set it to X. Right Click to cycle
-        in reverse.
+        Ctrl + ЛКМ сбрасывает основание до X. ПКМ перебирает варианты в обратном порядке.
       </Box>
     </>
   );
@@ -221,30 +240,33 @@ export const DnaConsoleSequencer = (props) => {
       <Stack mb={1}>
         <Stack.Item width={(mutations.length <= 8 && '154px') || '174px'}>
           <Section
-            title="Sequences"
+            title="Блоки ДНК"
             height="214px"
             overflowY={mutations.length > 8 && 'scroll'}
           >
-            {mutations.map((mutation) => (
-              <GenomeImage
-                key={mutation.Alias}
-                url={resolveAsset(mutation.Image)}
-                selected={mutation.Alias === sequencerMutation}
-                inScanner={!!heldScannerBuffer?.[mutation.Alias]}
-                onClick={() => {
-                  act('set_view', {
-                    sequencerMutation: mutation.Alias,
-                  });
-                  act('check_discovery', {
-                    alias: mutation.Alias,
-                  });
-                }}
-              />
-            ))}
+            <div className={data.cityGenes ? 'DnaConsole__sequenceList' : undefined}>
+              {mutations.map((mutation) => (
+                <GenomeImage
+                  cityMutation={data.cityGenes ? mutation : undefined}
+                  key={mutation.Alias}
+                  url={resolveAsset(mutation.Image)}
+                  selected={mutation.Alias === sequencerMutation}
+                  inScanner={!!heldScannerBuffer?.[mutation.Alias]}
+                  onClick={() => {
+                    act('set_view', {
+                      sequencerMutation: mutation.Alias,
+                    });
+                    act('check_discovery', {
+                      alias: mutation.Alias,
+                    });
+                  }}
+                />
+              ))}
+            </div>
           </Section>
         </Stack.Item>
         <Stack.Item grow={1} basis={0}>
-          <Section title="Sequence Info" minHeight="100%">
+          <Section title="Данные блока" minHeight="100%">
             <MutationInfo mutation={mutation} />
           </Section>
         </Stack.Item>
@@ -266,20 +288,20 @@ export const DnaConsoleSequencer = (props) => {
         )) || (
           <>
             <Section
-              title="Genome Sequencer™"
+              title="Секвенирование"
               buttons={
                 (!isJokerReady && (
                   <Box lineHeight="20px" color="label">
-                    Joker on cooldown ({jokerSeconds}s)
+                    Подсказка восстанавливается ({jokerSeconds} с)
                   </Box>
                 )) ||
                 (jokerActive && (
                   <>
                     <Box mr={1} inline color="label">
-                      Click on a gene to reveal it.
+                      Выберите позицию, чтобы узнать основание.
                     </Box>
                     <Button
-                      content="Cancel Joker"
+                      content="Отменить подсказку"
                       onClick={() =>
                         act('set_view', {
                           jokerActive: '',
@@ -291,7 +313,7 @@ export const DnaConsoleSequencer = (props) => {
                   <Button
                     icon="crown"
                     color="purple"
-                    content="Use Joker"
+                    content="Запросить подсказку"
                     onClick={() =>
                       act('set_view', {
                         jokerActive: '1',
@@ -304,7 +326,7 @@ export const DnaConsoleSequencer = (props) => {
               <GenomeSequencer mutation={mutation} />
             </Section>
             {!!scannerSequence && (
-              <Section title="Held Scanner">
+              <Section title="Ручной сканер">
                 <GenomeSequencerReadOnly sequence={scannerSequence} />
               </Section>
             )}

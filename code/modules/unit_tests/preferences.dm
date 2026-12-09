@@ -180,3 +180,123 @@
 	TEST_ASSERT(isnull(preferences.get_character_role_newcomer_state(councilor)), "Council members must not receive a newcomer setting.")
 	preferences.exp[councilor.title] = 601
 	TEST_ASSERT(!editor.set_role_newcomer(list("job" = councilor.title, "active" = TRUE)), "Council members must not be able to enable newcomer status.")
+
+/// Character setup must expose and equip bilateral implants independently of their default side.
+/datum/unit_test/character_setup_mirrored_implants/Run()
+	var/list/arm_slots = list(ORGAN_SLOT_LEFT_ARM_AUG = BODY_ZONE_L_ARM, ORGAN_SLOT_RIGHT_ARM_AUG = BODY_ZONE_R_ARM)
+	var/list/leg_slots = list(ORGAN_SLOT_LEFT_LEG_AUG = BODY_ZONE_L_LEG, ORGAN_SLOT_RIGHT_LEG_AUG = BODY_ZONE_R_LEG)
+	var/list/implants = list(
+		/obj/item/organ/cyberimp/arm/strongarm = arm_slots,
+		/obj/item/organ/cyberimp/arm/toolkit/toolset = arm_slots,
+		/obj/item/organ/cyberimp/arm/smart_link = arm_slots,
+		/obj/item/organ/cyberimp/arm/shock_absorber = arm_slots,
+		/obj/item/organ/cyberimp/arm/tactile_boost = arm_slots,
+		/obj/item/organ/cyberimp/arm/toolkit/grapple_hand = arm_slots,
+		/obj/item/organ/cyberimp/arm/toolkit/popup_shield = arm_slots,
+		/obj/item/organ/cyberimp/arm/toolkit/modular_hand = arm_slots,
+		/obj/item/organ/cyberimp/arm/toolkit/quick_change = arm_slots,
+		/obj/item/organ/cyberimp/leg/speed = leg_slots,
+		/obj/item/organ/cyberimp/leg/speed/t2 = leg_slots,
+		/obj/item/organ/cyberimp/leg/speed/t3 = leg_slots,
+		/obj/item/organ/cyberimp/leg/silent_step = leg_slots,
+		/obj/item/organ/cyberimp/leg/grip_foot = leg_slots,
+		/obj/item/organ/cyberimp/leg/vertical_booster = leg_slots,
+		/obj/item/organ/cyberimp/leg/vertical_booster/reinforced = leg_slots,
+		/obj/item/organ/cyberimp/leg/lynx_paws = leg_slots,
+		/obj/item/organ/cyberimp/leg/skate_foot = leg_slots,
+	)
+	var/mob/living/carbon/human/patient = allocate(/mob/living/carbon/human/consistent)
+	for(var/implant_type in implants)
+		var/list/slots = implants[implant_type]
+		var/implant_key = replacetext("[implant_type]", "/", "_")
+		for(var/slot_id in slots)
+			var/datum/body_modification/cybernetic_implant/modification = GLOB.body_modifications["cyberimp_[slot_id]_[implant_key]"]
+			TEST_ASSERT(istype(modification), "[implant_type] is missing from [slot_id] in character setup")
+			TEST_ASSERT_EQUAL(modification.body_zone, slots[slot_id], "The modification is listed on the wrong side")
+			TEST_ASSERT(modification.apply_to_human(patient, list()), "Could not apply [implant_type] to [slot_id]")
+		for(var/slot_id in slots)
+			var/obj/item/organ/installed = patient.get_organ_slot(slot_id)
+			TEST_ASSERT(istype(installed, implant_type), "Applying a mirrored implant overwrote or missed [slot_id]")
+			TEST_ASSERT_EQUAL(installed.bodypart_owner, patient.get_bodypart(slots[slot_id]), "The implant is attached to the wrong limb")
+	var/soundhand_key = replacetext("[/obj/item/organ/cyberimp/arm/soundhand]", "/", "_")
+	TEST_ASSERT(GLOB.body_modifications["cyberimp_[ORGAN_SLOT_RIGHT_ARM_AUG]_[soundhand_key]"], "Soundhand is missing from its supported side")
+	TEST_ASSERT_NULL(GLOB.body_modifications["cyberimp_[ORGAN_SLOT_LEFT_ARM_AUG]_[soundhand_key]"], "Right-only Soundhand was mirrored")
+
+/datum/unit_test/character_setup_morpheus_prostheses/Run()
+	var/mob/living/carbon/human/patient = allocate(/mob/living/carbon/human/consistent)
+	var/datum/species/original_species = patient.dna.species
+	var/obj/item/bodypart/original_torso = patient.get_bodypart(BODY_ZONE_CHEST)
+	var/obj/item/organ/brain = patient.get_organ_slot(ORGAN_SLOT_BRAIN)
+	var/obj/item/organ/heart = patient.get_organ_slot(ORGAN_SLOT_HEART)
+	var/datum/body_modification/bodypart_prosthesis/head = GLOB.body_modifications["head_prosthesis"]
+	var/datum/body_modification/bodypart_prosthesis/torso = GLOB.body_modifications["torso_prosthesis"]
+
+	TEST_ASSERT_NOTNULL(head, "Morpheus head is missing from the catalog")
+	TEST_ASSERT_NOTNULL(torso, "Morpheus torso is missing from the catalog")
+	TEST_ASSERT_EQUAL(head.body_part, "head", "Morpheus head is listed in the wrong zone")
+	TEST_ASSERT_EQUAL(torso.body_part, "torso", "Morpheus torso is listed in the wrong zone")
+	TEST_ASSERT(head.apply_to_human(patient, head.default_preference_value()), "Could not apply the Morpheus head")
+	TEST_ASSERT_EQUAL(patient.get_bodypart(BODY_ZONE_CHEST), original_torso, "Selecting a Morpheus head also replaced the torso")
+	TEST_ASSERT(torso.apply_to_human(patient, torso.default_preference_value()), "Could not apply the Morpheus torso")
+	TEST_ASSERT(istype(patient.get_bodypart(BODY_ZONE_HEAD), /obj/item/bodypart/head/robot/ipc/prosthesis), "Character did not get a Morpheus head")
+	TEST_ASSERT(istype(patient.get_bodypart(BODY_ZONE_CHEST), /obj/item/bodypart/chest/robot/ipc/prosthesis), "Character did not get a Morpheus torso")
+	TEST_ASSERT_EQUAL(patient.dna.species, original_species, "Applying prostheses changed the character's species")
+	TEST_ASSERT_EQUAL(patient.get_organ_slot(ORGAN_SLOT_BRAIN), brain, "The original brain was lost")
+	TEST_ASSERT_EQUAL(patient.get_organ_slot(ORGAN_SLOT_HEART), heart, "The original heart was lost")
+	TEST_ASSERT_EQUAL(brain.bodypart_owner, patient.get_bodypart(BODY_ZONE_HEAD), "The original brain was not moved into the new head")
+	TEST_ASSERT_EQUAL(heart.bodypart_owner, patient.get_bodypart(BODY_ZONE_CHEST), "The original heart was not moved into the new torso")
+
+/datum/unit_test/character_setup_cp13_chassis_variants/Run()
+	var/datum/body_modification/bodypart_prosthesis/head = GLOB.body_modifications["head_prosthesis"]
+	var/datum/body_modification/bodypart_prosthesis/torso = GLOB.body_modifications["torso_prosthesis"]
+	TEST_ASSERT_EQUAL(length(head.get_manufacturers()), 22, "The head variants list is incomplete")
+	TEST_ASSERT_EQUAL(length(torso.get_manufacturers()), 13, "The torso variants list is incomplete")
+	TEST_ASSERT(!head.preference_value_valid(list("selected_manufacturer" = "Cybersun Industries Heavy")), "A torso-only shell was offered for the head")
+	TEST_ASSERT(!torso.preference_value_valid(list("selected_manufacturer" = "Bishop Cybernetics mtr.")), "A head-only shell was offered for the torso")
+	var/mob/living/carbon/human/patient = allocate(/mob/living/carbon/human/consistent)
+	var/obj/item/bodypart/old_head = patient.get_bodypart(BODY_ZONE_HEAD)
+	var/datum/preference/body_modifications/preferences = GLOB.preference_entries[/datum/preference/body_modifications]
+	var/magnetic_key = "cyberimp_[ORGAN_SLOT_SPINE]_[replacetext("[/obj/item/organ/cyberimp/chest/ipc_upgrade/magnetic]", "/", "_")]"
+	var/list/modifications = list()
+	modifications[magnetic_key] = list()
+	modifications["torso_prosthesis"] = list("selected_manufacturer" = "Cybersun Industries Heavy")
+	preferences.apply_to_human(patient, modifications)
+	var/obj/item/bodypart/robotic_torso = patient.get_bodypart(BODY_ZONE_CHEST)
+	TEST_ASSERT_EQUAL(robotic_torso.icon, 'modular_bandastation/species/icons/ipc/cybersun_cybersun_redheavy.dmi', "The chosen torso failed to apply")
+	TEST_ASSERT(istype(patient.get_organ_slot(ORGAN_SLOT_SPINE), /obj/item/organ/cyberimp/chest/ipc_upgrade/magnetic), "The chassis-dependent module failed because it was selected before the torso")
+	TEST_ASSERT_EQUAL(patient.get_bodypart(BODY_ZONE_HEAD), old_head, "The chassis choice unexpectedly replaced the head")
+	var/obj/item/organ/tongue/tongue = patient.get_organ_slot(ORGAN_SLOT_TONGUE)
+	var/obj/item/organ/cyberimp/mouth/fangs/fangs = allocate(/obj/item/organ/cyberimp/mouth/fangs/feline)
+	TEST_ASSERT(fangs.Insert(patient), "Fangs could not be installed in their own slot")
+	TEST_ASSERT_EQUAL(patient.get_organ_slot("fangs"), fangs, "Fangs are missing from the mouth")
+	TEST_ASSERT_EQUAL(patient.get_organ_slot(ORGAN_SLOT_TONGUE), tongue, "Installing fangs replaced the tongue")
+
+/datum/unit_test/character_setup_cp13_new_implant_slots/Run()
+	var/mob/living/carbon/human/patient = allocate(/mob/living/carbon/human/consistent)
+	var/obj/item/organ/tongue = patient.get_organ_slot(ORGAN_SLOT_TONGUE)
+	var/obj/item/organ/ears = patient.get_organ_slot(ORGAN_SLOT_EARS)
+	var/obj/item/organ/eyes = patient.get_organ_slot(ORGAN_SLOT_EYES)
+	var/list/implants = list(
+		/obj/item/organ/cyberimp/mouth/fangs/ceramic = "fangs",
+		/obj/item/organ/cyberimp/mouth/fangs/powerjaw = "jaw",
+		/obj/item/organ/cyberimp/mouth/nasal_filter = "nasal_filter",
+		/obj/item/organ/cyberimp/mouth/air_reserve = ORGAN_SLOT_NECK_AUG,
+		/obj/item/organ/cyberimp/ears/radio_scanner = "ear_module",
+		/obj/item/organ/cyberimp/eyes/sentry = ORGAN_SLOT_EYELID_AUG,
+		/obj/item/organ/cyberimp/utility/skull/chitin = ORGAN_SLOT_SKIN,
+	)
+	for(var/implant_type in implants)
+		var/slot_id = implants[implant_type]
+		var/implant_key = replacetext("[implant_type]", "/", "_")
+		var/datum/body_modification/cybernetic_implant/modification = GLOB.body_modifications["cyberimp_[slot_id]_[implant_key]"]
+		TEST_ASSERT(istype(modification) && modification.apply_to_human(patient, list()), "[implant_type] could not be equipped")
+		TEST_ASSERT(istype(patient.get_organ_slot(slot_id), implant_type), "[implant_type] installed in an unrelated slot")
+	TEST_ASSERT_EQUAL(patient.get_organ_slot(ORGAN_SLOT_TONGUE), tongue, "The jaw or teeth replaced the tongue")
+	TEST_ASSERT_EQUAL(patient.get_organ_slot(ORGAN_SLOT_EARS), ears, "The radio module replaced the ears")
+	TEST_ASSERT_EQUAL(patient.get_organ_slot(ORGAN_SLOT_EYES), eyes, "The eyelid implant replaced the eyes")
+
+	var/obj/item/organ/cyberimp/mouth/air_reserve/air_reserve = patient.get_organ_slot(ORGAN_SLOT_NECK_AUG)
+	air_reserve.ui_action_click()
+	TEST_ASSERT(HAS_TRAIT(patient, TRAIT_NOBREATH), "The air reserve did not provide breathing support")
+	air_reserve.Remove(patient, special = TRUE)
+	TEST_ASSERT(!HAS_TRAIT(patient, TRAIT_NOBREATH), "Removing the air reserve left its breathing support active")

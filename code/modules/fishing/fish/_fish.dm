@@ -1387,6 +1387,8 @@ GLOBAL_LIST_INIT(fish_compatible_fluid_types, list(
 	var/obj/item/fish/new_fish = new chosen_type (loc, FALSE)
 	//Try to pass down compatible traits based on inheritability
 	new_fish.inherit_traits(fish_traits, partner?.fish_traits, evolution?.new_traits, evolution?.removed_traits)
+	if(cyberpunk_genetics_map() && partner)
+		new_fish.biogenic_genome = get_biogenic_genome().cross_with(partner.get_biogenic_genome(), new_fish.type)
 
 	///If set, the offspring will inherit materials from the parent.
 	var/obj/item/fish/chosen_material_giver

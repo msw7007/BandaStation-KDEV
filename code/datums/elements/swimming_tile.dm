@@ -84,6 +84,7 @@
 	//First, we determine our effective stamina entry cost baseline. This includes the value from the water, as well as any heavy clothing being worn. The strength trait halves this value.
 	var/effective_stamina_entry_cost = HAS_TRAIT(floater, TRAIT_STRENGTH) ? (stamina_entry_cost + clothing_weight(floater)) : ((stamina_entry_cost + clothing_weight(floater)) / 2)
 
+	effective_stamina_entry_cost *= floater.biogenic_factor("U", 0.35)
 	//Being in high gravity doubles our effective stamina cost
 	var/gravity_modifier = floater.has_gravity() > STANDARD_GRAVITY ? 2 : 1
 
@@ -142,7 +143,7 @@
 		if (isvehicle(owner.buckled) || ismob(owner.buckled))
 			return
 
-	var/effective_stamina_per_interval = HAS_TRAIT(owner, TRAIT_STRENGTH) ? stamina_per_interval : (stamina_per_interval / 2)
+	var/effective_stamina_per_interval = (HAS_TRAIT(owner, TRAIT_STRENGTH) ? stamina_per_interval : (stamina_per_interval / 2)) * owner.biogenic_factor("U", 0.35)
 
 	var/gravity_modifier = owner.has_gravity() > STANDARD_GRAVITY ? 2 : 1
 

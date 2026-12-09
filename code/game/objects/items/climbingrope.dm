@@ -55,7 +55,7 @@
 	var/fitness_level = user.mind?.get_skill_level(/datum/skill/athletics)
 
 	// Misc bonuses to the climb speed.
-	var/misc_multiplier = 1
+	var/misc_multiplier = get_cp13_grip_climb_multiplier(user)
 
 	var/obj/item/organ/cyberimp/chest/spine/potential_spine = user.get_cyberpunk_spine_implant()
 	if(istype(potential_spine))

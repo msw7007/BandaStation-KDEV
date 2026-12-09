@@ -7,6 +7,8 @@
 	design_ids = list(
 		"borg_chest",
 		"borg_head",
+		"morpheus_chest",
+		"morpheus_head",
 		"borg_l_arm",
 		"borg_l_leg",
 		"borg_r_arm",
@@ -144,6 +146,8 @@
 		"implant_trombone",
 		"implant_chem",
 		"implant_tracking",
+		"implant_tacmap",
+		"implant_deathrattle",
 		"implant_exile",
 		"implant_beacon",
 		"implant_bluespace",
@@ -164,6 +168,24 @@
 		"ci-nutriment",
 		"ci-thrusters",
 		"ci-herculean",
+		"ci-fangs",
+		"ci-fangs-feline",
+		"ci-chassis-magnetic",
+		"ci-ipc-culinary",
+		"ci-grip-foot",
+		"ci-vertical-booster",
+		"ci-lynx-paws",
+		"ci-skate-foot",
+		"ci-sentry-optics",
+		"ci-tactile-boost",
+		"ci-biomonitor",
+		"ci-radio-scanner",
+		"ci-stress-analyzer",
+		"ci-ear-recorder",
+		"ci-newteeth",
+		"ci-nasal-filter",
+		"ci-air-reserve",
+		"ci-subdermal-pocket",
 	)
 	research_costs = list(TECHWEB_POINT_TYPE_GENERIC = TECHWEB_TIER_3_POINTS)
 	announce_channels = list(RADIO_CHANNEL_SCIENCE, RADIO_CHANNEL_MEDICAL)
@@ -183,6 +205,22 @@
 		"ci-antidrop",
 		"ci-antistun",
 		"ci-tacvisor",
+		"ci-chassis-sealed",
+		"ci-chassis-shield",
+		"ci-ipc-repair",
+		"ci-vertical-booster-reinforced",
+		"ci-stalker-optics",
+		"ci-smart-link",
+		"ci-shock-absorber",
+		"ci-popup-shield",
+		"ci-self-ice",
+		"ci-ex-disk",
+		"ci-kerenzikov",
+		"ci-powerjaw",
+		"ci-cybersnake",
+		"ci-opticamo",
+		"ci-chitin",
+		"ci-sandevistan",
 	)
 	research_costs = list(TECHWEB_POINT_TYPE_GENERIC = TECHWEB_TIER_4_POINTS)
 	announce_channels = list(RADIO_CHANNEL_SCIENCE, RADIO_CHANNEL_MEDICAL)
@@ -197,6 +235,9 @@
 		"ci-surgery",
 		"ci-surgery-brain",
 		"ci-toolset",
+		"ci-grapple-hand",
+		"ci-modular-hand",
+		"ci-quick-change",
 	)
 	research_costs = list(TECHWEB_POINT_TYPE_GENERIC = TECHWEB_TIER_5_POINTS)
 	announce_channels = list(RADIO_CHANNEL_SCIENCE, RADIO_CHANNEL_MEDICAL)

@@ -266,6 +266,8 @@
 	if(isliving(user))
 		var/mob/living/living_user = user
 		info_bonus = living_user.get_cyberpunk_skill_perk_bonus(SKILL_ANALYSIS, 2)
+	if(cyberpunk_genetics_map() && can_use_benn_genetics(user))
+		info_bonus = max(info_bonus, 60)
 	if(level < CHARACTER_SKILL_LEVEL_SKILLED && info_bonus <= 0)
 		return null
 	var/matched_pairs = 0
@@ -273,17 +275,116 @@
 		var/gene_pair = copytext(sequence, index, index + 2)
 		if(gene_pair in list("AT", "TA", "GC", "CG"))
 			matched_pairs++
-	var/list/hints = list("paired sections: [matched_pairs]/[round(length(sequence) / 2)]")
+	var/list/hints = list("совпавшие пары: [matched_pairs]/[round(length(sequence) / 2)]")
 	if(level >= CHARACTER_SKILL_LEVEL_TRAINED || info_bonus >= 40)
-		hints += "humanoidity load: [mutation.instability >= 0 ? "burden" : "recovery"] [abs(mutation.instability)]"
+		hints += "нагрузка на стабильность: [abs(mutation.instability)]"
 	if(level >= CHARACTER_SKILL_LEVEL_EXPERT || info_bonus >= 60)
-		hints += "quality signature: [mutation.quality]"
-	return english_list(hints)
+		var/quality
+		switch(mutation.quality)
+			if(POSITIVE)
+				quality = "положительная"
+			if(NEGATIVE, MINOR_NEGATIVE)
+				quality = "отрицательная"
+		if(quality)
+			hints += "профиль эффекта: [quality]"
+	return jointext(hints, ", ")
 //CYBERPUNK BUILD - rebuild and delete before release
+
+/obj/machinery/computer/dna_console/ui_static_data(mob/user)
+	. = ..()
+	if(cyberpunk_genetics_map())
+		.["cityAppearanceCodeLayout"] = list(
+			"ui" = appearance_code_layout(GLOB.dna_identity_blocks),
+		)
+		var/list/codes = city_species_codes()
+		var/list/options = list()
+		for(var/code in codes)
+			var/list/species = codes[code]
+			options += list(list("code" = code, "name" = species["name"]))
+		.["citySpeciesCodes"] = options
+
+/// Stable codes on the sequencer. Keep them independent of preference and type ordering.
+/obj/machinery/computer/dna_console/proc/city_species_codes()
+	var/static/list/codes = list(
+		"01" = list("type" = /datum/species/human, "name" = "Человек"),
+		"02" = list("type" = /datum/species/monkey, "name" = "Обезьяна"),
+		"03" = list("type" = /datum/species/human/felinid, "name" = "Фелинид"),
+		"04" = list("type" = /datum/species/lizard, "name" = "Унатх"),
+		"05" = list("type" = /datum/species/moth, "name" = "Мотылёк"),
+		"06" = list("type" = /datum/species/ethereal, "name" = "Эфириал"),
+		"07" = list("type" = /datum/species/vulpkanin, "name" = "Вульпканин"),
+		"08" = list("type" = /datum/species/tajaran, "name" = "Таяран"),
+		"09" = list("type" = /datum/species/skrell, "name" = "Скрелл"),
+		"0A" = list("type" = /datum/species/cp13_dwarf, "name" = "Дварф"),
+		"0B" = list("type" = /datum/species/vox, "name" = "Вокс-кобольд"),
+		"0C" = list("type" = /datum/species/resomi, "name" = "Резоми"),
+		"0D" = list("type" = /datum/species/cp13_axian, "name" = "Аксиан"),
+		"0E" = list("type" = /datum/species/cp13_goblin, "name" = "Гоблин"),
+		"0F" = list("type" = /datum/species/cp13_orc, "name" = "Орк"),
+	)
+	return codes
+
+/// Describe the encoded fields using the same offsets as DNA decoding and pulses.
+/obj/machinery/computer/dna_console/proc/appearance_code_layout(list/blocks)
+	. = list()
+	for(var/block_type in blocks)
+		var/datum/dna_block/block = blocks[block_type]
+		var/start = block.position_in_hash()
+		if(istype(block, /datum/dna_block/identity/eye_colors))
+			. += list(
+				list("id" = "left_eye_color", "start" = start, "length" = DNA_BLOCK_SIZE_COLOR),
+				list("id" = "right_eye_color", "start" = start + DNA_BLOCK_SIZE_COLOR, "length" = DNA_BLOCK_SIZE_COLOR),
+			)
+			continue
+
+		var/list/path_parts = splittext("[block_type]", "/")
+		. += list(list("id" = path_parts[length(path_parts)], "start" = start, "length" = block.block_length))
+
+/// Keep the original DNA offsets, but only expose blocks that the species uses.
+/obj/machinery/computer/dna_console/proc/city_feature_code_layout(datum/species/species)
+	var/static/list/layouts_by_species = list()
+	var/static/list/preference_keys = list(
+		FEATURE_LIZARD_MARKINGS = "feature_lizard_body_markings",
+		FEATURE_VULPKANIN_TAIL_MARKINGS = "feature_vulpkanin_tail_markings",
+		FEATURE_TAJARAN_TAIL_MARKINGS = "feature_tajaran_tail_markings",
+	)
+	if(!species)
+		return list()
+	if(species.type in layouts_by_species)
+		return layouts_by_species[species.type]
+
+	var/list/blocks = list()
+	for(var/obj/item/organ/organ_type as anything in species.get_organs(FALSE))
+		var/block_type = initial(organ_type.dna_block)
+		if(block_type)
+			blocks[block_type] = GLOB.dna_feature_blocks[block_type]
+
+	var/list/species_features = species.get_features()
+	for(var/block_type in GLOB.dna_feature_blocks)
+		var/datum/dna_block/feature/block = GLOB.dna_feature_blocks[block_type]
+		var/feature = block.feature_key
+		if(feature == FEATURE_MUTANT_COLOR && (TRAIT_FIXED_MUTANT_COLORS in species.inherent_traits))
+			continue
+		var/preference_key = preference_keys[feature] || "feature_[feature]"
+		if((preference_key in species_features) || (feature in species_features))
+			blocks[block_type] = block
+
+	var/list/layout = appearance_code_layout(blocks)
+	layouts_by_species[species.type] = layout
+	return layout
 
 /obj/machinery/computer/dna_console/ui_data(mob/user)
 	var/list/data = list()
 
+	var/show_city_genetics = cyberpunk_genetics_map()
+	var/show_city_appearance = show_city_genetics && (tgui_view_state["consoleMode"] in list("city_appearance", "features"))
+	if(show_city_genetics)
+		data["cityGenes"] = city_genetics_data(user)
+		data["cityControlTiers"] = city_control_sample_tiers(user)
+		data["bennBoard"] = istype(src, /obj/machinery/computer/dna_console/benn)
+		data["bennAccess"] = can_use_benn_genetics(user)
+		if(show_city_appearance)
+			data["cityAppearance"] = city_appearance_data()
 	data["view"] = tgui_view_state
 	data["storage"] = list()
 	//CYBERPUNK BUILD - rebuild and delete before release
@@ -327,6 +428,8 @@
 		data["isMonkey"] = ismonkey(scanner_occupant)
 		data["subjectUNI"] = scanner_occupant.dna.unique_identity
 		data["subjectUF"] = scanner_occupant.dna.unique_features
+		if(show_city_appearance)
+			data["cityFeatureCodeLayout"] = city_feature_code_layout(scanner_occupant.dna.species)
 		data["storage"]["occupant"] = tgui_occupant_mutations
 
 		var/datum/status_effect/genetic_damage/genetic_damage = scanner_occupant.has_status_effect(/datum/status_effect/genetic_damage)
@@ -398,6 +501,14 @@
 	add_fingerprint(usr)
 
 	switch(action)
+		if("city_appearance")
+			edit_city_appearance(usr, params)
+			return
+		if("city_species_code")
+			return apply_city_species_code(usr, params)
+		if("city_archive", "city_dose", "city_suppress", "city_write", "city_attribute", "city_analyze", "city_control")
+			run_city_genetics(action, params, usr)
+			return
 		// Connect this DNA Console to a nearby DNA Scanner
 		// Usually only activate as an option if there is no connected scanner
 		if("connect_scanner")
@@ -520,6 +631,9 @@
 			var/alias = params["alias"]
 			var/path = GET_MUTATION_TYPE_FROM_ALIAS(alias)
 
+			if(!can_write_city_mutation(path, usr))
+				return
+
 			// Make sure the occupant still has this mutation
 			if(!(path in scanner_occupant.dna.mutation_index))
 				return
@@ -636,6 +750,8 @@
 		//   "console" - From DNA Console storage
 		//   "disk" - From inserted diskette
 		if("crispr")
+			if(cyberpunk_genetics_map() && !can_use_benn_genetics(usr))
+				return
 			// GUARD CHECK - Can we genetically modify the occupant? Includes scanner
 			//  operational guard checks.
 			if(!can_modify_occupant())
@@ -809,6 +925,9 @@
 
 			// GUARD CHECK - This should not be possible. Unexpected result
 			if(!mutation)
+				return
+
+			if(!can_print_city_mutation(mutation.type, usr))
 				return
 
 			// Create a new DNA Injector and add the appropriate mutations to it
@@ -1050,29 +1169,7 @@
 			if(!dest_mut)
 				return
 
-			// Attempt to mix the two mutations to get a new type
-			var/result_path = get_mixed_mutation(source_mut.type, dest_mut.type)
-
-			if(!result_path)
-				return
-
-			// If we got a new type, add it to our storage
-			stored_mutations += new result_path()
-			to_chat(usr, span_boldnotice("Success! New mutation has been added to console storage."))
-
-			// If it's already discovered, end here. Otherwise, add it to the list of
-			//  discovered mutations.
-			// We've already checked for stored_research earlier
-			if(result_path in stored_research.discovered_mutations)
-				return
-
-			var/datum/mutation/HM = GET_INITIALIZED_MUTATION(result_path)
-			stored_research.discovered_mutations += result_path
-			say("Successfully mutated [HM.name].")
-			if(connected_scanner)
-				connected_scanner.use_energy(connected_scanner.active_power_usage)
-			else
-				use_energy(active_power_usage)
+			archive_console_mutation_combination(source_mut, dest_mut, usr)
 			return
 
 		// Combines two mutations from the disk to try and create a new mutation
@@ -1117,7 +1214,7 @@
 				return
 
 			// Attempt to mix the two mutations to get a new type
-			var/result_path = get_mixed_mutation(source_mut.type, dest_mut.type)
+			var/result_path = get_console_mutation_recipe(source_mut.type, dest_mut.type, usr)
 
 			if(!result_path)
 				return
@@ -1526,6 +1623,9 @@
 			if(!inj_name || !(inj_name in injector_selection))
 				return
 
+			for(var/datum/mutation/entry as anything in injector_selection[inj_name])
+				if(!can_print_city_mutation(entry.type, usr))
+					return
 			var/obj/item/dnainjector/activator/injector = new /obj/item/dnainjector/activator(loc)
 
 			// Run through each mutation in our Advanced Injector and add them to a
@@ -1612,7 +1712,7 @@
 
 			// If this would take us over the max humanoidity load, we inform the user.
 			if(humanoidity_load_total > max_injector_humanoidity_load)
-				to_chat(usr,span_warning("Extra mutation would exceed the advanced injector humanoidity load limit."))
+				to_chat(usr,span_warning("Суммарная нагрузка на стабильность превысит предел составного инъектора."))
 				return
 
 			// If we've got here, all our checks are passed and we can successfully
@@ -1770,6 +1870,8 @@
 		//   is done via genetic damage bursts, so genetic damage immune carbons are not viable
 		// And the DNA Scanner itself must have a valid scan level
 	if(scanner_occupant.has_dna() && !HAS_TRAIT(scanner_occupant, TRAIT_GENELESS) && !HAS_TRAIT(scanner_occupant, TRAIT_BADDNA) || (connected_scanner.scan_level == 3))
+		if(cyberpunk_genetics_map() && scanner_occupant.dna && !scanner_occupant.dna.mutation_index[/datum/mutation/race])
+			scanner_occupant.dna.generate_dna_blocks(list(/datum/mutation/headless))
 		return TRUE
 
 	return FALSE
@@ -2109,6 +2211,11 @@
 	if(MUTATION_SOURCE_MUTATOR in mutation.sources)
 		return SCANNER_MUTATION_CLASS_MUTATOR
 
+/obj/machinery/computer/dna_console/proc/can_archive_city_mutation(mutation_type, datum/mutation/active, corporate_access)
+	if(active && get_mutation_class(active) != SCANNER_MUTATION_CLASS_OTHER)
+		return TRUE
+	return is_city_control_sample(mutation_type, corporate_access)
+
 /**
  * Checks whether a mutation alias has been discovered
 	*
@@ -2352,3 +2459,553 @@
 #undef SCANNER_MUTATION_CLASS_ACTIVATOR
 #undef SCANNER_MUTATION_CLASS_MUTATOR
 #undef SCANNER_MUTATION_CLASS_OTHER
+
+
+/// Catalog by source. Types with recipes must be combined from stored samples.
+#define CP_GENE_STANDARD 1
+#define CP_GENE_BENN 2
+#define CP_GENE_NATURAL_NEGATIVE 3
+#define CP_GENE_COMPLICATION 4
+#define CP_GENE_RARE 5
+
+/proc/cyberpunk_genetics_map()
+	var/datum/map_config/current_map = SSmapping.current_map
+	if(current_map?.defaulted && config?.defaultmap && !config.defaultmap.defaulted)
+		current_map = config.defaultmap
+	return current_map?.map_name == "Bright City" || current_map?.map_name == "Cyberpunk Test"
+
+/proc/cyberpunk_genetic_catalog()
+	var/static/list/catalog = list(
+		/datum/mutation/olfaction = CP_GENE_STANDARD,
+		/datum/mutation/farsight = CP_GENE_STANDARD,
+		/datum/mutation/thermal = CP_GENE_STANDARD,
+		/datum/mutation/telepathy = CP_GENE_STANDARD,
+		/datum/mutation/chameleon = CP_GENE_STANDARD,
+		/datum/mutation/adrenaline_rush = CP_GENE_STANDARD,
+		/datum/mutation/bloodier = CP_GENE_STANDARD,
+		/datum/mutation/biotechcompat = CP_GENE_STANDARD,
+		/datum/mutation/elastic_arms = CP_GENE_STANDARD,
+		/datum/mutation/insulated = CP_GENE_STANDARD,
+		/datum/mutation/adaptation/heat = CP_GENE_STANDARD,
+		/datum/mutation/adaptation/cold = CP_GENE_STANDARD,
+		/datum/mutation/rock_eater = CP_GENE_STANDARD,
+		/datum/mutation/city_release = CP_GENE_STANDARD,
+		/datum/mutation/city_suction = CP_GENE_STANDARD,
+		/datum/mutation/city_tail = CP_GENE_STANDARD,
+		/datum/mutation/city_ink = CP_GENE_STANDARD,
+		/datum/mutation/shock = CP_GENE_STANDARD,
+		/datum/mutation/telekinesis = CP_GENE_BENN,
+		/datum/mutation/cryokinesis = CP_GENE_BENN,
+		/datum/mutation/pyrokinesis = CP_GENE_BENN,
+		/datum/mutation/glow/anti = CP_GENE_BENN,
+		/datum/mutation/mindreader = CP_GENE_BENN,
+		/datum/mutation/xray = CP_GENE_BENN,
+		/datum/mutation/lay_on_hands = CP_GENE_BENN,
+		/datum/mutation/inexorable = CP_GENE_BENN,
+		/datum/mutation/hulk = CP_GENE_BENN,
+		/datum/mutation/adaptation/thermal = CP_GENE_BENN,
+		/datum/mutation/rock_absorber = CP_GENE_BENN,
+		/datum/mutation/city_stasis = CP_GENE_BENN,
+		/datum/mutation/city_squeeze = CP_GENE_BENN,
+		/datum/mutation/cough = CP_GENE_NATURAL_NEGATIVE,
+		/datum/mutation/paranoia = CP_GENE_NATURAL_NEGATIVE,
+		/datum/mutation/spastic = CP_GENE_NATURAL_NEGATIVE,
+		/datum/mutation/epilepsy = CP_GENE_NATURAL_NEGATIVE,
+		/datum/mutation/nearsight = CP_GENE_NATURAL_NEGATIVE,
+		/datum/mutation/blind = CP_GENE_NATURAL_NEGATIVE,
+		/datum/mutation/deaf = CP_GENE_NATURAL_NEGATIVE,
+		/datum/mutation/mute = CP_GENE_NATURAL_NEGATIVE,
+		/datum/mutation/unintelligible = CP_GENE_NATURAL_NEGATIVE,
+		/datum/mutation/bad_dna = CP_GENE_COMPLICATION,
+		/datum/mutation/fire = CP_GENE_COMPLICATION,
+		/datum/mutation/acidflesh = CP_GENE_COMPLICATION,
+		/datum/mutation/radioactive = CP_GENE_COMPLICATION,
+		/datum/mutation/city_photophobia = CP_GENE_COMPLICATION,
+		/datum/mutation/city_tremor = CP_GENE_COMPLICATION,
+		/datum/mutation/city_drug_reaction = CP_GENE_COMPLICATION,
+		/datum/mutation/city_chrome_intolerance = CP_GENE_COMPLICATION,
+		/datum/mutation/hulk/ork = CP_GENE_RARE,
+		/datum/mutation/hulk/rescue = CP_GENE_RARE,
+		/datum/mutation/hulk/superhuman = CP_GENE_RARE,
+		/datum/mutation/martyrdom = CP_GENE_RARE,
+		/datum/mutation/headless = CP_GENE_RARE,
+		/datum/mutation/self_amputation = CP_GENE_RARE,
+		/datum/mutation/webbing = CP_GENE_RARE,
+		/datum/mutation/tongue_spike = CP_GENE_RARE,
+		/datum/mutation/tongue_spike/chem = CP_GENE_RARE,
+	)
+	return catalog
+
+/proc/cyberpunk_genetic_recipe_only(mutation_type)
+	return mutation_type in list(/datum/mutation/shock, /datum/mutation/hulk, /datum/mutation/adaptation/thermal, /datum/mutation/hulk/ork, /datum/mutation/hulk/rescue, /datum/mutation/martyrdom, /datum/mutation/tongue_spike/chem)
+
+/proc/cyberpunk_mixed_mutation(first, second)
+	var/static/list/recipes = list(
+		/datum/mutation/shock = list(/datum/mutation/insulated, /datum/mutation/radioactive),
+		/datum/mutation/adaptation/thermal = list(/datum/mutation/adaptation/cold, /datum/mutation/adaptation/heat),
+		/datum/mutation/hulk = list(/datum/mutation/inexorable, /datum/mutation/radioactive),
+		/datum/mutation/hulk/ork = list(/datum/mutation/hulk, /datum/mutation/unintelligible),
+		/datum/mutation/hulk/rescue = list(/datum/mutation/hulk, /datum/mutation/lay_on_hands),
+		/datum/mutation/martyrdom = list(/datum/mutation/inexorable, /datum/mutation/bad_dna),
+		/datum/mutation/tongue_spike/chem = list(/datum/mutation/tongue_spike, /datum/mutation/acidflesh),
+	)
+	if(!first || !second || first == second)
+		return null
+	for(var/result in recipes)
+		var/list/ingredients = recipes[result]
+		if((first in ingredients) && (second in ingredients))
+			return result
+	return null
+
+/obj/item/circuitboard/computer/scan_consolenew/benn
+	name = "Генный секвенсор Бэнь"
+	build_path = /obj/machinery/computer/dna_console/benn
+
+/obj/machinery/computer/dna_console/benn
+	name = "генный секвенсор Бэнь"
+	circuit = /obj/item/circuitboard/computer/scan_consolenew/benn
+
+/obj/machinery/computer/dna_console/proc/can_use_benn_genetics(mob/user)
+	var/mob/living/operator = user
+	return istype(src, /obj/machinery/computer/dna_console/benn) && istype(operator) && operator.has_cyberpunk_crypto_access(cyberpunk_corporation_access_id(CYBERPUNK_CORP_BENN, "specialist"))
+
+/obj/machinery/computer/dna_console/proc/can_write_city_mutation(mutation_type, mob/user)
+	if(!cyberpunk_genetics_map())
+		return TRUE
+	var/list/catalog = cyberpunk_genetic_catalog()
+	switch(catalog[mutation_type])
+		if(CP_GENE_STANDARD, CP_GENE_NATURAL_NEGATIVE)
+			return TRUE
+		if(CP_GENE_BENN, CP_GENE_COMPLICATION, CP_GENE_RARE)
+			return can_use_benn_genetics(user)
+	return FALSE
+
+/obj/machinery/computer/dna_console/proc/can_print_city_mutation(mutation_type, mob/user)
+	if(!cyberpunk_genetics_map())
+		return TRUE
+	var/list/catalog = cyberpunk_genetic_catalog()
+	return catalog[mutation_type] != CP_GENE_NATURAL_NEGATIVE && catalog[mutation_type] != CP_GENE_COMPLICATION && can_write_city_mutation(mutation_type, user)
+
+/obj/machinery/computer/dna_console/proc/get_console_mutation_recipe(first, second, mob/user)
+	if(!cyberpunk_genetics_map())
+		return get_mixed_mutation(first, second)
+	var/result = cyberpunk_mixed_mutation(first, second)
+	if(result && can_write_city_mutation(result, user))
+		return result
+	to_chat(user, span_warning("Этот рецепт недоступен на данном секвенсоре."))
+	return null
+
+/obj/machinery/computer/dna_console/proc/archive_console_mutation_combination(datum/mutation/first, datum/mutation/second, mob/user)
+	if(!stored_research || !first || !second)
+		return FALSE
+	var/result_path = get_console_mutation_recipe(first.type, second.type, user)
+	if(!result_path)
+		return FALSE
+	stored_mutations += new result_path()
+	to_chat(user, span_boldnotice("Success! New mutation has been added to console storage."))
+	if(!(result_path in stored_research.discovered_mutations))
+		var/datum/mutation/definition = GET_INITIALIZED_MUTATION(result_path)
+		stored_research.discovered_mutations += result_path
+		say("Successfully mutated [definition.name].")
+		if(connected_scanner)
+			connected_scanner.use_energy(connected_scanner.active_power_usage)
+		else
+			use_energy(active_power_usage)
+	return TRUE
+
+/obj/machinery/computer/dna_console/proc/city_genetics_data(mob/user)
+	var/list/result = list()
+	var/list/catalog = cyberpunk_genetic_catalog()
+	var/corporate_access = can_use_benn_genetics(user)
+	var/datum/dna/subject_dna = get_city_scanned_dna()
+	for(var/mutation_type in catalog)
+		var/datum/mutation/definition = GET_INITIALIZED_MUTATION(mutation_type)
+		if(!definition)
+			continue
+		var/tier = catalog[mutation_type]
+		var/datum/mutation/active = subject_dna?.get_mutation(mutation_type)
+		var/archived = locate(mutation_type) in stored_mutations
+		if(!archived && !(mutation_type in stored_research?.discovered_mutations))
+			continue
+		result += list(list(
+			"id" = "[mutation_type]",
+			"name" = definition.name,
+			"description" = definition.desc,
+			"load" = definition.instability,
+			"tier" = tier,
+			"active" = !!active,
+			"archived" = !!archived,
+			"archivable" = !archived && can_archive_city_mutation(mutation_type, active, corporate_access),
+			"editable" = corporate_access && tier == CP_GENE_BENN && !cyberpunk_genetic_recipe_only(mutation_type) && subject_dna && !subject_dna.mutation_in_sequence(mutation_type),
+			"printable" = archived && can_print_city_mutation(mutation_type, user),
+			"requiresBenn" = !corporate_access && (tier == CP_GENE_BENN || tier == CP_GENE_RARE),
+		))
+	return result
+
+/obj/machinery/computer/dna_console/proc/is_city_control_sample(mutation_type, corporate_access)
+	var/list/catalog = cyberpunk_genetic_catalog()
+	if(mutation_type == /datum/mutation/radioactive)
+		return TRUE // Standard shock calibration in both models.
+	if(corporate_access && (mutation_type in list(/datum/mutation/bad_dna, /datum/mutation/acidflesh, /datum/mutation/tongue_spike, /datum/mutation/headless, /datum/mutation/self_amputation, /datum/mutation/webbing)))
+		return TRUE
+	var/tier = catalog[mutation_type]
+	return (tier == CP_GENE_STANDARD || (corporate_access && tier == CP_GENE_BENN)) && !cyberpunk_genetic_recipe_only(mutation_type)
+
+/// Undiscovered laboratory references have no named catalogue entry. Ordinary genetic blocks
+/// are discovered through the sequencer; the control bank supplies experimental ingredients.
+/obj/machinery/computer/dna_console/proc/city_control_sample_tiers(mob/user)
+	var/list/tiers = list()
+	if(!stored_research)
+		return tiers
+	var/corporate_access = can_use_benn_genetics(user)
+	var/list/catalog = cyberpunk_genetic_catalog()
+	for(var/mutation_type in catalog)
+		var/tier = catalog[mutation_type]
+		if(tier == CP_GENE_STANDARD || (mutation_type in stored_research.discovered_mutations))
+			continue
+		if(is_city_control_sample(mutation_type, corporate_access))
+			tiers |= tier
+	return tiers
+
+/obj/machinery/computer/dna_console/proc/run_city_genetics(action, list/params, mob/user)
+	if(!cyberpunk_genetics_map() || (machine_stat & (BROKEN | NOPOWER)))
+		return
+	var/datum/dna/subject_dna = get_city_scanned_dna()
+	var/list/catalog = cyberpunk_genetic_catalog()
+	var/corporate_access = can_use_benn_genetics(user)
+	if(action == "city_analyze")
+		if(!subject_dna || !stored_research || !can_modify_occupant())
+			return
+		var/discovered = FALSE
+		for(var/datum/mutation/active as anything in subject_dna.mutations)
+			if(catalog[active.type])
+				var/datum/mutation/definition = GET_INITIALIZED_MUTATION(active.type)
+				discovered |= check_discovery(definition.alias)
+		if(!discovered)
+			to_chat(user, span_notice("Новых активных мутаций не обнаружено."))
+		return
+	if(action == "city_control")
+		var/requested_tier = params["tier"]
+		if(!stored_research || !isnum(requested_tier) || requested_tier == CP_GENE_STANDARD || world.time < injector_ready)
+			return
+		for(var/mutation_type in catalog)
+			if(catalog[mutation_type] != requested_tier || (mutation_type in stored_research.discovered_mutations) || !is_city_control_sample(mutation_type, corporate_access))
+				continue
+			var/datum/mutation/definition = GET_INITIALIZED_MUTATION(mutation_type)
+			stored_research.discovered_mutations |= mutation_type
+			injector_ready = world.time + 35 SECONDS * get_analysis_speed_multiplier(user)
+			say("Распознан контрольный образец: [definition.name].")
+			return
+		return
+	if(action == "city_attribute")
+		if(!subject_dna || !can_modify_occupant() || !can_use_benn_genetics(user) || world.time < injector_ready)
+			return
+		var/attribute_id = params["id"]
+		if(!(attribute_id in ATTRIBUTE_ALL))
+			return
+		injector_ready = world.time + 1 MINUTES * get_analysis_speed_multiplier(user)
+		var/success = prob(clamp(65 + get_analysis_decode_bonus(user), 65, 95))
+		scanner_occupant.apply_city_genetic_attribute(attribute_id, success ? 2 : -1)
+		return
+
+	var/mutation_type = istext(params["id"]) ? text2path(params["id"]) : null
+	var/tier = catalog[mutation_type]
+	if(!tier)
+		return
+	var/datum/mutation/archive = locate(mutation_type) in stored_mutations
+	if(!archive && !(mutation_type in stored_research?.discovered_mutations))
+		return
+	switch(action)
+		if("city_suppress")
+			subject_dna?.remove_mutation(mutation_type, GLOB.standard_mutation_sources)
+		if("city_archive")
+			var/datum/mutation/active = subject_dna?.get_mutation(mutation_type)
+			if(archive || !can_archive_city_mutation(mutation_type, active, corporate_access))
+				return
+			if(active)
+				stored_mutations += active.make_copy()
+			else
+				stored_mutations += new mutation_type()
+			if(stored_research)
+				stored_research.discovered_mutations |= mutation_type
+		if("city_write")
+			if(subject_dna && corporate_access && tier == CP_GENE_BENN && !cyberpunk_genetic_recipe_only(mutation_type) && archive && world.time >= injector_ready)
+				write_city_genetic_block(user, subject_dna, archive)
+		if("city_dose")
+			if(!archive || !can_print_city_mutation(mutation_type, user) || world.time < injector_ready)
+				return
+			var/obj/item/dnainjector/dose = new(drop_location())
+			dose.name = "генетическая доза ([archive.name])"
+			dose.add_mutations = list(archive.make_copy())
+			to_chat(user, span_notice("Консоль выдала [dose] у секвенсора."))
+			injector_ready = world.time + (tier == CP_GENE_STANDARD ? 35 SECONDS : 1 MINUTES) * get_analysis_speed_multiplier(user)
+
+/obj/machinery/computer/dna_console/proc/get_city_scanned_dna()
+	if(!scanner_operational() || connected_scanner.state_open)
+		return null
+	var/mob/living/carbon/patient = connected_scanner.occupant
+	if(!istype(patient) || patient.stat == DEAD || HAS_TRAIT(patient, TRAIT_GENELESS))
+		return null
+	return patient.dna
+
+/obj/machinery/computer/dna_console/proc/write_city_genetic_block(mob/user, datum/dna/subject_dna, datum/mutation/archive)
+	if(!can_modify_occupant() || subject_dna.mutation_in_sequence(archive.type))
+		return
+	var/list/candidates = list()
+	for(var/block in subject_dna.mutation_index)
+		if(block == /datum/mutation/race || subject_dna.get_mutation(block))
+			continue
+		var/datum/mutation/definition = GET_INITIALIZED_MUTATION(block)
+		var/label = definition.alias
+		if(block in stored_research?.discovered_mutations)
+			label = "[definition.name] ([label])"
+		candidates[label] = block
+	if(!length(candidates))
+		to_chat(user, span_warning("У пациента нет свободных неактивных блоков для замены."))
+		return
+	var/selection = tgui_input_list(user, "Выберите неактивный блок для замены.", "Запись блока Бэнь", candidates)
+	replace_city_genetic_block(user, subject_dna, archive, candidates[selection])
+
+/obj/machinery/computer/dna_console/proc/replace_city_genetic_block(mob/user, datum/dna/subject_dna, datum/mutation/archive, replaced)
+	if(!replaced || replaced == /datum/mutation/race || QDELETED(src) || QDELETED(user) || QDELETED(subject_dna) || QDELETED(archive))
+		return FALSE
+	if(!(archive in stored_mutations) || !user.Adjacent(src) || !can_use_benn_genetics(user) || world.time < injector_ready || get_city_scanned_dna() != subject_dna || !can_modify_occupant())
+		return FALSE
+	var/list/catalog = cyberpunk_genetic_catalog()
+	if(catalog[archive.type] != CP_GENE_BENN || cyberpunk_genetic_recipe_only(archive.type))
+		return FALSE
+	if(!(replaced in subject_dna.mutation_index) || subject_dna.get_mutation(replaced) || subject_dna.mutation_in_sequence(archive.type))
+		return FALSE
+	var/list/old_index = subject_dna.mutation_index
+	var/list/old_default = subject_dna.default_mutation_genes
+	subject_dna.mutation_index = old_index.Copy()
+	subject_dna.default_mutation_genes = old_default.Copy()
+	subject_dna.mutation_index -= replaced
+	subject_dna.default_mutation_genes -= replaced
+	subject_dna.mutation_index[archive.type] = GET_SEQUENCE(archive.type)
+	subject_dna.default_mutation_genes[archive.type] = GET_SEQUENCE(archive.type)
+	injector_ready = world.time + 1 MINUTES * get_analysis_speed_multiplier(user)
+	subject_dna.add_mutation(archive, list(MUTATION_SOURCE_ACTIVATED, MUTATION_SOURCE_MUTATOR))
+	if(!subject_dna.get_mutation(archive.type))
+		subject_dna.mutation_index = old_index
+		subject_dna.default_mutation_genes = old_default
+		to_chat(user, span_warning("Пациент отторг новый блок. Восстановлена исходная последовательность."))
+		return FALSE
+	if(prob(clamp(25 - get_analysis_decode_bonus(user), 5, 25)))
+		var/list/complications = list()
+		for(var/mutation_type in catalog)
+			if(catalog[mutation_type] == CP_GENE_COMPLICATION)
+				complications += mutation_type
+		subject_dna.add_mutation(pick(complications), MUTATION_SOURCE_MUTATOR)
+	return TRUE
+
+#undef CP_GENE_STANDARD
+#undef CP_GENE_BENN
+#undef CP_GENE_NATURAL_NEGATIVE
+#undef CP_GENE_COMPLICATION
+#undef CP_GENE_RARE
+
+/obj/machinery/computer/dna_console
+	var/city_appearance_preview_key
+	var/city_appearance_preview
+	var/city_appearance_direction = SOUTH
+
+/obj/machinery/computer/dna_console/proc/city_appearance_scales(mob/living/carbon/human/patient)
+	return list(
+		"sprite_size" = patient.preference_sprite_size,
+		"sprite_height" = patient.preference_sprite_height,
+		"sprite_width" = patient.preference_sprite_width,
+	)
+
+/obj/machinery/computer/dna_console/proc/city_appearance_scale_preferences()
+	var/static/list/preferences = list(
+		"sprite_size" = /datum/preference/numeric/sprite_size,
+		"sprite_height" = /datum/preference/numeric/sprite_height,
+		"sprite_width" = /datum/preference/numeric/sprite_width,
+	)
+	return preferences
+
+/obj/machinery/computer/dna_console/proc/city_appearance_data()
+	var/datum/dna/subject = get_city_scanned_dna()
+	var/mob/living/carbon/human/patient = subject?.holder
+	if(!ishuman(patient) || (machine_stat & (BROKEN | NOPOWER)))
+		city_appearance_preview_key = null
+		city_appearance_preview = null
+		return null
+	var/patient_ref = REF(patient)
+	var/preview_key = "[patient_ref]:[subject.species.id]:[subject.unique_identity]:[subject.unique_features]:[city_appearance_direction]"
+	if(city_appearance_preview_key != preview_key)
+		var/image/portrait = image(patient.appearance)
+		portrait.dir = SOUTH
+		city_appearance_preview = icon2base64(getFlatIcon(portrait, defdir = city_appearance_direction, no_anim = TRUE))
+		city_appearance_preview_key = preview_key
+	var/list/scales = city_appearance_scales(patient)
+	var/list/scale_preferences = city_appearance_scale_preferences()
+	var/species_name = subject.species.name
+	var/species_code
+	var/list/codes = city_species_codes()
+	for(var/code in codes)
+		var/list/species = codes[code]
+		if(subject.species.type == species["type"])
+			species_code = code
+			species_name = species["name"]
+			break
+	for(var/field in scales)
+		var/datum/preference/numeric/setting = GLOB.preference_entries[scale_preferences[field]]
+		scales[field] = list("value" = scales[field], "min" = setting.minimum, "max" = setting.maximum, "step" = setting.step)
+	return list(
+		"patient" = patient_ref,
+		"name" = patient.real_name,
+		"preview" = city_appearance_preview,
+		"scales" = scales,
+		"hairStyles" = HAS_TRAIT(patient, TRAIT_BALD) ? null : assoc_to_keys(SSaccessories.hairstyles_list),
+		"facialStyles" = HAS_TRAIT(patient, TRAIT_SHAVED) ? null : assoc_to_keys(SSaccessories.facial_hairstyles_list),
+		"skinTones" = HAS_TRAIT(patient, TRAIT_USES_SKINTONES) ? GLOB.skin_tones.Copy() : null,
+		"hair" = patient.hairstyle,
+		"facial" = patient.facial_hairstyle,
+		"skin" = patient.skin_tone,
+		"hairColor" = patient.hair_color,
+		"facialColor" = patient.facial_hair_color,
+		"leftEye" = patient.eye_color_left,
+		"rightEye" = patient.eye_color_right,
+		"speciesId" = subject.species.id,
+		"speciesName" = species_name,
+		"speciesCode" = species_code,
+		"canChangeSpecies" = city_species_change_allowed(patient),
+	)
+
+/obj/machinery/computer/dna_console/proc/city_species_change_allowed(mob/living/carbon/human/patient)
+	return ishuman(patient) && patient.can_mutate() && !patient.transformation_timer && !HAS_TRAIT(patient, TRAIT_NO_TRANSFORM) && !genetic_damage_pulse_index
+
+/obj/machinery/computer/dna_console/proc/apply_city_species_code(mob/user, list/params)
+	if(!cyberpunk_genetics_map() || (machine_stat & (BROKEN | NOPOWER)) || !can_modify_occupant() || ui_status(user, ui_state(user)) < UI_INTERACTIVE)
+		return FALSE
+
+	var/datum/dna/subject = get_city_scanned_dna()
+	var/mob/living/carbon/human/patient = subject?.holder
+	if(!city_species_change_allowed(patient) || REF(patient) != params["patient"] || subject.species.id != params["sourceSpecies"])
+		return FALSE
+
+	var/code = params["code"]
+	if(!istext(code) || length(code) != 2)
+		return FALSE
+	var/list/codes = city_species_codes()
+	var/list/target = codes[uppertext(code)]
+	var/species_type = target?["type"]
+	if(!species_type || subject.species.type == species_type)
+		return FALSE
+
+	// Newly available visual organs need a valid phenotype before the species hooks run.
+	var/datum/species/prototype = GLOB.species_prototypes[species_type]
+	var/list/new_features = prototype.randomize_features()
+	for(var/feature in new_features)
+		if(isnull(subject.features[feature]))
+			subject.features[feature] = new_features[feature]
+
+	var/original_species = subject.species.type
+	var/original_name = patient.real_name
+	if(ismonkey(patient))
+		var/datum/mutation/race/monkified = subject.get_mutation(/datum/mutation/race)
+		if(monkified)
+			monkified.original_name ||= original_name
+	patient.set_species(species_type)
+	if(ismonkey(patient))
+		var/datum/mutation/race/monkified = subject.get_mutation(/datum/mutation/race)
+		if(monkified)
+			monkified.original_species = original_species
+			monkified.original_name = original_name
+	subject.unique_features = subject.generate_unique_features()
+	connected_scanner.use_energy(connected_scanner.active_power_usage)
+	var/target_name = target["name"]
+	to_chat(patient, span_notice("Секвенсор изменил ваш вид. Новый вид — [target_name]."))
+	log_game("[key_name(user)] changed [key_name(patient)]'s species to [species_type] using a DNA console.")
+	return TRUE
+
+/obj/machinery/computer/dna_console/proc/edit_city_appearance(mob/user, list/params)
+	if(!cyberpunk_genetics_map() || (machine_stat & (BROKEN | NOPOWER)) || !can_modify_occupant())
+		return FALSE
+	var/datum/dna/subject = get_city_scanned_dna()
+	var/mob/living/carbon/human/patient = subject?.holder
+	if(!ishuman(patient) || REF(patient) != params["patient"])
+		return FALSE
+	var/field = params["field"]
+	var/value = params["value"]
+	var/color
+	switch(field)
+		if("hairColor")
+			color = patient.hair_color
+		if("facialColor")
+			color = patient.facial_hair_color
+		if("leftEye")
+			color = patient.eye_color_left
+		if("rightEye")
+			color = patient.eye_color_right
+	if(field in list("hairColor", "facialColor", "leftEye", "rightEye"))
+		value = tgui_color_picker(user, "Выберите цвет.", "Внешность", sanitize_hexcolor(color))
+		if(isnull(value) || QDELETED(src) || !can_modify_occupant() || ui_status(user, ui_state(user)) < UI_INTERACTIVE)
+			return FALSE
+	return apply_city_appearance(subject, field, value)
+
+/obj/machinery/computer/dna_console/proc/apply_city_appearance(datum/dna/subject, field, value)
+	if(!cyberpunk_genetics_map() || (machine_stat & (BROKEN | NOPOWER)) || subject != get_city_scanned_dna())
+		return FALSE
+	var/mob/living/carbon/human/patient = subject?.holder
+	if(!ishuman(patient) || !istext(field))
+		return FALSE
+	if(field == "rotate")
+		if(!(value in list(-90, 90)))
+			return FALSE
+		city_appearance_direction = turn(city_appearance_direction, value)
+		return TRUE
+	var/list/scale_preferences = city_appearance_scale_preferences()
+	var/datum/preference/numeric/setting = GLOB.preference_entries[scale_preferences[field]]
+	if(setting)
+		if(!isnum(value) || value < setting.minimum || value > setting.maximum)
+			return FALSE
+		setting.apply_to_human(patient, round(value, setting.step))
+		return TRUE
+	if(!istext(value))
+		return FALSE
+	var/block_type
+	switch(field)
+		if("hair")
+			if(HAS_TRAIT(patient, TRAIT_BALD) || !(value in SSaccessories.hairstyles_list))
+				return FALSE
+			patient.set_hairstyle(value, update = FALSE)
+			block_type = /datum/dna_block/identity/hair_style
+		if("facial")
+			if(HAS_TRAIT(patient, TRAIT_SHAVED) || !(value in SSaccessories.facial_hairstyles_list))
+				return FALSE
+			patient.set_facial_hairstyle(value, update = FALSE)
+			block_type = /datum/dna_block/identity/facial_style
+		if("skin")
+			if(!HAS_TRAIT(patient, TRAIT_USES_SKINTONES) || !(value in GLOB.skin_tones))
+				return FALSE
+			patient.skin_tone = value
+			block_type = /datum/dna_block/identity/skin_tone
+		if("hairColor", "facialColor", "leftEye", "rightEye")
+			if((field == "hairColor" && HAS_TRAIT(patient, TRAIT_BALD)) || (field == "facialColor" && HAS_TRAIT(patient, TRAIT_SHAVED)))
+				return FALSE
+			if(!findtext(value, GLOB.is_color))
+				return FALSE
+			value = sanitize_hexcolor(value)
+			switch(field)
+				if("hairColor")
+					patient.set_haircolor(value, update = FALSE)
+					block_type = /datum/dna_block/identity/hair_color
+				if("facialColor")
+					patient.set_facial_haircolor(value, update = FALSE)
+					block_type = /datum/dna_block/identity/facial_color
+				if("leftEye")
+					patient.set_eye_color(value, patient.eye_color_right)
+					block_type = /datum/dna_block/identity/eye_colors
+				if("rightEye")
+					patient.set_eye_color(patient.eye_color_left, value)
+					block_type = /datum/dna_block/identity/eye_colors
+		else
+			return FALSE
+	subject.update_ui_block(block_type)
+	patient.update_body(is_creating = field == "skin")
+	patient.update_hair()
+	city_appearance_preview_key = null
+	return TRUE

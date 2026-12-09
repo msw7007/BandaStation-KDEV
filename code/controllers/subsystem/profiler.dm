@@ -74,7 +74,7 @@ SUBSYSTEM_DEF(profiler)
 
 
 /// Capture a short in-round sample without leaving the native profiler enabled.
-/datum/controller/subsystem/profiler/proc/capture_cyberpunk_round(mob/viewer)
+/datum/controller/subsystem/profiler/proc/capture_cyberpunk_round(client/viewer)
 	if(cyberpunk_capture_running)
 		return FALSE
 	cyberpunk_capture_running = TRUE
@@ -92,11 +92,11 @@ SUBSYSTEM_DEF(profiler)
 	addtimer(CALLBACK(src, PROC_REF(finish_cyberpunk_capture)), duration)
 	return TRUE
 
-/datum/controller/subsystem/profiler/proc/cyberpunk_capture_sample(mob/viewer)
-	var/turf/position = get_turf(viewer?.client?.eye || viewer)
+/datum/controller/subsystem/profiler/proc/cyberpunk_capture_sample(client/viewer)
+	var/turf/position = get_turf(viewer?.eye) || get_turf(viewer?.mob)
 	var/area/current_area = get_area(position)
 	var/list/subsystems = list()
-	for(var/datum/controller/subsystem/subsystem as anything in list(SScyberpunk_round, SSmobs, SSobj, SSai_controllers, SSai_idle_controllers, SSpathfinder))
+	for(var/datum/controller/subsystem/subsystem as anything in list(SScyberpunk_round, SScyberpunk_city_ai, SSmobs, SSobj, SSai_controllers, SSai_idle_controllers, SSpathfinder))
 		subsystems[subsystem.name] = list(
 			"completed_runs" = subsystem.times_fired,
 			"milliseconds_per_run" = subsystem.cost,

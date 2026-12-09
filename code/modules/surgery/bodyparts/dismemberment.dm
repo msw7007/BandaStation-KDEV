@@ -85,6 +85,9 @@
 		return
 	var/atom/drop_loc = owner.drop_location()
 
+	if(!special || dismembered)
+		damage_cyberpunk_augmentation()
+
 	SEND_SIGNAL(owner, COMSIG_CARBON_REMOVE_LIMB, src, special, dismembered)
 	SEND_SIGNAL(src, COMSIG_BODYPART_REMOVED, owner, special, dismembered)
 	bodypart_flags &= ~BODYPART_IMPLANTED //limb is out and about, it can't really be considered an implant

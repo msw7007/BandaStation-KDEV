@@ -5,6 +5,7 @@
 	zone = BODY_ZONE_R_ARM
 	slot = ORGAN_SLOT_RIGHT_ARM_AUG
 	w_class = WEIGHT_CLASS_SMALL
+	character_setup_mirror_limb = TRUE
 	valid_zones = list(
 		BODY_ZONE_R_ARM = ORGAN_SLOT_RIGHT_ARM_AUG,
 		BODY_ZONE_L_ARM = ORGAN_SLOT_LEFT_ARM_AUG,
@@ -61,6 +62,8 @@
 	var/retract_sound = 'sound/vehicles/mecha/mechmove03.ogg'
 	/// Do we have a separate icon_state for the hand overlay?
 	var/hand_state = TRUE
+	/// Built-in tools do not retain the item traits of their portable counterparts.
+	var/configure_integrated_tool = TRUE
 
 /obj/item/organ/cyberimp/arm/toolkit/Initialize(mapload)
 	. = ..()
@@ -182,8 +185,9 @@
 	active_item = augment
 	active_item.resistance_flags = INDESTRUCTIBLE | LAVA_PROOF | FIRE_PROOF | UNACIDABLE | ACID_PROOF
 	ADD_TRAIT(active_item, TRAIT_NODROP, HAND_REPLACEMENT_TRAIT)
-	active_item.slot_flags = null
-	active_item.set_custom_materials(null)
+	if(configure_integrated_tool)
+		active_item.slot_flags = null
+		active_item.set_custom_materials(null)
 
 	var/side = zone == BODY_ZONE_R_ARM ? RIGHT_HANDS : LEFT_HANDS
 	var/hand = owner.get_empty_held_index_for_side(side)
@@ -763,6 +767,7 @@
 	icon_state = "arm_blade"
 	zone = BODY_ZONE_R_ARM
 	slot = ORGAN_SLOT_RIGHT_ARM_AUG
+	character_setup_mirror_limb = FALSE
 	valid_zones = list(BODY_ZONE_R_ARM = ORGAN_SLOT_RIGHT_ARM_AUG)
 	aug_overlay = "toolkit"
 	chromity_overheat = 10

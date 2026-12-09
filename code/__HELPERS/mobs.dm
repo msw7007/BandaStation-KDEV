@@ -241,6 +241,8 @@ GLOBAL_LIST_INIT(skin_tone_names, list(
 
 	if(!(timed_action_flags & IGNORE_SLOWDOWNS))
 		delay *= user.cached_multiplicative_actions_slowdown
+		if(living_user)
+			delay *= living_user.get_city_cold_action_factor() * living_user.biogenic_factor(BIOGENIC_ACTION_TIME_GENE, BIOGENIC_ACTION_TIME_SCALE)
 
 	var/datum/progressbar/progbar
 	var/datum/cogbar/cog

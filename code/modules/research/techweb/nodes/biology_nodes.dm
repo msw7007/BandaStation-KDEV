@@ -31,6 +31,13 @@
 	)
 	research_costs = list(TECHWEB_POINT_TYPE_GENERIC = TECHWEB_TIER_2_POINTS)
 
+/datum/techweb_node/cytology/New()
+	if(cyberpunk_genetics_map())
+		display_name = "Биогеника"
+		description = "Работа с пробами животных, клонирование и выращивание биогенных тканей для пересадки."
+		design_ids = list("biogenics", "limbgrower", "pandemic")
+	return ..()
+
 /datum/techweb_node/xenobiology
 	id = TECHWEB_NODE_XENOBIOLOGY
 	display_name = "Ксенобиология"
@@ -46,6 +53,14 @@
 	)
 	research_costs = list(TECHWEB_POINT_TYPE_GENERIC = TECHWEB_TIER_3_POINTS)
 	discount_experiments = list(/datum/experiment/scanning/cytology/slime = TECHWEB_TIER_3_POINTS)
+
+/datum/techweb_node/xenobiology/New()
+	if(cyberpunk_genetics_map())
+		display_name = "Биопечать конечностей"
+		description = "Восстановление конечностей с учётом особенностей организма пациента."
+		design_ids = list("limbdesign_ethereal", "limbdesign_felinid", "limbdesign_lizard", "limbdesign_plasmaman")
+		discount_experiments = list()
+	return ..()
 
 /datum/techweb_node/gene_engineering
 	id = TECHWEB_NODE_GENE_ENGINEERING
@@ -64,6 +79,12 @@
 	research_costs = list(TECHWEB_POINT_TYPE_GENERIC = TECHWEB_TIER_4_POINTS)
 	discount_experiments = list(/datum/experiment/scanning/people/mutant = TECHWEB_TIER_4_POINTS)
 	announce_channels = list(RADIO_CHANNEL_SCIENCE)
+
+/datum/techweb_node/gene_engineering/New()
+	if(cyberpunk_genetics_map())
+		design_ids -= "dnainfuser"
+		design_ids += "scan_console_benn"
+	return ..()
 
 // Botany root node
 /datum/techweb_node/botany_equip

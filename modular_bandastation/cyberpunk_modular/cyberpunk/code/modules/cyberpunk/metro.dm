@@ -1984,14 +1984,18 @@ GLOBAL_VAR_INIT(cyberpunk_dungeon_sequence, 0)
 	return TRUE
 
 /datum/cyberpunk_dungeon_instance/proc/spawn_content()
-	for(var/obj/effect/landmark/cyberpunk_dungeon/landmark as anything in dungeon_landmarks)
+	for(var/marker_index in 1 to length(dungeon_landmarks))
 		CHECK_TICK
 		if(closing || QDELETED(src) || QDELETED(reservation))
 			return FALSE
+		var/obj/effect/landmark/cyberpunk_dungeon/landmark = dungeon_landmarks[marker_index]
+		// Release the instance's reference before the landmark enters the GC queue.
+		dungeon_landmarks[marker_index] = null
 		if(QDELETED(landmark))
 			continue
 		var/turf/landmark_turf = get_turf(landmark)
 		if(!landmark_turf)
+			qdel(landmark)
 			continue
 		if(istype(landmark, /obj/effect/landmark/cyberpunk_dungeon/start))
 			start_turf = landmark_turf
@@ -2004,6 +2008,7 @@ GLOBAL_VAR_INIT(cyberpunk_dungeon_sequence, 0)
 		else if(istype(landmark, /obj/effect/landmark/cyberpunk_dungeon/loot))
 			spawn_loot(landmark_turf)
 		qdel(landmark)
+	dungeon_landmarks.Cut()
 	return TRUE
 
 /datum/cyberpunk_dungeon_instance/proc/spawn_enemy(turf/spawn_turf)

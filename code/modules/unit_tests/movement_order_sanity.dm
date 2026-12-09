@@ -205,6 +205,83 @@
 	TEST_ASSERT(!cyberpunk_service_z_connected(start.z, middle.z, list()), "Stack membership alone must not authorize travel.")
 	TEST_ASSERT_EQUAL(cyberpunk_service_z_next_edge(middle, destination, edges), forward, "A nearby reverse ladder must not win over a route toward the destination.")
 
+/datum/unit_test/cyberpunk_city_route_reuse/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/turf/blocked = get_step(start, EAST)
+	var/turf/rejoin = get_step(blocked, EAST)
+	var/turf/destination = get_step(rejoin, EAST)
+	var/mob/living/carbon/human/consistent/traveler = allocate(__IMPLIED_TYPE__, start)
+	var/mob/living/carbon/human/consistent/leader = allocate(__IMPLIED_TYPE__, get_step(start, NORTH))
+	var/obj/structure/closet/crate/obstacle = allocate(__IMPLIED_TYPE__, blocked)
+	obstacle.anchored = TRUE
+	var/datum/ai_controller/basic_controller/simple/cyberpunk_city/controller = allocate(__IMPLIED_TYPE__, traveler)
+	var/datum/ai_planning_subtree/generic_resist/cyberpunk_city/resistance = allocate(__IMPLIED_TYPE__)
+	var/datum/movement_packet/packet = allocate(__IMPLIED_TYPE__, traveler)
+	var/datum/move_loop/has_target/jps/cyberpunk_city/route = allocate(__IMPLIED_TYPE__, packet, SSai_movement, traveler, MOVEMENT_DEFAULT_PRIORITY, NONE, controller)
+	var/list/original_path = list(blocked, rejoin, destination)
+	TEST_ASSERT(route.setup(1, INFINITY, destination, 1.5 SECONDS, 30, 0, list(), TRUE, null, TRUE, DIAGONAL_REMOVE_CLUNKY, original_path), "The test route must be configured.")
+	route.route_position = start
+
+	TEST_ASSERT(leader.start_pulling(traveler, GRAB_AGGRESSIVE, supress_message = TRUE), "Start with a real, non-hostile hold.")
+	route.process()
+	route.recalculate_path()
+	TEST_ASSERT(!resistance.SelectBehaviors(controller, 1), "A grab alone must not trigger the civilian's resist action.")
+	TEST_ASSERT_EQUAL(traveler.loc, start, "The traveler must stay in place while held.")
+	TEST_ASSERT_EQUAL(length(route.movement_path), 3, "The held traveler must keep the original route.")
+	TEST_ASSERT_NULL(route.path_request, "A held traveler must not submit a new path request.")
+	leader.stop_pulling()
+	leader.forceMove(get_step(destination, NORTH))
+
+	TEST_ASSERT_EQUAL(route.move(), MOVELOOP_NOT_READY, "The traveler should give an occupied step time to clear.")
+	TEST_ASSERT_EQUAL(route.movement_path[1], blocked, "The first bump must preserve the blocked step for a retry.")
+	route.retry_blocked_step_at = world.time
+	TEST_ASSERT_EQUAL(route.move(), MOVELOOP_NOT_READY, "The traveler should prepare the local detour after retrying.")
+	TEST_ASSERT_EQUAL(length(route.movement_path), 5, "A four-step detour must preserve the final step of the old route.")
+	TEST_ASSERT_EQUAL(route.movement_path[4], rejoin, "The short detour must rejoin the second waypoint.")
+	TEST_ASSERT_EQUAL(route.movement_path[5], destination, "The old route must resume after rejoining.")
+	TEST_ASSERT_NULL(route.path_request, "A successful detour must not submit a full search.")
+
+	traveler.forceMove(rejoin)
+	TEST_ASSERT(route.rejoin_route(rejoin), "A traveler placed back on the route should discard its obsolete prefix immediately.")
+	TEST_ASSERT_EQUAL(length(route.movement_path), 1, "Only the remaining waypoint should survive rejoining.")
+
+	leader.forceMove(get_step(rejoin, NORTH))
+	TEST_ASSERT(leader.start_pulling(traveler, GRAB_PASSIVE, supress_message = TRUE), "The second holder must be able to lead the traveler.")
+	controller.cyb_escort_attack_until = world.time + 12 SECONDS
+	TEST_ASSERT_EQUAL(resistance.SelectBehaviors(controller, 1), SUBTREE_RETURN_FINISH_PLANNING, "A recent attack must trigger resistance even during a passive hold.")
+	TEST_ASSERT(controller.current_behaviors[GET_AI_BEHAVIOR(/datum/ai_behavior/resist)], "The attack response must use the normal resist action.")
+
+/datum/unit_test/cyberpunk_city_z_transition_interrupt/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/turf/approach = run_loc_floor_top_right
+	var/mob/living/carbon/human/consistent/traveler = allocate(__IMPLIED_TYPE__, start)
+	var/datum/ai_controller/controller = allocate(__IMPLIED_TYPE__, traveler)
+	var/datum/ai_behavior/cyberpunk_use_z_transition/behavior = allocate(__IMPLIED_TYPE__)
+	var/list/edge = list("entry" = approach, "exit" = get_step(start, EAST))
+	controller.override_blackboard_key(BB_CP_ROUTE_Z_EDGE, edge)
+	controller.set_blackboard_key(BB_CP_ROUTE_Z_TRANSITION, approach)
+	controller.set_blackboard_key(BB_CP_ROUTE_TARGET_Z, start.z + 1)
+	controller.set_blackboard_key(BB_CP_ROUTE_PHASE, CP_AI_TASK_ROUTE_TO_TARGET)
+	controller.set_blackboard_key(BB_CP_CITY_TASK_STATE, CP_AI_TASK_USE_Z_TRANSITION)
+
+	ADD_TRAIT(traveler, TRAIT_AI_MOVEMENT_HALTED, TRAIT_SOURCE_UNIT_TESTS)
+	var/result = behavior.perform(1, controller)
+	REMOVE_TRAIT(traveler, TRAIT_AI_MOVEMENT_HALTED, TRAIT_SOURCE_UNIT_TESTS)
+	TEST_ASSERT_EQUAL(result, AI_BEHAVIOR_DELAY, "The traveler must wait when movement is halted.")
+	TEST_ASSERT_EQUAL(controller.blackboard[BB_CP_CITY_TASK_STATE], CP_AI_TASK_USE_Z_TRANSITION, "A temporary halt must preserve the transition phase.")
+
+	behavior.perform(1, controller)
+	TEST_ASSERT_EQUAL(controller.blackboard[BB_CP_CITY_TASK_STATE], CP_AI_TASK_ROUTE_TO_Z_TRANSITION, "A displaced traveler on the same floor must approach the same transition again.")
+	TEST_ASSERT_EQUAL(controller.blackboard[BB_CP_ROUTE_Z_TRANSITION], approach, "Displacement must preserve the selected approach.")
+	TEST_ASSERT_NULL(controller.blackboard[BB_CP_ROUTE_Z_REJECTED], "A temporary halt or displacement must not blacklist the transition.")
+
+	traveler.forceMove(approach)
+	controller.set_blackboard_key(BB_CP_CITY_TASK_STATE, CP_AI_TASK_USE_Z_TRANSITION)
+	behavior.perform(1, controller)
+	var/list/rejected = controller.blackboard[BB_CP_ROUTE_Z_REJECTED]
+	TEST_ASSERT(rejected?[cyberpunk_service_z_edge_key(edge)], "Attempting an unusable transition at its entrance must blacklist it.")
+	TEST_ASSERT_EQUAL(controller.blackboard[BB_CP_CITY_TASK_STATE], CP_AI_TASK_ROUTE_TO_TARGET, "A failed transition must return control to the route planner.")
+
 /datum/unit_test/cyberpunk_law_z_follow/Run()
 	var/turf/start = run_loc_floor_bottom_left
 	var/turf/other_floor
@@ -373,6 +450,10 @@
 
 	var/datum/can_pass_info/staff_pass = allocate(__IMPLIED_TYPE__, specialist)
 	var/datum/can_pass_info/outsider_pass = allocate(__IMPLIED_TYPE__, outsider)
+	staff_pass.path_link_cache = list()
+	staff_pass.path_blocker_cache = list()
+	outsider_pass.path_link_cache = list()
+	outsider_pass.path_blocker_cache = list()
 	TEST_ASSERT(door.density, "The office door must start closed.")
 	TEST_ASSERT(!approach.LinkBlockedWithAccess(doorway, staff_pass), "The specialist's issued keys must allow a route through the closed office.")
 	TEST_ASSERT(approach.LinkBlockedWithAccess(doorway, outsider_pass), "Another corporation's badge must not admit its specialist.")
@@ -380,6 +461,63 @@
 	specialist.last_bumped = world.time - 1 SECONDS
 	specialist.Bump(door)
 	TEST_ASSERT(!door.density, "The specialist must be able to bump-open their own office.")
+	outsider_pass.path_link_cache = list()
+	outsider_pass.path_blocker_cache = list()
+	TEST_ASSERT(!approach.LinkBlockedWithAccess(doorway, outsider_pass), "A new search slice must see the door open.")
+
+/datum/unit_test/cyberpunk_jps_directional_links/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/turf/east = get_step(start, EAST)
+	var/turf/north = get_step(start, NORTH)
+	var/obj/structure/railing/rail = allocate(__IMPLIED_TYPE__, start)
+	rail.setDir(EAST)
+	var/datum/can_pass_info/pass_info = allocate(__IMPLIED_TYPE__)
+	pass_info.path_link_cache = list()
+	pass_info.path_blocker_cache = list()
+
+	TEST_ASSERT(start.LinkBlockedWithAccess(east, pass_info), "A railing must block its marked edge.")
+	TEST_ASSERT(!start.LinkBlockedWithAccess(north, pass_info), "A blocked edge must not block other directions on the same turf.")
+	TEST_ASSERT(start.LinkBlockedWithAccess(east, pass_info), "A repeated edge check must preserve the blocked result.")
+	rail.setDir(NORTH)
+	pass_info.path_link_cache = list()
+	pass_info.path_blocker_cache = list()
+	TEST_ASSERT(!start.LinkBlockedWithAccess(east, pass_info), "A new search slice must see the railing's new direction.")
+	TEST_ASSERT(start.LinkBlockedWithAccess(north, pass_info), "A new search slice must check a newly blocked direction.")
+
+/datum/unit_test/cyberpunk_smooth_freight_custody/Run()
+	var/turf/pickup = run_loc_floor_bottom_left
+	var/turf/dropoff = get_step(pickup, EAST)
+	var/obj/vehicle/ridden/cyberpunk/cargo/mule = allocate(__IMPLIED_TYPE__, pickup)
+	var/obj/item/mule_cargo = allocate(__IMPLIED_TYPE__, pickup)
+	TEST_ASSERT(mule.start_cyberpunk_mule_delivery(pickup, dropoff, list(mule_cargo)), "The mule must register a delivery loop.")
+	var/datum/move_loop/cyberpunk_freight/mule_loop = mule.freight_move_loop
+	TEST_ASSERT_NOTNULL(mule_loop, "The mule must use the dedicated move loop.")
+	mule_loop.move()
+	TEST_ASSERT_EQUAL(mule_cargo.loc, mule, "The mule must physically load cargo.")
+	mule_loop.move()
+	TEST_ASSERT_EQUAL(mule.loc, dropoff, "A movement iteration must move the mule to the next tile.")
+	TEST_ASSERT_EQUAL(mule_cargo.loc, mule, "The cargo must stay aboard for the movement iteration.")
+	TEST_ASSERT_EQUAL(mule.glide_size, DELAY_TO_GLIDE_SIZE(mule_loop.delay), "Glide must use the same delay as the movement loop.")
+	mule_loop.move()
+	TEST_ASSERT_EQUAL(mule_cargo.loc, dropoff, "The mule must unload after reaching its destination.")
+	qdel(mule)
+	TEST_ASSERT(QDELETED(mule_loop), "Deleting a mule must remove its scheduled movement.")
+
+	var/obj/vehicle/ridden/cyberpunk/avi/warehouse/restock_drone/drone = allocate(__IMPLIED_TYPE__, pickup)
+	var/obj/item/drone_cargo = allocate(__IMPLIED_TYPE__, pickup)
+	TEST_ASSERT(drone.start_cyberpunk_avi_delivery(pickup, dropoff, list(drone_cargo)), "A restock drone must register a delivery loop.")
+	var/datum/move_loop/cyberpunk_freight/drone_loop = drone.freight_move_loop
+	TEST_ASSERT_NOTNULL(drone_loop, "The restock drone must use the dedicated move loop.")
+	TEST_ASSERT_EQUAL(drone.animate_movement, SLIDE_STEPS, "The restock drone must interpolate its tile changes.")
+	drone_loop.move()
+	TEST_ASSERT_EQUAL(drone_cargo.loc, drone, "The restock drone must physically load cargo.")
+	drone.avi_route_destination = dropoff
+	drone.avi_route_path = list(dropoff)
+	drone_loop.move()
+	TEST_ASSERT_EQUAL(drone.loc, dropoff, "A restock drone must follow the stored path.")
+	TEST_ASSERT_EQUAL(drone_cargo.loc, drone, "The restock cargo must stay aboard while moving.")
+	drone_loop.move()
+	TEST_ASSERT_EQUAL(drone_cargo.loc, dropoff, "The restock drone must unload at the destination.")
 
 /datum/unit_test/cyberpunk_avi_path_generation/Run()
 	var/obj/vehicle/ridden/cyberpunk/avi/courier = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
@@ -401,6 +539,19 @@
 	var/expected_retry = world.time + 5 SECONDS
 	courier.cyberpunk_avi_path_ready(courier.avi_route_generation, null)
 	TEST_ASSERT_EQUAL(courier.avi_blocked_route_retry, expected_retry, "An exhausted route must wait before searching the same leg again.")
+
+/datum/unit_test/cyberpunk_dungeon_marker_cleanup/Run()
+	var/datum/cyberpunk_dungeon_instance/dungeon = allocate(/datum/cyberpunk_dungeon_instance)
+	dungeon.reservation = allocate(/datum/turf_reservation/cyberpunk_dungeon)
+	var/obj/effect/landmark/cyberpunk_dungeon/start/entrance = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/obj/effect/landmark/cyberpunk_dungeon/exit/reward = allocate(__IMPLIED_TYPE__, run_loc_floor_top_right)
+	dungeon.dungeon_landmarks = list(entrance, reward)
+
+	TEST_ASSERT(dungeon.spawn_content(), "The dungeon failed to consume its markers.")
+	TEST_ASSERT_EQUAL(dungeon.start_turf, run_loc_floor_bottom_left, "The entrance position should survive marker removal.")
+	TEST_ASSERT_EQUAL(dungeon.reward_turf, run_loc_floor_top_right, "The reward position should survive marker removal.")
+	TEST_ASSERT(QDELETED(entrance) && QDELETED(reward), "Both consumed markers must be deleted.")
+	TEST_ASSERT(!length(dungeon.dungeon_landmarks), "The dungeon must release its references to deleted markers.")
 
 /datum/unit_test/cyberpunk_city_cargo_custody/Run()
 	var/mob/living/carbon/human/consistent/carrier = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)

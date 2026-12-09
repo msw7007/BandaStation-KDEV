@@ -53,20 +53,26 @@
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 
-/datum/reagent/toxin/mutagen/expose_mob(mob/living/carbon/exposed_mob, methods=TOUCH, reac_volume, show_message = TRUE, touch_protection = 0)
+/datum/reagent/toxin/mutagen/expose_mob(mob/living/exposed_mob, methods=TOUCH, reac_volume, show_message = TRUE, touch_protection = 0)
 	. = ..()
+	if(cyberpunk_genetics_map() && (methods & INJECT) && exposed_mob.get_biogenic_genome())
+		exposed_mob.react_to_biogenic_mutagen()
+		return
 	if(!exposed_mob.can_mutate())
 		return  //No robots, AIs, aliens, Ians or other mobs should be affected by this.
 
 	if((methods & (PATCH|INGEST|INJECT|INHALE)) || ((methods & (VAPOR|TOUCH)) && prob(min(reac_volume,100)*(1 - touch_protection))))
-		exposed_mob.random_mutate_unique_identity()
-		exposed_mob.random_mutate_unique_features()
+		var/mob/living/carbon/patient = exposed_mob
+		if(!istype(patient))
+			return
+		patient.random_mutate_unique_identity()
+		patient.random_mutate_unique_features()
 		if(prob(98))
-			exposed_mob.easy_random_mutate(NEGATIVE+MINOR_NEGATIVE)
+			patient.easy_random_mutate(NEGATIVE+MINOR_NEGATIVE)
 		else
-			exposed_mob.easy_random_mutate(POSITIVE)
-		exposed_mob.updateappearance()
-		exposed_mob.domutcheck()
+			patient.easy_random_mutate(POSITIVE)
+		patient.updateappearance()
+		patient.domutcheck()
 
 /datum/reagent/toxin/mutagen/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -78,6 +84,8 @@
 	mytray.myseed?.adjust_instability(round(volume * 0.2))
 
 /datum/reagent/toxin/mutagen/used_on_fish(obj/item/fish/fish)
+	if(cyberpunk_genetics_map())
+		fish.react_to_biogenic_mutagen()
 	ADD_TRAIT(fish, TRAIT_FISH_MUTAGENIC, type)
 	addtimer(TRAIT_CALLBACK_REMOVE(fish, TRAIT_FISH_MUTAGENIC, type), fish.feeding_frequency * 0.8, TIMER_UNIQUE|TIMER_OVERRIDE)
 	return TRUE

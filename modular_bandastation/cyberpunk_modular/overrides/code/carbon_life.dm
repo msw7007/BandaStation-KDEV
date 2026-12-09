@@ -143,6 +143,9 @@
 /mob/living/carbon/has_smoke_protection()
 	if(HAS_TRAIT(src, TRAIT_NOBREATH))
 		return TRUE
+	var/obj/item/organ/cyberimp/mouth/nasal_filter/filter = get_organ_slot("nasal_filter")
+	if(filter?.is_implant_functional())
+		return TRUE
 	return FALSE
 
 /**

@@ -62,19 +62,19 @@
 		if(ishuman(occupant))
 			var/mob/living/carbon/human/human_occupant = occupant
 			if(human_occupant.dna)
-				. += span_notice("Humanoidity: [round(human_occupant.dna.get_effective_humanoidity(), 0.1)]/[HUMANOIDITY_DEFAULT] (raw [round(human_occupant.dna.humanoidity, 0.1)], boosted +[round(human_occupant.dna.humanoidity_stabilized_bonus, 0.1)]).")
+				. += span_notice("Стабильность: [round(human_occupant.dna.get_effective_humanoidity(), 0.1)]/[HUMANOIDITY_DEFAULT] (raw [round(human_occupant.dna.humanoidity, 0.1)], boosted +[round(human_occupant.dna.humanoidity_stabilized_bonus, 0.1)]).")
 	if(!infusing_from)
 		. += span_notice("Missing [span_bold("an infusion source")].")
 	else
 		. += span_notice("[span_bold(infusing_from.name)] is in the infusion slot.")
 		var/datum/infuser_entry/source_entry = infusing_from.get_infusion_entry()
-		. += span_notice("Infusion humanoidity cost: [source_entry.get_humanoidity_cost()].")
+		. += span_notice("Нагрузка инфузии на стабильность: [source_entry.get_humanoidity_cost()].")
 	. += span_notice("To operate: Obtain dead creature. Depending on size, drag or drop into the infuser slot.")
 	. += span_notice("Subject enters the chamber, someone activates the machine. Voila! One of your organs has... changed!")
 	. += span_notice("Alt-click to eject the infusion source, if one is inside.")
 	if(infusing_from && (analysis_info >= 20 || get_analysis_level(user) >= CHARACTER_SKILL_LEVEL_SKILLED))
 		var/datum/infuser_entry/analyzed_entry = infusing_from.get_infusion_entry()
-		. += span_notice("Analysis: [analyzed_entry.infuse_mob_name], tier [analyzed_entry.tier], humanoidity cost [analyzed_entry.get_humanoidity_cost()].")
+		. += span_notice("Analysis: [analyzed_entry.infuse_mob_name], tier [analyzed_entry.tier], нагрузка на стабильность [analyzed_entry.get_humanoidity_cost()].")
 		if(analysis_info >= 40)
 			. += span_notice("Likely adaptation: [analyzed_entry.infusion_desc].")
 		if(analysis_info >= 60 && length(analyzed_entry.output_organs))
@@ -273,3 +273,538 @@
 
 #undef INFUSING_TIME
 #undef SCREAM_TIME
+
+/// CP13 animal genetics. The sample holds a snapshot, independent of the donor.
+#define BIOGENIC_ALPHABET "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+#define BIOGENIC_BREED_TIME (1 MINUTES)
+
+/atom/movable
+	var/datum/biogenic_genome/biogenic_genome
+
+/datum/biogenic_genome
+	var/donor_type
+	var/list/alleles = list()
+	var/list/bonuses
+
+/datum/biogenic_genome/New(donor_type, list/inherited_alleles)
+	src.donor_type = donor_type
+	if(inherited_alleles)
+		alleles = inherited_alleles.Copy()
+	else
+		var/list/span = biogenic_species_span(donor_type)
+		for(var/index in 1 to 4)
+			var/letter_index = rand(span[1], span[2])
+			alleles += copytext(BIOGENIC_ALPHABET, letter_index, letter_index + 1) + pick("+", "-", "0")
+	recalculate()
+
+/proc/biogenic_species_span(donor_type)
+	if(ispath(donor_type, /mob/living/basic/pet/cat))
+		return list(1, 8)
+	if(ispath(donor_type, /mob/living/basic/pet/dog))
+		return list(5, 12)
+	if(ispath(donor_type, /mob/living/basic/slime))
+		return list(9, 16)
+	if(ispath(donor_type, /mob/living/basic/lizard) || ispath(donor_type, /mob/living/basic/frog))
+		return list(13, 20)
+	if(ispath(donor_type, /mob/living/basic/cockroach))
+		return list(16, 23)
+	if(ispath(donor_type, /obj/item/fish))
+		return list(19, 26)
+	if(ispath(donor_type, /mob/living/carbon/human))
+		return list(12, 19)
+	var/start = 1 + (hex2num(copytext(md5("[donor_type]"), 1, 5)) % 19)
+	return list(start, start + 7)
+
+/atom/movable/proc/can_have_biogenic_genome()
+	if(istype(src, /obj/item/fish))
+		return TRUE
+	if(!istype(src, /mob/living/basic) && !istype(src, /mob/living/simple_animal) && !ismonkey(src))
+		return FALSE
+	var/mob/living/animal = src
+	return !animal.mind && !animal.client && (animal.mob_biotypes & MOB_ORGANIC) && !(animal.mob_biotypes & (MOB_ROBOTIC | MOB_UNDEAD))
+
+/atom/movable/proc/get_biogenic_genome()
+	RETURN_TYPE(/datum/biogenic_genome)
+	if(!can_have_biogenic_genome())
+		return null
+	if(biogenic_genome)
+		return biogenic_genome
+	biogenic_genome = new(type)
+	biogenic_refresh_genome()
+	return biogenic_genome
+
+/datum/biogenic_genome/proc/recalculate()
+	bonuses = list()
+	for(var/allele in alleles)
+		var/letter = copytext(allele, 1, 2)
+		var/sign = copytext(allele, 2)
+		bonuses[letter] = (bonuses[letter] || 0) + (sign == "+" ? 1 : (sign == "-" ? -1 : 0))
+	for(var/letter in bonuses)
+		bonuses[letter] = clamp(bonuses[letter], -1, 1)
+
+/datum/biogenic_genome/proc/describe()
+	return "[alleles[1]] / [alleles[2]] · [alleles[3]] / [alleles[4]]"
+
+/datum/biogenic_genome/proc/mutate(max_shift = 1, neutral_only = TRUE)
+	var/list/candidates = list()
+	for(var/index in 1 to length(alleles))
+		if(!neutral_only || copytext(alleles[index], 2) == "0")
+			candidates += index
+	if(!length(candidates))
+		return FALSE
+	var/index = pick(candidates)
+	var/old_allele = alleles[index]
+	var/old_letter = findtextEx(BIOGENIC_ALPHABET, copytext(old_allele, 1, 2))
+	var/list/replacements = list()
+	for(var/letter_index in max(1, old_letter - max_shift) to min(26, old_letter + max_shift))
+		var/letter = copytext(BIOGENIC_ALPHABET, letter_index, letter_index + 1)
+		for(var/sign in list("+", "-", "0"))
+			var/allele = letter + sign
+			if(allele != old_allele && !(neutral_only && sign == "0" && letter_index == old_letter))
+				replacements += allele
+	alleles[index] = pick(replacements)
+	recalculate()
+	return TRUE
+
+/datum/biogenic_genome/proc/cross_with(datum/biogenic_genome/partner, offspring_type)
+	var/list/inherited = list()
+	for(var/first in list(1, 3))
+		var/last = first + 1
+		var/first_allele = alleles[rand(first, last)]
+		var/second_allele = partner.alleles[rand(first, last)]
+		var/letter = copytext(first_allele, 1, 2)
+		if(letter == copytext(second_allele, 1, 2))
+			var/first_sign = copytext(first_allele, 2)
+			var/second_sign = copytext(second_allele, 2)
+			var/result = "0"
+			if(first_sign == second_sign || (first_sign == "0" && second_sign == "+"))
+				result = second_sign
+			else if(second_sign == "0" && first_sign == "+")
+				result = first_sign
+			first_allele = letter + result
+			second_allele = first_allele
+		inherited += first_allele
+		inherited += second_allele
+	return new /datum/biogenic_genome(offspring_type || pick(donor_type, partner.donor_type), inherited)
+
+/atom/movable
+	var/biogenic_mutagen_ready = 0
+
+/atom/movable/proc/react_to_biogenic_mutagen()
+	if(world.time < biogenic_mutagen_ready || !get_biogenic_genome()?.mutate())
+		return FALSE
+	biogenic_mutagen_ready = world.time + 30 SECONDS
+	biogenic_refresh_genome()
+	return TRUE
+
+/mob/living
+	var/datum/biogenic_pair/biogenic_pair
+
+/datum/biogenic_pair
+	var/datum/weakref/first_parent
+	var/datum/weakref/second_parent
+	var/birth_timer
+
+/datum/biogenic_pair/New(mob/living/first, mob/living/second)
+	first_parent = WEAKREF(first)
+	second_parent = WEAKREF(second)
+	first.biogenic_pair = src
+	second.biogenic_pair = src
+	RegisterSignals(first, list(COMSIG_MOVABLE_MOVED, COMSIG_QDELETING, COMSIG_LIVING_DEATH), PROC_REF(check_pair))
+	RegisterSignals(second, list(COMSIG_MOVABLE_MOVED, COMSIG_QDELETING, COMSIG_LIVING_DEATH), PROC_REF(check_pair))
+	birth_timer = addtimer(CALLBACK(src, PROC_REF(hatch)), BIOGENIC_BREED_TIME, TIMER_STOPPABLE)
+
+/datum/biogenic_pair/Destroy()
+	if(birth_timer)
+		deltimer(birth_timer)
+	for(var/datum/weakref/parent_ref as anything in list(first_parent, second_parent))
+		var/mob/living/parent = parent_ref.resolve()
+		if(parent && parent.biogenic_pair == src)
+			parent.biogenic_pair = null
+			UnregisterSignal(parent, list(COMSIG_MOVABLE_MOVED, COMSIG_QDELETING, COMSIG_LIVING_DEATH))
+	return ..()
+
+/proc/biogenic_can_pair(mob/living/first, mob/living/second)
+	return first && second && first != second && !first.client && !second.client && !first.mind && !second.mind && first.stat != DEAD && second.stat != DEAD && isturf(first.loc) && isturf(second.loc) && first.loc != second.loc && first.z == second.z && first.Adjacent(second)
+
+/datum/biogenic_pair/proc/check_pair()
+	SIGNAL_HANDLER
+	if(!biogenic_can_pair(first_parent.resolve(), second_parent.resolve()))
+		qdel(src)
+
+/datum/biogenic_pair/proc/hatch()
+	birth_timer = null
+	var/mob/living/first = first_parent.resolve()
+	var/mob/living/second = second_parent.resolve()
+	if(biogenic_can_pair(first, second))
+		var/datum/biogenic_genome/offspring = first.biogenic_genome.cross_with(second.biogenic_genome)
+		var/atom/movable/child = new offspring.donor_type(get_turf(first))
+		child.biogenic_genome = offspring
+		child.biogenic_refresh_genome()
+		first.visible_message(span_notice("У [first] и [second] появилось потомство."))
+	qdel(src)
+
+/obj/item/biogenic_sample
+	name = "картридж биологической пробы"
+	desc = "Портативная кассета. ЛКМ по существу отбирает пробу, ПКМ по двум существам назначает пару для разведения."
+	icon = 'icons/obj/medical/syringe.dmi'
+	icon_state = "syringe_0"
+	w_class = WEIGHT_CLASS_TINY
+	var/datum/weakref/pair_candidate
+
+/obj/item/biogenic_sample/examine(mob/user)
+	. = ..()
+	if(biogenic_genome)
+		. += span_notice("Генотип пробы [biogenic_genome.describe()].")
+
+/obj/item/biogenic_sample/interact_with_atom(atom/interacting_with, mob/living/user, list/modifiers)
+	if(!ismovable(interacting_with) || (!isliving(interacting_with) && !istype(interacting_with, /obj/item/fish)))
+		return ..()
+	if(biogenic_genome)
+		to_chat(user, span_warning("Этот картридж уже заполнен."))
+		return ITEM_INTERACT_BLOCKING
+	var/atom/movable/donor = interacting_with
+	var/datum/biogenic_genome/genome = donor.get_biogenic_genome()
+	if(!genome)
+		to_chat(user, span_warning("Этот организм не подходит для отбора пробы."))
+		return ITEM_INTERACT_BLOCKING
+	if(!do_after(user, 2 SECONDS, target = donor) || biogenic_genome || loc != user || !user.Adjacent(donor))
+		return ITEM_INTERACT_BLOCKING
+	biogenic_genome = new(genome.donor_type, genome.alleles)
+	name = "проба ([donor.name])"
+	to_chat(user, span_notice("Проба получена. Генотип [biogenic_genome.describe()]."))
+	return ITEM_INTERACT_SUCCESS
+
+/obj/item/biogenic_sample/interact_with_atom_secondary(atom/interacting_with, mob/living/user, list/modifiers)
+	if(!isliving(interacting_with))
+		return ..()
+	var/mob/living/animal = interacting_with
+	if(!animal.get_biogenic_genome() || animal.stat == DEAD || animal.biogenic_pair)
+		to_chat(user, span_warning("Этот организм сейчас нельзя поставить в пару."))
+		return ITEM_INTERACT_BLOCKING
+	var/mob/living/first = pair_candidate?.resolve()
+	if(!first || first == animal)
+		pair_candidate = WEAKREF(animal)
+		to_chat(user, span_notice("Отмечено первое существо. Выберите второе на соседней клетке."))
+		return ITEM_INTERACT_SUCCESS
+	if(first.biogenic_pair || !biogenic_can_pair(first, animal))
+		to_chat(user, span_warning("Для разведения нужны два свободных организма на соседних клетках."))
+		pair_candidate = null
+		return ITEM_INTERACT_BLOCKING
+	pair_candidate = null
+	new /datum/biogenic_pair(first, animal)
+	to_chat(user, span_notice("Пара назначена. Потомство появится через минуту, если существа останутся рядом."))
+	return ITEM_INTERACT_SUCCESS
+
+/obj/item/reagent_containers/cup/beaker/biogenics
+	name = "реактивы для Биогеники"
+	list_reagents = list(
+		/datum/reagent/medicine/c2/synthflesh = 30,
+		/datum/reagent/consumable/liquidgibs = 15,
+		/datum/reagent/toxin/mutagen = 5,
+	)
+
+/obj/item/circuitboard/computer/biogenics
+	name = "Биогеника"
+	build_path = /obj/machinery/computer/biogenics
+
+/obj/machinery/computer/biogenics
+	name = "станция биогеники"
+	desc = "Анализирует пробы животных, выращивает клонов, органы и кожу. Принимает реагенты из открытой ёмкости."
+	icon_screen = "dna"
+	circuit = /obj/item/circuitboard/computer/biogenics
+	var/obj/item/biogenic_sample/sample
+	var/datum/reagents/growth_reagents
+	var/growth_timer
+	var/ready_at
+	var/growth_duration
+	var/static/list/tissues = list(
+		"Кожа" = /obj/item/organ/biogenic_skin,
+		"Лёгкие" = /obj/item/organ/lungs,
+		"Сердце" = /obj/item/organ/heart,
+		"Печень" = /obj/item/organ/liver,
+		"Желудок" = /obj/item/organ/stomach,
+		"Уши" = /obj/item/organ/ears,
+		"Глаза" = /obj/item/organ/eyes,
+	)
+
+/obj/machinery/computer/biogenics/Initialize(mapload)
+	. = ..()
+	growth_reagents = new(100)
+	growth_reagents.my_atom = src
+
+/obj/machinery/computer/biogenics/Destroy()
+	if(growth_timer)
+		deltimer(growth_timer)
+	if(sample)
+		sample.forceMove(drop_location())
+	QDEL_NULL(growth_reagents)
+	return ..()
+
+/obj/machinery/computer/biogenics/power_change()
+	. = ..()
+	if((machine_stat & NOPOWER) && growth_timer)
+		deltimer(growth_timer)
+		growth_timer = null
+
+/obj/machinery/computer/biogenics/item_interaction(mob/living/user, obj/item/tool, list/modifiers)
+	if(istype(tool, /obj/item/biogenic_sample))
+		if(sample || growth_timer || !tool.biogenic_genome || (machine_stat & (NOPOWER | BROKEN)))
+			to_chat(user, span_warning("Станция недоступна, занята или картридж пуст."))
+			return ITEM_INTERACT_BLOCKING
+		if(!user.transferItemToLoc(tool, src))
+			return ITEM_INTERACT_BLOCKING
+		sample = tool
+		return ITEM_INTERACT_SUCCESS
+	if(tool.is_open_container() && tool.reagents?.total_volume)
+		for(var/reagent_type in list(/datum/reagent/medicine/c2/synthflesh, /datum/reagent/consumable/liquidgibs, /datum/reagent/toxin/mutagen))
+			tool.reagents.trans_to(growth_reagents, tool.reagents.get_reagent_amount(reagent_type), target_id = reagent_type)
+		to_chat(user, span_notice("Резервуар станции содержит [round(growth_reagents.total_volume, 0.1)] ед. реагентов."))
+		return ITEM_INTERACT_SUCCESS
+	return ..()
+
+/obj/machinery/computer/biogenics/interact(mob/user)
+	ui_interact(user)
+
+/obj/machinery/computer/biogenics/ui_interact(mob/user, datum/tgui/ui)
+	if(!operator_ready(user))
+		return
+	. = ..()
+	ui = SStgui.try_update_ui(user, src, ui)
+	if(!ui)
+		ui = new(user, src, "Biogenics", name)
+		ui.open()
+
+/obj/machinery/computer/biogenics/ui_data(mob/user)
+	var/list/data = list(
+		"flesh" = growth_reagents.get_reagent_amount(/datum/reagent/medicine/c2/synthflesh),
+		"biomass" = growth_reagents.get_reagent_amount(/datum/reagent/consumable/liquidgibs),
+		"mutagen" = growth_reagents.get_reagent_amount(/datum/reagent/toxin/mutagen),
+		"growth" = growth_timer ? list("remaining" = CEILING(max(0, ready_at - world.time) / (1 SECONDS), 1), "duration" = growth_duration / (1 SECONDS)) : null,
+	)
+	var/datum/biogenic_genome/genome = sample?.biogenic_genome
+	if(!genome)
+		return data
+	data["sample"] = list("name" = sample.name, "ref" = REF(sample), "genotype" = genome.describe())
+	for(var/allele as anything in genome.alleles)
+		if(copytext(allele, 2) == "0")
+			data["hasNeutralAllele"] = TRUE
+			break
+	var/list/tissue_options = list()
+	for(var/tissue in tissues)
+		tissue_options += list(list("name" = tissue, "effects" = describe_tissue(genome, tissues[tissue])))
+	data["tissues"] = tissue_options
+	return data
+
+/obj/machinery/computer/biogenics/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
+	. = ..()
+	if(.)
+		return
+	var/mob/user = ui.user
+	if(!operator_ready(user) || growth_timer)
+		return FALSE
+	if(action == "dispense")
+		if(sample)
+			return FALSE
+		var/obj/item/biogenic_sample/new_sample = new(drop_location())
+		user.put_in_hands(new_sample)
+		return TRUE
+	// Another operator may have replaced the cartridge while this window was open.
+	if(!sample?.biogenic_genome || params["sampleRef"] != REF(sample))
+		return FALSE
+	switch(action)
+		if("eject")
+			var/obj/item/biogenic_sample/current_sample = sample
+			sample = null
+			current_sample.forceMove(drop_location())
+			user.put_in_hands(current_sample)
+			return TRUE
+		if("clone")
+			var/minutes_saved = text2num("[params["minutesSaved"]]")
+			if(isnull(minutes_saved))
+				return FALSE
+			begin_growth(clamp(round(minutes_saved), 0, 3))
+			return TRUE
+		if("grow")
+			var/tissue = params["tissue"]
+			if(!istext(tissue) || !tissues[tissue])
+				return FALSE
+			if(!growth_reagents.has_reagent(/datum/reagent/medicine/c2/synthflesh, 10) || !growth_reagents.has_reagent(/datum/reagent/consumable/liquidgibs, 5))
+				to_chat(user, span_warning("Недостаточно реагентов для выращивания."))
+				return TRUE
+			begin_growth(0, tissues[tissue])
+			return TRUE
+		if("mutate")
+			if(!growth_reagents.has_reagent(/datum/reagent/toxin/mutagen, 5))
+				to_chat(user, span_warning("Требуется 5 ед. нестабильного мутагена."))
+			else if(sample.biogenic_genome.mutate())
+				growth_reagents.remove_reagent(/datum/reagent/toxin/mutagen, 5)
+				to_chat(user, span_notice("Генотип после обработки [sample.biogenic_genome.describe()]."))
+			else
+				to_chat(user, span_warning("У пробы нет нейтральных аллелей."))
+			return TRUE
+	return FALSE
+
+/obj/machinery/computer/biogenics/proc/operator_ready(mob/user)
+	return !QDELETED(src) && !(machine_stat & (BROKEN | NOPOWER)) && isturf(user?.loc) && user.Adjacent(src) && !user.incapacitated
+
+/obj/machinery/computer/biogenics/proc/describe_tissue(datum/biogenic_genome/genome, tissue_type)
+	var/list/profile = biogenic_tissue_profile(genome, tissue_type)
+	var/list/effects = list()
+	for(var/letter in profile)
+		if(letter == BIOGENIC_CHROMITY_GENE)
+			effects += "[letter] [biogenic_gene_name(letter)] [profile[letter] > 0 ? "+" : "−"][round(abs(profile[letter]) * BIOGENIC_CHROMITY_BONUS, 0.1)]"
+		else if(letter == BIOGENIC_ACTION_TIME_GENE)
+			var/strength = profile[letter]
+			var/time_change = round(abs(strength) * BIOGENIC_ACTION_TIME_SCALE * 100, 0.1)
+			effects += "[letter][strength > 0 ? "+" : "−"] [biogenic_gene_name(letter)] [strength > 0 ? "−" : "+"][time_change]%"
+		else
+			effects += "[letter] [biogenic_gene_name(letter)] [profile[letter] > 0 ? "+" : "−"][round(abs(profile[letter]) * 100, 0.1)]%"
+	return length(effects) ? jointext(effects, ", ") : "Без эффектов"
+
+/obj/machinery/computer/biogenics/proc/begin_growth(minutes_saved, tissue_type)
+	growth_duration = tissue_type ? 2 MINUTES : (4 - minutes_saved) MINUTES
+	ready_at = world.time + growth_duration
+	growth_timer = addtimer(CALLBACK(src, PROC_REF(finish_growth), minutes_saved, tissue_type), growth_duration, TIMER_STOPPABLE)
+
+/obj/machinery/computer/biogenics/proc/finish_growth(minutes_saved, tissue_type)
+	growth_timer = null
+	if(QDELETED(sample))
+		sample = null
+		return
+	if(machine_stat & (BROKEN | NOPOWER))
+		say("Выращивание прервано. Проверьте питание и запустите цикл повторно.")
+		return
+	var/datum/biogenic_genome/genome = sample.biogenic_genome
+	if(tissue_type)
+		growth_reagents.remove_reagent(/datum/reagent/medicine/c2/synthflesh, 10)
+		growth_reagents.remove_reagent(/datum/reagent/consumable/liquidgibs, 5)
+		var/obj/item/organ/tissue = new tissue_type(drop_location())
+		tissue.name = "биогенная ткань ([tissue.name])"
+		tissue.biogenic_genome = new(genome.donor_type, genome.alleles)
+		tissue.biogenic_tissue_bonuses = biogenic_tissue_profile(genome, tissue_type)
+		tissue.biogenic_apply_organ_threshold()
+	else
+		var/datum/biogenic_genome/clone_genome = new(genome.donor_type, genome.alleles)
+		for(var/index in 1 to minutes_saved)
+			clone_genome.mutate(max_shift = 2, neutral_only = FALSE)
+		var/atom/movable/clone = new genome.donor_type(drop_location())
+		clone.biogenic_genome = clone_genome
+		clone.biogenic_refresh_genome()
+	QDEL_NULL(sample)
+	say("Выращивание завершено. Результат у станции.")
+
+/obj/item/organ/biogenic_skin
+	name = "биогенная кожа"
+	desc = "Полнотелый кожный трансплантат. Его можно пересадить один раз. Подкожная броня отторгается."
+	icon_state = "appendix"
+	slot = ORGAN_SLOT_SKIN
+	zone = BODY_ZONE_CHEST
+	organ_flags = ORGAN_ORGANIC | ORGAN_EDIBLE
+
+/obj/item/organ
+	var/list/biogenic_tissue_bonuses
+
+/proc/biogenic_gene_name(letter)
+	var/static/list/names = list(
+		BIOGENIC_CHROMITY_GENE = "предел хромированности",
+		"B" = "сытость",
+		"C" = "физический урон",
+		"D" = "жажда",
+		"E" = "бег",
+		"F" = "падение",
+		"G" = "дыхание",
+		"H" = "пороги травм",
+		"I" = "выведение лекарств",
+		"J" = "вместимость желудка",
+		"K" = "переносимость ядов",
+		"L" = "спадание боли",
+		"M" = "переносимость боли",
+		"N" = "порог отказа органа",
+		BIOGENIC_ACTION_TIME_GENE = "время действий",
+		"P" = "переносимость кровопотери",
+		"Q" = "хромота",
+		"R" = "выносливость при лазании",
+		"S" = "урон безоружного удара",
+		"T" = "инфекция",
+		"U" = "плавание",
+		"V" = "ожоги",
+		"W" = "износ печени",
+		"X" = "восстановление после оглушения",
+		"Y" = "восстановление выносливости",
+		"Z" = "усталость",
+	)
+	return names[letter]
+
+/proc/biogenic_tissue_profile(datum/biogenic_genome/genome, tissue_type)
+	var/static/list/graft_genes = list(
+		/obj/item/organ/biogenic_skin = "ACDEFGHLMPQRSTUVXYZ",
+		/obj/item/organ/lungs = "GRU",
+		/obj/item/organ/heart = "EPY",
+		/obj/item/organ/liver = "AIKNW",
+		/obj/item/organ/stomach = "BDJK",
+		/obj/item/organ/ears = "NOX",
+		/obj/item/organ/eyes = "NX",
+	)
+	var/positive_count = 0
+	for(var/letter in genome.bonuses)
+		if(genome.bonuses[letter] > 0)
+			positive_count++
+	var/list/result = list()
+	var/allowed = graft_genes[tissue_type]
+	for(var/letter in genome.bonuses)
+		var/strength = genome.bonuses[letter]
+		if(strength && findtextEx(allowed, letter))
+			result[letter] = strength > 0 ? strength / positive_count : strength
+	return result
+
+/obj/item/organ/proc/biogenic_can_implant(mob/living/carbon/receiver)
+	if(slot == ORGAN_SLOT_SKIN)
+		if(!receiver || receiver.get_organ_slot(ORGAN_SLOT_SKIN))
+			return FALSE
+		return !istype(src, /obj/item/organ/biogenic_skin) || !receiver.biogenic_skin_used
+	if(istype(src, /obj/item/organ/cyberimp/utility/skull/subdermal_armor))
+		return !istype(receiver?.get_organ_slot(ORGAN_SLOT_SKIN), /obj/item/organ/biogenic_skin)
+	return TRUE
+
+/obj/item/organ/proc/biogenic_apply_organ_threshold()
+	if(biogenic_tissue_bonuses?["N"])
+		var/threshold_factor = 1 + 0.4 * biogenic_tissue_bonuses["N"]
+		maxHealth *= threshold_factor
+		low_threshold *= threshold_factor
+		high_threshold *= threshold_factor
+	if(istype(src, /obj/item/organ/stomach) && biogenic_tissue_bonuses?["J"])
+		reagents.maximum_volume *= 1 + biogenic_tissue_bonuses["J"] * 0.5
+
+/mob/living/carbon
+	var/list/biogenic_graft_bonuses
+	var/biogenic_skin_used = FALSE
+
+/mob/living/carbon/proc/refresh_biogenic_grafts()
+	biogenic_graft_bonuses = null
+	for(var/obj/item/organ/graft as anything in organs)
+		for(var/letter in graft.biogenic_tissue_bonuses)
+			LAZYINITLIST(biogenic_graft_bonuses)
+			biogenic_graft_bonuses[letter] = (biogenic_graft_bonuses[letter] || 0) + graft.biogenic_tissue_bonuses[letter]
+	biogenic_refresh_genome()
+
+/atom/movable/proc/biogenic_refresh_genome()
+	return
+
+/mob/living/biogenic_refresh_genome()
+	if(biogenic_gene_strength("G") >= 1)
+		ADD_TRAIT(src, TRAIT_NOBREATH, "biogenics")
+	else
+		REMOVE_TRAIT(src, TRAIT_NOBREATH, "biogenics")
+
+/mob/living/proc/biogenic_gene_strength(letter)
+	return biogenic_genome?.bonuses?[letter] || 0
+
+/mob/living/carbon/biogenic_gene_strength(letter)
+	return ..() + (biogenic_graft_bonuses?[letter] || 0)
+
+/mob/living/proc/biogenic_factor(letter, scale = 0.25)
+	return max(0, 1 - biogenic_gene_strength(letter) * scale)
+
+#undef BIOGENIC_BREED_TIME
+#undef BIOGENIC_ALPHABET

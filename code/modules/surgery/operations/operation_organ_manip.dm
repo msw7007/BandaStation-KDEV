@@ -85,7 +85,7 @@
 	if(!organ_check(limb, organ) || (organ.organ_flags & ORGAN_UNUSABLE))
 		return FALSE
 
-	if(!zone_check(organ, limb.body_zone, operated_zone))
+	if(!zone_check(organ, limb.body_zone, operated_zone) || !organ.biogenic_can_implant(limb.owner))
 		return FALSE
 
 	var/list/possible_slots = organ.valid_zones ? organ.get_slots_for_zone(limb.body_zone) : list(organ.slot)
@@ -150,7 +150,7 @@
 				return FALSE
 		if("insert")
 			var/obj/item/organ/organ = tool
-			if(!is_insert_available(limb, organ, limb.body_zone))
+			if(!is_insert_available(limb, organ, operation_args[OPERATION_TARGET_ZONE]))
 				return FALSE
 
 	return TRUE
@@ -209,7 +209,7 @@
 
 /datum/surgery_operation/limb/organ_manipulation/proc/on_success_insert_organ(obj/item/bodypart/limb, mob/living/surgeon, obj/item/organ/organ)
 	surgeon.temporarilyRemoveItemFromInventory(organ, TRUE)
-	organ.pre_surgical_insertion(surgeon, limb, limb.body_zone)
+	organ.pre_surgical_insertion(surgeon, limb.owner, limb.body_zone)
 	if (limb.owner)
 		organ.Insert(limb.owner)
 	else

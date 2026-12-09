@@ -167,9 +167,23 @@
  * * mutation_blacklist - Optional list of mutation typepaths to exclude from generation.
  */
 /datum/dna/generate_dna_blocks(list/mutation_blacklist)
+	// Some maplandmark NPCs are constructed before SSatoms loads mutation templates.
+	if(!GET_INITIALIZED_MUTATION(/datum/mutation/race))
+		return
 	var/list/mutations_temp = list() + GLOB.good_mutations + GLOB.bad_mutations + GLOB.not_good_mutations
+	if(cyberpunk_genetics_map())
+		var/list/catalog = cyberpunk_genetic_catalog()
+		mutations_temp = list()
+		for(var/mutation_type in catalog)
+			if(catalog[mutation_type] != 3 && (catalog[mutation_type] != 1 || cyberpunk_genetic_recipe_only(mutation_type)))
+				continue
+			var/datum/mutation/definition = GET_INITIALIZED_MUTATION(mutation_type)
+			if(definition)
+				mutations_temp += definition
 	if(species?.inert_mutation)
-		mutations_temp |= GET_INITIALIZED_MUTATION(species.inert_mutation)
+		var/datum/mutation/inert = GET_INITIALIZED_MUTATION(species.inert_mutation)
+		if(inert)
+			mutations_temp |= inert
 	for(var/mutation_type in mutation_blacklist)
 		mutations_temp -= GET_INITIALIZED_MUTATION(mutation_type)
 	if(!length(mutations_temp))
@@ -179,8 +193,8 @@
 	shuffle_inplace(mutations_temp)
 	mutation_index[/datum/mutation/race] = create_sequence(/datum/mutation/race, FALSE)
 	default_mutation_genes[/datum/mutation/race] = mutation_index[/datum/mutation/race]
-	for(var/i in 2 to DNA_MUTATION_BLOCKS)
-		var/datum/mutation/M = mutations_temp[i]
+	for(var/i in 2 to min(DNA_MUTATION_BLOCKS, length(mutations_temp) + 1))
+		var/datum/mutation/M = mutations_temp[i - 1]
 		mutation_index[M.type] = create_sequence(M.type, FALSE, M.difficulty)
 		default_mutation_genes[M.type] = mutation_index[M.type]
 	shuffle_inplace(mutation_index)

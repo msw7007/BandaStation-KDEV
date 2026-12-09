@@ -108,6 +108,8 @@
  * Adds blood to an existing (or new) footprint
  */
 /datum/component/bloodysoles/proc/add_blood_to_footprint(obj/effect/decal/cleanable/blood/footprints/footprint, bloodiness_to_add, exiting = FALSE, no_dna = FALSE)
+	if(cyberpunk_genetics_map())
+		footprint.refresh_city_trace()
 	add_parent_to_footprint(footprint)
 	footprint.adjust_bloodiness(bloodiness_to_add)
 	if (!no_dna)

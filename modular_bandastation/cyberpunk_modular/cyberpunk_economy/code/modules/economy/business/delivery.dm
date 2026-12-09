@@ -62,6 +62,8 @@
 	var/datum/weakref/business_delivery_ref
 
 /obj/vehicle/ridden/cyberpunk/avi/warehouse/restock_drone
+	animate_movement = SLIDE_STEPS
+	freight_step_delay = 1 SECONDS
 	icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/vehicles/delivery_drone.dmi'
 	icon_state = "restock_drone_loaded"
 	avi_loaded_icon_state = "restock_drone_loaded"

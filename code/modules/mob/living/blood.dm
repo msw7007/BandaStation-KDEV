@@ -189,11 +189,18 @@
 
 	// Takes into account modifiers like saline-glucose solution in the blood
 	var/modified_blood_volume = get_blood_volume(apply_modifiers = TRUE)
+	if(modified_blood_volume < BLOOD_VOLUME_SURVIVE)
+		if(!HAS_TRAIT(src, TRAIT_NODEATH))
+			investigate_log("has died of bloodloss.", INVESTIGATE_DEATHS)
+			death()
+		return
 
 	// Some effects are halved mid-combat.
 	var/determined_mod = has_status_effect(/datum/status_effect/determined) ? 0.5 : 1
 
 	var/word = pick("головокружение","дурость","слабость")
+	if(modified_blood_volume > 0 && modified_blood_volume < BLOOD_VOLUME_NORMAL)
+		modified_blood_volume = clamp(BLOOD_VOLUME_NORMAL - (BLOOD_VOLUME_NORMAL - modified_blood_volume) * biogenic_factor("P", 0.2), BLOOD_VOLUME_SURVIVE, BLOOD_VOLUME_NORMAL)
 	switch(modified_blood_volume)
 		// Way too much blood!
 		if(BLOOD_VOLUME_EXCESS to BLOOD_VOLUME_MAX_LETHAL)
@@ -242,11 +249,6 @@
 			if(SPT_PROB(7.5, seconds_per_tick))
 				Unconscious(rand(1 SECONDS, 2 SECONDS))
 				to_chat(src, span_userdanger("Вы на мгновение вырубаетесь!"))
-		// Instantly die upon this threshold
-		if(-INFINITY to BLOOD_VOLUME_SURVIVE)
-			if(!HAS_TRAIT(src, TRAIT_NODEATH))
-				investigate_log("has died of bloodloss.", INVESTIGATE_DEATHS)
-				death()
 
 	// Blood loss lowers oxygenation through the carbon oxygenation pipeline.
 	// OxyLoss is reserved for lung efficiency loss.

@@ -6,7 +6,8 @@ import rspack, { type StatsOptions } from '@rspack/core';
 export function createStats(verbose: boolean): StatsOptions {
   return {
     assets: verbose,
-    builtAt: verbose,
+    // A timestamp prefix looks like a DM diagnostic to VS Code's problem matcher.
+    builtAt: false,
     cached: false,
     children: false,
     chunks: false,

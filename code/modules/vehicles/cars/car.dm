@@ -1258,6 +1258,7 @@
 	AddElement(/datum/element/ridable, /datum/component/riding/vehicle/cyberpunk)
 
 /obj/vehicle/ridden/cyberpunk/Destroy(force)
+	QDEL_NULL(freight_move_loop)
 	QDEL_NULL(cyberpunk_power_cell)
 	QDEL_LIST(vehicle_parts)
 	return ..()
@@ -1945,6 +1946,7 @@
 	if(!avi_state)
 		if(avi_route_request)
 			cyberpunk_avi_cancel_path()
+		QDEL_NULL(freight_move_loop)
 		STOP_PROCESSING(SSobj, src)
 		return
 	if(world.time > avi_started_at + avi_timeout)
@@ -1992,6 +1994,12 @@
 		return FALSE
 	avi_started_at = world.time
 	avi_state = "pickup"
+	if(freight_step_delay)
+		if(start_cyberpunk_freight_loop())
+			return TRUE
+		avi_state = null
+		avi_cargo.Cut()
+		return FALSE
 	START_PROCESSING(SSobj, src)
 	return TRUE
 
@@ -2124,7 +2132,7 @@
 		return TRUE
 	var/turf/before = get_turf(src)
 	var/advanced = cyberpunk_avi_step_towards(target)
-	if(advanced && animate_movement != NO_STEPS && get_turf(src) != before && spend_starlight_extra_route_step())
+	if(advanced && !freight_step_delay && animate_movement != NO_STEPS && get_turf(src) != before && spend_starlight_extra_route_step())
 		cyberpunk_avi_step_towards(target)
 	return advanced
 
@@ -2190,6 +2198,7 @@
 	desc = "A slow modular cargo rideable with stronger body parts."
 	icon = 'icons/mob/silicon/aibots.dmi'
 	icon_state = "mulebot1"
+	freight_step_delay = 1.5 SECONDS
 	max_fuel = 240
 	fuel = 240
 	base_move_delay = 1.8
@@ -2219,11 +2228,14 @@
 
 /obj/vehicle/ridden/cyberpunk/cargo/process(seconds_per_tick)
 	if(!mule_state)
+		QDEL_NULL(freight_move_loop)
 		STOP_PROCESSING(SSobj, src)
 		return
 	if(world.time > mule_started_at + mule_timeout)
 		visible_message(span_warning("[src] aborts its route and leaves."))
 		qdel(src)
+		return
+	if(throwing)
 		return
 	switch(mule_state)
 		if("pickup")
@@ -2266,8 +2278,11 @@
 		return FALSE
 	mule_started_at = world.time
 	mule_state = "pickup"
-	START_PROCESSING(SSobj, src)
-	return TRUE
+	if(start_cyberpunk_freight_loop())
+		return TRUE
+	mule_state = null
+	mule_cargo.Cut()
+	return FALSE
 
 /obj/vehicle/ridden/cyberpunk/cargo/proc/cyberpunk_mule_load_cargo()
 	for(var/atom/movable/cargo_atom as anything in mule_cargo.Copy())
@@ -2311,19 +2326,41 @@
 	return FALSE
 
 /obj/vehicle/ridden/cyberpunk/cargo/proc/advance_mule_route(turf/target)
-	var/advanced = cyberpunk_mule_step_towards(target)
-	if(advanced && spend_starlight_extra_route_step())
-		cyberpunk_mule_step_towards(target)
-	return advanced
+	return cyberpunk_mule_step_towards(target)
 
 /obj/vehicle/ridden/cyberpunk/var/starlight_route_step_credit = 0
 /obj/vehicle/ridden/cyberpunk/var/cyberpunk_route_corporation_id
 /obj/vehicle/ridden/cyberpunk/var/cyberpunk_priority_delivery = FALSE
 
-/obj/vehicle/ridden/cyberpunk/proc/spend_starlight_extra_route_step()
+/// Opted-in freight vehicles only run this loop during an active delivery.
+/obj/vehicle/ridden/cyberpunk/var/freight_step_delay = 0
+/obj/vehicle/ridden/cyberpunk/var/datum/move_loop/cyberpunk_freight/freight_move_loop
+
+/obj/vehicle/ridden/cyberpunk/proc/get_starlight_route_speed_multiplier()
 	if(cyberpunk_route_corporation_id != CYBERPUNK_CORP_STARLIGHT)
-		return FALSE
-	var/bonus = get_starlight_archive_speed_multiplier() - 1 + (cyberpunk_priority_delivery ? 0.25 : 0)
+		return 1
+	return get_starlight_archive_speed_multiplier() + (cyberpunk_priority_delivery ? 0.25 : 0)
+
+/obj/vehicle/ridden/cyberpunk/proc/start_cyberpunk_freight_loop()
+	freight_move_loop = GLOB.move_manager.add_to_loop(src, SSmovement, /datum/move_loop/cyberpunk_freight, MOVEMENT_DEFAULT_PRIORITY, MOVEMENT_LOOP_START_FAST | MOVEMENT_LOOP_IGNORE_GLIDE, null, freight_step_delay)
+	return !isnull(freight_move_loop)
+
+/datum/move_loop/cyberpunk_freight
+	/// Carry fractional ticks forward so small route bonuses still change the average speed.
+	var/step_rounding_credit = 0
+
+/datum/move_loop/cyberpunk_freight/move()
+	var/obj/vehicle/ridden/cyberpunk/vehicle = moving
+	var/atom/old_loc = vehicle.loc
+	var/step_delay = max(world.tick_lag, vehicle.freight_step_delay / vehicle.get_starlight_route_speed_multiplier())
+	set_delay(CEILING(step_delay - step_rounding_credit, world.tick_lag))
+	step_rounding_credit = clamp(step_rounding_credit + delay - step_delay, 0, world.tick_lag)
+	vehicle.set_glide_size(DELAY_TO_GLIDE_SIZE(delay))
+	vehicle.process(delay * 0.1)
+	return !QDELETED(vehicle) && vehicle.loc != old_loc ? MOVELOOP_SUCCESS : MOVELOOP_FAILURE
+
+/obj/vehicle/ridden/cyberpunk/proc/spend_starlight_extra_route_step()
+	var/bonus = get_starlight_route_speed_multiplier() - 1
 	if(bonus <= 0)
 		starlight_route_step_credit = 0
 		return FALSE

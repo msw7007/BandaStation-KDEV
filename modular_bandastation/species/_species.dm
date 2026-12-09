@@ -273,6 +273,87 @@
 	icon_static = 'modular_bandastation/species/icons/ipc/morpheus.dmi'
 	change_exempt_flags = NONE
 
+/obj/item/bodypart/head/robot/ipc/prosthesis
+	name = "роботизированная голова Morpheus"
+	desc = "Шасси головы под штатные органы пациента."
+	icon = 'modular_bandastation/species/icons/ipc/morpheus.dmi'
+	icon_state = "ipc_head"
+	change_exempt_flags = BP_BLOCK_CHANGE_SPECIES
+
+/obj/item/bodypart/chest/robot/ipc/prosthesis
+	name = "роботизированный торс Morpheus"
+	desc = "Шасси торса под штатные органы пациента."
+	icon = 'modular_bandastation/species/icons/ipc/morpheus.dmi'
+	icon_state = "ipc_chest"
+	change_exempt_flags = BP_BLOCK_CHANGE_SPECIES
+
+/proc/get_cp13_prosthetic_chassis_icons(body_zone)
+	var/static/list/shared_chassis = list(
+		"Самантас Кеир Morpheus" = 'modular_bandastation/species/icons/ipc/morpheus.dmi',
+		"Bishop Cybernetics" = 'modular_bandastation/species/icons/ipc/bishop.dmi',
+		"Hephaestus Industries" = 'modular_bandastation/species/icons/ipc/hephaestus.dmi',
+		"Ward-Takahashi" = 'modular_bandastation/species/icons/ipc/wardtakahashi.dmi',
+		"Yang Company" = 'modular_bandastation/species/icons/ipc/yangcompany.dmi',
+		"Xion Manufacturing Group" = 'modular_bandastation/species/icons/ipc/xion.dmi',
+		"Zeng-Hu Pharmaceuticals" = 'modular_bandastation/species/icons/ipc/zenghu.dmi',
+		"Shellguard Munitions Standard Series" = 'modular_bandastation/species/icons/ipc/shellguard.dmi',
+		"Etamin Industry Gold On Black" = 'modular_bandastation/species/icons/ipc/etaminindustry.dmi',
+		"Cybersun Industries" = 'modular_bandastation/species/icons/ipc/cybersun.dmi',
+		"Cybersun Industries Black" = 'modular_bandastation/species/icons/ipc/cybersun_cybersun_blacklight.dmi',
+	)
+	var/static/list/head_chassis = list(
+		"Bishop Cybernetics alt." = 'modular_bandastation/species/icons/ipc/bishop_alt1.dmi',
+		"Bishop Cybernetics mtr." = 'modular_bandastation/species/icons/ipc/bishop_monitor.dmi',
+		"Hephaestus Industries alt." = 'modular_bandastation/species/icons/ipc/hephaestus_alt1.dmi',
+		"Hephaestus Industries mtr." = 'modular_bandastation/species/icons/ipc/hephaestus_monitor.dmi',
+		"Morpheus Cyberkinetics alt." = 'modular_bandastation/species/icons/ipc/morpheus_alt1.dmi',
+		"Ward-Takahashi alt." = 'modular_bandastation/species/icons/ipc/wardtakahashi_alt1.dmi',
+		"Ward-Takahashi mtr." = 'modular_bandastation/species/icons/ipc/wardtakahashi_monitor.dmi',
+		"Xion Manufacturing Group alt." = 'modular_bandastation/species/icons/ipc/xion_alt1.dmi',
+		"Xion Manufacturing Group mtr." = 'modular_bandastation/species/icons/ipc/xion_monitor.dmi',
+		"Shellguard Munitions Elite Series" = 'modular_bandastation/species/icons/ipc/shellguard_alt1.dmi',
+		"Shellguard Munitions Monitor Series" = 'modular_bandastation/species/icons/ipc/shellguard_monitor.dmi',
+	)
+	var/static/list/torso_chassis = list(
+		"Cybersun Industries Heavy" = 'modular_bandastation/species/icons/ipc/cybersun_cybersun_redheavy.dmi',
+		"Cybersun Industries Black Heavy" = 'modular_bandastation/species/icons/ipc/cybersun_cybersun_blackheavy.dmi',
+	)
+	switch(body_zone)
+		if(BODY_ZONE_HEAD)
+			return shared_chassis + head_chassis
+		if(BODY_ZONE_CHEST)
+			return shared_chassis + torso_chassis
+	return list()
+
+/obj/item/bodypart/proc/set_cp13_prosthetic_chassis(chassis_name)
+	var/list/chassis = get_cp13_prosthetic_chassis_icons(body_zone)
+	var/chassis_icon = chassis[chassis_name]
+	if(!chassis_icon || icon_static == chassis_icon)
+		return
+	icon = chassis_icon
+	icon_static = chassis_icon
+	if(body_zone == BODY_ZONE_HEAD)
+		name = "роботизированная голова [chassis_name]"
+	else
+		name = "роботизированный торс [chassis_name]"
+	update_icon_dropped()
+	owner?.update_body()
+
+/obj/item/bodypart/proc/select_cp13_prosthetic_chassis(mob/user)
+	var/list/choices = list()
+	for(var/chassis_name in get_cp13_prosthetic_chassis_icons(body_zone))
+		choices += chassis_name
+	var/choice = tgui_input_list(user, "Выберите модель шасси", "Роботизированное шасси", choices)
+	if(choice && !QDELETED(src) && !owner && user.is_holding(src))
+		set_cp13_prosthetic_chassis(choice)
+	return ITEM_INTERACT_SUCCESS
+
+/obj/item/bodypart/head/robot/ipc/prosthesis/attack_self(mob/user, modifiers)
+	return select_cp13_prosthetic_chassis(user)
+
+/obj/item/bodypart/chest/robot/ipc/prosthesis/attack_self(mob/user, modifiers)
+	return select_cp13_prosthetic_chassis(user)
+
 /obj/item/bodypart/arm/left/robot/ipc
 	limb_id = "ipc"
 	icon_static = 'modular_bandastation/species/icons/ipc/morpheus.dmi'

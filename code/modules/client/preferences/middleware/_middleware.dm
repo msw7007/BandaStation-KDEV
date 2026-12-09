@@ -371,12 +371,18 @@
 		list("id" = ORGAN_SLOT_LIVER, "name" = "Печень", "zone" = BODY_ZONE_PRECISE_GROIN, "default_state" = "organ"),
 		list("id" = ORGAN_SLOT_BELLY_AUG, "name" = "Живот", "zone" = BODY_ZONE_PRECISE_GROIN, "default_state" = "empty"),
 		list("id" = ORGAN_SLOT_CHEST_AUG, "name" = "Грудь", "zone" = BODY_ZONE_CHEST, "default_state" = "empty"),
+		list("id" = ORGAN_SLOT_SKIN, "name" = "Кожа", "zone" = BODY_ZONE_CHEST, "default_state" = "empty"),
 		list("id" = ORGAN_SLOT_NECK_AUG, "name" = "Шея", "zone" = BODY_ZONE_PRECISE_NECK, "default_state" = "empty"),
 		list("id" = ORGAN_SLOT_OS, "name" = "OS", "zone" = BODY_ZONE_HEAD, "default_state" = "empty", "capacity" = CYBERPUNK_OS_SLOT_CAPACITY),
 		list("id" = ORGAN_SLOT_BRAIN, "name" = "Мозг", "zone" = BODY_ZONE_HEAD, "default_state" = "organ"),
 		list("id" = ORGAN_SLOT_EYES, "name" = "Глаза", "zone" = BODY_ZONE_HEAD, "default_state" = "organ"),
 		list("id" = ORGAN_SLOT_EARS, "name" = "Уши", "zone" = BODY_ZONE_HEAD, "default_state" = "organ"),
 		list("id" = ORGAN_SLOT_TONGUE, "name" = "Язык / рот", "zone" = BODY_ZONE_PRECISE_MOUTH, "default_state" = "organ"),
+		list("id" = "fangs", "name" = "Клыки", "zone" = BODY_ZONE_PRECISE_MOUTH, "default_state" = "empty"),
+		list("id" = "jaw", "name" = "Челюсть", "zone" = BODY_ZONE_PRECISE_MOUTH, "default_state" = "empty"),
+		list("id" = "nasal_filter", "name" = "Носовые фильтры", "zone" = BODY_ZONE_PRECISE_NOSE, "default_state" = "empty"),
+		list("id" = "ear_module", "name" = "Ушной модуль", "zone" = BODY_ZONE_PRECISE_EARS, "default_state" = "empty"),
+		list("id" = ORGAN_SLOT_STOMACH_AID, "name" = "Вспомогательный модуль", "zone" = BODY_ZONE_CHEST, "default_state" = "empty"),
 		list("id" = ORGAN_SLOT_EYELID_AUG, "name" = "Веки / HUD", "zone" = BODY_ZONE_HEAD, "default_state" = "empty"),
 	)
 

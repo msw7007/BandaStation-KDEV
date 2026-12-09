@@ -368,12 +368,14 @@
 	. = ..()
 	if(!.)
 		return
-	owner.physiology.burn_mod *= 0.5
+	if(!cyberpunk_genetics_map())
+		owner.physiology.burn_mod *= 0.5
 
 /datum/mutation/fire/on_losing(mob/living/carbon/human/owner)
 	if(..())
 		return
-	owner.physiology.burn_mod *= 2
+	if(!cyberpunk_genetics_map())
+		owner.physiology.burn_mod *= 2
 
 /datum/mutation/badblink
 	name = "Spatial Instability"
@@ -677,7 +679,7 @@
 	text_lose_indication = span_notice("Ты внезапно чувствуешь себя как обычный человек.")
 	difficulty = 24
 	synchronizer_coeff = 1
-	mutation_traits = list(TRAIT_NOSOFTCRIT, TRAIT_ANALGESIA)
+	mutation_traits = list(TRAIT_NOSOFTCRIT)
 
 /datum/mutation/inexorable/on_acquiring(mob/living/carbon/human/acquirer)
 	. = ..()
@@ -692,13 +694,19 @@
 		return
 	UnregisterSignal(owner, COMSIG_LIVING_HEALTH_UPDATE)
 	REMOVE_TRAIT(owner, TRAIT_SOFTSPOKEN, REF(src))
+	REMOVE_TRAIT(owner, TRAIT_ANALGESIA, REF(src))
 
 /datum/mutation/inexorable/proc/check_health(...)
 	SIGNAL_HANDLER
 	if(owner.health > owner.crit_threshold || owner.stat != CONSCIOUS)
 		REMOVE_TRAIT(owner, TRAIT_SOFTSPOKEN, REF(src))
+		if(cyberpunk_genetics_map())
+			REMOVE_TRAIT(owner, TRAIT_ANALGESIA, REF(src))
+		else
+			ADD_TRAIT(owner, TRAIT_ANALGESIA, REF(src))
 	else
 		ADD_TRAIT(owner, TRAIT_SOFTSPOKEN, REF(src))
+		ADD_TRAIT(owner, TRAIT_ANALGESIA, REF(src))
 
 /datum/mutation/inexorable/on_life(seconds_per_tick)
 	if(owner.health > owner.crit_threshold || owner.stat != CONSCIOUS || HAS_TRAIT(owner, TRAIT_STASIS))

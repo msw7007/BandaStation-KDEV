@@ -45,6 +45,14 @@
 		controller.queue_behavior(/datum/ai_behavior/resist) //BRO IM ON FUCKING FIRE BRO
 		return SUBTREE_RETURN_FINISH_PLANNING //IM NOT DOING ANYTHING ELSE BUT EXTINGUISH MYSELF, GOOD GOD HAVE MERCY.
 
+/datum/ai_planning_subtree/generic_resist/cyberpunk_city/SelectBehaviors(datum/ai_controller/basic_controller/simple/cyberpunk_city/controller, seconds_per_tick)
+	var/mob/living/living_pawn = controller.pawn
+	if(!living_pawn.pulledby || living_pawn.on_fire || controller.cyberpunk_has_capability(CP_AI_CAP_COMBAT))
+		return ..()
+	if(world.time < controller.cyb_escort_attack_until && !HAS_TRAIT(living_pawn, TRAIT_RESTRAINED))
+		controller.queue_behavior(/datum/ai_behavior/resist)
+		return SUBTREE_RETURN_FINISH_PLANNING
+
 /**
  * Generic Hunger Subtree,
  *

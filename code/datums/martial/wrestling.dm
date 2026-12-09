@@ -480,6 +480,10 @@ If you make a derivative work from this code, you must include this notification
 		return MARTIAL_ATTACK_FAIL
 	if(attacker.pulling == defender)
 		return MARTIAL_ATTACK_FAIL
+	INVOKE_ASYNC(src, PROC_REF(resolve_cinch), attacker, defender)
+	return MARTIAL_ATTACK_SUCCESS
+
+/datum/martial_art/wrestling/proc/resolve_cinch(mob/living/attacker, mob/living/defender)
 	attacker.start_pulling(defender)
 	defender.visible_message(
 		span_danger("[attacker] gets [defender] in a cinch!"),
@@ -491,7 +495,6 @@ If you make a derivative work from this code, you must include this notification
 	to_chat(attacker, span_danger("You get [defender] in a cinch!"))
 	defender.Stun(rand(6 SECONDS, 10 SECONDS))
 	log_combat(attacker, defender, "cinched")
-	return MARTIAL_ATTACK_SUCCESS
 
 /obj/item/storage/belt/champion/wrestling
 	name = "Wrestling Belt"

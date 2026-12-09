@@ -49,12 +49,13 @@
 		return TRUE
 	if(is_vacuum_turf(get_turf(src)))
 		return FALSE
+	var/oxygen_factor = biogenic_factor("G", 1)
 	if(A.is_outdoor_air())
-		A.consume_oxygen(AREA_AIR_O2_PER_BREATH * seconds_per_tick)
+		A.consume_oxygen(AREA_AIR_O2_PER_BREATH * seconds_per_tick * oxygen_factor)
 		return TRUE
-	var/needed = AREA_AIR_O2_PER_BREATH * seconds_per_tick
+	var/needed = AREA_AIR_O2_PER_BREATH * seconds_per_tick * oxygen_factor
 	A.consume_oxygen(needed)
-	A.release_co2(AREA_AIR_CO2_PER_BREATH * seconds_per_tick)
+	A.release_co2(AREA_AIR_CO2_PER_BREATH * seconds_per_tick * oxygen_factor)
 	var/quality = A.get_air_quality()
 	switch(quality)
 		if(AREA_AIR_QUALITY_GOOD)

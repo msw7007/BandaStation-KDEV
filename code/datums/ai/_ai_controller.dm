@@ -70,6 +70,10 @@ multiple modular subtrees with behaviors
 	var/paused_until = 0
 	///Can this AI idle?
 	var/can_idle = TRUE
+	/// Physical staff can replan less often offscreen while their current behavior keeps running.
+	var/background_planning = FALSE
+	var/has_nearby_planning_observer = TRUE
+	var/next_background_plan_at = 0
 	///What distance should we be checking for interesting things when considering idling/deidling? Defaults to AI_DEFAULT_INTERESTING_DIST
 	var/interesting_dist = AI_DEFAULT_INTERESTING_DIST
 	/// TRUE if we're able to run, FALSE if we aren't
@@ -221,23 +225,38 @@ multiple modular subtrees with behaviors
 		return
 
 	var/list/cell_collections = our_cells.recalculate_cells(our_turf)
+	var/list/new_cells = cell_collections[1]
+	var/list/old_cells = cell_collections[2]
+	if(!length(new_cells) && !length(old_cells))
+		return
 
-	for(var/datum/old_grid as anything in cell_collections[2])
+	for(var/datum/old_grid as anything in old_cells)
 		UnregisterSignal(old_grid, list(SPATIAL_GRID_CELL_ENTERED(SPATIAL_GRID_CONTENTS_TYPE_CLIENTS), SPATIAL_GRID_CELL_EXITED(SPATIAL_GRID_CONTENTS_TYPE_CLIENTS)))
 
-	for(var/datum/spatial_grid_cell/new_grid as anything in cell_collections[1])
+	for(var/datum/spatial_grid_cell/new_grid as anything in new_cells)
 		RegisterSignal(new_grid, SPATIAL_GRID_CELL_ENTERED(SPATIAL_GRID_CONTENTS_TYPE_CLIENTS), PROC_REF(on_client_enter))
 		RegisterSignal(new_grid, SPATIAL_GRID_CELL_EXITED(SPATIAL_GRID_CONTENTS_TYPE_CLIENTS), PROC_REF(on_client_exit))
 
-	recalculate_idle()
+	if(background_planning)
+		has_nearby_planning_observer = has_nearby_ai_player()
+	if(ai_status == AI_STATUS_IDLE && has_nearby_ai_player())
+		addtimer(CALLBACK(src, PROC_REF(cyberpunk_materialize_after_client_enter)), 0, TIMER_UNIQUE)
+	else
+		recalculate_idle()
+
+/datum/ai_controller/proc/has_nearby_ai_player()
+	for(var/datum/spatial_grid_cell/grid as anything in our_cells?.member_cells)
+		if(locate(/mob/living) in grid.client_contents)
+			return TRUE
+	return FALSE
 
 /datum/ai_controller/proc/should_idle()
-	if(!can_idle || isnull(our_cells))
-		return FALSE
-	for(var/datum/spatial_grid_cell/grid as anything in our_cells.member_cells)
-		if(locate(/mob/living) in grid.client_contents)
-			return FALSE
-	return TRUE
+	return can_idle && our_cells && !has_nearby_ai_player()
+
+/// Staff subtypes can keep ordinary offscreen work at a lower planning frequency.
+/datum/ai_controller/proc/can_lower_planning_frequency()
+	return background_planning && !has_nearby_planning_observer
+
 
 /// Configures the Cyberpunk city AI profile on top of the normal tg AI controller.
 /datum/ai_controller/proc/cyberpunk_setup_profile(role_profile = CP_AI_ROLE_CIVILIAN, capabilities = CP_AI_CAP_HANDS, ai_level = 1, faction, phantom_profile = CP_AI_PHANTOM_PROFILE_LIGHT)
@@ -659,9 +678,9 @@ multiple modular subtrees with behaviors
 	set_blackboard_key(BB_CP_ROUTE_PHASE, next_state)
 	return TRUE
 
-/datum/ai_controller/proc/cyberpunk_finish_z_leg(succeeded)
+/datum/ai_controller/proc/cyberpunk_finish_z_leg(reject_transition = FALSE)
 	var/list/edge = blackboard[BB_CP_ROUTE_Z_EDGE]
-	if(!succeeded && edge)
+	if(reject_transition && edge)
 		set_blackboard_key_assoc_lazylist(BB_CP_ROUTE_Z_REJECTED, cyberpunk_service_z_edge_key(edge), TRUE)
 	clear_blackboard_key(BB_CP_ROUTE_Z_TRANSITION)
 	clear_blackboard_key(BB_CP_ROUTE_Z_EDGE)
@@ -1310,16 +1329,20 @@ multiple modular subtrees with behaviors
 	if (!(locate(/mob/living) in target_list))
 		return
 
-	addtimer(CALLBACK(src, PROC_REF(cyberpunk_materialize_after_client_enter)), 0)
+	if(background_planning)
+		has_nearby_planning_observer = TRUE
+	addtimer(CALLBACK(src, PROC_REF(cyberpunk_materialize_after_client_enter)), 0, TIMER_UNIQUE)
 
 /datum/ai_controller/proc/cyberpunk_materialize_after_client_enter()
-	if(ai_status == AI_STATUS_IDLE)
+	if(ai_status == AI_STATUS_IDLE && has_nearby_ai_player())
 		cyberpunk_materialize_phantom("client entered interest range")
 		set_ai_status(AI_STATUS_ON)
 
 /datum/ai_controller/proc/on_client_exit(datum/source, datum/exited)
 	SIGNAL_HANDLER
 
+	if(background_planning)
+		has_nearby_planning_observer = has_nearby_ai_player()
 	recalculate_idle(exited)
 
 /// Sets the AI on or off based on current conditions, call to reset after you've manually disabled it somewhere

@@ -530,6 +530,21 @@
 	)
 	departmental_flags = DEPARTMENT_BITFLAG_SCIENCE
 
+/datum/design/board/biogenics
+	name = "Плата станции Биогеники"
+	desc = "Плата станции для работы с биопробами."
+	id = "biogenics"
+	build_path = /obj/item/circuitboard/computer/biogenics
+	category = list(RND_CATEGORY_MACHINE + RND_SUBCATEGORY_MACHINE_GENETICS)
+	departmental_flags = DEPARTMENT_BITFLAG_SCIENCE | DEPARTMENT_BITFLAG_MEDICAL
+
+/datum/design/board/scan_console/benn
+	name = "Плата секвенсора Бэнь"
+	desc = "Секвенсор с поддержкой закрытых процедур Бэнь. Для работы с ними нужен ключ специалиста."
+	id = "scan_console_benn"
+	build_path = /obj/item/circuitboard/computer/scan_consolenew/benn
+	departmental_flags = DEPARTMENT_BITFLAG_SCIENCE | DEPARTMENT_BITFLAG_MEDICAL
+
 /datum/design/board/destructive_scanner
 	name = "Destructive Scanner Board"
 	desc = "The circuit board for an experimental destructive scanner."

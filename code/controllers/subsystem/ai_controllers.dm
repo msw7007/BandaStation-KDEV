@@ -39,7 +39,16 @@ SUBSYSTEM_DEF(ai_controllers)
 		current_run.len--
 		if(!ai_controller.able_to_plan)
 			continue
-		ai_controller.SelectBehaviors(wait * 0.1)
+		var/planning_interval = wait
+		if(planning_status == AI_STATUS_ON && ai_controller.background_planning)
+			if(ai_controller.can_lower_planning_frequency())
+				if(world.time < ai_controller.next_background_plan_at)
+					continue
+				planning_interval = max(wait, 1 SECONDS)
+				ai_controller.next_background_plan_at = world.time + planning_interval
+			else
+				ai_controller.next_background_plan_at = 0
+		ai_controller.SelectBehaviors(planning_interval * 0.1)
 
 		if(!length(ai_controller.current_behaviors)) //Still no plan
 			ai_controller.planning_failed()

@@ -39,6 +39,11 @@
 )
 	SHOULD_CALL_PARENT(TRUE)
 	var/damage_amount = damage
+	if(!iscarbon(src) && biogenic_genome)
+		if(damagetype == BRUTE)
+			damage_amount *= biogenic_factor("C")
+		else if(damagetype == BURN)
+			damage_amount *= biogenic_factor("V")
 	if(!forced)
 		damage_amount *= ((100 - blocked) / 100)
 		damage_amount *= get_incoming_damage_modifier(damage_amount, damagetype, def_zone, sharpness, attack_direction, attacking_item)

@@ -32,6 +32,16 @@
 		RND_CATEGORY_MECHFAB_CYBORG + RND_SUBCATEGORY_MECHFAB_CYBORG_CHASSIS
 	)
 
+/datum/design/borg_chest/morpheus
+	name = "Роботизированный торс с выбором шасси"
+	id = "morpheus_chest"
+	build_path = /obj/item/bodypart/chest/robot/ipc/prosthesis
+
+/datum/design/borg_head/morpheus
+	name = "Роботизированная голова с выбором шасси"
+	id = "morpheus_head"
+	build_path = /obj/item/bodypart/head/robot/ipc/prosthesis
+
 /datum/design/borg_l_arm
 	name = "Cyborg Left Arm"
 	id = "borg_l_arm"

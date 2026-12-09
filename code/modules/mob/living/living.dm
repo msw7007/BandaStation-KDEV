@@ -1297,6 +1297,8 @@
 	else if(isspaceturf(get_turf(src)))
 		var/turf/heat_turf = get_turf(src)
 		loc_temp = heat_turf.temperature
+	else if(isturf(loc) && isnull(temperature_override))
+		loc_temp += get_city_temperature_offset()
 	if(ismovable(loc))
 		var/atom/movable/occupied_space = loc
 		loc_temp = ((1 - occupied_space.contents_thermal_insulation) * loc_temp) + (occupied_space.contents_thermal_insulation * bodytemperature)

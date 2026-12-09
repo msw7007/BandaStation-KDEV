@@ -763,6 +763,7 @@
 		type = /atom/movable/screen/fullscreen/flash/black
 
 	overlay_fullscreen("flash", type)
+	length *= biogenic_factor("X", 0.35)
 	addtimer(CALLBACK(src, PROC_REF(clear_fullscreen), "flash", length), length)
 	SEND_SIGNAL(src, COMSIG_MOB_FLASHED, intensity, override_blindness_check, affect_silicon, visual, type, length)
 	return TRUE
@@ -777,7 +778,7 @@
 	var/effect_amount = protection > 0 ? 1 - (protection/intensity) : 1 - protection
 	if(stun_pwr)
 		Paralyze(stun_pwr * effect_amount * 0.1)
-		Knockdown(stun_pwr * effect_amount)
+		Knockdown(stun_pwr * effect_amount * biogenic_factor("X", 0.35))
 
 	var/obj/item/organ/ears/ears = get_organ_slot(ORGAN_SLOT_EARS)
 
@@ -1027,6 +1028,8 @@
 
 /mob/living/proc/handle_cyberpunk_successful_dodge(atom/hit_by, attack_text = "attack", grab_attempt = FALSE, incoming_damage = 0)
 	try_cyberpunk_successful_dodge_move(hit_by)
+	var/obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov/reflex_implant = get_organ_by_type(/obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov)
+	reflex_implant?.open_aim_window()
 	var/mob/living/attacker = isliving(hit_by) ? hit_by : null
 	if(attacker)
 		if(attacker != src && has_character_giga_perk(ATTRIBUTE_DEXTERITY) && incoming_damage > 0 && prob(get_character_skill_level(SKILL_EVASION) * 15))

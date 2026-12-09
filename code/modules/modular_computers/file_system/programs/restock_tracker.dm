@@ -443,7 +443,7 @@
 	if(action != "restore_test_apartment" || ui_status(owner, state) != UI_INTERACTIVE || !istype(owner) || !Adjacent(owner) || !is_operational || !istype(destination, /area/cyberpunk/city/housing/apartment/unit_02/test_receiver))
 		return FALSE
 	if(!owner.has_neural_implant())
-		to_chat(owner, span_warning("Нужен нейроинтерфейс. На Z1 его выдаёт кнопка «Подготовить стенд» в мастерской."))
+		to_chat(owner, span_warning("Нужен нейроинтерфейс. На Z4 его выдаёт кнопка «Подготовить стенд» в торговой мастерской."))
 		return TRUE
 	var/source_type = /area/cyberpunk/city/housing/apartment/unit_01/test_apartment
 	for(var/datum/cyberpunk_apartment/source as anything in SScyberpunk_property.get_cyberpunk_apartments_for_user(owner))
@@ -512,11 +512,15 @@
 
 /proc/cyberpunk_skill_interface_build_attributes(datum/mind/user_mind, datum/mind/confirmed, can_edit)
 	var/list/attributes = list()
+	var/mob/living/body = confirmed?.current
 	for(var/attribute_id in ATTRIBUTE_ALL)
+		var/genetic_modifier = istype(body) ? (body.city_genetics_attributes?[attribute_id] || 0) : 0
 		attributes[attribute_id] = list(
 			"value" = user_mind?.get_attribute_base_value(attribute_id) || ATTRIBUTE_DEFAULT,
 			"min" = confirmed?.get_attribute_base_value(attribute_id) || ATTRIBUTE_DEFAULT,
-			"effective_value" = confirmed?.get_attribute_value(attribute_id) || ATTRIBUTE_DEFAULT,
+			"effective_value" = istype(body) ? body.get_attribute_value(attribute_id) : (confirmed?.get_attribute_value(attribute_id) || ATTRIBUTE_DEFAULT),
+			"genetic_modifier" = genetic_modifier,
+			"genetic_seconds" = genetic_modifier ? CEILING(timeleft(body.city_genetics_attribute_timers[attribute_id]) / 10, 1) : 0,
 			"max" = ATTRIBUTE_MAXIMUM,
 			"effective_max" = ATTRIBUTE_EFFECTIVE_MAXIMUM,
 			"super_threshold" = ATTRIBUTE_SUPER_THRESHOLD,
@@ -594,6 +598,7 @@
 	var/compatibility_bonus = user_mind?.get_character_perk_effectiveness(SKILL_COMPATIBILITY, 2) || 0
 	if(compatibility_bonus > 0)
 		chromity_max += round(CHROMITY_DEFAULT * (compatibility_bonus / 100))
+	chromity_max += (living_user?.biogenic_gene_strength(BIOGENIC_CHROMITY_GENE) || 0) * BIOGENIC_CHROMITY_BONUS
 	var/ice_chromity_penalty = living_user?.get_neural_ice_chromity_penalty() || 0
 	var/chromity_used = ice_chromity_penalty
 	var/mob/living/carbon/carbon_user = iscarbon(living_user) ? living_user : null
@@ -623,7 +628,7 @@
 			return "right_leg"
 		if(ORGAN_SLOT_LEFT_LEG_AUG)
 			return "left_leg"
-		if(ORGAN_SLOT_SPINE, ORGAN_SLOT_HEART, ORGAN_SLOT_LUNGS, ORGAN_SLOT_STOMACH, ORGAN_SLOT_LIVER, ORGAN_SLOT_BELLY_AUG, ORGAN_SLOT_CHEST_AUG)
+		if(ORGAN_SLOT_SPINE, ORGAN_SLOT_HEART, ORGAN_SLOT_LUNGS, ORGAN_SLOT_STOMACH, ORGAN_SLOT_LIVER, ORGAN_SLOT_BELLY_AUG, ORGAN_SLOT_CHEST_AUG, ORGAN_SLOT_SKIN)
 			return "torso"
 		if(ORGAN_SLOT_NECK_AUG, ORGAN_SLOT_NEURAL_IMPLANT, ORGAN_SLOT_OS, ORGAN_SLOT_BRAIN, ORGAN_SLOT_EYES, ORGAN_SLOT_EARS, ORGAN_SLOT_TONGUE, ORGAN_SLOT_EYELID_AUG)
 			return "head"

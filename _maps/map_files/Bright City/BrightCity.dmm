@@ -8149,6 +8149,44 @@
 /turf/open/floor/iron/white/textured,
 /area/cyberpunk/city/infrastructure/transit_hub)
 
+"ZZZ" = (
+/obj/machinery/dna_scannernew,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+"ZZY" = (
+/obj/machinery/computer/dna_console,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+"ZZX" = (
+/mob/living/basic/pet/cat,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+"ZZW" = (
+/obj/machinery/dna_scannernew,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+"ZZV" = (
+/obj/machinery/computer/biogenics,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+"ZZU" = (
+/obj/machinery/computer/dna_console/benn,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+"ZZT" = (
+/obj/effect/landmark/cyberpunk_city_point/staff_xenobio{
+	specimen_type = /mob/living/basic/pet/cat
+	},
+/mob/living/basic/pet/cat,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+"ZZS" = (
+/obj/item/organ/cyberimp/eyes/psi,
+/obj/item/reagent_containers/cup/beaker/biogenics,
+/obj/structure/table/greyscale,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn)
+
 (1,1,1) = {"
 aaa
 aaa
@@ -415463,8 +415501,8 @@ abZ
 abZ
 abZ
 abR
-abZ
-abZ
+ZZZ
+ZZY
 abZ
 abZ
 abZ
@@ -415783,7 +415821,7 @@ abZ
 abR
 abZ
 abZ
-abZ
+ZZX
 ack
 abZ
 abZ
@@ -416099,8 +416137,8 @@ abZ
 abZ
 abZ
 abR
-abZ
-abZ
+ZZW
+ZZV
 abZ
 abZ
 abZ
@@ -416417,9 +416455,9 @@ abZ
 abZ
 abZ
 abR
-abZ
-afy
-abZ
+ZZU
+ZZT
+ZZS
 abZ
 abZ
 abZ

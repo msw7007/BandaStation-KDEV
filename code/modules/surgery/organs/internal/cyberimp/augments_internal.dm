@@ -10,6 +10,8 @@
 	var/aug_icon = 'icons/mob/human/species/misc/bodypart_overlay_augmentations.dmi'
 	/// icon_state of the bodypart overlay we're going to be applying to our owner
 	var/aug_overlay = null
+	/// Also offer this limb implant for the opposite side in character setup.
+	var/character_setup_mirror_limb = FALSE
 	/// Does the implant have an emissive overlay too?
 	var/emissive_overlay = FALSE
 	/// Bodypart overlay we're going to apply to whoever we're implanted into

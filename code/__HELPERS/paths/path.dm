@@ -221,6 +221,23 @@
 */
 /turf/proc/LinkBlockedWithAccess(turf/destination_turf, datum/can_pass_info/pass_info)
 	var/actual_dir = get_dir(src, destination_turf)
+	var/list/link_cache = pass_info?.path_link_cache
+	if(isnull(link_cache) || !actual_dir)
+		return calculate_path_link_blocked(destination_turf, pass_info, actual_dir)
+
+	// A JPS slice only checks adjacent links. The low bits track tested directions.
+	var/tested_bit = 1 << (actual_dir - 1)
+	var/blocked_bit = tested_bit << 10
+	var/cached_links = link_cache[src] || 0
+	if(cached_links & tested_bit)
+		return !!(cached_links & blocked_bit)
+
+	var/blocked = calculate_path_link_blocked(destination_turf, pass_info, actual_dir)
+	// A diagonal may have added cardinal checks for this same turf.
+	link_cache[src] = (link_cache[src] || 0) | tested_bit | (blocked ? blocked_bit : 0)
+	return blocked
+
+/turf/proc/calculate_path_link_blocked(turf/destination_turf, datum/can_pass_info/pass_info, actual_dir)
 	var/reverse_dir = REVERSE_DIR(actual_dir)
 	if(destination_turf.x != x && destination_turf.y != y) // diagonal
 		var/turf/midstep_turf = get_step(destination_turf, reverse_dir & (NORTH|SOUTH))
@@ -242,23 +259,47 @@
 			return TRUE
 
 	var/static/list/directional_blocker_cache = typecacheof(list(/obj/structure/window, /obj/machinery/door/window, /obj/structure/railing, /obj/machinery/door/firedoor/border_only))
-	// Source border object checks
-	for(var/obj/border in src)
-		if(!directional_blocker_cache[border.type])
-			continue
-		if(!border.density && border.can_astar_pass == CANASTARPASS_DENSITY)
-			continue
-		if(!border.CanAStarPass(actual_dir, pass_info))
-			return TRUE
+	// Reuse the candidate objects for all entrances and exits checked in this slice.
+	var/list/blocker_cache = pass_info?.path_blocker_cache
+	var/source_objects = src
+	if(!isnull(blocker_cache))
+		source_objects = blocker_cache[src]
+		if(isnull(source_objects))
+			source_objects = cache_path_blocker_candidates(blocker_cache)
 
-	// Destination blockers check
-	for(var/obj/iter_object in destination_turf)
-		// This is an optimization because of the massive call count of this code
-		if(!iter_object.density && iter_object.can_astar_pass == CANASTARPASS_DENSITY)
+	if(source_objects)
+		for(var/obj/border in source_objects)
+			if(!directional_blocker_cache[border.type])
+				continue
+			if(!border.density && border.can_astar_pass == CANASTARPASS_DENSITY)
+				continue
+			if(!border.CanAStarPass(actual_dir, pass_info))
+				return TRUE
+
+	var/destination_objects = destination_turf
+	if(!isnull(blocker_cache))
+		destination_objects = blocker_cache[destination_turf]
+		if(isnull(destination_objects))
+			destination_objects = destination_turf.cache_path_blocker_candidates(blocker_cache)
+	if(!destination_objects)
+		return FALSE
+
+	for(var/obj/blocker in destination_objects)
+		if(!blocker.density && blocker.can_astar_pass == CANASTARPASS_DENSITY)
 			continue
-		if(!iter_object.CanAStarPass(reverse_dir, pass_info))
+		if(!blocker.CanAStarPass(reverse_dir, pass_info))
 			return TRUE
 	return FALSE
+
+/// Cache candidates only. Their directional and access checks still run for each uncached link.
+/turf/proc/cache_path_blocker_candidates(list/blocker_cache)
+	var/list/candidates
+	for(var/obj/object in src)
+		if(object.density || object.can_astar_pass != CANASTARPASS_DENSITY)
+			LAZYADD(candidates, object)
+	var/result = candidates || FALSE
+	blocker_cache[src] = result
+	return result
 
 // Could easily be a struct if/when we get that
 /**
@@ -273,6 +314,10 @@
 /datum/can_pass_info
 	/// Open-space passability for this requester during the current synchronous JPS search step.
 	var/list/openspace_pass_cache
+	/// Directional link results, discarded whenever JPS yields.
+	var/list/path_link_cache
+	/// Potential blockers on each turf during a synchronous JPS slice. FALSE represents an empty tile.
+	var/list/path_blocker_cache
 	/// If we have no id, public airlocks are walls
 	var/no_id = FALSE
 

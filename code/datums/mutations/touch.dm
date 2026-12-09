@@ -186,7 +186,10 @@
 		peaceful_message = span_boldnotice("Your peaceful nature helps you guide all the pain to yourself.")
 
 	if(iscarbon(hurtguy))
-		success = do_complicated_heal(mendicant, hurtguy, heal_multiplier, pain_multiplier)
+		var/mob/living/carbon/patient = hurtguy
+		success = do_complicated_heal(mendicant, patient, heal_multiplier, pain_multiplier)
+		if(cyberpunk_genetics_map() && patient.dna && patient.dna.get_effective_humanoidity() < HUMANOIDITY_DEFAULT)
+			success = max(!!success, patient.dna.adjust_humanoidity_stabilized_bonus(60) > 0)
 	else
 		success = do_simple_heal(mendicant, hurtguy, heal_multiplier, pain_multiplier)
 

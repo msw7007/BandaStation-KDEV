@@ -97,7 +97,10 @@
 		return
 
 	if(prob(limp_chance * determined_mod))
-		owner.client.move_delay += limp_slowdown * determined_mod
+		owner.client.move_delay += get_step_delay(limp_slowdown, determined_mod)
+
+/datum/status_effect/limp/proc/get_step_delay(limp_slowdown, determined_mod)
+	return limp_slowdown * determined_mod * owner.biogenic_factor("Q", 0.35)
 
 /// We need to make sure that we properly clear these refs if one of the owner's limbs gets deleted
 /datum/status_effect/limp/proc/on_limb_removed(datum/source, obj/item/bodypart/limb_lost, special, dismembered)

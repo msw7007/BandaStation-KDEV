@@ -116,9 +116,12 @@
 
 /// Cyberpunk generic city worker/controller shell.
 /datum/ai_controller/basic_controller/simple/cyberpunk_city
+	/// Recent assault while held, during which civilians may fight the grip.
+	var/cyb_escort_attack_until = 0
+
 	idle_behavior = /datum/idle_behavior/cyberpunk_phantom
 	planning_subtrees = list(
-		/datum/ai_planning_subtree/generic_resist,
+		/datum/ai_planning_subtree/generic_resist/cyberpunk_city,
 		/datum/ai_planning_subtree/cyberpunk_city_task,
 	)
 	blackboard = list(

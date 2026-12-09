@@ -441,6 +441,52 @@
 	)
 	departmental_flags = DEPARTMENT_BITFLAG_MEDICAL
 
+/datum/design/cyberimp_breather/cp13_fangs
+	name = "Киберклыки"
+	desc = /obj/item/organ/cyberimp/mouth/fangs::desc
+	id = "ci-fangs"
+	build_path = /obj/item/organ/cyberimp/mouth/fangs
+	materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT * 0.25, /datum/material/plasma = SHEET_MATERIAL_AMOUNT * 0.5, /datum/material/titanium = SHEET_MATERIAL_AMOUNT * 0.5)
+
+/datum/design/cyberimp_breather/cp13_fangs/feline
+	name = "Кошачьи киберклыки"
+	desc = /obj/item/organ/cyberimp/mouth/fangs/feline::desc
+	id = "ci-fangs-feline"
+	build_path = /obj/item/organ/cyberimp/mouth/fangs/feline
+
+/datum/design/cyberimp_breather/cp13_ipc_magnetic
+	name = "Магнитные суставы"
+	desc = /obj/item/organ/cyberimp/chest/ipc_upgrade/magnetic::desc
+	id = "ci-chassis-magnetic"
+	build_path = /obj/item/organ/cyberimp/chest/ipc_upgrade/magnetic
+	materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT * 6.25, /datum/material/silver = SHEET_MATERIAL_AMOUNT * 6, /datum/material/gold = SHEET_MATERIAL_AMOUNT * 1.25, /datum/material/plasma = SHEET_MATERIAL_AMOUNT * 2.5)
+	construction_time = 6 SECONDS
+
+/datum/design/cyberimp_breather/cp13_ipc_magnetic/sealed
+	name = "Герметичные суставы"
+	desc = /obj/item/organ/cyberimp/chest/ipc_upgrade/sealed::desc
+	id = "ci-chassis-sealed"
+	build_path = /obj/item/organ/cyberimp/chest/ipc_upgrade/sealed
+
+/datum/design/cyberimp_breather/cp13_ipc_magnetic/shield
+	name = "Электромагнитный экран шасси"
+	desc = /obj/item/organ/cyberimp/chest/ipc_upgrade/shield::desc
+	id = "ci-chassis-shield"
+	build_path = /obj/item/organ/cyberimp/chest/ipc_upgrade/shield
+
+/datum/design/cyberimp_breather/cp13_ipc_magnetic/repair
+	name = "Ремонтный модуль КПБ"
+	desc = /obj/item/organ/cyberimp/chest/ipc_upgrade/repair::desc
+	id = "ci-ipc-repair"
+	build_path = /obj/item/organ/cyberimp/chest/ipc_upgrade/repair
+
+/datum/design/cyberimp_breather/cp13_ipc_culinary
+	name = "Вкусовой процессор КПБ"
+	desc = /obj/item/organ/stomach/cybernetic/ipc_culinary::desc
+	id = "ci-ipc-culinary"
+	build_path = /obj/item/organ/stomach/cybernetic/ipc_culinary
+	materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT * 0.25, /datum/material/glass = SHEET_MATERIAL_AMOUNT * 0.25, /datum/material/gold = SHEET_MATERIAL_AMOUNT * 0.25)
+
 /datum/design/cyberimp_surgical
 	name = "Surgical Arm Implant"
 	desc = "A set of surgical tools hidden behind a concealed panel on the user's arm."
@@ -474,6 +520,202 @@
 		RND_CATEGORY_CYBERNETICS + RND_SUBCATEGORY_CYBERNETICS_IMPLANTS_UTILITY
 	)
 	departmental_flags = DEPARTMENT_BITFLAG_MEDICAL
+
+
+/datum/design/cp13_cyberimplant
+	abstract_type = /datum/design/cp13_cyberimplant
+	id = DESIGN_ID_IGNORE
+	build_type = PROTOLATHE | AWAY_LATHE | MECHFAB
+	construction_time = 3.5 SECONDS
+	materials = list(/datum/material/iron = SMALL_MATERIAL_AMOUNT * 6, /datum/material/glass = SMALL_MATERIAL_AMOUNT * 2.5)
+	category = list(RND_CATEGORY_CYBERNETICS + RND_SUBCATEGORY_CYBERNETICS_IMPLANTS_UTILITY)
+	departmental_flags = DEPARTMENT_BITFLAG_MEDICAL
+
+/datum/design/cp13_cyberimplant_combat
+	parent_type = /datum/design/cp13_cyberimplant
+	abstract_type = /datum/design/cp13_cyberimplant_combat
+	materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT, /datum/material/glass = SHEET_MATERIAL_AMOUNT * 0.5, /datum/material/titanium = SHEET_MATERIAL_AMOUNT * 0.5)
+	category = list(RND_CATEGORY_CYBERNETICS + RND_SUBCATEGORY_CYBERNETICS_IMPLANTS_COMBAT)
+
+/datum/design/cp13_cyberimplant/grip_foot
+	name = /obj/item/organ/cyberimp/leg/grip_foot::name
+	desc = /obj/item/organ/cyberimp/leg/grip_foot::desc
+	id = "ci-grip-foot"
+	build_path = /obj/item/organ/cyberimp/leg/grip_foot
+
+/datum/design/cp13_cyberimplant/vertical_booster
+	name = /obj/item/organ/cyberimp/leg/vertical_booster::name
+	desc = /obj/item/organ/cyberimp/leg/vertical_booster::desc
+	id = "ci-vertical-booster"
+	build_path = /obj/item/organ/cyberimp/leg/vertical_booster
+
+/datum/design/cp13_cyberimplant_combat/vertical_booster_reinforced
+	name = /obj/item/organ/cyberimp/leg/vertical_booster/reinforced::name
+	desc = /obj/item/organ/cyberimp/leg/vertical_booster/reinforced::desc
+	id = "ci-vertical-booster-reinforced"
+	build_path = /obj/item/organ/cyberimp/leg/vertical_booster/reinforced
+
+/datum/design/cp13_cyberimplant/lynx_paws
+	name = /obj/item/organ/cyberimp/leg/lynx_paws::name
+	desc = /obj/item/organ/cyberimp/leg/lynx_paws::desc
+	id = "ci-lynx-paws"
+	build_path = /obj/item/organ/cyberimp/leg/lynx_paws
+
+/datum/design/cp13_cyberimplant/skate_foot
+	name = /obj/item/organ/cyberimp/leg/skate_foot::name
+	desc = /obj/item/organ/cyberimp/leg/skate_foot::desc
+	id = "ci-skate-foot"
+	build_path = /obj/item/organ/cyberimp/leg/skate_foot
+
+/datum/design/cp13_cyberimplant/sentry_optics
+	name = /obj/item/organ/cyberimp/eyes/sentry::name
+	desc = /obj/item/organ/cyberimp/eyes/sentry::desc
+	id = "ci-sentry-optics"
+	build_path = /obj/item/organ/cyberimp/eyes/sentry
+
+/datum/design/cp13_cyberimplant_combat/stalker_optics
+	name = /obj/item/organ/cyberimp/eyes/sentry/stalker::name
+	desc = /obj/item/organ/cyberimp/eyes/sentry/stalker::desc
+	id = "ci-stalker-optics"
+	build_path = /obj/item/organ/cyberimp/eyes/sentry/stalker
+
+/datum/design/cp13_cyberimplant_combat/smart_link
+	name = /obj/item/organ/cyberimp/arm/smart_link::name
+	desc = /obj/item/organ/cyberimp/arm/smart_link::desc
+	id = "ci-smart-link"
+	build_path = /obj/item/organ/cyberimp/arm/smart_link
+
+/datum/design/cp13_cyberimplant_combat/shock_absorber
+	name = /obj/item/organ/cyberimp/arm/shock_absorber::name
+	desc = /obj/item/organ/cyberimp/arm/shock_absorber::desc
+	id = "ci-shock-absorber"
+	build_path = /obj/item/organ/cyberimp/arm/shock_absorber
+
+/datum/design/cyberimp_toolset/cp13_grapple_hand
+	name = /obj/item/organ/cyberimp/arm/toolkit/grapple_hand::name
+	desc = /obj/item/organ/cyberimp/arm/toolkit/grapple_hand::desc
+	id = "ci-grapple-hand"
+	build_path = /obj/item/organ/cyberimp/arm/toolkit/grapple_hand
+
+/datum/design/cp13_cyberimplant_combat/popup_shield
+	name = /obj/item/organ/cyberimp/arm/toolkit/popup_shield::name
+	desc = /obj/item/organ/cyberimp/arm/toolkit/popup_shield::desc
+	id = "ci-popup-shield"
+	build_path = /obj/item/organ/cyberimp/arm/toolkit/popup_shield
+
+/datum/design/cyberimp_toolset/cp13_modular_hand
+	name = /obj/item/organ/cyberimp/arm/toolkit/modular_hand::name
+	desc = /obj/item/organ/cyberimp/arm/toolkit/modular_hand::desc
+	id = "ci-modular-hand"
+	build_path = /obj/item/organ/cyberimp/arm/toolkit/modular_hand
+
+/datum/design/cyberimp_toolset/cp13_quick_change
+	name = /obj/item/organ/cyberimp/arm/toolkit/quick_change::name
+	desc = /obj/item/organ/cyberimp/arm/toolkit/quick_change::desc
+	id = "ci-quick-change"
+	build_path = /obj/item/organ/cyberimp/arm/toolkit/quick_change
+
+/datum/design/cp13_cyberimplant/tactile_boost
+	name = /obj/item/organ/cyberimp/arm/tactile_boost::name
+	desc = /obj/item/organ/cyberimp/arm/tactile_boost::desc
+	id = "ci-tactile-boost"
+	build_path = /obj/item/organ/cyberimp/arm/tactile_boost
+
+/datum/design/cp13_cyberimplant/biomonitor
+	name = /obj/item/organ/cyberimp/chest/biomonitor::name
+	desc = /obj/item/organ/cyberimp/chest/biomonitor::desc
+	id = "ci-biomonitor"
+	build_path = /obj/item/organ/cyberimp/chest/biomonitor
+
+/datum/design/cp13_cyberimplant/radio_scanner
+	name = /obj/item/organ/cyberimp/ears/radio_scanner::name
+	desc = /obj/item/organ/cyberimp/ears/radio_scanner::desc
+	id = "ci-radio-scanner"
+	build_path = /obj/item/organ/cyberimp/ears/radio_scanner
+
+/datum/design/cp13_cyberimplant/stress_analyzer
+	name = /obj/item/organ/cyberimp/ears/stress_analyzer::name
+	desc = /obj/item/organ/cyberimp/ears/stress_analyzer::desc
+	id = "ci-stress-analyzer"
+	build_path = /obj/item/organ/cyberimp/ears/stress_analyzer
+
+/datum/design/cp13_cyberimplant/ear_recorder
+	name = /obj/item/organ/cyberimp/ears/recorder::name
+	desc = /obj/item/organ/cyberimp/ears/recorder::desc
+	id = "ci-ear-recorder"
+	build_path = /obj/item/organ/cyberimp/ears/recorder
+
+/datum/design/cp13_cyberimplant_combat/self_ice
+	name = /obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice::name
+	desc = /obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice::desc
+	id = "ci-self-ice"
+	build_path = /obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice
+
+/datum/design/cp13_cyberimplant_combat/ex_disk
+	name = /obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk::name
+	desc = /obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk::desc
+	id = "ci-ex-disk"
+	build_path = /obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk
+
+/datum/design/cp13_cyberimplant_combat/kerenzikov
+	name = /obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov::name
+	desc = /obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov::desc
+	id = "ci-kerenzikov"
+	build_path = /obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov
+
+/datum/design/cp13_cyberimplant_combat/powerjaw
+	name = /obj/item/organ/cyberimp/mouth/fangs/powerjaw::name
+	desc = /obj/item/organ/cyberimp/mouth/fangs/powerjaw::desc
+	id = "ci-powerjaw"
+	build_path = /obj/item/organ/cyberimp/mouth/fangs/powerjaw
+
+/datum/design/cp13_cyberimplant/newteeth
+	name = /obj/item/organ/cyberimp/mouth/fangs/ceramic::name
+	desc = /obj/item/organ/cyberimp/mouth/fangs/ceramic::desc
+	id = "ci-newteeth"
+	build_path = /obj/item/organ/cyberimp/mouth/fangs/ceramic
+
+/datum/design/cp13_cyberimplant_combat/cybersnake
+	name = /obj/item/organ/cyberimp/mouth/cybersnake::name
+	desc = /obj/item/organ/cyberimp/mouth/cybersnake::desc
+	id = "ci-cybersnake"
+	build_path = /obj/item/organ/cyberimp/mouth/cybersnake
+
+/datum/design/cp13_cyberimplant/nasal_filter
+	name = /obj/item/organ/cyberimp/mouth/nasal_filter::name
+	desc = /obj/item/organ/cyberimp/mouth/nasal_filter::desc
+	id = "ci-nasal-filter"
+	build_path = /obj/item/organ/cyberimp/mouth/nasal_filter
+
+/datum/design/cp13_cyberimplant/air_reserve
+	name = /obj/item/organ/cyberimp/mouth/air_reserve::name
+	desc = /obj/item/organ/cyberimp/mouth/air_reserve::desc
+	id = "ci-air-reserve"
+	build_path = /obj/item/organ/cyberimp/mouth/air_reserve
+
+/datum/design/cp13_cyberimplant/subdermal_pocket
+	name = /obj/item/organ/cyberimp/chest/subdermal_pocket::name
+	desc = /obj/item/organ/cyberimp/chest/subdermal_pocket::desc
+	id = "ci-subdermal-pocket"
+	build_path = /obj/item/organ/cyberimp/chest/subdermal_pocket
+
+/datum/design/cp13_cyberimplant_combat/opticamo
+	name = /obj/item/organ/cyberimp/utility/skull/opticamo_surface::name
+	desc = /obj/item/organ/cyberimp/utility/skull/opticamo_surface::desc
+	id = "ci-opticamo"
+	build_path = /obj/item/organ/cyberimp/utility/skull/opticamo_surface
+
+/datum/design/cp13_cyberimplant_combat/chitin
+	name = /obj/item/organ/cyberimp/utility/skull/chitin::name
+	desc = /obj/item/organ/cyberimp/utility/skull/chitin::desc
+	id = "ci-chitin"
+	build_path = /obj/item/organ/cyberimp/utility/skull/chitin
+
+/datum/design/cp13_cyberimplant_combat/sandevistan
+	name = /obj/item/organ/cyberimp/brain/operating_system/sandevistan::name
+	desc = /obj/item/organ/cyberimp/brain/operating_system/sandevistan::desc
+	id = "ci-sandevistan"
+	build_path = /obj/item/organ/cyberimp/brain/operating_system/sandevistan
 
 /datum/design/cyberimp_medical_hud
 	name = "Medical HUD Implant"
@@ -805,6 +1047,18 @@
 		RND_CATEGORY_CYBERNETICS + RND_SUBCATEGORY_CYBERNETICS_IMPLANTS_SECURITY
 	)
 	departmental_flags = DEPARTMENT_BITFLAG_SECURITY | DEPARTMENT_BITFLAG_MEDICAL
+
+/datum/design/implant_tracking/cp13_tacmap
+	name = "Имплант тактической карты"
+	desc = "Футляр с имплантом персональной карты."
+	id = "implant_tacmap"
+	build_path = /obj/item/implantcase/tacmap
+
+/datum/design/implant_tracking/cp13_deathrattle
+	name = "Имплант групповой тревоги"
+	desc = "Футляр с имплантом для оповещения группы о гибели носителя."
+	id = "implant_deathrattle"
+	build_path = /obj/item/implantcase/deathrattle
 
 /datum/design/implant_beacon
 	name = "Beacon Implant Case"

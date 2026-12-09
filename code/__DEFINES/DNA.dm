@@ -118,6 +118,7 @@
 //organ slots
 #define ORGAN_SLOT_ADAMANTINE_RESONATOR "adamantine_resonator"
 #define ORGAN_SLOT_APPENDIX "appendix"
+#define ORGAN_SLOT_SKIN "biogenic_skin" // Shared by full-body skin grafts and skin implants.
 #define ORGAN_SLOT_BRAIN "brain"
 /// Brain implants that affect the mob's motor control (grabbing, moving, attacking)
 #define ORGAN_SLOT_BRAIN_CEREBELLUM "brain_motorcontrol"
@@ -224,6 +225,7 @@ GLOBAL_LIST_INIT(organ_process_order, list(
 	ORGAN_SLOT_XENO_ACIDGLAND,
 	ORGAN_SLOT_XENO_NEUROTOXINGLAND,
 	ORGAN_SLOT_XENO_EGGSAC,
+	ORGAN_SLOT_SKIN,
 ))
 
 // Defines for used in creating "perks" for the species preference pages.

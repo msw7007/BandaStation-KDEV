@@ -97,19 +97,19 @@
 		return
 	var/survival_drain_multiplier = get_cyberpunk_survival_need_drain_multiplier()
 	if(!HAS_TRAIT(src, TRAIT_NOHUNGER))
-		satiation_drain_accumulator += seconds_per_tick * survival_drain_multiplier
+		satiation_drain_accumulator += seconds_per_tick * survival_drain_multiplier * biogenic_factor("B")
 		while(satiation_drain_accumulator >= 20)
 			satiation_drain_accumulator -= 20
 			adjust_satiation(-1)
 	else
 		satiation_drain_accumulator = 0
 
-	hydration_drain_accumulator += seconds_per_tick * survival_drain_multiplier
+	hydration_drain_accumulator += seconds_per_tick * survival_drain_multiplier * biogenic_factor("D")
 	while(hydration_drain_accumulator >= 10)
 		hydration_drain_accumulator -= 10
 		adjust_hydration(-1)
 
-	tireness_drain_accumulator += seconds_per_tick * survival_drain_multiplier
+	tireness_drain_accumulator += seconds_per_tick * survival_drain_multiplier * biogenic_factor("Z")
 	while(tireness_drain_accumulator >= 15)
 		tireness_drain_accumulator -= 15
 		adjust_tireness(-1)
@@ -238,9 +238,41 @@
 			effective_chromity += carbon_owner.dna.species?.cyberpunk_chromity_bonus || 0
 			effective_chromity *= carbon_owner.dna.get_humanoidity_chromity_multiplier()
 	effective_chromity -= get_neural_ice_chromity_penalty()
+	effective_chromity += biogenic_gene_strength(BIOGENIC_CHROMITY_GENE) * BIOGENIC_CHROMITY_BONUS
 	return max(0, effective_chromity)
 
+/mob/living/proc/get_city_temperature_offset()
+	if(!cyberpunk_genetics_map())
+		return 0
+	var/day_modulo = (SScyberpunk_round?.cyberpunk_round_day || 1) % 5
+	if(day_modulo != 2 && day_modulo != 4)
+		return 0
+	var/area/current_area = get_area(src)
+	if(!istype(current_area, /area/cyberpunk/city) || !current_area.is_outdoor_air())
+		return 0
+	return day_modulo == 2 ? 18 : -24
+
+/mob/living/proc/get_city_chrome_heat_factor()
+	if(!cyberpunk_genetics_map())
+		return 1
+	var/turf/location = get_turf(src)
+	if(!location)
+		return 1
+	var/ambient_temperature = get_temperature(location.return_air())
+	var/heat = max(ambient_temperature, on_fire ? bodytemperature : 0) - (T0C + 30)
+	if(heat <= 0)
+		return 1
+	var/protection = HAS_TRAIT(src, TRAIT_RESISTHEAT) ? 0.25 : 1
+	return 1 + clamp(heat / 40, 0, 0.75) * protection
+
+/mob/living/proc/get_city_cold_action_factor()
+	if(bodytemperature >= BODYTEMP_COLD_DAMAGE_LIMIT + 10 || HAS_TRAIT(src, TRAIT_RESISTCOLD) || !cyberpunk_genetics_map())
+		return 1
+	return 1 + clamp((BODYTEMP_COLD_DAMAGE_LIMIT + 10 - bodytemperature) / 30, 0, 0.5)
+
 /mob/living/proc/adjust_chromity_overheat(amount, respect_floor = TRUE)
+	if(amount > 0)
+		amount *= get_city_chrome_heat_factor()
 	var/old_value = chromity_overheat
 	var/minimum = respect_floor ? get_chromity_overheat_floor() : 0
 	chromity_overheat = max(minimum, chromity_overheat + amount)
@@ -1105,6 +1137,11 @@
 /mob/living/proc/spend_stamina(amount, source, allow_negative = FALSE)
 	if(amount <= 0)
 		return TRUE
+	switch(source)
+		if("run")
+			amount *= biogenic_factor("E")
+		if("vertical_movement")
+			amount *= biogenic_factor("R")
 	amount *= get_cyberpunk_stamina_cost_multiplier(source)
 	amount *= get_cyberpunk_medical_stamina_cost_multiplier(source)
 	amount *= get_cyberpunk_needs_stamina_cost_multiplier(source)
@@ -1635,7 +1672,7 @@
 	return STAMINA_ENERGY_RESERVE_RECOVERY + get_cyberpunk_skill_perk_bonus(SKILL_ATHLETICS, 5)
 
 /mob/living/proc/get_cyberpunk_stamina_regen_delay()
-	return STAMINA_REGEN_DELAY * max(0.1, 1 - get_cyberpunk_skill_perk_bonus(SKILL_ATHLETICS, 6) * 0.01)
+	return STAMINA_REGEN_DELAY * max(0.1, 1 - get_cyberpunk_skill_perk_bonus(SKILL_ATHLETICS, 6) * 0.01) * biogenic_factor("Y")
 
 /mob/living/proc/roll_cyberpunk_endurance_ignore_damage_pain()
 	var/ignore_chance = get_cyberpunk_skill_perk_bonus(SKILL_ENDURANCE, 4)
@@ -1688,7 +1725,7 @@
 	var/perk_reduction = get_cyberpunk_skill_perk_bonus(SKILL_ACROBATICS, 2)
 	var/adjusted_duration = base_duration * max(0.1, 1 - perk_reduction * 0.01)
 	adjusted_duration -= get_character_skill_level(SKILL_ACROBATICS) * (0.15 SECONDS)
-	return max((0.2 SECONDS), adjusted_duration)
+	return max((0.2 SECONDS), adjusted_duration * get_cp13_grip_climb_multiplier(src))
 
 /mob/living/proc/get_cyberpunk_acrobatics_get_up_duration(base_duration = 1 SECONDS)
 	var/perk_reduction = get_cyberpunk_skill_perk_bonus(SKILL_ACROBATICS, 2)
@@ -1882,7 +1919,7 @@
 /mob/living/proc/has_overeating()
 	if(!uses_cyberpunk_survival_needs() || HAS_TRAIT(src, TRAIT_NOHUNGER))
 		return FALSE
-	return satiety > 450
+	return satiety > 450 + 45 * biogenic_gene_strength("J")
 
 /mob/living/proc/has_strong_hunger()
 	if(!uses_cyberpunk_survival_needs() || HAS_TRAIT(src, TRAIT_NOHUNGER))
