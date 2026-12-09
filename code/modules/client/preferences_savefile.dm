@@ -575,6 +575,7 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 
 	for(var/attribute_id in ATTRIBUTE_ALL)
 		target_mind.set_attribute_value(attribute_id, attributes[attribute_id] || ATTRIBUTE_DEFAULT)
+	target_mind.level_points = max(0, get_character_role_attribute_balance(target_mind))
 
 	target_mind.character_skill_perks = list()
 	for(var/perk_skill_key in perks)
@@ -687,10 +688,7 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 	apply_character_role_custom_title(character, display_title || job_title_ru(job.title), update_job = FALSE)
 
 /datum/preferences/proc/get_character_role_attribute_budget(datum/job/job)
-	var/budget = job.get_cyberpunk_role_attribute_points()
-	for(var/attribute_id in ATTRIBUTE_ALL)
-		budget += character_setup_attributes[attribute_id] || ATTRIBUTE_DEFAULT
-	return budget
+	return length(ATTRIBUTE_ALL) * ATTRIBUTE_DEFAULT + (job?.get_cyberpunk_role_attribute_points() || 0)
 
 /datum/preferences/proc/set_character_role_point_pools(datum/mind/target, datum/job/job)
 	target.professional_skill_points = max(0, PROFESSIONAL_SKILL_POINTS_DEFAULT + job.cyberpunk_role_professional_skill_points - target.get_character_skill_spent_points_by_kind(CHARACTER_SKILL_KIND_PROFESSIONAL))
@@ -711,11 +709,56 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 			minimum = max(minimum, target.get_character_skill_spent_points(skill_type))
 	return minimum
 
+/// Copy the build the role inherits before any role-specific edits.
+/datum/preferences/proc/get_character_role_baseline(datum/job/job)
+	var/list/attributes = list()
+	var/list/attribute_bonuses = job.get_cyberpunk_role_attribute_point_limits()
+	for(var/attribute_id in ATTRIBUTE_ALL)
+		var/base_value = character_setup_attributes[attribute_id] || ATTRIBUTE_DEFAULT
+		var/bonus = clamp(round(attribute_bonuses[attribute_id] || 0), 0, ATTRIBUTE_MAXIMUM - ATTRIBUTE_MINIMUM)
+		attributes[attribute_id] = min(ATTRIBUTE_MAXIMUM, base_value + bonus)
+	return list(
+		"attributes" = attributes,
+		"perks" = deep_copy_list(character_setup_perks),
+		"skill_levels" = character_setup_skill_levels.Copy(),
+	)
+
+/// Reapply the player's allocation differences to the current biometric build.
+/datum/preferences/proc/rebase_character_role_values(list/current, list/previous, list/selected)
+	var/list/rebased = list()
+	for(var/key in current | previous | selected)
+		if(islist(current[key]) || islist(previous[key]) || islist(selected[key]))
+			rebased[key] = rebase_character_role_values(current[key] || list(), previous[key] || list(), selected[key] || list())
+		else
+			rebased[key] = (current[key] || 0) + (selected[key] || 0) - (previous[key] || 0)
+	return rebased
+
+/// A biometric change can make a previously valid set of role edits exceed its limits.
+/datum/preferences/proc/character_role_skills_fit(datum/mind/target, datum/job/job)
+	if(target.get_character_skill_spent_points_by_kind(CHARACTER_SKILL_KIND_PROFESSIONAL) > PROFESSIONAL_SKILL_POINTS_DEFAULT + job.cyberpunk_role_professional_skill_points)
+		return FALSE
+	if(target.get_character_skill_spent_points_by_kind(CHARACTER_SKILL_KIND_WEAPON) > WEAPON_SKILL_POINTS_DEFAULT + job.cyberpunk_role_weapon_skill_points)
+		return FALSE
+	for(var/attribute_id in ATTRIBUTE_ALL)
+		if(target.get_attribute_base_value(attribute_id) < get_character_role_attribute_minimum(target, attribute_id))
+			return FALSE
+	return TRUE
+
 /// Reclaim excess attributes in older role allocations without lowering the requirements of chosen perks.
 /datum/preferences/proc/apply_saved_character_role_allocation(datum/mind/target, datum/job/job, list/allocation)
 	if(!allocation)
 		return FALSE
-	apply_character_setup_to_mind(target, allocation)
+	var/list/current_baseline = get_character_role_baseline(job)
+	var/list/previous_baseline = allocation["baseline"]
+	if(previous_baseline && !deep_compare_list(previous_baseline, current_baseline))
+		var/list/rebased = rebase_character_role_values(current_baseline, previous_baseline, allocation - "baseline")
+		apply_character_setup_to_mind(target, sanitize_character_role_allocation(rebased))
+		if(!character_role_skills_fit(target, job))
+			apply_character_setup_to_mind(target, allocation)
+	else
+		apply_character_setup_to_mind(target, allocation)
+		if(!previous_baseline)
+			allocation["baseline"] = current_baseline
 	var/points_to_reclaim = -get_character_role_attribute_balance(target, job)
 	if(points_to_reclaim <= 0)
 		return TRUE
@@ -957,6 +1000,13 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 			qdel(skill_datum)
 	return output
 
+/datum/preferences/proc/sanitize_character_role_allocation(list/allocation)
+	return list(
+		"attributes" = sanitize_character_setup_attributes(allocation["attributes"]),
+		"perks" = sanitize_character_setup_perks(allocation["perks"]),
+		"skill_levels" = sanitize_character_setup_skill_levels(allocation["skill_levels"]),
+	)
+
 /datum/preferences/proc/sanitize_character_role_setups(value)
 	var/list/input = sanitize_islist(value, list())
 	var/list/output = list()
@@ -965,11 +1015,11 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 		var/list/setup = list()
 		var/list/allocation = source_setup["allocation"]
 		if(islist(allocation) && islist(allocation["attributes"]))
-			setup["allocation"] = list(
-				"attributes" = sanitize_character_setup_attributes(allocation["attributes"]),
-				"perks" = sanitize_character_setup_perks(allocation["perks"]),
-				"skill_levels" = sanitize_character_setup_skill_levels(allocation["skill_levels"]),
-			)
+			var/list/sanitized_allocation = sanitize_character_role_allocation(allocation)
+			var/list/baseline = allocation["baseline"]
+			if(islist(baseline) && islist(baseline["attributes"]))
+				sanitized_allocation["baseline"] = sanitize_character_role_allocation(baseline)
+			setup["allocation"] = sanitized_allocation
 		if(source_setup["hide_newcomer"] == TRUE)
 			setup["hide_newcomer"] = TRUE
 

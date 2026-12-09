@@ -372,7 +372,7 @@
 /// A weaker evolved heart, but can block magic in exchange for our organs health!
 /obj/item/organ/heart/evolved/sacred
 	name = "sacred heart"
-	desc = "Your foul magics stand no chance against the power of LOVE!!!"
+	desc = "Перехватывает враждебных кибердемонов. Перехват наносит 50 урона сердцу."
 
 	icon_state = "heart-sacred-on"
 	base_icon_state = "heart-sacred"
@@ -388,15 +388,12 @@
 	if(IS_CULTIST(owner))
 		owner.reagents.add_reagent(/datum/reagent/water/holywater, 5 * seconds_per_tick)
 
-/obj/item/organ/heart/evolved/sacred/on_mob_insert(mob/living/carbon/receiver, special, movement_flags)
-	. = ..()
-
-	receiver.AddComponent(/datum/component/anti_magic, block_magic = CALLBACK(src, PROC_REF(on_blocked)), check_blocking = CALLBACK(src, PROC_REF(check_block)))
-
-/obj/item/organ/heart/evolved/sacred/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
-	. = ..()
-
-	qdel(organ_owner.GetComponent(/datum/component/anti_magic))
+/obj/item/organ/heart/evolved/sacred/proc/block_cyberdemon()
+	if(!owner || (organ_flags & ORGAN_FAILING) || !check_block())
+		return FALSE
+	on_blocked()
+	to_chat(owner, span_notice("Сердце перехватило враждебного кибердемона."))
+	return TRUE
 
 /// When we blocked damage, do PAIN on us
 /obj/item/organ/heart/evolved/sacred/proc/on_blocked()

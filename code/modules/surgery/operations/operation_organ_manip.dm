@@ -89,8 +89,11 @@
 		return FALSE
 
 	var/list/possible_slots = organ.valid_zones ? organ.get_slots_for_zone(limb.body_zone) : list(organ.slot)
+	// Implants with a fixed zone retain their assigned position during insertion.
+	var/first_index = organ.valid_zones ? 1 : organ.slot_index
+	var/last_index = organ.valid_zones ? organ.slot_capacity : organ.slot_index
 	for(var/checked_slot in possible_slots)
-		for(var/checked_index in 1 to organ.slot_capacity)
+		for(var/checked_index in first_index to last_index)
 			if(limb.owner?.get_organ_slot(checked_slot, checked_index))
 				continue
 			var/slot_occupied = FALSE

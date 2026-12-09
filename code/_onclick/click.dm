@@ -466,6 +466,12 @@
 	. = SEND_SIGNAL(src, COMSIG_MOB_MIDDLECLICKON, A, params)
 	if(. & COMSIG_MOB_CANCEL_CLICKON)
 		return
+	if(iscarbon(src))
+		var/mob/living/carbon/biter = src
+		if(A == biter.pulling && biter.grab_state >= GRAB_AGGRESSIVE && !biter.incapacitated && !biter.cyberdemon_implants_blocked())
+			var/obj/item/organ/cyberimp/mouth/fangs/fangs = biter.get_organ_slot(ORGAN_SLOT_TONGUE, 2)
+			if(istype(fangs) && fangs.bite_held_target())
+				. |= COMSIG_MOB_CANCEL_CLICKON
 
 /mob/proc/MiddleMouseDownOn(atom/A, params, atom/location = null)
 	return SEND_SIGNAL(src, COMSIG_MOB_MIDDLEMOUSEDOWNON, A, params, location)

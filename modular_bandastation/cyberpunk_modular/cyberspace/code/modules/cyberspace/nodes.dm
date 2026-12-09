@@ -217,13 +217,15 @@
 	session.ui_interact(hacker)
 	return session
 
-/datum/cyberspace_node/proc/start_object_ice_hack(mob/living/hacker, atom/movable/target)
+/datum/cyberspace_node/proc/start_object_ice_hack(mob/living/hacker, atom/movable/target, obj/item/organ/cyberimp/utility/neck/relay)
 	if(!hacker || QDELETED(target) || !is_cyberspace_ice_hack_target(target))
 		return FALSE
 	if(has_object_access(hacker, target, "use"))
 		to_chat(hacker, span_notice("You already have access to [target]."))
 		return FALSE
 	var/datum/cyber_ice_hack_session/session = new(hacker, get_object_ice(target), target, hacker.get_cyber_hacking_skill())
+	if(relay)
+		session.physical_relay = WEAKREF(relay)
 	session.ui_interact(hacker)
 	return TRUE
 

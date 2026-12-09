@@ -24,12 +24,16 @@
 	var/datum/action/innate/brain_undeployment/undeployment_action = new
 	/// Weakref to our imaginary brain radio implant
 	var/datum/weakref/radio_weakref
+	/// Reserved while an engram is inhabiting this chassis.
+	var/datum/weakref/engram_session_ref
 
 /obj/item/organ/brain/cybernetic/ai/Initialize(mapload)
 	. = ..()
 	AddElement(/datum/element/noticable_organ, "%PRONOUN_Their eyes move with machine precision, their expression completely blank.")
 
 /obj/item/organ/brain/cybernetic/ai/Destroy()
+	end_engram_deployment()
+	GLOB.cp13_uplink_brains -= src
 	. = ..()
 	undeploy()
 	mainframe = null
@@ -37,6 +41,7 @@
 
 /obj/item/organ/brain/cybernetic/ai/on_mob_insert(mob/living/carbon/brain_owner, special, movement_flags)
 	. = ..()
+	GLOB.cp13_uplink_brains |= src
 	brain_owner.add_traits(list(TRAIT_BASIC_HEALTH_HUD_VISIBLE, TRAIT_NO_MINDSWAP, TRAIT_CORPSELOCKED), REF(src))
 	update_med_hud_status(brain_owner)
 	RegisterSignal(brain_owner, COMSIG_LIVING_HEALTH_UPDATE, PROC_REF(update_med_hud_status))
@@ -51,10 +56,12 @@
 	radio_weakref = WEAKREF(radio)
 
 /obj/item/organ/brain/cybernetic/ai/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
+	end_engram_deployment()
+	GLOB.cp13_uplink_brains -= src
 	undeploy()
 	. = ..()
 	organ_owner.remove_traits(list(TRAIT_BASIC_HEALTH_HUD_VISIBLE, TRAIT_NO_MINDSWAP, TRAIT_CORPSELOCKED), REF(src))
-	UnregisterSignal(organ_owner, list(COMSIG_LIVING_HEALTH_UPDATE, COMSIG_CLICK, COMSIG_MOB_GET_STATUS_TAB_ITEMS, COMSIG_MOB_MIND_BEFORE_MIDROUND_ROLL, COMSIG_QDELETING, COMSIG_LIVING_PRE_WABBAJACKED))
+	UnregisterSignal(organ_owner, list(COMSIG_LIVING_HEALTH_UPDATE, COMSIG_CLICK, COMSIG_MOB_GET_STATUS_TAB_ITEMS, COMSIG_MOB_MIND_BEFORE_MIDROUND_ROLL, COMSIG_QDELETING, COMSIG_LIVING_PRE_WABBAJACKED, COMSIG_CARBON_GAIN_ORGAN))
 
 	var/obj/item/implant/radio/radio = radio_weakref.resolve()
 	if(radio)
@@ -97,7 +104,7 @@
 	lines += span_bold("[owner]")
 	lines += "Target is currently [!HAS_TRAIT(owner, TRAIT_INCAPACITATED) ? "functional" : "incapacitated"]"
 	lines += "Estimated organic/inorganic integrity: [owner.health]"
-	if(mainframe)
+	if(mainframe || engram_session_ref?.resolve() || owner.mind || owner.ckey)
 		lines += span_warning("Already occupied by another digital entity.")
 	else if(connected_ai && connected_ai != user)
 		lines += span_warning("Uplink is locked by another digital entity.")
@@ -110,10 +117,10 @@
 
 /obj/item/organ/brain/cybernetic/ai/Topic(href, href_list)
 	..()
-	if(!href_list["ai_take_control"] || !is_sufficiently_augmented() || mainframe)
+	if(!href_list["ai_take_control"] || !can_host_digital_mind())
 		return
 	var/mob/living/silicon/ai/AI = locate(href_list["ai_take_control"]) in GLOB.silicon_mobs
-	if(isnull(AI))
+	if(isnull(AI) || AI != usr || !AI.mind || AI.deployed_shell)
 		return
 	if(AI.controlled_equipment)
 		to_chat(AI, span_warning("You are already loaded into an onboard computer!"))
@@ -190,10 +197,19 @@
 		if(!IS_ROBOTIC_ORGAN(organ) && !istype(organ, /obj/item/organ/tongue)) //tongues are not in the exosuit fab and nobody is going to bother to find them so
 			return FALSE
 
+/obj/item/organ/brain/cybernetic/ai/proc/can_host_digital_mind()
+	return ishuman(owner) && owner.stat != DEAD && !owner.mind && !owner.ckey && !mainframe && !engram_session_ref?.resolve() && !(organ_flags & (ORGAN_FAILING|ORGAN_EMP)) && is_sufficiently_augmented()
+
+/obj/item/organ/brain/cybernetic/ai/proc/end_engram_deployment()
+	var/datum/cyberspace_session/session = engram_session_ref?.resolve()
+	engram_session_ref = null
+	session?.return_from_uplink_shell()
+
 /obj/item/organ/brain/cybernetic/ai/proc/on_organ_gain(datum/source, obj/item/organ/new_organ, special)
 	SIGNAL_HANDLER
 	if(!is_sufficiently_augmented())
 		to_chat(owner, span_danger("Connection failure. Organics detected."))
+		end_engram_deployment()
 		undeploy()
 
 /obj/item/organ/brain/cybernetic/ai/proc/ai_deleted(datum/source)

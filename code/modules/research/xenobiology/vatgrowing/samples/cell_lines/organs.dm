@@ -195,3 +195,12 @@
 	)
 
 	resulting_atom = /obj/item/organ/stomach/evolved
+
+/datum/micro_organism/cell_line/organs/psi_eyes
+	desc = "псиоптическая культура телекинетика"
+	required_reagents = list(/datum/reagent/consumable/nutriment/organ_tissue)
+	supplementary_reagents = list(
+		/datum/reagent/blood = 3,
+		/datum/reagent/consumable/nutriment = 1,
+	)
+	resulting_atom = /obj/item/organ/cyberimp/eyes/psi

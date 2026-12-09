@@ -6,7 +6,8 @@
 	var/obj/item/organ/attached_organ = target
 	if(!attached_organ.owner)
 		return FALSE
-	if(attached_organ.is_implant() && !attached_organ.is_implant_functional())
+	var/obj/item/organ/cyberimp/chrome = attached_organ
+	if(attached_organ.is_implant() && !(istype(chrome) ? chrome.get_cp13_linked_action_source() : attached_organ.is_implant_functional()))
 		if(feedback)
 			attached_organ.owner.balloon_alert(attached_organ.owner, "implant inactive")
 		return FALSE
@@ -15,6 +16,16 @@
 			attached_organ.owner.balloon_alert(attached_organ.owner, "implant channel blocked")
 		return FALSE
 	return ..()
+
+/datum/action/item_action/organ_action/do_effect(trigger_flags)
+	var/obj/item/organ/cyberimp/chrome = target
+	if(!istype(chrome) || !chrome.cp13_linked_action)
+		return ..()
+	var/obj/item/organ/cyberimp/driver = chrome.get_cp13_linked_action_source()
+	if(!driver)
+		return FALSE
+	driver.ui_action_click(owner, src)
+	return TRUE
 
 /datum/action/item_action/organ_action/toggle
 	name = "Toggle Organ"

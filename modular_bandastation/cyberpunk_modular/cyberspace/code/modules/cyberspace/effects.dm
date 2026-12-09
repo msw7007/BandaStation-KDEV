@@ -545,6 +545,29 @@
 		return TRUE
 	return disrupt_target_implant(body, target_body)
 
+/obj/effect/cyberspace_imprint_shell/uplink
+	desc = "Сетевой маяк шасси с ИИ-аплинком. Энграмма может занять свободный корпус, подойдя к маяку."
+	color = "#ffb94b"
+
+/obj/effect/cyberspace_imprint_shell/uplink/Initialize(mapload, mob/living/target_body)
+	. = ..()
+	name = "Корпус: [target_body?.name || "ИИ-аплинк"]"
+
+/obj/effect/cyberspace_imprint_shell/uplink/attack_hand(mob/user, list/modifiers)
+	var/mob/living/pilot = get_cyberspace_user_body(user)
+	var/datum/cyberspace_session/session = pilot?.cyberspace_session
+	if(!session?.active || !session.avatar || !Adjacent(session.avatar))
+		pilot?.balloon_alert(pilot, "подойдите к маяку корпуса")
+		return TRUE
+	var/mob/living/carbon/chassis = body_ref?.resolve()
+	var/obj/item/organ/brain/cybernetic/ai/uplink = chassis?.get_organ_slot(ORGAN_SLOT_BRAIN)
+	if(!istype(uplink) || !session.enter_uplink_shell(uplink))
+		pilot.balloon_alert(pilot, "корпус недоступен")
+	return TRUE
+
+/obj/effect/cyberspace_imprint_shell/uplink/attack_hand_secondary(mob/user, list/modifiers)
+	return attack_hand(user, modifiers)
+
 /obj/effect/cyberspace_imprint_shell/proc/start_sensory_tap(mob/living/body, mob/living/target_body)
 	var/datum/cyberspace_session/session = body.cyberspace_session
 	if(!body.client || !session?.active || !target_body)

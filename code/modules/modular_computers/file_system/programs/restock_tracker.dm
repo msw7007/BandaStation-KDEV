@@ -340,7 +340,7 @@
 
 /mob/living/verb/open_cyberpunk_neurolink_interface()
 	set name = "Skill Interface"
-	set desc = "Open your neural skill interface."
+	set desc = "Открыть интерфейс характеристик и навыков."
 	set category = "IC"
 
 	open_cyberpunk_skill_interface()
@@ -483,6 +483,7 @@
 	var/obj/item/organ/cyberimp/brain/neural_interface/neural_interface = living_user?.get_neural_interface()
 	var/has_neural = living_user?.has_neural_implant() || FALSE
 	var/access_granted = has_neural || diagnostic_access
+	var/can_allocate = living_user && living_user.stat != DEAD && !!user_mind
 	var/datum/mind/allocation = user_mind?.get_cyberpunk_allocation_view()
 
 	var/obj/item/card/id/access_card = living_user?.get_cyberpunk_access_card()
@@ -501,10 +502,11 @@
 	data["professionalSkillPoints"] = allocation?.professional_skill_points || 0
 	data["weaponSkillPoints"] = allocation?.weapon_skill_points || 0
 	data["hasAllocationDraft"] = !!length(user_mind?.cyberpunk_allocation_edits)
+	data["canConfirmAllocation"] = can_allocate
 	data["unconvertedExperience"] = user_mind?.unconverted_general_experience || 0
 	data["generalExperienceMax"] = ATTRIBUTE_LEVEL_POINT_EXPERIENCE
-	data["attributes"] = cyberpunk_skill_interface_build_attributes(allocation, user_mind, access_granted)
-	data["runtimeSkills"] = cyberpunk_skill_interface_build_skills(allocation, user_mind, access_granted)
+	data["attributes"] = cyberpunk_skill_interface_build_attributes(allocation, user_mind, can_allocate)
+	data["runtimeSkills"] = cyberpunk_skill_interface_build_skills(allocation, can_allocate)
 	data["skillchips"] = cyberpunk_skill_interface_build_skillchips(living_user)
 	data["implantMetrics"] = cyberpunk_skill_interface_build_implant_metrics(living_user, user_mind)
 	data["implants"] = cyberpunk_skill_interface_build_implants(living_user)
@@ -529,7 +531,7 @@
 		)
 	return attributes
 
-/proc/cyberpunk_skill_interface_build_skills(datum/mind/user_mind, datum/mind/confirmed, can_edit)
+/proc/cyberpunk_skill_interface_build_skills(datum/mind/user_mind, can_edit)
 	var/list/skills = list()
 	for(var/skill_type in GLOB.skill_types)
 		var/datum/skill/skill_path = skill_type
@@ -544,31 +546,38 @@
 				var/perk_rank = user_mind?.get_character_perk_rank(skill_type, perk_index) || 0
 				var/independent_perk = !skill_datum.requires_sequential_perks
 				var/can_increase = can_edit && (user_mind?.can_set_character_perk_rank(skill_type, perk_index, perk_rank + 1, FALSE, independent_perk, TRUE) || FALSE)
-				var/can_decrease = can_edit && perk_rank > (confirmed?.get_character_perk_rank(skill_type, perk_index) || 0) && user_mind.can_set_character_perk_rank(skill_type, perk_index, perk_rank - 1, FALSE, independent_perk)
 				runtime_perks["[perk_index]"] = list(
 					"rank" = perk_rank,
 					"can_increase" = can_increase,
-					"can_decrease" = can_decrease,
+					"can_decrease" = FALSE,
 				)
 		var/level = user_mind?.get_character_skill_level(skill_type) || CHARACTER_SKILL_LEVEL_NONE
 		var/is_weapon_skill = skill_datum.skill_kind == CHARACTER_SKILL_KIND_WEAPON
 		var/converted_experience = user_mind?.converted_skill_experience[skill_type] || 0
 		var/pending_experience = user_mind?.pending_skill_experience[skill_type] || 0
-		var/experience_goal = is_weapon_skill ? (user_mind?.get_character_skill_experience_goal(skill_type) || ATTRIBUTE_LEVEL_POINT_EXPERIENCE) : ATTRIBUTE_LEVEL_POINT_EXPERIENCE
+		var/experience_goal = user_mind?.get_character_skill_experience_goal(skill_type) || ATTRIBUTE_LEVEL_POINT_EXPERIENCE
+		if(is_weapon_skill && level >= skill_datum.max_character_level)
+			experience_goal = skill_datum.max_character_level * ATTRIBUTE_LEVEL_POINT_EXPERIENCE
+			converted_experience = experience_goal
 		var/can_pay_points = user_mind?.can_pay_character_skill_points(skill_type, 1)
 		var/can_pay_experience = user_mind?.can_pay_character_skill_experience(skill_type, 1)
 		var/can_increase_level = can_edit && can_pay_points && can_pay_experience && level < skill_datum.max_character_level
-		var/can_decrease_level = can_edit && is_weapon_skill && level > (confirmed?.get_character_skill_level(skill_type) || CHARACTER_SKILL_LEVEL_NONE)
-		var/disabled_reason = can_edit ? null : "Требуется нейроинтерфейс или диагностический доступ."
-		if(can_edit && is_weapon_skill && !can_increase_level)
-			if(level >= skill_datum.max_character_level)
+		var/disabled_reason
+		if(can_edit)
+			if(is_weapon_skill && level >= skill_datum.max_character_level)
 				disabled_reason = "Достигнут максимальный уровень."
-			else if(!can_pay_experience && converted_experience + pending_experience >= experience_goal)
-				disabled_reason = "Опыт набран. Поспите в комфортных условиях, чтобы его усвоить."
+			else if(is_weapon_skill)
+				can_increase_level = can_pay_points
+				if(!can_pay_points)
+					disabled_reason = "Уровень повышается автоматически с опытом этой боевой ветки."
 			else if(!can_pay_experience)
-				disabled_reason = "До следующего уровня нужно ещё [ceil(experience_goal - converted_experience - pending_experience)] опыта этого навыка."
+				disabled_reason = "До следующего уровня нужно ещё [ceil(experience_goal - converted_experience)] опыта этого навыка."
 			else if(!can_pay_points)
-				disabled_reason = "Нужно одно очко боя или одно общее очко навыка."
+				switch(skill_datum.skill_kind)
+					if(CHARACTER_SKILL_KIND_PROFESSIONAL)
+						disabled_reason = "Нужно одно очко профессии."
+					if(CHARACTER_SKILL_KIND_PHYSICAL)
+						disabled_reason = "Лимит физической характеристики исчерпан."
 		skills["[skill_type]"] = list(
 			"level" = level,
 			"spent_points" = user_mind?.get_character_skill_spent_points(skill_type) || 0,
@@ -577,7 +586,7 @@
 			"experience_goal" = experience_goal,
 			"perks" = runtime_perks,
 			"can_increase" = can_increase_level,
-			"can_decrease" = can_decrease_level,
+			"can_decrease" = FALSE,
 			"editable" = can_edit && !!user_mind,
 			"disabled_reason" = disabled_reason,
 		)
@@ -616,7 +625,7 @@
 		"overheatFloor" = living_user?.get_chromity_overheat_floor() || 0,
 	)
 
-/proc/cyberpunk_skill_interface_implant_body_part(obj/item/organ/cyberimp/implant)
+/proc/cyberpunk_skill_interface_implant_body_part(obj/item/organ/implant)
 	if(!implant)
 		return "torso"
 	switch(implant.slot)
@@ -649,25 +658,36 @@
 	var/list/implants = list()
 	var/mob/living/carbon/carbon_user = iscarbon(living_user) ? living_user : null
 	for(var/obj/item/organ/organ as anything in carbon_user?.organs)
-		var/obj/item/organ/cyberimp/implant = organ
-		if(!istype(implant))
+		if(!organ.is_implant())
 			continue
-		var/is_neural_interface = istype(implant, /obj/item/organ/cyberimp/brain/neural_interface)
+		var/obj/item/organ/cyberimp/chrome = organ
+		var/is_cyberimp = istype(chrome)
+		var/is_neural_interface = organ.is_neural_interface()
+		var/obj/item/organ/cyberimp/driver = is_cyberimp ? chrome.get_cp13_linked_action_source() : null
+		var/paired = organ.get_cp13_implant_partner()
+		var/shared_action = is_cyberimp && chrome.is_cp13_pair_secondary()
 		implants += list(list(
-			"ref" = REF(implant),
-			"name" = implant.name,
-			"description" = implant.desc,
-			"slot" = implant.slot,
-			"bodyPart" = cyberpunk_skill_interface_implant_body_part(implant),
-			"tier" = implant.implant_tier,
-			"corp" = implant.corp_manufacturer,
-			"chromity" = implant.chromity_overheat,
-			"activeOverheat" = implant.chromity_active_overheat_floor,
-			"damage" = round(implant.damage, 0.1),
-			"maxHealth" = round(implant.maxHealth, 0.1),
-			"functional" = implant.is_implant_functional(),
-			"toggleable" = implant.can_skill_interface_toggle(),
-			"active" = implant.get_skill_interface_active(),
+			"ref" = REF(organ),
+			"name" = organ.name,
+			"description" = organ.desc,
+			"slot" = organ.slot,
+			"bodyPart" = cyberpunk_skill_interface_implant_body_part(organ),
+			"tier" = is_cyberimp ? chrome.implant_tier : 1,
+			"corp" = organ.vars["corp_manufacturer"] || "independent",
+			"chromity" = organ.chromity_overheat,
+			"activeOverheat" = organ.chromity_active_overheat_floor,
+			"damage" = round(organ.damage, 0.1),
+			"maxHealth" = round(organ.maxHealth, 0.1),
+			"functional" = is_cyberimp ? !!driver : organ.is_implant_functional(),
+			"toggleable" = is_cyberimp ? (!shared_action && chrome.can_skill_interface_toggle()) : !!length(organ.actions),
+			"sharedAction" = !!shared_action,
+			"paired" = !!paired,
+			"sharedLoad" = !!(paired && driver && driver.get_cp13_implant_partner()?.is_implant_functional() && driver.get_cp13_energy_cost() < driver.implant_energy_cost / driver.get_corporate_synergy_multiplier()),
+			"energyCost" = round((driver || organ).get_cp13_energy_cost(), 0.1),
+			"powerSwitch" = organ.can_cp13_switch_power(),
+			"powerOff" = organ.implant_power_off,
+			"actionLabel" = is_cyberimp ? chrome.get_skill_interface_action_label() : null,
+			"active" = is_cyberimp && chrome.get_skill_interface_active(),
 			"isNeuralInterface" = is_neural_interface,
 		))
 	return implants
@@ -678,18 +698,35 @@
 	var/obj/item/organ/cyberimp/brain/neural_interface/neural_interface = living_user?.get_neural_interface()
 	var/has_neural = living_user?.has_neural_implant() || FALSE
 	var/access_granted = has_neural || diagnostic_access
-	if(!access_granted)
-		return FALSE
+	switch(action)
+		if("adjust_attribute", "adjust_perk", "adjust_skill_level", "convert_level_points", "confirm_allocation", "reset_allocation")
+			if(!living_user || living_user.stat == DEAD || !user_mind)
+				return FALSE
+		else
+			if(!access_granted)
+				return FALSE
 	switch(action)
 		if("toggle_implant")
 			return FALSE
+		if("switch_cyberimp_power")
+			if(!living_user || !has_neural || living_user.stat != CONSCIOUS)
+				return FALSE
+			var/obj/item/organ/implant = locate(params["ref"])
+			if(!istype(implant))
+				return FALSE
+			return implant.set_cp13_implant_power(living_user, implant.implant_power_off)
 		if("toggle_cyberimp")
 			if(!living_user || !has_neural)
 				return FALSE
-			var/obj/item/organ/cyberimp/implant = locate(params["ref"])
-			if(!istype(implant))
+			var/obj/item/organ/implant = locate(params["ref"])
+			if(!istype(implant) || implant.owner != living_user || living_user.stat != CONSCIOUS)
 				return FALSE
-			return implant.skill_interface_toggle(living_user)
+			var/obj/item/organ/cyberimp/chrome = implant
+			if(istype(chrome))
+				return chrome.skill_interface_toggle(living_user)
+			if(implant.is_implant_functional() && length(implant.actions) && !living_user.cyberdemon_implants_blocked())
+				return implant.ui_action_click(living_user, null)
+			return FALSE
 		if("sync_card")
 			if(!living_user || !neural_interface)
 				return FALSE
@@ -722,8 +759,6 @@
 			neural_interface.remove_skillchip(chippy_brain)
 			return TRUE
 		if("adjust_perk")
-			if(!user_mind)
-				return FALSE
 			var/skill_type = text2path(params["skill"])
 			if(!ispath(skill_type, /datum/skill))
 				return FALSE
@@ -738,8 +773,6 @@
 				return FALSE
 			return user_mind.edit_cyberpunk_allocation(action, skill_type, perk_index, delta)
 		if("adjust_skill_level")
-			if(!user_mind)
-				return FALSE
 			var/skill_type = text2path(params["skill"])
 			if(!ispath(skill_type, /datum/skill))
 				return FALSE
@@ -752,8 +785,6 @@
 				return FALSE
 			return user_mind.edit_cyberpunk_allocation(action, skill_type, null, delta)
 		if("adjust_attribute")
-			if(!user_mind)
-				return FALSE
 			var/attribute_id = params["attributeId"]
 			if(!(attribute_id in ATTRIBUTE_ALL))
 				return FALSE
@@ -761,17 +792,13 @@
 			var/delta = round(text2num("[raw_delta]") || 0)
 			return user_mind.edit_cyberpunk_allocation(action, attribute_id, null, delta)
 		if("convert_level_points")
-			if(!user_mind)
-				return FALSE
 			return user_mind.edit_cyberpunk_allocation(action, null, null, 1)
 		if("confirm_allocation")
-			if(!user_mind?.confirm_cyberpunk_allocation())
+			if(!user_mind.confirm_cyberpunk_allocation())
 				to_chat(user, span_warning("Распределение не подтверждено. Проверь оставшиеся очки, опыт и порядок перков."))
 				return FALSE
 			return TRUE
 		if("reset_allocation")
-			if(!user_mind)
-				return FALSE
 			user_mind.clear_cyberpunk_allocation()
 			return TRUE
 	return FALSE

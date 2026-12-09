@@ -211,6 +211,10 @@ function RoleSetupPanel(props: RoleSetupPanelProps) {
       ) : null}
 
       <CyberSectionHeader>Характеристики</CyberSectionHeader>
+      <div className="CharacterSetup__localNote">
+        Кнопка «−» возвращает очко в запас этой роли. Чтобы снизить
+        характеристику ниже вложенных в неё навыков, сначала верните их очки.
+      </div>
       <div className="CharacterSetup__roleAttributes">
         {attributeOrder.map((attributeId) => {
           const attribute = attributeDefs[attributeId];
@@ -244,6 +248,9 @@ function RoleSetupPanel(props: RoleSetupPanelProps) {
             Развитие ·{' '}
             {attributeDefs[selectedAttribute]?.name || selectedAttribute}
           </CyberSectionHeader>
+          <div className="CharacterSetup__localNote">
+            Правый клик по перку возвращает его ранг.
+          </div>
           <SkillTree
             className="SkillTree--physical"
             compact

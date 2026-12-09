@@ -79,6 +79,11 @@
 	if(HAS_TRAIT(owner, TRAIT_EASYBLEED) && owner.can_bleed() && ((woundtype == WOUND_PIERCE) || (woundtype == WOUND_SLASH)))
 		damage *= 1.5
 
+	if(body_zone == BODY_ZONE_HEAD && woundtype == WOUND_BLUNT)
+		var/obj/item/organ/cyberimp/utility/skull/skull = owner.get_cp13_skull_reinforcement()
+		if(skull && prob(skull.wound_resistance_chance) && skull.try_cp13_implant_energy(0.75))
+			damage *= skull.wound_damage_multiplier
+
 	var/base_roll = rand(1, round(damage ** WOUND_DAMAGE_EXPONENT))
 	var/injury_roll = base_roll
 	injury_roll = check_woundings_mods(woundtype, injury_roll, damage, wound_bonus, exposed_wound_bonus, wound_clothing)

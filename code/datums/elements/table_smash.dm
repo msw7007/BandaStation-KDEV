@@ -108,7 +108,7 @@
 		tableplace_delay = 2.75 SECONDS
 		skills_space = " quickly"
 
-	var/obj/item/organ/cyberimp/chest/spine/potential_spine = user.get_cyberpunk_spine_implant()
+	var/obj/item/organ/cyberimp/chest/spine/potential_spine = user.get_cyberpunk_spine_implant(1)
 	if (istype(potential_spine))
 		tableplace_delay *= potential_spine.athletics_boost_multiplier
 

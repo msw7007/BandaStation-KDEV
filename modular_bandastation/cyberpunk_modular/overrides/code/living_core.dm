@@ -34,13 +34,13 @@
 	var/biogenic_impact_multiplier = biogenic_factor("F", 0.35)
 	var/damage_softening_multiplier = biogenic_impact_multiplier
 
-	var/obj/item/organ/cyberimp/chest/spine/potential_spine = get_cyberpunk_spine_implant()
+	var/obj/item/organ/cyberimp/chest/spine/potential_spine = get_cyberpunk_spine_implant(1)
 	if(istype(potential_spine))
 		damage_softening_multiplier *= potential_spine.athletics_boost_multiplier
 
 	// If you are incapped, you probably can't brace yourself
 	var/can_help_themselves = !INCAPACITATED_IGNORING(src, INCAPABLE_RESTRAINTS)
-	if(levels == 1 && can_help_themselves && body_position == STANDING_UP && get_cp13_leg_implant(src, /obj/item/organ/cyberimp/leg/lynx_paws))
+	if(levels == 1 && can_help_themselves && body_position == STANDING_UP && get_cp13_leg_implant(src, /obj/item/organ/cyberimp/leg/lynx_paws)?.try_cp13_implant_energy())
 		damage_softening_multiplier *= 0.55
 		. |= ZIMPACT_NO_MESSAGE
 	if(levels <= 1 && can_help_themselves && get_cyberpunk_skill_perk_bonus(SKILL_ACROBATICS, 6) > 0)
@@ -2781,7 +2781,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 
 	var/get_up_time = 1 SECONDS
 
-	var/obj/item/organ/cyberimp/chest/spine/potential_spine = get_cyberpunk_spine_implant()
+	var/obj/item/organ/cyberimp/chest/spine/potential_spine = instant ? null : get_cyberpunk_spine_implant(0.5)
 	if(istype(potential_spine))
 		get_up_time *= potential_spine.athletics_boost_multiplier
 	get_up_time = get_cyberpunk_acrobatics_get_up_duration(get_up_time)
@@ -4589,6 +4589,8 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 			to_chat(src, span_warning("Вам не хватает выносливости, чтобы начать удушение."))
 			return
 	. = ..()
+	if(grab_state < GRAB_TWOHANDED)
+		cp13_garrote?.release_wire()
 	if(grab_state != GRAB_KILL)
 		clear_cyberpunk_choke_timer()
 	switch(grab_state)

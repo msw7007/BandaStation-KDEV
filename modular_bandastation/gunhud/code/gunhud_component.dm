@@ -33,6 +33,7 @@
 		if(energy_gun.cell)
 			RegisterSignal(energy_gun.cell, COMSIG_POWER_STORE_GIVE, PROC_REF(update_hud))
 
+	hud.screen_loc = istype(parent, /obj/item/weldingtool) ? ui_welder_gauge : ui_gunhud
 	hud.turn_on()
 	update_hud()
 

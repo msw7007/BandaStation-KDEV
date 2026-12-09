@@ -1215,3 +1215,33 @@
 #undef BREATH_RELATIONSHIP_MULTIPLIER
 #undef SMOKER_ORGAN_HEALTH
 #undef SMOKER_LUNG_HEALING
+
+/obj/item/organ/lungs/cybernetic/endurance
+	name = "Лёгкие «Марафон»"
+	desc = "При нормальном дыхании помогают восстановить выносливость за счёт энергии."
+	implant_flags = IMPLANT_PASSIVE
+	implant_energy_cost = 0.6
+	chromity_overheat = 3
+	var/corp_manufacturer = "Ryaznov"
+
+/obj/item/organ/lungs/cybernetic/endurance/on_life(seconds_per_tick)
+	. = ..()
+	if(!owner || owner.failed_last_breath || owner.health <= owner.crit_threshold || owner.stamina >= owner.get_cyberpunk_stamina_limit())
+		return
+	if(try_cp13_implant_energy(implant_energy_cost * seconds_per_tick))
+		owner.adjust_stamina(1.5 * seconds_per_tick)
+
+/obj/item/organ/lungs/cybernetic/critical_oxygenation
+	name = "Лёгкие «Резерв»"
+	desc = "Пока есть воздух для дыхания, в критическом состоянии ускоряют восстановление оксигенации."
+	implant_flags = IMPLANT_PASSIVE
+	implant_energy_cost = 0.8
+	chromity_overheat = 3
+	var/corp_manufacturer = "Starlight"
+
+/obj/item/organ/lungs/cybernetic/critical_oxygenation/on_life(seconds_per_tick)
+	. = ..()
+	if(!owner || owner.health > owner.crit_threshold || owner.failed_last_breath || owner.get_oxy_loss() <= 0)
+		return
+	if(try_cp13_implant_energy(implant_energy_cost * seconds_per_tick))
+		owner.adjust_oxy_loss(-2 * seconds_per_tick)

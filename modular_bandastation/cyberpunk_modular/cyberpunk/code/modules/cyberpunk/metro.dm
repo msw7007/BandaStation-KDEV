@@ -2604,11 +2604,26 @@ GLOBAL_LIST_EMPTY(cyberpunk_overmap_journeys)
 		return FALSE
 	return ((direction & WEST) && position.x <= bounds[MAP_MINX] + margin) 		|| ((direction & EAST) && position.x >= bounds[MAP_MAXX] - margin) 		|| ((direction & SOUTH) && position.y <= bounds[MAP_MINY] + margin) 		|| ((direction & NORTH) && position.y >= bounds[MAP_MAXY] - margin)
 
-/proc/cyberpunk_overmap_try_map_edge(mob/living/user, direction, margin = 0)
+/proc/cyberpunk_overmap_edge_is_clear(atom/movable/mover, turf/position, direction, check_next_turf = TRUE)
+	if(position.density)
+		return FALSE
+	for(var/atom/movable/obstacle as anything in position)
+		if(obstacle != mover && obstacle.density && !obstacle.CanPass(mover, direction))
+			return FALSE
+	if(check_next_turf)
+		var/turf/destination = get_step(position, direction)
+		if(destination?.is_blocked_turf(source_atom = mover))
+			return FALSE
+	return TRUE
+
+/proc/cyberpunk_overmap_try_map_edge(mob/living/user, direction, margin = 0, check_next_turf = TRUE)
 	if(!user?.client || user.incapacitated)
 		return FALSE
 	var/turf/position = get_turf(user)
 	if(!cyberpunk_overmap_at_map_edge(position, direction, margin))
+		return FALSE
+	var/atom/movable/mover = istype(user.loc, /obj/vehicle/sealed/car) ? user.loc : user
+	if(!cyberpunk_overmap_edge_is_clear(mover, position, direction, check_next_turf))
 		return FALSE
 	var/datum/cyberpunk_overmap_sector/sector = cyberpunk_overmap_sector_at(position)
 	var/datum/cyberpunk_overmap_boundary/gate

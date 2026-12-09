@@ -540,12 +540,22 @@ GLOBAL_LIST_EMPTY(features_by_species)
 /datum/species/proc/randomize_features()
 	SHOULD_CALL_PARENT(TRUE)
 
+	// DNA initialization uses the same species prototypes for every human.
+	// Cache which overlays to roll, while drawing fresh feature values for each individual.
+	var/static/list/prototype_overlay_types = list()
+	var/is_prototype = GLOB.species_prototypes?[type] == src
+	var/list/overlay_types = is_prototype ? prototype_overlay_types[type] : null
+	if(isnull(overlay_types))
+		overlay_types = list()
+		for(var/obj/item/organ/organ_path as anything in get_organs())
+			if(initial(organ_path.bodypart_overlay))
+				overlay_types += initial(organ_path.bodypart_overlay)
+		if(is_prototype)
+			prototype_overlay_types[type] = overlay_types
+
 	var/list/new_features = list()
 	var/static/list/organs_to_randomize = list()
-	for(var/obj/item/organ/organ_path as anything in get_organs())
-		if(!organ_path.bodypart_overlay)
-			continue
-		var/overlay_path = initial(organ_path.bodypart_overlay)
+	for(var/overlay_path in overlay_types)
 		var/datum/bodypart_overlay/mutant/sample_overlay = organs_to_randomize[overlay_path]
 		if(isnull(sample_overlay))
 			sample_overlay = new overlay_path()

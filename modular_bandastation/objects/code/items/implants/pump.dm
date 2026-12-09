@@ -30,7 +30,7 @@
 		var/reagent_type = key
 		var/list/reagent_data_value = value
 		var/datum/reagent/reagent_inside_owner = owner.reagents.has_reagent(reagent_type)
-		if(!reagent_inside_owner || reagent_inside_owner.volume < reagent_data_value[REAGENT_THRESHOLD])
+		if((!reagent_inside_owner || reagent_inside_owner.volume < reagent_data_value[REAGENT_THRESHOLD]) && try_cp13_implant_energy(0.5))
 			owner.reagents.add_reagent(reagent_type, reagent_data_value[REAGENT_AMOUNT])
 
 	if(custom_check(seconds_per_tick, times_fired))
@@ -89,13 +89,21 @@
 
 /obj/item/organ/cyberimp/chest/pump/sansufentanyl
 	name = "sansufentanyl pump"
-	desc = "Помпа, используемая для инъекции синтетического опиоида в фент-реактор. Жизненно важный механизм для функционирования фент-дроидов"
+	desc = "Вводит небольшие дозы сансуфентанила при сильной боли. Побочные эффекты: спутанность, головокружение и потеря выносливости."
 	reagent_data = list(
 		/datum/reagent/medicine/sansufentanyl = list(
 			REAGENT_AMOUNT = 1,
 			REAGENT_THRESHOLD = 4
 		)
 	)
+
+/obj/item/organ/cyberimp/chest/pump/sansufentanyl/on_life(seconds_per_tick, times_fired)
+	if(!owner || !TIMER_COOLDOWN_FINISHED(src, COOLDOWN_PUMP))
+		return
+	if(owner.get_total_pain() < 40)
+		TIMER_COOLDOWN_START(src, COOLDOWN_PUMP, cooldown_time)
+		return
+	return ..()
 
 /obj/item/organ/cyberimp/chest/pump/universal
 	name = "universal reagent pump"
@@ -154,7 +162,7 @@
 	implant_tier = 3
 
 /obj/item/organ/cyberimp/chest/kebab_generator
-	name = "Животюрница 2.0"
+	name = "Животюрница"
 	desc = "Абсурдный желудочный имплант, синтезирующий готовый кебаб по запросу."
 	icon_state = "adv_nutriment_implant"
 	aug_overlay = "nutripump_adv"

@@ -93,22 +93,22 @@
 	var/list/character_attributes = list()
 	///Admin-facing character level. Players spend level_points, not this value directly.
 	var/character_level = 1
-	///Unconverted general experience banked until comfortable sleep.
+	///General experience banked until sleep starts.
 	var/unconverted_general_experience = 0
 	///Spendable points for raising attributes or converting into skill points.
 	var/level_points = 0
-	///Spendable points for professional/combat skills once the character sheet exists.
+	///Spendable professional points converted from attribute points. Purchases require practice.
 	var/skill_points = 0
-	///Spendable points for professional character skill perks.
+	///Unspent starting professional points from character and role setup.
 	var/professional_skill_points = PROFESSIONAL_SKILL_POINTS_DEFAULT
-	///Spendable points for weapon character skill levels.
+	///Unspent starting weapon points from character and role setup.
 	var/weapon_skill_points = WEAPON_SKILL_POINTS_DEFAULT
 	///Digital access keys learned by this character. Key id -> /datum/cyberspace_cryptokey.
 	///Net-data extracted from breached cyberspace nodes.
 	var/cyber_net_data = 0
-	///Skill unlock experience waiting for comfortable sleep conversion.
+	///Unprocessed branch experience from the former sleep-based progression.
 	var/list/pending_skill_experience = list()
-	///Converted skill unlock experience. Future character sheet uses this to remove training caps.
+	///Earned experience by skill branch.
 	var/list/converted_skill_experience = list()
 	///Weakref to thecharacter we joined in as- either at roundstart or latejoin, so we know for persistent scars if we ended as the same person or not
 	var/datum/weakref/original_character

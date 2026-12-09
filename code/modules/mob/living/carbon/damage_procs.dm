@@ -244,7 +244,7 @@
 				return PAINKILLER_INSTANT
 			if(/datum/reagent/medicine/morphine, /datum/reagent/medicine/muscle_stimulant, /datum/reagent/medicine/mine_salve, /datum/reagent/determination)
 				strength = PAINKILLER_STRONG
-			if(/datum/reagent/medicine/granibitaluri)
+			if(/datum/reagent/medicine/granibitaluri, /datum/reagent/medicine/sansufentanyl)
 				strength = max(strength, PAINKILLER_WEAK)
 	return strength || (HAS_TRAIT(src, TRAIT_ANALGESIA) ? PAINKILLER_STRONG : PAINKILLER_NONE)
 

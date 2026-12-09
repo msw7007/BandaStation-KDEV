@@ -1,6 +1,6 @@
 
 /mob/living/proc/run_armor_check(def_zone = null, attack_flag = MELEE, absorb_text = null, soften_text = null, armour_penetration, penetrated_text, silent=FALSE, weak_against_armour = FALSE)
-	var/our_armor = getarmor(def_zone, attack_flag)
+	var/our_armor = getarmor(def_zone, attack_flag, TRUE)
 	our_armor += get_cyberpunk_defense_armor_bonus(attack_flag)
 
 	if(our_armor <= 0)
@@ -29,7 +29,7 @@
 			to_chat(src, span_warning("Ваша броня смягчает удар!"))
 	return our_armor
 
-/mob/living/proc/getarmor(def_zone, type)
+/mob/living/proc/getarmor(def_zone, type, charge_implant = FALSE)
 	return 0
 
 //this returns the mob's protection against eye damage (number between -1 and 2) from bright lights
@@ -771,6 +771,9 @@
 //called when the mob receives a loud bang
 /mob/living/proc/soundbang_act(intensity = SOUNDBANG_NORMAL, stun_pwr = 2 SECONDS, damage_pwr = 5, deafen_pwr = 1.5 SECONDS, ignore_deafness = FALSE, send_sound = TRUE)
 	var/protection = get_ear_protection(ignore_deafness)
+	var/obj/item/organ/ears/ears = get_organ_slot(ORGAN_SLOT_EARS)
+	if(protection < INFINITY && ears?.is_implant() && ears.bang_protect > 0 && !ears.try_cp13_implant_energy())
+		protection -= ears.bang_protect
 	if(protection >= intensity)
 		return FALSE
 
@@ -779,8 +782,6 @@
 	if(stun_pwr)
 		Paralyze(stun_pwr * effect_amount * 0.1)
 		Knockdown(stun_pwr * effect_amount * biogenic_factor("X", 0.35))
-
-	var/obj/item/organ/ears/ears = get_organ_slot(ORGAN_SLOT_EARS)
 
 	. = effect_amount //how soundbanged we are
 	if(!ears || !(deafen_pwr || damage_pwr))

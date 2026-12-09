@@ -357,6 +357,40 @@
 	TEST_ASSERT_EQUAL(restored.cyberpunk_machine_wear, 21, "The overall machine state must reflect the restored wear.")
 	TEST_ASSERT_EQUAL(restored.speed, upgrade.tier, "The restored part tier must affect processing speed.")
 
+/datum/unit_test/cyberpunk_attributes_without_neural_interface/Run()
+	var/mob/living/carbon/human/character = allocate(/mob/living/carbon/human/consistent)
+	qdel(character.get_neural_interface())
+	character.mind_initialize()
+	var/datum/mind/player = character.mind
+	player.level_points = 0
+	player.unconverted_general_experience = ATTRIBUTE_LEVEL_POINT_EXPERIENCE
+	TEST_ASSERT_EQUAL(player.level_points, 0, "Banked general experience must wait for sleep.")
+	character.Sleeping(2 SECONDS)
+	TEST_ASSERT_EQUAL(player.level_points, 1, "Sleep onset must award the point immediately.")
+	var/original_strength = player.get_attribute_base_value(ATTRIBUTE_STRENGTH)
+	var/list/adjust_strength = list("attributeId" = ATTRIBUTE_STRENGTH, "delta" = 1)
+	var/list/attribute_data = cyberpunk_skill_interface_ui_data(character)["attributes"]
+	TEST_ASSERT(attribute_data[ATTRIBUTE_STRENGTH]["editable"], "Base attributes must be editable without an implant.")
+	TEST_ASSERT(cyberpunk_skill_interface_ui_act("adjust_attribute", adjust_strength, character), "Unallocated attribute points must be spendable without an implant or branch XP.")
+	TEST_ASSERT_EQUAL(player.get_attribute_base_value(ATTRIBUTE_STRENGTH), original_strength, "The live attribute must change on confirmation.")
+	TEST_ASSERT(cyberpunk_skill_interface_ui_act("confirm_allocation", list(), character), "An attribute-only draft must be confirmable without an implant.")
+	TEST_ASSERT_EQUAL(player.get_attribute_base_value(ATTRIBUTE_STRENGTH), original_strength + 1, "Confirmation must raise the chosen attribute.")
+	TEST_ASSERT_EQUAL(player.level_points, 0, "Training the attribute must cost exactly one attribute point.")
+	TEST_ASSERT(!cyberpunk_skill_interface_ui_act("adjust_attribute", adjust_strength, character), "Training still requires an attribute point.")
+	var/list/professional_edit = list("skill" = "[SKILL_SURGERY]", "perkIndex" = 1, "delta" = 1)
+	TEST_ASSERT(cyberpunk_skill_interface_ui_act("adjust_perk", professional_edit, character), "Unused starting professional points must be spendable immediately.")
+	TEST_ASSERT(cyberpunk_skill_interface_ui_act("confirm_allocation", list(), character), "A starting rank must be confirmable.")
+	player.professional_skill_points = 0
+	player.level_points = 1
+	TEST_ASSERT(cyberpunk_skill_interface_ui_act("convert_level_points", list(), character), "An attribute point can become professional points.")
+	TEST_ASSERT(cyberpunk_skill_interface_ui_act("confirm_allocation", list(), character), "Conversion must be confirmable.")
+	TEST_ASSERT_EQUAL(player.skill_points, 2, "Conversion must award exactly two professional points.")
+	TEST_ASSERT(!cyberpunk_skill_interface_ui_act("adjust_perk", professional_edit, character), "Converted professional points require practice.")
+	player.add_character_branch_experience(SKILL_SURGERY, player.get_character_skill_experience_goal(SKILL_SURGERY))
+	TEST_ASSERT(cyberpunk_skill_interface_ui_act("adjust_perk", professional_edit, character), "Practiced professional perks can be raised immediately.")
+	TEST_ASSERT(cyberpunk_skill_interface_ui_act("confirm_allocation", list(), character), "The practiced rank must be confirmable.")
+	TEST_ASSERT_EQUAL(player.skill_points, 1, "Training must use one converted professional point.")
+
 /datum/unit_test/cyberpunk_weapon_progression/Run()
 	var/mob/living/carbon/human/shooter = allocate(/mob/living/carbon/human/consistent, run_loc_floor_bottom_left)
 	var/mob/living/carbon/human/target = allocate(/mob/living/carbon/human/consistent, run_loc_floor_top_right)
@@ -371,20 +405,25 @@
 	projectile.starting = get_turf(shooter)
 	projectile.damage = 30
 	target.apply_projectile_effects(projectile, BODY_ZONE_CHEST, 0)
-	TEST_ASSERT(player.pending_skill_experience[weapon_skill] > 0, "A damaging hit must award experience in the gun's category.")
+	TEST_ASSERT(player.converted_skill_experience[weapon_skill] > 0, "A damaging hit must award experience in the gun's category.")
 
 	var/initial_weapon_points = player.weapon_skill_points
-	player.pending_skill_experience[weapon_skill] = ATTRIBUTE_LEVEL_POINT_EXPERIENCE
-	TEST_ASSERT(!player.edit_cyberpunk_allocation("adjust_skill_level", weapon_skill, null, 1), "Pending experience must require rest.")
-	player.convert_rest_experience()
-	TEST_ASSERT(player.edit_cyberpunk_allocation("adjust_skill_level", weapon_skill, null, 1), "Converted experience must unlock the combat point purchase.")
-	var/datum/mind/draft = player.get_cyberpunk_allocation_view()
-	TEST_ASSERT_EQUAL(draft.weapon_skill_points, initial_weapon_points - 1, "The draft must spend one combat point.")
-	TEST_ASSERT_EQUAL(player.weapon_skill_points, initial_weapon_points, "The live point balance must stay intact until confirmation.")
-	TEST_ASSERT(player.confirm_cyberpunk_allocation(), "The unlocked draft should confirm.")
-	TEST_ASSERT_EQUAL(player.weapon_skill_points, initial_weapon_points - 1, "Confirmation must debit the live combat point pool.")
-	TEST_ASSERT_EQUAL(player.get_character_skill_level(weapon_skill), 1, "Confirmation must advance the weapon skill.")
-	TEST_ASSERT(!player.edit_cyberpunk_allocation("adjust_skill_level", weapon_skill, null, -1), "A confirmed rank cannot be refunded.")
+	TEST_ASSERT(player.edit_cyberpunk_allocation("adjust_skill_level", weapon_skill, null, 1), "Unused starting weapon points must be spendable immediately.")
+	TEST_ASSERT(!player.edit_cyberpunk_allocation("adjust_skill_level", weapon_skill, null, -1), "In-game allocation must be additive.")
+	TEST_ASSERT(player.confirm_cyberpunk_allocation(), "Starting weapon purchases must be confirmable.")
+	TEST_ASSERT_EQUAL(player.weapon_skill_points, initial_weapon_points - 1, "Confirmation must debit only the starting combat point pool.")
+	player.add_character_branch_experience(weapon_skill, 2 * ATTRIBUTE_LEVEL_POINT_EXPERIENCE)
+	TEST_ASSERT_EQUAL(player.get_character_skill_level(weapon_skill), 2, "Weapon practice must raise the level automatically, while awake.")
+	TEST_ASSERT_EQUAL(player.weapon_skill_points, initial_weapon_points - 1, "Automatic progression must not spend any starting combat points.")
+	player.weapon_skill_points = 0
+	player.skill_points = 2
+	TEST_ASSERT(!player.edit_cyberpunk_allocation("adjust_skill_level", weapon_skill, null, 1), "Converted professional points cannot buy weapons.")
+	var/datum/skill/weapon = GetSkillRef(weapon_skill)
+	var/experience_cap = weapon.max_character_level * ATTRIBUTE_LEVEL_POINT_EXPERIENCE
+	player.add_character_branch_experience(weapon_skill, experience_cap)
+	TEST_ASSERT_EQUAL(player.get_character_skill_level(weapon_skill), weapon.max_character_level, "Combat progression must stop at the branch's maximum level.")
+	player.add_character_branch_experience(weapon_skill, ATTRIBUTE_LEVEL_POINT_EXPERIENCE)
+	TEST_ASSERT_EQUAL(player.converted_skill_experience[weapon_skill], experience_cap, "A maxed combat branch must stop collecting experience.")
 
 /datum/unit_test/cyberpunk_emote_overlay/Run()
 	var/mob/living/carbon/human/human = allocate(/mob/living/carbon/human/consistent, run_loc_floor_bottom_left)

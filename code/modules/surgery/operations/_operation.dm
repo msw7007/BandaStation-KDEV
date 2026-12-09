@@ -857,21 +857,11 @@ GLOBAL_DATUM_INIT(operations, /datum/operation_holder, new)
 	if(istype(worn_gloves) && locate(/obj/item/clothing/accessory/gloves_accessory/ring) in worn_gloves.attached_accessories)
 		fail_chance += SURGERY_RING_FAIL_MOD - 5
 
-	fail_chance -= surgeon.get_cyberpunk_surgical_processor_failure_reduction()
+	fail_chance -= operation_args["cp13_processor_failure_reduction"] || 0
 	if(patient == surgeon && HAS_TRAIT(surgeon, TRAIT_SELF_SURGERY))
 		fail_chance -= 50
 
 	return fail_chance
-
-/mob/living/proc/get_cyberpunk_surgical_processor_failure_reduction()
-	return 0
-
-/mob/living/carbon/get_cyberpunk_surgical_processor_failure_reduction()
-	. = ..()
-	var/obj/item/organ/cyberimp/brain/surgical_processor/processor = get_organ_slot(ORGAN_SLOT_OS)
-	if(!istype(processor) || (processor.organ_flags & (ORGAN_FAILING|ORGAN_EMP)))
-		return
-	. += processor.surgery_failure_reduction * processor.get_corporate_synergy_multiplier()
 
 /datum/surgery_operation/proc/get_cyberpunk_step_severity()
 	if(cyberpunk_step_severity != SURGERY_STEP_SEVERITY_BASIC)
@@ -953,6 +943,12 @@ GLOBAL_DATUM_INIT(operations, /datum/operation_holder, new)
 	do
 		operation_args[OPERATION_SPEED] = get_time_modifiers(operating_on, surgeon, tool)
 		var/perk_time_multiplier = HAS_TRAIT(surgeon, TRAIT_IGNORE_SURGERY_MODIFIERS) ? 1 : surgeon.get_cyberpunk_surgery_time_multiplier(src)
+		operation_args["cp13_processor_failure_reduction"] = 0
+		var/obj/item/organ/cyberimp/brain/surgical_processor/processor = surgeon.get_organ_slot(ORGAN_SLOT_OS)
+		if(!HAS_TRAIT(surgeon, TRAIT_IGNORE_SURGERY_MODIFIERS) && istype(processor) && processor.try_cp13_implant_energy())
+			var/synergy = processor.get_corporate_synergy_multiplier()
+			perk_time_multiplier /= processor.surgery_speed_multiplier * synergy
+			operation_args["cp13_processor_failure_reduction"] = processor.surgery_failure_reduction * synergy
 
 		if(!do_after(
 			user = surgeon,

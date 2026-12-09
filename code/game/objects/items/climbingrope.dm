@@ -57,7 +57,7 @@
 	// Misc bonuses to the climb speed.
 	var/misc_multiplier = get_cp13_grip_climb_multiplier(user)
 
-	var/obj/item/organ/cyberimp/chest/spine/potential_spine = user.get_cyberpunk_spine_implant()
+	var/obj/item/organ/cyberimp/chest/spine/potential_spine = user.get_cyberpunk_spine_implant(1)
 	if(istype(potential_spine))
 		misc_multiplier *= potential_spine.athletics_boost_multiplier
 

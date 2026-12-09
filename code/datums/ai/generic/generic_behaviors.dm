@@ -473,6 +473,9 @@
 	var/turf/route_position
 	var/turf/blocked_step
 	var/retry_blocked_step_at
+	/// Reason for the next search after abandoning an existing path.
+	var/route_restart_reason
+	var/short_route_key
 	COOLDOWN_DECLARE(detour_cooldown)
 
 /datum/move_loop/has_target/jps/cyberpunk_city/process()
@@ -484,6 +487,8 @@
 	. = ..()
 	route_position = null
 	blocked_step = null
+	route_restart_reason = null
+	short_route_key = null
 
 /datum/move_loop/has_target/jps/cyberpunk_city/recalculate_path()
 	if(path_request || moving?.pulledby)
@@ -492,9 +497,146 @@
 	var/turf/destination = get_turf(target)
 	if(!origin || origin.z != destination?.z)
 		return
+	if(SSmapping.current_map?.map_name != "Cyberpunk Test")
+		. = ..()
+		if(path_request)
+			route_position = origin
+		return
+	if(QDELETED(src) || QDELETED(moving) || QDELETED(target) || !COOLDOWN_FINISHED(src, repath_cooldown))
+		return
+
+	COOLDOWN_START(src, repath_cooldown, repath_delay)
+	var/datum/ai_controller/ai = extra_info
+	access = ai.get_access()
+	minimum_distance = ai.get_minimum_distance()
+	var/turf/route_avoid = avoid
+	var/mob/living/carbon/human/blocker = cyb_workplace_blocker?.resolve()
+	if(blocker?.cyb_occupies_terminal_position() && isturf(blocker.loc))
+		route_avoid ||= blocker.loc
+	else
+		cyb_workplace_blocker = null
+
+	var/list/samples = SSprofiler.cyberpunk_route_samples
+	var/list/sample
+	var/lookup_started
+	if(islist(samples) && length(samples) < 2048)
+		lookup_started = TICK_USAGE_REAL
+		sample = list(
+			"from" = list(origin.x, origin.y, origin.z),
+			"to" = list(destination.x, destination.y, destination.z),
+			"task" = ai.blackboard[BB_CP_CITY_TASK],
+			"phase" = ai.blackboard[BB_CP_CITY_TASK_STATE],
+			"reason" = route_restart_reason || (route_position ? "empty_path" : "start"),
+			"submitted_at_ds" = world.time,
+			"result" = "queued",
+			"search_ms" = 0,
+			"slices" = 0,
+			"scan_steps" = 0,
+		)
+		samples += list(sample)
+	route_restart_reason = null
+	route_position = origin
+
+	short_route_key = null
+	if(SScyberpunk_city_ai.city_short_routes_enabled && origin != destination && !blocked_step && !route_avoid && !moving.pulling && get_dist(origin, destination) <= 24 && (isturf(target) || istype(target, /obj/effect/cyberpunk_traffic_node) || istype(target, /obj/effect/landmark/cyberpunk_city_point)))
+		short_route_key = "[REF(origin)]>[REF(destination)]/[minimum_distance]"
+		var/list/shared_path = SScyberpunk_city_ai.city_short_routes[short_route_key]
+		var/datum/can_pass_info/pass_info = new(moving, access)
+		var/cached = cyb_can_reuse_short_route(origin, shared_path, pass_info)
+		var/list/ready_path = cached ? shared_path.Copy() : cyb_build_direct_route(origin, destination, pass_info)
+		qdel(pass_info)
+		if(length(ready_path))
+			if(sample)
+				sample["result"] = cached ? "cached" : "direct"
+				sample["length"] = length(ready_path)
+				sample["lookup_ms"] = TICK_USAGE_TO_MS(lookup_started)
+			on_finish_pathing(ready_path)
+			return
+
+	var/datum/pathfind/jps/cyberpunk_city/request = new
+	request.setup(moving, access, max_path_length, simulated_only, route_avoid, on_finish_callbacks, target, minimum_distance, skip_first, diagonal_handling)
+	request.route_sample = sample
+	request.route_samples = sample ? samples : null
+	if(sample)
+		sample["lookup_ms"] = TICK_USAGE_TO_MS(lookup_started)
+	if(request.start() && SSpathfinder.run_pathfind(request))
+		path_request = request
+		SEND_SIGNAL(src, COMSIG_MOVELOOP_JPS_REPATH)
+		return
+	if(sample)
+		sample["result"] = "rejected"
+	request.cancel()
+
+/datum/move_loop/has_target/jps/cyberpunk_city/on_finish_pathing(list/path)
+	if(short_route_key && SScyberpunk_city_ai.city_short_routes_enabled && length(path) && length(path) <= 24)
+		var/list/shared_routes = SScyberpunk_city_ai.city_short_routes
+		if(!shared_routes[short_route_key] && length(shared_routes) >= 128)
+			shared_routes.Cut(1, 2)
+		shared_routes[short_route_key] = path.Copy()
+	short_route_key = null
+	return ..()
+
+/// The caller checks every step with this traveler's current movement rules before sharing a path.
+/datum/move_loop/has_target/jps/cyberpunk_city/proc/cyb_can_reuse_short_route(turf/origin, list/route, datum/can_pass_info/pass_info)
+	if(!length(route))
+		return FALSE
+	for(var/turf/next as anything in route)
+		if(!next || next.z != origin.z || get_dist(origin, next) != 1 || !cyb_can_take_short_route_step(origin, next, pass_info))
+			return FALSE
+		origin = next
+	return TRUE
+
+/// Try an unobstructed line before allocating a JPS request. A corner that needs a sidestep falls back to JPS.
+/datum/move_loop/has_target/jps/cyberpunk_city/proc/cyb_build_direct_route(turf/origin, turf/destination, datum/can_pass_info/pass_info)
+	var/distance = get_dist(origin, destination)
+	var/list/route = list()
+	var/turf/current = origin
+	for(var/index in 1 to distance)
+		var/x = round(origin.x + (destination.x - origin.x) * index / distance + 0.5)
+		var/y = round(origin.y + (destination.y - origin.y) * index / distance + 0.5)
+		var/turf/next = locate(x, y, origin.z)
+		if(!cyb_can_take_short_route_step(current, next, pass_info))
+			return null
+		route += next
+		current = next
+	return route
+
+/datum/move_loop/has_target/jps/cyberpunk_city/proc/cyb_can_take_short_route_step(turf/current, turf/next, datum/can_pass_info/pass_info)
+	if(!CAN_STEP(current, next, simulated_only, pass_info, null) || isgroundlessturf(next))
+		return FALSE
+	var/direction = get_dir(current, next)
+	if(!ISDIAGONALDIR(direction))
+		return TRUE
+	var/turf/vertical_step = get_step(current, direction & (NORTH | SOUTH))
+	return CAN_STEP(current, vertical_step, simulated_only, pass_info, null) && !isgroundlessturf(vertical_step) && CAN_STEP(vertical_step, next, simulated_only, pass_info, null)
+
+/datum/pathfind/jps/cyberpunk_city
+	var/list/route_sample
+	var/list/route_samples
+
+/datum/pathfind/jps/cyberpunk_city/search_step()
+	if(!route_sample || route_samples != SSprofiler.cyberpunk_route_samples)
+		return ..()
+	var/start_tick_usage = TICK_USAGE_REAL
 	. = ..()
-	if(path_request)
-		route_position = origin
+	route_sample["search_ms"] += TICK_USAGE_TO_MS(start_tick_usage)
+	route_sample["slices"]++
+	route_sample["scan_steps"] += scanned_tiles
+
+/datum/pathfind/jps/cyberpunk_city/cancel()
+	if(route_sample && route_sample["result"] == "queued")
+		route_sample["result"] = "cancelled"
+	return ..()
+
+/datum/pathfind/jps/cyberpunk_city/hand_back(list/value)
+	if(route_sample && route_samples == SSprofiler.cyberpunk_route_samples)
+		if(route_sample["result"] == "queued")
+			route_sample["result"] = length(value) ? "found" : "no_path"
+		route_sample["length"] = length(value)
+		route_sample["latency_ms"] = (world.time - route_sample["submitted_at_ds"]) * 100
+	route_sample = null
+	route_samples = null
+	return ..()
 
 /datum/move_loop/has_target/jps/cyberpunk_city/move()
 	if(path_request)
@@ -502,6 +644,7 @@
 	var/turf/current = get_turf(moving)
 	if(length(movement_path) && route_position && current != route_position)
 		if(!rejoin_route(current))
+			route_restart_reason = "displaced"
 			movement_path = null
 		else if(!length(movement_path))
 			return MOVELOOP_NOT_READY
@@ -524,6 +667,7 @@
 		if(world.time < retry_blocked_step_at || rejoin_route(current, next_step))
 			return MOVELOOP_NOT_READY
 
+	route_restart_reason = "blocked_step"
 	movement_path = null
 	return ..()
 

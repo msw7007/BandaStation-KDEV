@@ -32,6 +32,8 @@
 				"icon_state" = body_modification.icon_state,
 				"tier" = body_modification.tier,
 				"grade" = body_modification.grade,
+				"listed_in_biometrics" = body_modification.listed_in_biometrics,
+				"pair_type" = body_modification.pair_type,
 				"availability" = body_modification.availability,
 				"locked_reason" = body_modification.locked_reason,
 				"chromity_cost" = body_modification.chromity_cost,
@@ -115,17 +117,18 @@
 		return FALSE
 
 	var/datum/body_modification/modification = GLOB.body_modifications[key]
-	if(!istype(modification) || !modification.can_be_applied(user))
+	if(!istype(modification) || !modification.listed_in_biometrics || !modification.can_be_applied(user))
 		return FALSE
 
 	var/list/updated_preference = get_body_modifications_copy()
 	if(!isnull(updated_preference[key]))
 		return FALSE
 
-	if(!isnull(modification.slot_id))
+	var/slot_position = modification.get_slot_position()
+	if(!isnull(slot_position))
 		for(var/current_key in updated_preference.Copy())
 			var/datum/body_modification/current_modification = GLOB.body_modifications[current_key]
-			if(current_modification?.slot_id == modification.slot_id)
+			if(current_modification?.get_slot_position() == slot_position)
 				updated_preference -= current_key
 
 	if(modification.ui_params_valid(params))

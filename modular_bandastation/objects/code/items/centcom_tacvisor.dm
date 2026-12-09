@@ -10,6 +10,8 @@
 #define IFF_FACTION_EVERYONE "Non-Allies"
 
 /obj/item/organ/eyes/robotic/tacvisor/centcom
+	name = "Тактический визор EFF · Штаб"
+	desc = "Визор опознавания союзников и противников с нормальной передачей внешности и голосов."
 	no_glasses = FALSE
 	friendly_faction = IFF_FACTION_CENTCOM
 	hostile_faction = IFF_FACTION_SYNDICATE

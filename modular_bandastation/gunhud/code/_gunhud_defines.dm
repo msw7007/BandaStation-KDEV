@@ -1,5 +1,6 @@
 // Gunhud
-#define ui_gunhud "RIGHT-1:28,CENTER-5:9"
+#define ui_gunhud "EAST-3:28,SOUTH:2"
+#define ui_welder_gauge "RIGHT-1:28,CENTER-5:9"
 
 #define HUD_MOB_GUNHUD "mob_gunhud"
 

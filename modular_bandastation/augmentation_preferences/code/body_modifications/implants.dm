@@ -99,6 +99,7 @@
 /datum/body_modification/dynamic_organ_replacement/New(obj/item/organ/organ_type)
 	abstract_type = null
 	replacement_organ = organ_type
+	listed_in_biometrics = !(organ_type in GLOB.character_setup_retired_implants)
 	slot_id = initial(organ_type.slot)
 	body_zone = initial(organ_type.zone)
 	body_part = body_zone_to_character_setup_part(body_zone)
@@ -151,17 +152,21 @@
 /datum/body_modification/cybernetic_implant/New(obj/item/organ/cyberimp/implant_type, target_slot, target_zone)
 	abstract_type = null
 	src.implant_type = implant_type
+	if(initial(implant_type.cp13_linked_action))
+		pair_type = "[implant_type]"
+	listed_in_biometrics = !(implant_type in GLOB.character_setup_retired_implants)
 	slot_id = target_slot
 	body_zone = target_zone
 	body_part = body_zone_to_character_setup_part(body_zone)
-	key = "cyberimp_[target_slot]_[replacetext("[implant_type]", "/", "_")]"
+	var/saved_slot = initial(implant_type.character_setup_legacy_slot) || target_slot
+	key = "cyberimp_[saved_slot]_[replacetext("[implant_type]", "/", "_")]"
 	name = initial(implant_type.name)
 	icon = initial(implant_type.icon)
 	icon_state = initial(implant_type.icon_state)
 	implant_description = initial(implant_type.desc)
 	if(ispath(implant_type, /obj/item/organ/cyberimp/chest/ipc_upgrade/repair))
 		locked_reason = "Требуется батарея КПБ."
-	else if(ispath(implant_type, /obj/item/organ/cyberimp/chest/ipc_upgrade))
+	else if(ispath(implant_type, /obj/item/organ/cyberimp/chest/ipc_upgrade) && !ispath(implant_type, /obj/item/organ/cyberimp/chest/ipc_upgrade/magnetic))
 		locked_reason = "Требуется роботизированный торс."
 	grade = null
 	tier = null
@@ -173,6 +178,9 @@
 	if(length(description))
 		return description
 	return ..()
+
+/datum/body_modification/cybernetic_implant/get_slot_position()
+	return organ_slot_storage_key(slot_id, initial(implant_type.slot_index))
 
 /datum/body_modification/cybernetic_implant/preference_value_valid(value)
 	return islist(value)

@@ -133,7 +133,7 @@
 /obj/item/organ/cyberimp/eyes/laser/proc/on_ranged_attack(mob/living/carbon/human/source, atom/target, modifiers)
 	SIGNAL_HANDLER
 
-	if(!source.combat_mode || !is_implant_functional())
+	if(!source.combat_mode || !try_cp13_implant_energy(feedback = TRUE))
 		return
 	to_chat(source, span_warning("You shoot with your laser eye implant!"))
 	source.changeNext_move(CLICK_CD_RANGE)

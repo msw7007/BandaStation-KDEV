@@ -449,6 +449,8 @@
 	/// null before first click, then "vertical" and "horizontal" alternate.
 	var/next_axis
 	var/closed = FALSE
+	/// Only set for a direct, adjacent connection made through a neck relay.
+	var/datum/weakref/physical_relay
 
 /datum/cyber_ice_hack_session/New(mob/living/hacker, datum/cyber_ice/ice, atom/target, hacking_skill = 0, is_node = FALSE, object_count = 0)
 	. = ..()
@@ -691,6 +693,13 @@
 
 /datum/cyber_ice_hack_session/ui_state(mob/user)
 	return GLOB.always_state
+
+/datum/cyber_ice_hack_session/ui_status(mob/user, datum/ui_state/state)
+	if(physical_relay)
+		var/obj/item/organ/cyberimp/utility/neck/relay = physical_relay.resolve()
+		if(user != hacker || relay?.owner != hacker || !relay.is_implant_functional() || hacker.incapacitated || !target || !(target in view(1, hacker)))
+			return UI_CLOSE
+	return ..()
 
 /datum/cyber_ice_hack_session/ui_interact(mob/user, datum/tgui/ui)
 	ui = SStgui.try_update_ui(user, src, ui)

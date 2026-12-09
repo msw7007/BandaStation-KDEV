@@ -1,4 +1,4 @@
-/mob/living/carbon/human/getarmor(def_zone, type)
+/mob/living/carbon/human/getarmor(def_zone, type, charge_implant = FALSE)
 	var/armorval = 0
 	var/organnum = 0
 
@@ -6,20 +6,31 @@
 		if(isbodypart(def_zone))
 			var/obj/item/bodypart/bp = def_zone
 			if(bp)
-				return check_armor(def_zone, type)
+				return check_armor(bp, type, get_cp13_subdermal_protection(type, bp, charge_implant))
 		var/obj/item/bodypart/affecting = get_bodypart(check_zone(def_zone))
 		if(affecting)
-			return check_armor(affecting, type)
+			return check_armor(affecting, type, get_cp13_subdermal_protection(type, affecting, charge_implant))
 		//If a specific bodypart is targeted, check how that bodypart is protected and return the value.
 
 	//If you don't specify a bodypart, it checks ALL your bodyparts for protection, and averages out the values
+	var/subdermal = get_cp13_subdermal_protection(type, charge_implant = charge_implant)
 	for(var/obj/item/bodypart/BP as anything in get_bodyparts())
-		armorval += check_armor(BP, type)
+		armorval += check_armor(BP, type, subdermal)
 		organnum++
 	return (armorval/max(organnum, 1))
 
 
-/mob/living/carbon/human/proc/check_armor(obj/item/bodypart/def_zone, damage_type)
+/mob/living/carbon/human/proc/get_cp13_subdermal_protection(damage_type, obj/item/bodypart/limb, charge_implant = FALSE)
+	if((damage_type != MELEE && damage_type != BULLET && damage_type != LASER) || (limb && !IS_ORGANIC_LIMB(limb)))
+		return 0
+	var/obj/item/organ/cyberimp/utility/skull/subdermal_armor/lattice = get_organ_slot(ORGAN_SLOT_NECK_AUG)
+	if(!istype(lattice) || !lattice.is_implant_functional())
+		return 0
+	if(charge_implant && !lattice.try_cp13_implant_energy(0.5))
+		return 0
+	return lattice.armor_value
+
+/mob/living/carbon/human/proc/check_armor(obj/item/bodypart/def_zone, damage_type, subdermal)
 	if(!damage_type)
 		return 0
 	var/protection = 100
@@ -28,6 +39,10 @@
 		if(clothing_item.body_parts_covered & def_zone.body_part)
 			protection *= (100 - min(clothing_item.get_armor_rating(damage_type), 100)) * 0.01
 	protection *= (100 - min(physiology.armor.get_rating(damage_type), 100)) * 0.01
+	if(IS_ORGANIC_LIMB(def_zone))
+		if(isnull(subdermal))
+			subdermal = get_cp13_subdermal_protection(damage_type, def_zone)
+		protection *= (100 - min(subdermal, 100)) * 0.01
 	return 100 - protection
 
 ///Get all the clothing on a specific body part

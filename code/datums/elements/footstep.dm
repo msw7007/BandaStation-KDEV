@@ -130,12 +130,14 @@
 		return
 
 	if(isfile(footstep_sounds) || istext(footstep_sounds))
+		if(source.cp13_suppress_footstep())
+			return
 		/// the volume for this is defined on attach when the sound gets set footstep_sounds
 		playsound(source.loc, footstep_sounds, volume, falloff_distance = 1, vary = sound_vary)
 		return
 
 	var/turf_footstep = prepared_steps[footstep_type]
-	if(isnull(turf_footstep) || !footstep_sounds[turf_footstep])
+	if(isnull(turf_footstep) || !footstep_sounds[turf_footstep] || source.cp13_suppress_footstep())
 		return
 	playsound(source.loc, pick(footstep_sounds[turf_footstep][1]), footstep_sounds[turf_footstep][2] * volume, TRUE, footstep_sounds[turf_footstep][3] + e_range, falloff_distance = 1, vary = sound_vary)
 
@@ -186,8 +188,8 @@
 				// Got an unsupported type, somehow
 				CRASH("Invalid footstep type for human footstep: \[[footstep_type]\]")
 
-	// no snowflake, and no (found) footstep sounds, nothing to do
-	if(!length(footstep_sounds))
+	// Only spend implant energy when a step would make a sound.
+	if(!length(footstep_sounds) || source.cp13_suppress_footstep())
 		return
 
 	var/volume_multiplier = 1

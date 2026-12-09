@@ -16,6 +16,7 @@ type SkillTreeProps = {
   attributeEditLocation?: string;
   className?: string;
   compact?: boolean;
+  allowRefund?: boolean;
   onAdjustPerk?: (skillId: string, perkIndex: number, delta: number) => void;
   onAdjustSkillLevel?: (skillId: string, delta: number) => void;
 };
@@ -42,6 +43,7 @@ function getRuntimePerk(
 export function SkillTree(props: SkillTreeProps) {
   const {
     attributeId,
+    allowRefund = true,
     attributeEditLocation = 'в «Биометрии»',
     attributes,
     className,
@@ -128,7 +130,9 @@ export function SkillTree(props: SkillTreeProps) {
                     <PerkNode
                       key={perk.index}
                       disabled={disabled}
-                      disabledReason={attributeLimitReason}
+                        disabledReason={
+                          runtimePerk.can_increase ? undefined : disabledReason
+                        }
                       locked={locked}
                       name={perk.name}
                       description={perk.description}
@@ -164,16 +168,18 @@ export function SkillTree(props: SkillTreeProps) {
                   />
                 </div>
                 <b className="SkillTree__weaponLevel">
-                  <Button
-                    icon="minus"
-                    disabled={
-                      !runtime?.editable ||
-                      !onAdjustSkillLevel ||
-                      !runtime?.can_decrease ||
-                      skillLevel <= 0
-                    }
-                    onClick={() => onAdjustSkillLevel?.(skill.id, -1)}
-                  />
+                  {allowRefund && (
+                    <Button
+                      icon="minus"
+                      disabled={
+                        !runtime?.editable ||
+                        !onAdjustSkillLevel ||
+                        !runtime?.can_decrease ||
+                        skillLevel <= 0
+                      }
+                      onClick={() => onAdjustSkillLevel?.(skill.id, -1)}
+                    />
+                  )}
                   <span>
                     {skillLevel}/{skill.max_character_level}
                   </span>

@@ -75,7 +75,7 @@
 
 /obj/item/organ/heart/evolved/sacred/dreamer
 	name = "blessed sacred heart"
-	desc = "Banish the shadows!"
+	desc = "Перехватывает до трёх враждебных кибердемонов. Каждый заряд восстанавливается через минуту."
 	maxHealth = STANDARD_ORGAN_THRESHOLD * 1.5
 	/// Magic charges we block
 	var/charges = 3

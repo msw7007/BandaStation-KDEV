@@ -114,15 +114,20 @@
 
 	var/need_mob_update = FALSE
 	var/metabolism_seconds = istype(reagent, /datum/reagent/medicine) ? seconds_per_tick * (2 - owner.biogenic_factor("I")) : seconds_per_tick
+	var/obj/item/organ/cyberimp/chest/metabolism_booster/regulator = owner.get_organ_slot(ORGAN_SLOT_BELLY_AUG)
+	if(istype(regulator) && !(reagent.chemical_flags & REAGENT_UNAFFECTED_BY_METABOLISM))
+		metabolism_seconds *= regulator.get_powered_metabolism_multiplier(seconds_per_tick)
 	var/metabolized_volume = reagent.compute_metabolization(owner, metabolism_seconds)
 	var/metabolization_ratio = REM * metabolized_volume
 	if(reagents_metabolized)
 		reagents_metabolized[reagent.type] = metabolization_ratio
 	if(can_overdose && !HAS_TRAIT(owner, TRAIT_OVERDOSEIMMUNE))
 		if(reagent.overdose_threshold && reagent.volume >= reagent.overdose_threshold && !reagent.overdosed)
-			reagent.overdosed = TRUE
-			need_mob_update += reagent.overdose_start(owner, metabolization_ratio)
-			owner.log_message("has started overdosing on [reagent.name] at [reagent.volume] units.", LOG_GAME)
+			var/obj/item/organ/liver/cybernetic/overdose_buffer/buffer = owner.get_organ_slot(ORGAN_SLOT_LIVER)
+			if(!istype(buffer) || !buffer.delays_overdose(reagent, seconds_per_tick))
+				reagent.overdosed = TRUE
+				need_mob_update += reagent.overdose_start(owner, metabolization_ratio)
+				owner.log_message("has started overdosing on [reagent.name] at [reagent.volume] units.", LOG_GAME)
 
 		for(var/addiction, threshold in reagent.addiction_types)
 			var/datum/addiction/addiction_type = addiction

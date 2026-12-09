@@ -234,7 +234,9 @@
 
 /datum/preference_middleware/jobs/proc/save_role_allocation(datum/job/job, datum/mind/view)
 	var/list/setup = get_role_setup(job.title)
-	setup["allocation"] = preferences.capture_character_role_allocation(view)
+	var/list/allocation = preferences.capture_character_role_allocation(view)
+	allocation["baseline"] = preferences.get_character_role_baseline(job)
+	setup["allocation"] = allocation
 	setup -= list("perks", "skill_levels")
 	preferences.save_character()
 

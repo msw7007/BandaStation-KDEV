@@ -596,3 +596,61 @@
 	metabolism_efficiency = 0.08
 
 #undef STOMACH_METABOLISM_CONSTANT
+
+/obj/item/organ/stomach/cybernetic/recycler
+	name = "Кибержелудок «Утилизатор»"
+	desc = "Перерабатывает пустую пищевую упаковку и пустые жестяные банки из активной руки в небольшое количество питательных веществ."
+	implant_flags = IMPLANT_REQUIRES_NEURAL
+	implant_energy_cost = 3
+	chromity_overheat = 3
+	actions_types = list(/datum/action/item_action/organ_action/cp13_digest_trash)
+	var/corp_manufacturer = "Ryaznov"
+	COOLDOWN_DECLARE(recycle_cooldown)
+
+/datum/action/item_action/organ_action/cp13_digest_trash
+	name = "Переработать упаковку"
+	desc = "Использовать пустую упаковку или банку в активной руке."
+
+/obj/item/organ/stomach/cybernetic/recycler/ui_action_click(mob/user, datum/action/source)
+	if(user != owner || !is_implant_functional() || !COOLDOWN_FINISHED(src, recycle_cooldown))
+		return FALSE
+	var/obj/item/disposable = owner.get_active_held_item()
+	if((!istype(disposable, /obj/item/trash) && !istype(disposable, /obj/item/reagent_containers/cup/soda_cans)) || length(disposable.contents) || disposable.reagents?.total_volume)
+		owner.balloon_alert(owner, "нужна пустая упаковка")
+		return FALSE
+	if(owner.is_mouth_covered() || HAS_TRAIT(owner, TRAIT_NOHUNGER) || owner.nutrition >= NUTRITION_LEVEL_FED)
+		return FALSE
+	if(owner.energy_pool < get_cp13_energy_cost() || !owner.temporarilyRemoveItemFromInventory(disposable))
+		return FALSE
+	if(!try_cp13_implant_energy(feedback = TRUE))
+		owner.put_in_hands(disposable)
+		return FALSE
+	qdel(disposable)
+	COOLDOWN_START(src, recycle_cooldown, 20 SECONDS)
+	owner.adjust_nutrition(10)
+	owner.balloon_alert(owner, "упаковка переработана")
+	return TRUE
+
+/obj/item/organ/stomach/cybernetic/nutrition_reserve
+	name = "Кибержелудок «Пищевой резерв»"
+	desc = "Откладывает часть сытости с полного желудка. Возвращает её при голоде, расходуя энергию."
+	implant_flags = IMPLANT_PASSIVE
+	implant_energy_cost = 0.4
+	chromity_overheat = 2
+	var/corp_manufacturer = "Benn"
+	var/reserve = 0
+
+/obj/item/organ/stomach/cybernetic/nutrition_reserve/on_life(seconds_per_tick)
+	. = ..()
+	if(!is_implant_functional() || HAS_TRAIT(owner, TRAIT_NOHUNGER))
+		return
+	if(owner.nutrition > NUTRITION_LEVEL_WELL_FED)
+		var/to_store = min(50 - reserve, 2 * seconds_per_tick, owner.nutrition - NUTRITION_LEVEL_WELL_FED)
+		if(to_store > 0 && try_cp13_implant_energy(0.2 * seconds_per_tick))
+			owner.adjust_nutrition(-to_store)
+			reserve += to_store
+		return
+	var/to_release = min(reserve, 2 * seconds_per_tick, NUTRITION_LEVEL_HUNGRY - owner.nutrition)
+	if(to_release > 0 && try_cp13_implant_energy(implant_energy_cost * seconds_per_tick))
+		owner.adjust_nutrition(to_release)
+		reserve -= to_release

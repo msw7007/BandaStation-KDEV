@@ -67,9 +67,37 @@
 		unconverted_general_experience += amount * 0.6
 		return amount
 	if(skill_key)
-		pending_skill_experience[skill_key] = (pending_skill_experience[skill_key] || 0) + (amount * 0.75)
+		add_character_branch_experience(skill_key, amount * 0.75)
 	unconverted_general_experience += amount * 0.25
 	return amount
+
+/datum/mind/proc/add_character_branch_experience(skill_key, amount)
+	var/datum/skill/skill = get_character_skill_datum(skill_key)
+	if(!skill?.is_character_skill())
+		return
+	if(skill.skill_kind != CHARACTER_SKILL_KIND_WEAPON)
+		converted_skill_experience[skill_key] = (converted_skill_experience[skill_key] || 0) + amount
+		return
+
+	var/level = get_character_skill_level(skill_key)
+	if(level >= skill.max_character_level)
+		return
+	var/experience = min(skill.max_character_level * ATTRIBUTE_LEVEL_POINT_EXPERIENCE, (converted_skill_experience[skill_key] || 0) + amount)
+	converted_skill_experience[skill_key] = experience
+	var/earned_level = FLOOR(experience / ATTRIBUTE_LEVEL_POINT_EXPERIENCE, 1)
+	if(earned_level > level)
+		set_character_skill_level(skill_key, earned_level, free = TRUE)
+		// Practice can fill the last level while a starting purchase is still in the draft.
+		var/unfilled_levels = skill.max_character_level - earned_level
+		for(var/index in length(cyberpunk_allocation_edits) to 1 step -1)
+			var/list/edit = cyberpunk_allocation_edits[index]
+			if(edit[1] != "adjust_skill_level" || edit[2] != skill_key)
+				continue
+			if(unfilled_levels > 0)
+				unfilled_levels--
+			else
+				cyberpunk_allocation_edits.Cut(index, index + 1)
+		QDEL_NULL(cyberpunk_allocation_preview)
 
 /datum/mind/proc/reward_character_check_experience(skill_key, difficulty, attribute_limited = FALSE, action_multiplier = 1)
 	if(difficulty <= 0)
@@ -99,7 +127,7 @@
 		unconverted_general_experience -= new_points * ATTRIBUTE_LEVEL_POINT_EXPERIENCE
 
 	for(var/skill_key in pending_skill_experience)
-		converted_skill_experience[skill_key] = (converted_skill_experience[skill_key] || 0) + pending_skill_experience[skill_key]
+		add_character_branch_experience(skill_key, pending_skill_experience[skill_key])
 	pending_skill_experience.Cut()
 	QDEL_NULL(cyberpunk_allocation_preview)
 

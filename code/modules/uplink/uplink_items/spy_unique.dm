@@ -58,11 +58,6 @@
 	item = /obj/item/switchblade
 	uplink_item_flags = SYNDIE_TRIPS_CONTRABAND
 
-/datum/uplink_item/spy_unique/sechud_implant
-	name = "SecHUD Implant"
-	desc = "A SecHUD implant. Shows you the ID of people you're looking at. It's also stealthy!"
-	item = /obj/item/autosurgeon/syndicate/contraband_sechud
-
 /datum/uplink_item/spy_unique/rifle_prime
 	name = "Bolt-Action Rifle"
 	desc = "A bolt-action rifle, with a scope. Won't jam, either."

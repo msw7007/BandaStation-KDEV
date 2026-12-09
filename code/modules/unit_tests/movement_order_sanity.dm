@@ -18,6 +18,25 @@
 	TEST_ASSERT(findtext(movement_cache[3], "Moved from"),"Movement step 3 was not a Moved() call.\nMovement Log\n[jointext(movement_cache, "\n")]")
 	TEST_ASSERT(findtext(movement_cache[4], "Moved from"),"Movement step 4 was not a Moved() call.\nMovement Log\n[jointext(movement_cache, "\n")]")
 
+/datum/unit_test/cyberpunk_overmap_edge_obstacles/Run()
+	var/turf/edge = run_loc_floor_bottom_left
+	var/turf/destination = get_step(edge, EAST)
+	var/mob/living/carbon/human/mover = allocate(/mob/living/carbon/human/consistent, edge)
+	TEST_ASSERT(cyberpunk_overmap_edge_is_clear(mover, edge, EAST), "A clear edge must allow the overmap.")
+
+	var/original_density = destination.density
+	destination.set_density(TRUE)
+	var/can_exit_toward_wall = cyberpunk_overmap_edge_is_clear(mover, edge, EAST)
+	destination.set_density(original_density)
+	TEST_ASSERT(!can_exit_toward_wall, "A dense turf must block the overmap.")
+
+	var/obj/structure/closet/blocker = allocate(/obj/structure/closet, destination)
+	TEST_ASSERT(!cyberpunk_overmap_edge_is_clear(mover, edge, EAST), "A closed obstacle on the next tile must block the overmap.")
+	blocker.forceMove(edge)
+	TEST_ASSERT(!cyberpunk_overmap_edge_is_clear(mover, edge, EAST), "The current edge tile must be passable too.")
+	blocker.set_density(FALSE)
+	TEST_ASSERT(cyberpunk_overmap_edge_is_clear(mover, edge, EAST), "Removing the obstacle must restore the exit.")
+
 /datum/unit_test/cyberpunk_pedestrian_swap
 	var/player_move_attempts = 0
 	var/player_steps = 0
@@ -250,6 +269,26 @@
 	controller.cyb_escort_attack_until = world.time + 12 SECONDS
 	TEST_ASSERT_EQUAL(resistance.SelectBehaviors(controller, 1), SUBTREE_RETURN_FINISH_PLANNING, "A recent attack must trigger resistance even during a passive hold.")
 	TEST_ASSERT(controller.current_behaviors[GET_AI_BEHAVIOR(/datum/ai_behavior/resist)], "The attack response must use the normal resist action.")
+
+/datum/unit_test/cyberpunk_city_short_path/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/turf/between = get_step(start, EAST)
+	var/turf/destination = get_step(between, EAST)
+	var/mob/living/carbon/human/consistent/traveler = allocate(__IMPLIED_TYPE__, start)
+	var/datum/movement_packet/packet = allocate(__IMPLIED_TYPE__, traveler)
+	var/datum/move_loop/has_target/jps/cyberpunk_city/route = allocate(__IMPLIED_TYPE__, packet, SSai_movement, traveler, MOVEMENT_DEFAULT_PRIORITY, NONE, null)
+	var/datum/can_pass_info/pass_info = allocate(__IMPLIED_TYPE__, traveler, list())
+	var/list/direct = route.cyb_build_direct_route(start, destination, pass_info)
+	TEST_ASSERT_EQUAL(length(direct), 2, "A clear corridor must produce two steps.")
+	TEST_ASSERT_EQUAL(direct[1], between, "A short path must visit the intervening tile.")
+	TEST_ASSERT_EQUAL(direct[2], destination, "A short path must reach the destination.")
+	TEST_ASSERT(route.cyb_can_reuse_short_route(start, direct, pass_info), "Another city walker must be able to follow a still-open route.")
+
+	var/obj/structure/railing/rail = allocate(__IMPLIED_TYPE__, start)
+	rail.setDir(EAST)
+	TEST_ASSERT(!route.cyb_can_reuse_short_route(start, direct, pass_info), "A new directional obstacle must invalidate reuse.")
+	TEST_ASSERT_NULL(route.cyb_build_direct_route(start, destination, pass_info), "The direct check must defer a blocked corridor to JPS.")
+	TEST_ASSERT(!route.cyb_can_reuse_short_route(start, list(destination), pass_info), "A cached path must contain each physical step.")
 
 /datum/unit_test/cyberpunk_city_z_transition_interrupt/Run()
 	var/turf/start = run_loc_floor_bottom_left
@@ -518,6 +557,37 @@
 	TEST_ASSERT_EQUAL(drone_cargo.loc, drone, "The restock cargo must stay aboard while moving.")
 	drone_loop.move()
 	TEST_ASSERT_EQUAL(drone_cargo.loc, dropoff, "The restock drone must unload at the destination.")
+
+/datum/unit_test/cyberpunk_avi_direct_path/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/turf/first_step = get_step(start, EAST)
+	var/turf/destination = get_step(first_step, EAST)
+	var/obj/vehicle/ridden/cyberpunk/avi/courier = allocate(__IMPLIED_TYPE__, start)
+	var/list/direct = courier.cyberpunk_avi_direct_path(start, destination, INFINITY)
+	TEST_ASSERT_EQUAL(length(direct), 2, "A clear flight must cross two adjacent tiles.")
+	TEST_ASSERT_EQUAL(direct[1], first_step, "The aircraft must take an ordinary step along the corridor.")
+	TEST_ASSERT_EQUAL(direct[2], destination, "The direct route must reach the requested tile.")
+
+	var/obj/structure/closet/crate/obstacle = allocate(__IMPLIED_TYPE__, destination)
+	obstacle.anchored = TRUE
+	direct = courier.cyberpunk_avi_direct_path(start, destination, INFINITY)
+	TEST_ASSERT_EQUAL(length(direct), 1, "The clear prefix must stop before an occupied landing.")
+	TEST_ASSERT_EQUAL(direct[1], first_step, "A direct route must not cross a dense obstacle.")
+	TEST_ASSERT(!length(courier.cyberpunk_avi_direct_path(start, destination, 0)), "An exhausted tick budget must defer the direct route.")
+
+/datum/unit_test/cyberpunk_avi_blocked_transition/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/turf/destination = run_loc_floor_top_right
+	var/obj/vehicle/ridden/cyberpunk/avi/courier = allocate(__IMPLIED_TYPE__, start)
+	var/list/blocked_edge = list("entry" = start, "exit" = null, "up" = TRUE)
+	courier.avi_route_destination = destination
+	courier.avi_route_leg = start
+	courier.avi_route_edge = blocked_edge
+	courier.cyberpunk_avi_step_towards(destination)
+	TEST_ASSERT_NULL(courier.avi_route_edge, "A rejected transition must be released so the aircraft can try another.")
+	var/list/rejected = courier.avi_route_rejected
+	TEST_ASSERT(rejected?[cyberpunk_service_z_edge_key(blocked_edge)], "The aircraft must remember the blocked transition.")
+	TEST_ASSERT_EQUAL(courier.avi_blocked_route_retry, world.time + 1 SECONDS, "The aircraft must wait briefly before its next approach.")
 
 /datum/unit_test/cyberpunk_avi_path_generation/Run()
 	var/obj/vehicle/ridden/cyberpunk/avi/courier = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)

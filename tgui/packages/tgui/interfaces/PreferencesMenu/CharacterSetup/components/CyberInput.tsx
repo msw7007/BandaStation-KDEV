@@ -415,16 +415,18 @@ export function CyberPointControl(props: CyberPointControlProps) {
         </div>
       )}
       <div className="CyberPointControl__buttons">
-        <Button
-          icon="minus"
-          aria-label="Уменьшить характеристику"
-          disabled={
-            disabled ||
-            props.minusDisabled ||
-            (min !== undefined && value <= min)
-          }
-          onClick={props.onMinus}
-        />
+        {!!props.onMinus && (
+          <Button
+            icon="minus"
+            aria-label="Уменьшить характеристику"
+            disabled={
+              disabled ||
+              props.minusDisabled ||
+              (min !== undefined && value <= min)
+            }
+            onClick={props.onMinus}
+          />
+        )}
         <strong>{value}</strong>
         <Button
           icon="plus"

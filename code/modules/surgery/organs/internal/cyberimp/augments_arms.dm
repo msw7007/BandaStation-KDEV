@@ -6,6 +6,7 @@
 	slot = ORGAN_SLOT_RIGHT_ARM_AUG
 	w_class = WEIGHT_CLASS_SMALL
 	character_setup_mirror_limb = TRUE
+	cp13_linked_action = TRUE
 	valid_zones = list(
 		BODY_ZONE_R_ARM = ORGAN_SLOT_RIGHT_ARM_AUG,
 		BODY_ZONE_L_ARM = ORGAN_SLOT_LEFT_ARM_AUG,
@@ -178,9 +179,28 @@
 	if(!is_implant_functional())
 		if(owner)
 			to_chat(owner, span_warning("The implant doesn't respond."))
-		return
-	if(!(augment in src))
-		return
+		return FALSE
+	var/obj/item/organ/cyberimp/arm/toolkit/partner = get_cp13_implant_partner()
+	if(!(augment in src) || (partner?.active_item && partner.active_item.loc == owner))
+		return FALSE
+	var/mob/living/carbon/user = owner
+	var/energy_cost = get_cp13_energy_cost()
+	if(!try_cp13_implant_energy(feedback = TRUE))
+		return FALSE
+
+	var/side = zone == BODY_ZONE_R_ARM ? RIGHT_HANDS : LEFT_HANDS
+	var/hand_index = user.get_empty_held_index_for_side(side)
+	if(!hand_index)
+		for(var/obj/item/held_item as anything in user.get_held_items_for_side(side, all = TRUE))
+			if(!user.dropItemToGround(held_item))
+				to_chat(user, span_warning("Your [held_item] interferes with [src]!"))
+				continue
+			to_chat(user, span_notice("You drop [held_item] to activate [src]!"))
+			hand_index = user.get_empty_held_index_for_side(side)
+			break
+	if(!user.put_in_hand(augment, hand_index))
+		user.adjust_energy_pool(energy_cost)
+		return FALSE
 
 	active_item = augment
 	active_item.resistance_flags = INDESTRUCTIBLE | LAVA_PROOF | FIRE_PROOF | UNACIDABLE | ACID_PROOF
@@ -188,34 +208,14 @@
 	if(configure_integrated_tool)
 		active_item.slot_flags = null
 		active_item.set_custom_materials(null)
-
-	var/side = zone == BODY_ZONE_R_ARM ? RIGHT_HANDS : LEFT_HANDS
-	var/hand = owner.get_empty_held_index_for_side(side)
-	if(hand)
-		owner.put_in_hand(active_item, hand)
-	else
-		var/list/hand_items = owner.get_held_items_for_side(side, all = TRUE)
-		var/success = FALSE
-		var/list/failure_message = list()
-		for(var/i in 1 to hand_items.len) //Can't just use *in* here.
-			var/hand_item = hand_items[i]
-			if(!owner.dropItemToGround(hand_item))
-				failure_message += span_warning("Your [hand_item] interferes with [src]!")
-				continue
-			to_chat(owner, span_notice("You drop [hand_item] to activate [src]!"))
-			success = owner.put_in_hand(active_item, owner.get_empty_held_index_for_side(side))
-			break
-		if(!success)
-			for(var/i in failure_message)
-				to_chat(owner, i)
-			return
-	owner.visible_message(span_notice("[owner] extends [active_item] from [owner.p_their()] [parse_zone(zone)]."),
+	user.visible_message(span_notice("[user] extends [active_item] from [user.p_their()] [parse_zone(zone)]."),
 		span_notice("You extend [active_item] from your [parse_zone(zone)]."),
 		span_hear("You hear a short mechanical noise."))
-	playsound(get_turf(owner), extend_sound, 50, TRUE)
+	playsound(get_turf(user), extend_sound, 50, TRUE)
 
 	if(length(items_list) > 1)
-		RegisterSignals(active_item, list(COMSIG_ITEM_ATTACK_SELF, COMSIG_ITEM_ATTACK_SELF_SECONDARY), PROC_REF(swap_tools)) // secondary for welders
+		RegisterSignals(active_item, list(COMSIG_ITEM_ATTACK_SELF, COMSIG_ITEM_ATTACK_SELF_SECONDARY), PROC_REF(swap_tools))
+	return TRUE
 
 /obj/item/organ/cyberimp/arm/toolkit/proc/swap_tools(active_item)
 	SIGNAL_HANDLER
@@ -226,6 +226,9 @@
 	if(active_item)
 		Retract()
 		return
+	var/obj/item/organ/cyberimp/arm/toolkit/partner = get_cp13_implant_partner()
+	if(partner?.active_item && partner.active_item.loc == owner)
+		return partner.Retract()
 	if(!is_implant_functional())
 		if(owner)
 			to_chat(owner, span_warning("The implant doesn't respond."))
@@ -269,6 +272,36 @@
 	corp_manufacturer = "Benn"
 	icon_state = "arm_laser"
 	items_to_create = list(/obj/item/gun/energy/laser/mounted/augment)
+
+/obj/item/organ/cyberimp/arm/toolkit/gun/laser/t2
+	name = "Наручный лазер T2"
+	desc = "Выдвижной лазер с усиленным лучом. Базовый урон 30."
+	implant_tier = 2
+	items_to_create = list(/obj/item/gun/energy/laser/mounted/augment/t2)
+
+/obj/item/organ/cyberimp/arm/toolkit/gun/laser/t3
+	name = "Наручный лазер T3"
+	desc = "Выдвижной лазер с усиленным лучом. Базовый урон 35."
+	implant_tier = 3
+	items_to_create = list(/obj/item/gun/energy/laser/mounted/augment/t3)
+
+/obj/item/gun/energy/laser/mounted/augment/t2
+	ammo_type = list(/obj/item/ammo_casing/energy/lasergun/cp13_arm_t2)
+
+/obj/item/gun/energy/laser/mounted/augment/t3
+	ammo_type = list(/obj/item/ammo_casing/energy/lasergun/cp13_arm_t3)
+
+/obj/item/ammo_casing/energy/lasergun/cp13_arm_t2
+	projectile_type = /obj/projectile/beam/laser/cp13_arm_t2
+
+/obj/item/ammo_casing/energy/lasergun/cp13_arm_t3
+	projectile_type = /obj/projectile/beam/laser/cp13_arm_t3
+
+/obj/projectile/beam/laser/cp13_arm_t2
+	damage = 30
+
+/obj/projectile/beam/laser/cp13_arm_t3
+	damage = 35
 
 /obj/item/organ/cyberimp/arm/toolkit/gun/taser
 	name = "arm-mounted taser implant"
@@ -333,10 +366,28 @@
 	return TRUE
 
 /obj/item/organ/cyberimp/arm/toolkit/esword
-	name = "arm-mounted energy blade"
-	desc = "An illegal and highly dangerous cybernetic implant that can project a deadly blade of concentrated energy."
+	name = "Руки богомола"
+	desc = "Выдвижной клинок наносит 30 физического урона до защиты."
 	corp_manufacturer = "Ryaznov"
 	items_to_create = list(/obj/item/melee/energy/blade/hardlight)
+
+/obj/item/organ/cyberimp/arm/toolkit/esword/t2
+	name = "Руки богомола T2"
+	desc = "Выдвижной клинок наносит 35 физического урона до защиты."
+	implant_tier = 2
+	items_to_create = list(/obj/item/melee/energy/blade/hardlight/mantis_t2)
+
+/obj/item/organ/cyberimp/arm/toolkit/esword/t3
+	name = "Руки богомола T3"
+	desc = "Выдвижной клинок наносит 40 физического урона до защиты."
+	implant_tier = 3
+	items_to_create = list(/obj/item/melee/energy/blade/hardlight/mantis_t3)
+
+/obj/item/melee/energy/blade/hardlight/mantis_t2
+	force = 35
+
+/obj/item/melee/energy/blade/hardlight/mantis_t3
+	force = 40
 
 /obj/item/organ/cyberimp/arm/toolkit/medibeam
 	name = "integrated medical beamgun"
@@ -344,6 +395,24 @@
 	icon_state = "toolkit_surgical"
 	aug_overlay = "toolkit_med"
 	items_to_create = list(/obj/item/gun/medbeam)
+
+/obj/item/organ/cyberimp/arm/toolkit/medibeam/t2
+	name = "Наручный медлуч T2"
+	desc = "Исцеляющий луч с дальностью до 10 клеток."
+	implant_tier = 2
+	items_to_create = list(/obj/item/gun/medbeam/cp13_arm_t2)
+
+/obj/item/organ/cyberimp/arm/toolkit/medibeam/t3
+	name = "Наручный медлуч T3"
+	desc = "Исцеляющий луч с дальностью до 12 клеток."
+	implant_tier = 3
+	items_to_create = list(/obj/item/gun/medbeam/cp13_arm_t3)
+
+/obj/item/gun/medbeam/cp13_arm_t2
+	max_range = 10
+
+/obj/item/gun/medbeam/cp13_arm_t3
+	max_range = 12
 
 /obj/item/organ/cyberimp/arm/toolkit/flash
 	name = "integrated high-intensity photon projector" //Why not
@@ -360,8 +429,10 @@
 		var/obj/item/assembly/flash/armimplant/flash = potential_flash
 		flash.arm = WEAKREF(src)
 
-/obj/item/organ/cyberimp/arm/toolkit/flash/Extend()
+/obj/item/organ/cyberimp/arm/toolkit/flash/Extend(obj/item/augment)
 	. = ..()
+	if(!.)
+		return
 	active_item.set_light_range(7)
 	active_item.set_light_on(TRUE)
 
@@ -415,8 +486,8 @@
 	)
 
 /obj/item/organ/cyberimp/arm/toolkit/surgery/emagged
-	name = "hacked surgical toolset implant"
-	desc = "A set of surgical tools hidden behind a concealed panel on the user's arm. This one seems to have been tampered with."
+	name = "Боевой хирургический набор"
+	desc = "Скрытый наручный хирургический набор со встроенным боевым ножом."
 	aug_overlay = "toolkit_med"
 	items_to_create = list(
 		/obj/item/retractor/augment,
@@ -430,8 +501,8 @@
 	)
 
 /obj/item/organ/cyberimp/arm/toolkit/surgery/cruel
-	name = "morbid surgical toolset implant"
-	desc = "A modified set of surgical tools hidden behind a concealed panel on the user's arm. These tools seem twisted and cruel, designed to maximize pain while operating with incredible precision."
+	name = "Болевой хирургический набор"
+	desc = "Выдвижные инструменты для болезненных операций. Ими хирург работает на 20% быстрее."
 	icon_state = "toolkit_surgical_cruel"
 	aug_overlay = "toolkit_med"
 	actions_types = list(/datum/action/item_action/organ_action/toggle/toolkit)
@@ -445,12 +516,20 @@
 		/obj/item/surgical_drapes,
 	)
 
+/obj/item/organ/cyberimp/arm/toolkit/surgery/cruel/Initialize(mapload)
+	. = ..()
+	for(var/datum/weakref/tool_ref as anything in items_list)
+		var/obj/item/surgical_tool = tool_ref.resolve()
+		if(surgical_tool)
+			surgical_tool.toolspeed *= 0.8
+
 #define DOAFTER_SOURCE_STRONGARM_INTERACTION "strongarm interaction"
 
 // Strong-Arm Implant //
 
 /obj/item/organ/cyberimp/arm/strongarm
-	name = "\proper Strong-Arm empowered musculature implant"
+	name = "Руки гориллы"
+	implant_energy_cost = 4
 	desc = "When implanted, this cybernetic implant will enhance the muscles of the arm to deliver more power-per-action. Install one in each arm \
 		to pry open doors with your bare hands!"
 	corp_manufacturer = "Ryaznov"
@@ -509,6 +588,22 @@
 
 /obj/item/organ/cyberimp/arm/strongarm/on_bodypart_insert(obj/item/bodypart/arm)
 	. = ..()
+	if(!implant_power_off)
+		apply_arm_power(arm)
+
+/obj/item/organ/cyberimp/arm/strongarm/on_bodypart_remove(obj/item/bodypart/arm)
+	. = ..()
+	clear_arm_power(arm)
+
+/obj/item/organ/cyberimp/arm/strongarm/on_cp13_implant_power_changed(enabled)
+	if(!bodypart_owner)
+		return
+	if(enabled)
+		apply_arm_power(bodypart_owner)
+	else
+		clear_arm_power(bodypart_owner)
+
+/obj/item/organ/cyberimp/arm/strongarm/proc/apply_arm_power(obj/item/bodypart/arm)
 	var/synergy = get_corporate_synergy_multiplier()
 	applied_lower_punch_damage = lower_punch_damage * synergy
 	applied_upper_punch_damage = upper_punch_damage * synergy
@@ -519,8 +614,7 @@
 	arm.unarmed_effectiveness += applied_punch_effectiveness
 	arm.unarmed_grab_damage_bonus += applied_grab_damage
 
-/obj/item/organ/cyberimp/arm/strongarm/on_bodypart_remove(obj/item/bodypart/arm)
-	. = ..()
+/obj/item/organ/cyberimp/arm/strongarm/proc/clear_arm_power(obj/item/bodypart/arm)
 	arm.unarmed_damage_low -= applied_lower_punch_damage
 	arm.unarmed_damage_high -= applied_upper_punch_damage
 	arm.unarmed_effectiveness -= applied_punch_effectiveness
@@ -545,7 +639,7 @@
 /obj/item/organ/cyberimp/arm/strongarm/proc/on_attack_hand(mob/living/carbon/human/source, atom/target, proximity, modifiers)
 	SIGNAL_HANDLER
 
-	if(source.get_active_hand() != hand || !proximity)
+	if(implant_power_off || source.get_active_hand() != hand || !proximity)
 		return NONE
 	if(!source.combat_mode || LAZYACCESS(modifiers, RIGHT_CLICK))
 		return NONE
@@ -570,6 +664,9 @@
 			to_chat(source, span_danger("Your muscles spasm!"))
 			source.Paralyze(1 SECONDS)
 		return COMPONENT_CANCEL_ATTACK_CHAIN
+
+	if(!try_cp13_implant_energy())
+		return NONE
 
 	var/ground_bounce = FALSE // funny flavor. if you hit someone who's floored you slam them into the ground, breaking tiles
 	var/turf/target_turf = get_turf(living_target)
@@ -669,7 +766,8 @@
 	if(source.get_active_hand() != hand || !proximity || !source.combat_mode || LAZYACCESS(modifiers, RIGHT_CLICK) || !isliving(target))
 		return NONE
 	var/mob/living/living_target = target
-	apply_strike_effect(source, living_target)
+	if(try_cp13_implant_energy())
+		apply_strike_effect(source, living_target)
 	return NONE
 
 /obj/item/organ/cyberimp/arm/strike_effect/proc/apply_strike_effect(mob/living/carbon/human/source, mob/living/target)
@@ -784,6 +882,8 @@
 	SIGNAL_HANDLER
 	if(source.get_active_hand() != hand || !proximity || !source.combat_mode || LAZYACCESS(modifiers, RIGHT_CLICK) || !ishuman(target))
 		return NONE
+	if(!try_cp13_implant_energy())
+		return NONE
 	var/mob/living/carbon/human/human_target = target
 	var/synergy = get_corporate_synergy_multiplier()
 	human_target.apply_damage(10 * synergy, BRUTE, BODY_ZONE_CHEST, wound_bonus = 10 * synergy)
@@ -794,6 +894,7 @@
 	return NONE
 
 /obj/item/organ/cyberimp/arm/soundray
+	implant_energy_cost = 6
 	name = "\improper Soundray projector"
 	desc = "A rare Soundhand emitter that fires a long piercing sonic line."
 	corp_manufacturer = "Starlight"
@@ -806,8 +907,14 @@
 /obj/item/organ/cyberimp/arm/soundray/ui_action_click(mob/user, datum/action/source)
 	if(!is_implant_functional() || (!cyberpsychosis_ignores_cooldown() && !COOLDOWN_FINISHED(src, soundray_cooldown)))
 		return
+	if(!try_cp13_implant_energy(feedback = TRUE))
+		return
 	add_chromity_overheat(20)
-	COOLDOWN_START(src, soundray_cooldown, 12 SECONDS * get_cyberpunk_implant_cooldown_multiplier())
+	var/cooldown = 12 SECONDS * get_cyberpunk_implant_cooldown_multiplier()
+	COOLDOWN_START(src, soundray_cooldown, cooldown)
+	var/obj/item/organ/cyberimp/arm/soundray/partner = get_cp13_implant_partner()
+	if(partner)
+		COOLDOWN_START(partner, soundray_cooldown, cooldown)
 	var/turf/current = get_turf(owner)
 	for(var/i in 1 to 20)
 		current = get_step(current, owner.dir)
@@ -821,6 +928,7 @@
 	to_chat(owner, span_danger("[capitalize(src)] releases a piercing sonic ray."))
 
 /obj/item/organ/cyberimp/arm/soundwave
+	implant_energy_cost = 8
 	name = "\improper Soundwave projector"
 	desc = "A rare Soundhand emitter that fires a short, wide sonic cone."
 	corp_manufacturer = "Starlight"
@@ -833,8 +941,14 @@
 /obj/item/organ/cyberimp/arm/soundwave/ui_action_click(mob/user, datum/action/source)
 	if(!is_implant_functional() || (!cyberpsychosis_ignores_cooldown() && !COOLDOWN_FINISHED(src, soundwave_cooldown)))
 		return
+	if(!try_cp13_implant_energy(feedback = TRUE))
+		return
 	add_chromity_overheat(25)
-	COOLDOWN_START(src, soundwave_cooldown, 15 SECONDS * get_cyberpunk_implant_cooldown_multiplier())
+	var/cooldown = 15 SECONDS * get_cyberpunk_implant_cooldown_multiplier()
+	COOLDOWN_START(src, soundwave_cooldown, cooldown)
+	var/obj/item/organ/cyberimp/arm/soundwave/partner = get_cp13_implant_partner()
+	if(partner)
+		COOLDOWN_START(partner, soundwave_cooldown, cooldown)
 	for(var/turf/checked_turf in view(7, owner))
 		if(get_dir(owner, checked_turf) != owner.dir && get_dist(owner, checked_turf) > 1)
 			continue
@@ -864,3 +978,184 @@
 	owner.RemoveElement(/datum/element/door_pryer, pry_time = 6 SECONDS, interaction_key = DOAFTER_SOURCE_STRONGARM_INTERACTION)
 
 #undef DOAFTER_SOURCE_STRONGARM_INTERACTION
+
+/obj/item/organ/cyberimp/arm/toolkit/grenade_launcher
+	name = "Наручный гранатомёт"
+	desc = "Выдвижной однозарядный гранатомёт. Максимальная дальность 5 клеток."
+	icon_state = "arm_laser"
+	chromity_overheat = 5
+	items_to_create = list(/obj/item/gun/ballistic/revolver/grenadelauncher/unrestricted/cp13_arm)
+
+/obj/item/organ/cyberimp/arm/toolkit/grenade_launcher/t2
+	name = "Наручный гранатомёт T2"
+	desc = "Выдвижной однозарядный гранатомёт. Максимальная дальность 7 клеток."
+	implant_tier = 2
+	items_to_create = list(/obj/item/gun/ballistic/revolver/grenadelauncher/unrestricted/cp13_arm/t2)
+
+/obj/item/organ/cyberimp/arm/toolkit/grenade_launcher/t3
+	name = "Наручный гранатомёт T3"
+	desc = "Выдвижной однозарядный гранатомёт. Максимальная дальность 9 клеток."
+	implant_tier = 3
+	items_to_create = list(/obj/item/gun/ballistic/revolver/grenadelauncher/unrestricted/cp13_arm/t3)
+
+/obj/item/ammo_box/magazine/internal/grenadelauncher/cp13_empty
+	start_empty = TRUE
+
+/obj/item/gun/ballistic/revolver/grenadelauncher/unrestricted/cp13_arm
+	name = "наручный гранатомёт"
+	spawn_magazine_type = /obj/item/ammo_box/magazine/internal/grenadelauncher/cp13_empty
+	var/shooting_range = 5
+
+/obj/item/gun/ballistic/revolver/grenadelauncher/unrestricted/cp13_arm/t2
+	shooting_range = 7
+
+/obj/item/gun/ballistic/revolver/grenadelauncher/unrestricted/cp13_arm/t3
+	shooting_range = 9
+
+/obj/item/gun/ballistic/revolver/grenadelauncher/unrestricted/cp13_arm/process_fire(atom/target, mob/living/user, message = TRUE, params = null, zone_override = "", bonus_spread = 0)
+	if(!target || target.z != user.z || get_dist(target, user) > shooting_range)
+		user.balloon_alert(user, "цель вне дальности")
+		return FALSE
+	return ..()
+
+/mob/living
+	/// Set while a garrote is secured in this mob's two-handed grip.
+	var/obj/item/cp13_garrote/cp13_garrote
+
+/obj/item/cp13_garrote
+	name = "удавка"
+	desc = "Позволяет сразу взять цель двумя руками за шею и заглушить её голос, пока удерживается захват."
+	icon = 'icons/obj/stack_objects.dmi'
+	icon_state = "coil"
+	inhand_icon_state = "coil_yellow"
+	w_class = WEIGHT_CLASS_TINY
+	var/datum/weakref/grabber_ref
+	var/datum/weakref/victim_ref
+
+/obj/item/cp13_garrote/Destroy()
+	release_wire(return_item = FALSE)
+	return ..()
+
+/obj/item/cp13_garrote/proc/stow_for_grab(mob/living/grabber)
+	return grabber.temporarilyRemoveItemFromInventory(src)
+
+/obj/item/cp13_garrote/proc/return_to_grabber(mob/living/grabber)
+	if(!QDELETED(grabber) && loc == grabber && !grabber.put_in_hands(src))
+		forceMove(grabber.drop_location())
+
+/obj/item/cp13_garrote/proc/can_start_wire_grab(mob/living/victim, mob/living/user)
+	if(!istype(victim) || victim == user || victim.stat == DEAD || !user.Adjacent(victim) || user.incapacitated || user.pulling || user.cp13_garrote)
+		return FALSE
+	var/hand_index = user.get_held_index_of_item(src)
+	if(!hand_index || !user.has_hand_for_held_index(hand_index))
+		return FALSE
+	for(var/free_index in user.get_empty_held_indexes())
+		if(user.has_hand_for_held_index(free_index))
+			return TRUE
+	user.balloon_alert(user, "нужна вторая свободная рука")
+	return FALSE
+
+/obj/item/cp13_garrote/attack(mob/living/victim, mob/living/user, list/modifiers, list/attack_modifiers)
+	if(!can_start_wire_grab(victim, user) || !stow_for_grab(user))
+		return TRUE
+	if(!user.start_pulling(victim, supress_message = TRUE))
+		return_to_grabber(user)
+		return TRUE
+	user.set_cyberpunk_grab_zone(BODY_ZONE_PRECISE_NECK)
+	user.setGrabState(GRAB_TWOHANDED)
+	if(user.pulling != victim || user.grab_state < GRAB_TWOHANDED)
+		user.stop_pulling()
+		return_to_grabber(user)
+		return TRUE
+	grabber_ref = WEAKREF(user)
+	victim_ref = WEAKREF(victim)
+	user.cp13_garrote = src
+	ADD_TRAIT(victim, TRAIT_MUTE, REF(src))
+	RegisterSignal(user, COMSIG_ATOM_NO_LONGER_PULLING, PROC_REF(on_release_wire))
+	RegisterSignal(victim, COMSIG_QDELETING, PROC_REF(on_release_wire))
+	user.visible_message(span_warning("[user] затягивает удавку на шее [victim]."))
+	log_combat(user, victim, "restrained with", src)
+	return TRUE
+
+/obj/item/cp13_garrote/proc/on_release_wire()
+	SIGNAL_HANDLER
+	release_wire()
+
+/obj/item/cp13_garrote/proc/release_wire(return_item = TRUE)
+	var/mob/living/grabber = grabber_ref?.resolve()
+	var/mob/living/victim = victim_ref?.resolve()
+	victim_ref = null
+	grabber_ref = null
+	if(victim)
+		UnregisterSignal(victim, COMSIG_QDELETING)
+		REMOVE_TRAIT(victim, TRAIT_MUTE, REF(src))
+	if(grabber)
+		UnregisterSignal(grabber, COMSIG_ATOM_NO_LONGER_PULLING)
+		if(grabber.cp13_garrote == src)
+			grabber.cp13_garrote = null
+		if(return_item)
+			addtimer(CALLBACK(src, PROC_REF(return_to_grabber), grabber), 0, TIMER_DELETE_ME)
+
+/obj/item/cp13_garrote/monowire
+	name = "моноструна"
+	desc = "Захватывает цель вплотную. ПКМ по цели на расстоянии наносит удар струной."
+	var/strike_damage = 12
+	var/datum/weakref/implant_ref
+
+/obj/item/cp13_garrote/monowire/t2
+	strike_damage = 16
+
+/obj/item/cp13_garrote/monowire/t3
+	strike_damage = 20
+
+/obj/item/cp13_garrote/monowire/stow_for_grab(mob/living/grabber)
+	var/obj/item/organ/cyberimp/arm/toolkit/monowire/implant = implant_ref?.resolve()
+	if(implant?.owner != grabber || !implant.try_cp13_implant_energy(feedback = TRUE))
+		return FALSE
+	return implant.Retract()
+
+/obj/item/cp13_garrote/monowire/ranged_interact_with_atom_secondary(atom/interacting_with, mob/living/user, list/modifiers)
+	var/mob/living/victim = interacting_with
+	if(!istype(victim) || victim == user || victim.stat == DEAD || victim.z != user.z || get_dist(user, victim) > 3 || user.incapacitated || !can_see(user, victim, 3))
+		return ITEM_INTERACT_BLOCKING
+	if(HAS_TRAIT(user, TRAIT_PACIFISM))
+		return ITEM_INTERACT_BLOCKING
+	var/obj/item/organ/cyberimp/arm/toolkit/monowire/implant = implant_ref?.resolve()
+	if(implant?.owner != user || !implant.try_cp13_implant_energy(feedback = TRUE))
+		return ITEM_INTERACT_BLOCKING
+	var/zone = deprecise_zone(user.zone_selected)
+	var/armor = victim.run_armor_check(zone, MELEE)
+	victim.apply_damage(strike_damage, BRUTE, zone, armor, sharpness = SHARP_EDGED)
+	user.changeNext_move(CLICK_CD_MELEE)
+	user.do_attack_animation(victim)
+	log_combat(user, victim, "lashed with", src)
+	return ITEM_INTERACT_SUCCESS
+
+/obj/item/organ/cyberimp/arm/toolkit/monowire
+	name = "Моноструна"
+	desc = "Вблизи действует как удавка. ПКМ наносит 12 физического урона на расстоянии до трёх клеток."
+	items_to_create = list(/obj/item/cp13_garrote/monowire)
+	implant_energy_cost = 4
+	chromity_overheat = 4
+
+/obj/item/organ/cyberimp/arm/toolkit/monowire/t2
+	name = "Моноструна T2"
+	desc = "Вблизи действует как удавка. ПКМ наносит 16 физического урона на расстоянии до трёх клеток."
+	items_to_create = list(/obj/item/cp13_garrote/monowire/t2)
+	implant_tier = 2
+
+/obj/item/organ/cyberimp/arm/toolkit/monowire/t3
+	name = "Моноструна T3"
+	desc = "Вблизи действует как удавка. ПКМ наносит 20 физического урона на расстоянии до трёх клеток."
+	items_to_create = list(/obj/item/cp13_garrote/monowire/t3)
+	implant_tier = 3
+
+/obj/item/organ/cyberimp/arm/toolkit/monowire/Initialize(mapload)
+	. = ..()
+	for(var/obj/item/cp13_garrote/monowire/wire as anything in contents)
+		wire.implant_ref = WEAKREF(src)
+
+/obj/item/organ/cyberimp/arm/toolkit/monowire/on_mob_remove(mob/living/carbon/arm_owner, special, movement_flags)
+	if(arm_owner.cp13_garrote in contents)
+		arm_owner.stop_pulling()
+	return ..()

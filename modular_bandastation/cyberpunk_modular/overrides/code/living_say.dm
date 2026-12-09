@@ -207,7 +207,7 @@
 		use_runechat = FALSE
 
 	var/message = ""
-	var/speech_hearing_state = citylink_speech ? SPEECH_HEARING_CLEAR : get_speech_hearing_state(speaker, message_range, !!message_mods[WHISPER_MODE], radio_freq)
+	var/speech_hearing_state = citylink_speech ? SPEECH_HEARING_CLEAR : get_speech_hearing_state(speaker, message_range, !!message_mods[WHISPER_MODE], radio_freq, charge_implant = TRUE)
 	if(!speech_hearing_state)
 		return FALSE
 	if(speech_hearing_state == SPEECH_HEARING_MUFFLED || physical_speech_through_link)
@@ -316,7 +316,7 @@
 
 	return understood && show_message_success && !physical_speech_through_link
 
-/mob/living/proc/get_speech_hearing_state(atom/movable/speaker, message_range, is_whisper, radio_freq)
+/mob/living/proc/get_speech_hearing_state(atom/movable/speaker, message_range, is_whisper, radio_freq, charge_implant = FALSE)
 	if(radio_freq || speaker == src)
 		return SPEECH_HEARING_CLEAR
 	if(istype(speaker, /mob/eye/cyberspace_avatar))
@@ -338,30 +338,47 @@
 	var/can_see_source = can_see_speech_source(speaker, message_range)
 	if(can_see_source && !is_whisper && hearing_distance <= message_range)
 		return SPEECH_HEARING_CLEAR
+	var/wall_hearing = HAS_TRAIT(src, TRAIT_XRAY_HEARING)
 	if(is_whisper)
-		if(listening_intently)
-			if(can_see_source && hearing_distance <= get_open_whisper_listen_range())
+		if(can_see_source && (listening_intently || HAS_TRAIT(src, TRAIT_GOOD_HEARING)) && hearing_distance <= get_open_whisper_listen_range())
+			if((listening_intently && hearing_distance <= LISTEN_WHISPER_OPEN_RANGE) || cp13_can_amplify_voice(TRAIT_GOOD_HEARING, charge_implant))
 				return SPEECH_HEARING_CLEAR
-			if(!can_see_source && hearing_distance <= get_intent_listen_range(TRUE))
+		if(!can_see_source && (listening_intently || wall_hearing) && hearing_distance <= get_intent_listen_range(TRUE))
+			if((listening_intently && hearing_distance <= LISTEN_WHISPER_WALL_RANGE) || cp13_can_amplify_voice(TRAIT_XRAY_HEARING, charge_implant))
 				return SPEECH_HEARING_CLEAR
 		var/muffled_range = HEARING_WALL_WHISPER_RANGE + (HAS_TRAIT(src, TRAIT_GOOD_HEARING) ? LISTEN_HEARING_QUIRK_BONUS : 0)
 		if(hearing_distance <= muffled_range)
 			return SPEECH_HEARING_MUFFLED
 		return SPEECH_HEARING_NONE
-	if(listening_intently && hearing_distance <= get_intent_listen_range(FALSE))
-		return SPEECH_HEARING_CLEAR
+	if((listening_intently || wall_hearing) && hearing_distance <= get_intent_listen_range(FALSE))
+		if((listening_intently && hearing_distance <= LISTEN_NORMAL_WALL_RANGE) || cp13_can_amplify_voice(TRAIT_XRAY_HEARING, charge_implant))
+			return SPEECH_HEARING_CLEAR
 	if(hearing_distance <= HEARING_WALL_SPEECH_RANGE)
 		return SPEECH_HEARING_MUFFLED
 	return SPEECH_HEARING_NONE
+
+/mob/living/proc/cp13_can_amplify_voice(hearing_trait, charge_implant)
+	if(!charge_implant)
+		return TRUE
+	var/obj/item/organ/ears/ears = get_organ_slot(ORGAN_SLOT_EARS)
+	if(!ears?.is_implant() || !(hearing_trait in ears.organ_traits) || HAS_TRAIT_NOT_FROM(src, hearing_trait, REF(ears)))
+		return TRUE
+	return ears.try_cp13_implant_energy()
 
 /mob/living/proc/get_intent_listen_range(is_whisper = FALSE)
 	var/range = is_whisper ? LISTEN_WHISPER_WALL_RANGE : LISTEN_NORMAL_WALL_RANGE
 	if(HAS_TRAIT(src, TRAIT_GOOD_HEARING))
 		range += is_whisper ? LISTEN_HEARING_QUIRK_BONUS : LISTEN_HEARING_QUIRK_INTENT_BONUS
-	return range
+	if(HAS_TRAIT(src, TRAIT_XRAY_HEARING))
+		var/obj/item/organ/ears/hearing_implant = get_organ_slot(ORGAN_SLOT_EARS)
+		range += (listening_intently ? 2 : 1) + (hearing_implant?.implant_hearing_range_bonus || 0)
+	return min(range, HEARING_WALL_SPEECH_RANGE + LISTEN_HEARING_QUIRK_INTENT_BONUS)
 
 /mob/living/proc/get_open_whisper_listen_range()
-	return LISTEN_WHISPER_OPEN_RANGE + (HAS_TRAIT(src, TRAIT_GOOD_HEARING) ? LISTEN_HEARING_QUIRK_BONUS : 0)
+	if(!HAS_TRAIT(src, TRAIT_GOOD_HEARING))
+		return LISTEN_WHISPER_OPEN_RANGE
+	var/obj/item/organ/ears/hearing_implant = get_organ_slot(ORGAN_SLOT_EARS)
+	return LISTEN_WHISPER_OPEN_RANGE + LISTEN_HEARING_QUIRK_BONUS + (hearing_implant?.implant_hearing_range_bonus || 0)
 
 /mob/living/proc/can_hear_speech_through_wall(atom/movable/speaker, message_range, is_whisper = FALSE)
 	return get_speech_hearing_state(speaker, message_range, is_whisper, null) != SPEECH_HEARING_NONE

@@ -404,6 +404,8 @@ SUBSYSTEM_DEF(cyberspace_nodes)
 		if(candidate && !network_turf_lookup[candidate])
 			return candidate
 	return origin_turf
+GLOBAL_LIST_EMPTY(cp13_uplink_brains)
+
 /datum/cyberspace_layer/proc/sync_imprints(force = FALSE)
 	if(!force && world.time < next_imprint_refresh)
 		return
@@ -413,23 +415,32 @@ SUBSYSTEM_DEF(cyberspace_nodes)
 		var/mob/living/body = interface.owner
 		if(QDELETED(body) || body.stat == DEAD || body.is_projected_into_cyberspace() || !interface.is_implant_functional())
 			continue
-		var/turf/body_turf = get_turf(body)
-		if(!body_turf)
-			continue
-		var/turf/imprint_turf = resolve_physical_turf(body_turf.x, body_turf.y)
-		if(!imprint_turf || imprint_turf.density)
-			continue
-		var/datum/weakref/body_ref = WEAKREF(body)
-		visible_imprints += body_ref
-		var/obj/effect/cyberspace_imprint_shell/imprint = imprints[body_ref]
-		if(QDELETED(imprint))
-			imprints[body_ref] = new /obj/effect/cyberspace_imprint_shell(imprint_turf, body)
-		else if(imprint.loc != imprint_turf)
-			imprint.forceMove(imprint_turf)
+		var/obj/item/organ/brain/cybernetic/ai/uplink = body.get_organ_slot(ORGAN_SLOT_BRAIN)
+		if(!istype(uplink))
+			sync_body_imprint(body, visible_imprints)
+	for(var/obj/item/organ/brain/cybernetic/ai/uplink as anything in GLOB.cp13_uplink_brains)
+		if(uplink.owner && uplink.owner.stat != DEAD)
+			sync_body_imprint(uplink.owner, visible_imprints, /obj/effect/cyberspace_imprint_shell/uplink)
 
 	for(var/datum/weakref/body_ref as anything in imprints - visible_imprints)
 		qdel(imprints[body_ref])
 		imprints -= body_ref
+
+/datum/cyberspace_layer/proc/sync_body_imprint(mob/living/body, list/visible_imprints, imprint_type = /obj/effect/cyberspace_imprint_shell)
+	var/turf/body_turf = get_turf(body)
+	if(!body_turf)
+		return
+	var/turf/imprint_turf = resolve_physical_turf(body_turf.x, body_turf.y)
+	if(!imprint_turf || imprint_turf.density)
+		return
+	var/datum/weakref/body_ref = WEAKREF(body)
+	visible_imprints += body_ref
+	var/obj/effect/cyberspace_imprint_shell/imprint = imprints[body_ref]
+	if(!istype(imprint, imprint_type))
+		qdel(imprint)
+		imprints[body_ref] = new imprint_type(imprint_turf, body)
+	else if(imprint.loc != imprint_turf)
+		imprint.forceMove(imprint_turf)
 
 /datum/cyberspace_layer/proc/resolve_node_turf(datum/cyberspace_node/node)
 	if(!node || !origin_turf)

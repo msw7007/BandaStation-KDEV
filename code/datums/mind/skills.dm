@@ -36,7 +36,7 @@
 			var/datum/skill/skill = GetSkillRef(target)
 			if(skill?.skill_kind != CHARACTER_SKILL_KIND_WEAPON || get_character_skill_level(target) >= skill.max_character_level)
 				return FALSE
-			return adjust_character_skill_level(target, 1, FALSE, TRUE)
+			return adjust_character_skill_level(target, 1)
 	return FALSE
 
 /datum/mind/proc/build_cyberpunk_allocation_preview(list/edits)
@@ -53,26 +53,10 @@
 	return cyberpunk_allocation_preview || src
 
 /datum/mind/proc/edit_cyberpunk_allocation(action, target, perk_index, delta)
-	if(delta != 1 && delta != -1)
-		return FALSE
-	if(delta < 0 && !length(cyberpunk_allocation_edits))
+	if(delta != 1)
 		return FALSE
 	var/list/edits = cyberpunk_allocation_edits?.Copy() || list()
-	if(delta > 0)
-		edits += list(list(action, target, perk_index))
-	else
-		var/matching_index = 0
-		for(var/index in length(edits) to 1 step -1)
-			var/list/edit = edits[index]
-			if(edit[1] == action && edit[2] == target && edit[3] == perk_index)
-				matching_index = index
-				break
-		if(!matching_index)
-			return FALSE
-		edits.Cut(matching_index, matching_index + 1)
-	if(!length(edits))
-		clear_cyberpunk_allocation()
-		return TRUE
+	edits += list(list(action, target, perk_index))
 	var/datum/mind/cyberpunk_allocation_preview/preview = build_cyberpunk_allocation_preview(edits)
 	if(!preview)
 		return FALSE
@@ -235,7 +219,7 @@
 				if(CHARACTER_SKILL_KIND_PROFESSIONAL)
 					return professional_skill_points + skill_points >= point_delta
 				if(CHARACTER_SKILL_KIND_WEAPON)
-					return weapon_skill_points + skill_points >= point_delta
+					return weapon_skill_points >= point_delta
 			return skill_points >= point_delta
 	return TRUE
 
@@ -246,6 +230,8 @@
 	var/datum/skill/skill_datum = get_character_skill_datum(skill)
 	if(!skill_datum || !skill_datum.is_character_skill())
 		return FALSE
+	if(skill_datum.skill_kind == CHARACTER_SKILL_KIND_PHYSICAL || (skill_datum.skill_kind == CHARACTER_SKILL_KIND_PROFESSIONAL && professional_skill_points >= point_delta))
+		return TRUE
 	return (converted_skill_experience[skill] || 0) >= get_character_skill_experience_goal(skill, point_delta)
 
 /datum/mind/proc/get_character_skill_experience_goal(skill, point_delta = 1)
@@ -265,9 +251,7 @@
 				professional_skill_points -= professional_payment
 				skill_points -= point_delta - professional_payment
 			if(CHARACTER_SKILL_KIND_WEAPON)
-				var/weapon_payment = min(point_delta, weapon_skill_points)
-				weapon_skill_points -= weapon_payment
-				skill_points -= point_delta - weapon_payment
+				weapon_skill_points -= point_delta
 			else
 				skill_points -= point_delta
 

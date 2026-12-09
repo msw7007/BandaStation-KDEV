@@ -453,29 +453,7 @@
 	timeout = 5 MINUTES
 
 /obj/item/organ/cyberimp/brain/surgical_processor/pre_loaded
-	loaded_surgeries = list(
-		/datum/surgery_operation/basic/tend_wounds/combo/upgraded/master,
-		/datum/surgery_operation/limb/bioware/cortex_folding,
-		/datum/surgery_operation/limb/bioware/cortex_folding/mechanic,
-		/datum/surgery_operation/limb/bioware/cortex_imprint,
-		/datum/surgery_operation/limb/bioware/cortex_imprint/mechanic,
-		/datum/surgery_operation/limb/bioware/ligament_hook,
-		/datum/surgery_operation/limb/bioware/ligament_hook/mechanic,
-		/datum/surgery_operation/limb/bioware/ligament_reinforcement,
-		/datum/surgery_operation/limb/bioware/ligament_reinforcement/mechanic,
-		/datum/surgery_operation/limb/bioware/muscled_veins,
-		/datum/surgery_operation/limb/bioware/muscled_veins/mechanic,
-		/datum/surgery_operation/limb/bioware/nerve_grounding,
-		/datum/surgery_operation/limb/bioware/nerve_grounding/mechanic,
-		/datum/surgery_operation/limb/bioware/nerve_splicing,
-		/datum/surgery_operation/limb/bioware/nerve_splicing/mechanic,
-		/datum/surgery_operation/limb/bioware/vein_threading,
-		/datum/surgery_operation/limb/bioware/vein_threading/mechanic,
-		/datum/surgery_operation/organ/brainwash,
-		/datum/surgery_operation/organ/brainwash/mechanic,
-		/datum/surgery_operation/organ/pacify,
-		/datum/surgery_operation/organ/pacify/mechanic,
-	)
+	// Legacy item path. All surgical processors share the procedure library.
 
 //[[[[MOUTH]]]]
 /obj/item/organ/cyberimp/mouth

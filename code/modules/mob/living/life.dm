@@ -197,9 +197,6 @@
 		if(time_at_min_mood >= 10 MINUTES && world.time >= last_control_loss + 30 SECONDS)
 			trigger_hysteria()
 
-	if(is_comfortably_sleeping_for_experience())
-		mind?.convert_rest_experience()
-
 /mob/living/proc/process_chromity_overheat(seconds_per_tick)
 	if(iscarbon(src))
 		var/mob/living/carbon/carbon_owner = src
@@ -514,17 +511,6 @@
 	if(!QDELETED(mob_mood))
 		mood = clamp(mob_mood.mood, -30, 20)
 	return mood
-
-/mob/living/proc/is_comfortably_sleeping_for_experience()
-	if(!IsSleeping() && !IsUnconscious())
-		return FALSE
-	if(istype(buckled, /obj/structure/bed))
-		return (locate(/obj/item/pillow) in loc) && (locate(/obj/item/bedsheet) in loc)
-	if(istype(buckled, /obj/structure/chair))
-		return get_cyberpunk_sleep_survival_comfort_multiplier() > 0
-	if(body_position != LYING_DOWN)
-		return FALSE
-	return get_cyberpunk_sleep_survival_comfort_multiplier() > 0
 
 /mob/living/proc/get_cyberpunk_sleep_comfort_recovery_bonus()
 	if(istype(buckled, /obj/structure/bed))
@@ -1116,7 +1102,9 @@
 	if(mood > 0)
 		action_slowdown -= 0.1 * (mood / 20)
 	else if(mood < 0)
-		action_slowdown += (0.5 * (abs(mood) / 30)) * get_cyberpunk_endurance_negative_mood_multiplier()
+		var/obj/item/organ/cyberimp/brain/neurostabilizer/stabilizer = get_organ_slot(ORGAN_SLOT_OS)
+		var/implant_multiplier = istype(stabilizer) ? stabilizer.get_powered_mood_multiplier() : 1
+		action_slowdown += (0.5 * (abs(mood) / 30)) * get_cyberpunk_endurance_negative_mood_multiplier() * implant_multiplier
 
 	if(move_slowdown)
 		add_or_update_variable_movespeed_modifier(/datum/movespeed_modifier/body_state, multiplicative_slowdown = move_slowdown)

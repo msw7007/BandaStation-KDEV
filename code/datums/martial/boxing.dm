@@ -156,7 +156,7 @@
 	if(honor_check(defender))
 		var/strength_bonus = HAS_TRAIT(attacker, TRAIT_STRENGTH) ? 2 : 0 //Investing into genetic strength improvements makes you a better boxer
 
-		var/obj/item/organ/cyberimp/chest/spine/potential_spine = attacker.get_cyberpunk_spine_implant() //Getting a cyberspine also pushes you further than just mere meat
+		var/obj/item/organ/cyberimp/chest/spine/potential_spine = strength_bonus ? attacker.get_cyberpunk_spine_implant(1) : null //Getting a cyberspine also pushes you further than just mere meat
 		if(istype(potential_spine))
 			strength_bonus *= potential_spine.strength_bonus
 

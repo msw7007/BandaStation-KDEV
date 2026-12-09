@@ -755,6 +755,8 @@
 	if(distance > network_range)
 		to_chat(caster, span_warning("The target is beyond [demon_name]'s network range."))
 		return FALSE
+	if(!deck.pay_cp13_deployment_energy(caster))
+		return FALSE
 	announce_open_preparation(caster, target, physical_world)
 	var/mob/living/original_target = istype(target, /mob/living) ? target : null
 	if(original_target?.cyberdemon_should_reflect_directed_demon(caster, src))
@@ -1047,6 +1049,10 @@
 			var/obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice/shield = wearer.get_organ_by_type(/obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice)
 			if(shield?.absorb_intrusion())
 				to_chat(caster, span_warning("Сигнал заблокирован Self-ICE цели."))
+				return FALSE
+			var/obj/item/organ/heart/evolved/sacred/warded_heart = wearer.get_organ_slot(ORGAN_SLOT_HEART)
+			if(istype(warded_heart) && warded_heart.block_cyberdemon())
+				to_chat(caster, span_warning("Враждебный эффект заблокирован сердцем цели."))
 				return FALSE
 	var/list/application = list("power" = current_power)
 	if(!apply_primary_effect(caster, target, current_power, physical_world, application = application))
@@ -2844,6 +2850,26 @@
 /obj/item/clothing/gloves/cyberdeck/implant_proxy/dropped(mob/living/user)
 	. = ..()
 	return
+
+/obj/item/clothing/gloves/cyberdeck/proc/pay_cp13_deployment_energy(mob/living/caster)
+	return TRUE
+
+/obj/item/clothing/gloves/cyberdeck/implant_proxy/pay_cp13_deployment_energy(mob/living/caster)
+	var/obj/item/organ/cyberimp/brain/operating_system/cyberdeck/deck_os = caster.get_organ_slot(ORGAN_SLOT_NETWORK_OS)
+	if(!istype(deck_os) || deck_os.internal_deck != src || !deck_os.is_implant_functional() || caster.cyberdemon_implants_blocked())
+		return FALSE
+	var/energy_cost = deck_os.get_cp13_energy_cost()
+	if(get_used_memory() > memory_capacity)
+		var/obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk/disk = caster.get_organ_slot(ORGAN_SLOT_OS_MEMORY)
+		if(!istype(disk) || !disk.is_implant_functional() || get_used_memory() > get_memory_capacity())
+			caster.balloon_alert(caster, "не хватает памяти деки")
+			return FALSE
+		energy_cost += disk.get_cp13_energy_cost(0.5)
+	if(caster.energy_pool < energy_cost)
+		caster.balloon_alert(caster, "не хватает энергии")
+		return FALSE
+	caster.adjust_energy_pool(-energy_cost)
+	return TRUE
 
 /obj/item/clothing/gloves/cyberdeck/implant_proxy/get_memory_capacity()
 	. = ..()

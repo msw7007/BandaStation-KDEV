@@ -1877,7 +1877,7 @@
 	var/turf/avi_route_leg
 	var/avi_route_pending = FALSE
 	var/avi_route_generation = 0
-	var/datum/pathfind/jps/avi_route_request
+	var/datum/pathfind/jps/cyberpunk_avi/avi_route_request
 	var/avi_route_climb_attempted = FALSE
 	/// The origin of the last unsuccessful search for a vertical route.
 	var/turf/avi_failed_z_route_origin
@@ -2070,6 +2070,20 @@
 		avi_route_leg = null
 	var/turf/path_target = avi_route_cruise || target
 	if(avi_route_pending)
+		var/datum/pathfind/jps/cyberpunk_avi/request = avi_route_request
+		if(request)
+			if(current != request.start)
+				cyberpunk_avi_cancel_path()
+				return TRUE
+			var/result = request.search_step()
+			if(result == PATHFIND_STEP_PAUSED)
+				return TRUE
+			var/finish_started = TICK_USAGE_REAL
+			if(result)
+				request.finished()
+			else
+				request.early_exit()
+			cyberpunk_avi_horizontal_budget(TICK_USAGE_TO_MS(finish_started))
 		return TRUE
 	if(length(avi_route_path))
 		var/turf/next = avi_route_path[1]
@@ -2093,11 +2107,15 @@
 		var/direction = avi_route_edge["up"] ? UP : DOWN
 		if(!cyberpunk_avi_can_occupy(exit) || !can_z_move(direction, current, exit, z_move_flags = ZMOVE_FLIGHT_FLAGS) || !zMove(direction, exit, z_move_flags = ZMOVE_FLIGHT_FLAGS))
 			LAZYSET(avi_route_rejected, cyberpunk_service_z_edge_key(avi_route_edge), TRUE)
+			COOLDOWN_START(src, avi_blocked_route_retry, 1 SECONDS)
 		else
 			avi_route_flight_edges = null
 			avi_route_rejected = null
 		avi_route_edge = null
 		avi_route_leg = null
+		return TRUE
+	var/available_ms = cyberpunk_avi_horizontal_budget()
+	if(available_ms <= 0)
 		return TRUE
 	avi_route_leg = path_target
 	if(current.z != path_target.z)
@@ -2108,7 +2126,7 @@
 			var/list/scanned = list()
 			cyberpunk_service_flight_edges(src, current, avi_route_flight_edges, scanned)
 			cyberpunk_service_flight_edges(src, path_target, avi_route_flight_edges, scanned)
-		avi_route_edge = cyberpunk_service_z_next_edge(current, path_target, avi_route_flight_edges, avi_route_rejected)
+		avi_route_edge ||= cyberpunk_service_z_next_edge(current, path_target, avi_route_flight_edges, avi_route_rejected)
 		if(!avi_route_edge)
 			// Give the passages time to reopen before retrying the full search.
 			avi_route_flight_edges = null
@@ -2120,12 +2138,161 @@
 		avi_route_leg = avi_route_edge["entry"]
 		if(current == avi_route_leg)
 			return TRUE
+	var/lookup_started = TICK_USAGE_REAL
+	var/turf/segment = cyberpunk_avi_segment_target(current, avi_route_leg)
+	var/list/direct = cyberpunk_avi_direct_path(current, segment, available_ms - TICK_USAGE_TO_MS(lookup_started))
+	var/lookup_ms = TICK_USAGE_TO_MS(lookup_started)
+	cyberpunk_avi_horizontal_budget(lookup_ms)
+	var/list/sample = cyberpunk_avi_record_route(current, segment, lookup_ms)
+	if(length(direct))
+		avi_route_path = direct
+		if(sample)
+			sample["result"] = "direct"
+			sample["length"] = length(direct)
+		return TRUE
+	if(cyberpunk_avi_horizontal_budget() <= 0)
+		if(sample)
+			sample["result"] = "deferred"
+		return TRUE
+
+	var/setup_started = TICK_USAGE_REAL
 	avi_route_pending = TRUE
+	var/datum/pathfind/jps/cyberpunk_avi/request = new
+	request.sample = sample
+	request.samples = sample ? SSprofiler.cyberpunk_avi_route_samples : null
+	avi_route_request = request
 	var/list/datum/callback/on_path = list(CALLBACK(src, PROC_REF(cyberpunk_avi_path_ready), ++avi_route_generation))
-	avi_route_request = SSpathfinder.pathfind(src, avi_route_leg, max_distance = max(world.maxx, world.maxy) * 2, mintargetdist = 0, simulated_only = FALSE, on_finish = on_path)
-	if(!avi_route_request)
+	request.setup(src, null, 28, FALSE, null, on_path, segment, 0, TRUE, DIAGONAL_REMOVE_CLUNKY)
+	if(!cyberpunk_avi_can_occupy(segment) || !request.start())
+		if(sample)
+			sample["result"] = "rejected"
+		request.cancel()
 		cyberpunk_avi_path_ready(avi_route_generation, null)
+	var/setup_ms = TICK_USAGE_TO_MS(setup_started)
+	cyberpunk_avi_horizontal_budget(setup_ms)
+	if(sample)
+		sample["lookup_ms"] += setup_ms
 	return TRUE
+
+/// Use short horizontal segments even when the delivery destination is across the city.
+/obj/vehicle/ridden/cyberpunk/avi/proc/cyberpunk_avi_segment_target(turf/origin, turf/goal)
+	var/distance = get_dist(origin, goal)
+	if(distance <= 16)
+		return goal
+	var/turf/first_candidate
+	for(var/step in 16 to 9 step -1)
+		var/x = round(origin.x + (goal.x - origin.x) * step / distance + 0.5)
+		var/y = round(origin.y + (goal.y - origin.y) * step / distance + 0.5)
+		var/turf/candidate = locate(x, y, origin.z)
+		first_candidate ||= candidate
+		if(cyberpunk_avi_can_occupy(candidate))
+			return candidate
+	return first_candidate
+
+/// A straight flight takes real, validated movement steps. Keep the usable prefix if a tile is blocked.
+/obj/vehicle/ridden/cyberpunk/avi/proc/cyberpunk_avi_direct_path(turf/origin, turf/goal, available_ms)
+	if(!goal || origin == goal || origin.z != goal.z)
+		return null
+	var/list/route = list()
+	var/distance = get_dist(origin, goal)
+	var/datum/can_pass_info/pass_info = new(src)
+	var/turf/from = origin
+	var/started = TICK_USAGE_REAL
+	for(var/step in 1 to min(distance, 16))
+		if(TICK_USAGE_TO_MS(started) >= available_ms)
+			break
+		var/x = round(origin.x + (goal.x - origin.x) * step / distance + 0.5)
+		var/y = round(origin.y + (goal.y - origin.y) * step / distance + 0.5)
+		var/turf/next = locate(x, y, origin.z)
+		if(!cyberpunk_avi_can_occupy(next) || !CAN_STEP(from, next, FALSE, pass_info, null))
+			break
+		var/direction = get_dir(from, next)
+		if(ISDIAGONALDIR(direction))
+			var/turf/vertical_step = get_step(from, direction & (NORTH | SOUTH))
+			if(!cyberpunk_avi_can_occupy(vertical_step) || !CAN_STEP(from, vertical_step, FALSE, pass_info, null) || !CAN_STEP(vertical_step, next, FALSE, pass_info, null))
+				break
+		route += next
+		from = next
+	qdel(pass_info)
+	return route
+
+/// Share a cooperative time budget across the horizontal navigation of all automated aircraft.
+/proc/cyberpunk_avi_horizontal_budget(used_ms = 0)
+	var/static/budget_tick
+	var/static/spent_ms = 0
+	if(budget_tick != world.time)
+		budget_tick = world.time
+		spent_ms = 0
+	if(used_ms > 0)
+		spent_ms += used_ms
+		var/list/ticks = SSprofiler.cyberpunk_avi_route_ticks
+		if(islist(ticks))
+			ticks["[budget_tick]"] = spent_ms
+	return 1.5 - spent_ms
+
+/obj/vehicle/ridden/cyberpunk/avi/proc/cyberpunk_avi_record_route(turf/origin, turf/segment, lookup_ms)
+	var/list/samples = SSprofiler.cyberpunk_avi_route_samples
+	if(!islist(samples) || !segment || length(samples) >= 512)
+		return null
+	var/list/sample = list(
+		"aircraft" = "[type]",
+		"stage" = avi_state,
+		"from" = list(origin.x, origin.y, origin.z),
+		"to" = list(segment.x, segment.y, segment.z),
+		"submitted_at_ds" = world.time,
+		"lookup_ms" = lookup_ms,
+		"search_ms" = 0,
+		"scan_steps" = 0,
+		"result" = "queued",
+	)
+	samples += list(sample)
+	return sample
+
+/// An aircraft advances this search on its movement updates, with no global JPS queue entry.
+/datum/pathfind/jps/cyberpunk_avi
+	var/scan_steps_total = 0
+	var/slice_started
+	var/slice_budget_ms
+	var/list/sample
+	var/list/samples
+
+/datum/pathfind/jps/cyberpunk_avi/search_step()
+	if(scan_steps_total >= 192)
+		return TRUE
+	slice_budget_ms = cyberpunk_avi_horizontal_budget()
+	if(slice_budget_ms <= 0 || TICK_CHECK)
+		return PATHFIND_STEP_PAUSED
+	slice_started = TICK_USAGE_REAL
+	. = ..()
+	var/used_ms = TICK_USAGE_TO_MS(slice_started)
+	cyberpunk_avi_horizontal_budget(used_ms)
+	scan_steps_total += scanned_tiles
+	if(sample && samples == SSprofiler.cyberpunk_avi_route_samples)
+		sample["search_ms"] += used_ms
+		sample["scan_steps"] = scan_steps_total
+	if(. == PATHFIND_STEP_PAUSED && scan_steps_total >= 192)
+		return TRUE
+
+/datum/pathfind/jps/cyberpunk_avi/scan_should_pause()
+	return ..() || scan_steps_total + scanned_tiles >= 192 || TICK_USAGE_TO_MS(slice_started) >= slice_budget_ms
+
+/datum/pathfind/jps/cyberpunk_avi/cancel()
+	if(sample && samples == SSprofiler.cyberpunk_avi_route_samples && sample["result"] == "queued")
+		sample["result"] = "cancelled"
+	return ..()
+
+/datum/pathfind/jps/cyberpunk_avi/hand_back(list/value)
+	if(sample && samples == SSprofiler.cyberpunk_avi_route_samples)
+		if(sample["result"] == "queued")
+			if(length(value))
+				sample["result"] = "found"
+			else
+				sample["result"] = scan_steps_total >= 192 ? "scan_limit" : "no_path"
+		sample["length"] = length(value)
+		sample["latency_ms"] = (world.time - sample["submitted_at_ds"]) * 100
+	sample = null
+	samples = null
+	return ..()
 
 /obj/vehicle/ridden/cyberpunk/avi/proc/advance_avi_route(turf/target)
 	if(throwing)
@@ -2147,6 +2314,7 @@
 	if(avi_route_edge)
 		LAZYSET(avi_route_rejected, cyberpunk_service_z_edge_key(avi_route_edge), TRUE)
 		avi_route_edge = null
+		COOLDOWN_START(src, avi_blocked_route_retry, 1 SECONDS)
 		return
 	if(!avi_route_cruise && !avi_route_climb_attempted && avi_route_destination?.z == z)
 		avi_route_climb_attempted = TRUE
@@ -3917,18 +4085,19 @@
 		var/next_px = start_px + move_x * fraction
 		var/next_py = start_py + move_y * fraction
 		var/next_rotation = SIMPLIFY_DEGREES(start_rotation + rotation_delta * fraction)
-		if(map_bounds)
-			var/exit_direction = cy_get_map_exit_direction(map_bounds, next_px, next_py, next_rotation, move_x, move_y)
-			if(exit_direction)
-				cy_apply_world_pixel_position()
-				cyberpunk_overmap_try_map_edge(get_primary_driver(), exit_direction, 1)
-				cy_reset_driver_input()
-				cy_set_velocity_from_dir(NONE, 0)
-				current_speed = 0
-				return null
-
+		var/exit_direction = map_bounds ? cy_get_map_exit_direction(map_bounds, next_px, next_py, next_rotation, move_x, move_y) : NONE
 		soft_contacts?.Cut()
-		var/atom/collided = cy_find_pixel_collision(next_px, next_py, next_rotation, obstacles, parking_maneuver, soft_contacts)
+		var/atom/collided = cy_find_pixel_collision(next_px, next_py, next_rotation, obstacles, parking_maneuver && !exit_direction, soft_contacts, ignore_world_edge = !!exit_direction)
+		if(exit_direction)
+			if(collided || length(soft_contacts))
+				return collided || soft_contacts[1]
+			cy_apply_world_pixel_position()
+			cyberpunk_overmap_try_map_edge(get_primary_driver(), exit_direction, 1, check_next_turf = FALSE)
+			cy_reset_driver_input()
+			cy_set_velocity_from_dir(NONE, 0)
+			current_speed = 0
+			return null
+
 		var/translated_only = FALSE
 		if(collided && parking_maneuver && abs(rotation_delta) > 0.01)
 			soft_contacts?.Cut()
@@ -4022,7 +4191,7 @@
 	return obstacles
 
 /// Returns the actual obstacle, so impact effects use the contacted object.
-/obj/vehicle/sealed/car/cyberpunk/proc/cy_find_pixel_collision(test_px, test_py, rotation, list/obstacles, allow_retreat = FALSE, list/mob/living/soft_contacts)
+/obj/vehicle/sealed/car/cyberpunk/proc/cy_find_pixel_collision(test_px, test_py, rotation, list/obstacles, allow_retreat = FALSE, list/mob/living/soft_contacts, ignore_world_edge = FALSE)
 	var/rotation_cos = cos(rotation)
 	var/rotation_sin = sin(rotation)
 	var/extent_x = abs(rotation_cos) * cy_collision_half_width + abs(rotation_sin) * cy_collision_half_height
@@ -4030,7 +4199,7 @@
 	var/center_x = test_px + ICON_SIZE_X * 0.5
 	var/center_y = test_py + ICON_SIZE_Y * 0.5
 	var/can_retreat = allow_retreat && rotation == cy_visual_current_rotation && (test_px != cy_world_px || test_py != cy_world_py)
-	if(center_x - extent_x < 0 || center_y - extent_y < 0 || center_x + extent_x > world.maxx * ICON_SIZE_X || center_y + extent_y > world.maxy * ICON_SIZE_Y)
+	if(!ignore_world_edge && (center_x - extent_x < 0 || center_y - extent_y < 0 || center_x + extent_x > world.maxx * ICON_SIZE_X || center_y + extent_y > world.maxy * ICON_SIZE_Y))
 		return get_turf(src)
 	for(var/atom/obstacle as anything in obstacles)
 		if(QDELETED(obstacle) || !obstacle.density || obstacle.z != z)

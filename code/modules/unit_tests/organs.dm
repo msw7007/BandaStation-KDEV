@@ -34,8 +34,8 @@
 	TEST_ASSERT(test_organ.owner == lab_rat, TEST_ORGAN_INSERT_MESSAGE(test_organ, "should assign the human to the organ's `owner` var."))
 	TEST_ASSERT(test_organ in lab_rat.organs, TEST_ORGAN_INSERT_MESSAGE(test_organ, "should insert the organ into the human's `internal_organs` list."))
 	if(test_organ.slot)
-		TEST_ASSERT(lab_rat.organs_slot[test_organ.slot] == test_organ, TEST_ORGAN_INSERT_MESSAGE(test_organ, "should add the organ to the human's `internal_organs_slot` list."))
-		TEST_ASSERT(lab_rat.get_organ_slot(test_organ.slot) == test_organ, TEST_ORGAN_INSERT_MESSAGE(test_organ, "should make the organ available via human's `get_organ_slot()` proc."))
+		TEST_ASSERT(lab_rat.organs_slot[test_organ.get_slot_storage_key()] == test_organ, TEST_ORGAN_INSERT_MESSAGE(test_organ, "should add the organ to the human's `internal_organs_slot` list."))
+		TEST_ASSERT(lab_rat.get_organ_slot(test_organ.slot, test_organ.slot_index) == test_organ, TEST_ORGAN_INSERT_MESSAGE(test_organ, "should make the organ available via human's `get_organ_slot()` proc."))
 
 	if(LAZYLEN(test_organ.organ_traits))
 		TEST_ASSERT(LAZYLEN(lab_rat._status_traits), TEST_ORGAN_INSERT_MESSAGE(test_organ, "should add Traits to lazylist `human._status_traits`."))
@@ -57,13 +57,38 @@
 	TEST_ASSERT(test_organ.owner == null, TEST_ORGAN_REMOVE_MESSAGE(test_organ, "should assign the organ's `owner` var to null."))
 	TEST_ASSERT(!(test_organ in lab_rat.organs), TEST_ORGAN_REMOVE_MESSAGE(test_organ, "should remove the organ from the human's `internal_organs` list."))
 	if(test_organ.slot)
-		TEST_ASSERT(lab_rat.organs_slot[test_organ.slot] != test_organ, TEST_ORGAN_REMOVE_MESSAGE(test_organ, "should remove the organ from the human's `internal_organs_slot` list."))
-		TEST_ASSERT(lab_rat.get_organ_slot(test_organ.slot) != test_organ, TEST_ORGAN_REMOVE_MESSAGE(test_organ, "should remove the organ from the human's `get_organ_slot()` proc."))
+		TEST_ASSERT(lab_rat.organs_slot[test_organ.get_slot_storage_key()] != test_organ, TEST_ORGAN_REMOVE_MESSAGE(test_organ, "should remove the organ from the human's `internal_organs_slot` list."))
+		TEST_ASSERT(lab_rat.get_organ_slot(test_organ.slot, test_organ.slot_index) != test_organ, TEST_ORGAN_REMOVE_MESSAGE(test_organ, "should remove the organ from the human's `get_organ_slot()` proc."))
 
 	return
 
 #undef TEST_ORGAN_INSERT_MESSAGE
 #undef TEST_ORGAN_REMOVE_MESSAGE
+
+/datum/unit_test/cyberpunk_ear_implant_actions/Run()
+	var/mob/living/carbon/human/patient = allocate(/mob/living/carbon/human/consistent)
+	var/obj/item/organ/ears/ears = patient.get_organ_slot(ORGAN_SLOT_EARS)
+	var/obj/item/organ/cyberimp/ears/radio_scanner/radio = allocate(/obj/item/organ/cyberimp/ears/radio_scanner)
+	TEST_ASSERT(radio.Insert(patient), "The radio must fit in the ear implant position.")
+	TEST_ASSERT(!radio.get_skill_interface_active(), "The radio must start off.")
+	radio.ui_action_click()
+	TEST_ASSERT(radio.get_skill_interface_active(), "The radio must show that it is listening.")
+	radio.ui_action_click()
+	TEST_ASSERT(!radio.get_skill_interface_active(), "The radio must show that listening stopped.")
+	radio.Remove(patient)
+	TEST_ASSERT_NULL(radio.receiver, "Removing the implant must dispose of its radio.")
+	TEST_ASSERT_EQUAL(patient.get_organ_slot(ORGAN_SLOT_EARS), ears, "The ear module must leave the hearing organ in place.")
+
+	var/obj/item/organ/cyberimp/ears/recorder/recorder = allocate(/obj/item/organ/cyberimp/ears/recorder)
+	TEST_ASSERT(recorder.Insert(patient), "The recorder must fit in the ear implant position.")
+	recorder.ui_action_click()
+	TEST_ASSERT(recorder.get_skill_interface_active(), "The recorder must show that it is recording.")
+	recorder.ui_action_click()
+	TEST_ASSERT(!recorder.get_skill_interface_active(), "Stopping an empty recording must work.")
+	recorder.ui_action_click()
+	recorder.transcript += "Test entry"
+	recorder.ui_action_click()
+	TEST_ASSERT(!recorder.get_skill_interface_active(), "Stopping a populated recording must work.")
 
 /datum/unit_test/cyberpunk_implant_emp_reboot/Run()
 	TEST_ASSERT_EQUAL(IMPLANT_EMP_REBOOT_INTERVAL, 1 MINUTES, "EMP reboot attempts must be one minute apart.")

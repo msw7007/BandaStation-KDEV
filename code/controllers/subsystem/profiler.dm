@@ -7,6 +7,9 @@ SUBSYSTEM_DEF(profiler)
 	var/write_cost = 0
 	var/cyberpunk_capture_running = FALSE
 	var/list/cyberpunk_capture_start
+	var/list/cyberpunk_route_samples
+	var/list/cyberpunk_avi_route_samples
+	var/list/cyberpunk_avi_route_ticks
 	var/datum/weakref/cyberpunk_capture_viewer
 
 /datum/controller/subsystem/profiler/stat_entry(msg)
@@ -87,6 +90,10 @@ SUBSYSTEM_DEF(profiler)
 		world.Profile(PROFILE_CLEAR, type = "sendmaps")
 		StartProfiling()
 	SSgarbage.start_cyberpunk_gc_profile()
+	if(SSmapping.current_map?.map_name == "Cyberpunk Test")
+		cyberpunk_route_samples = list()
+		cyberpunk_avi_route_samples = list()
+		cyberpunk_avi_route_ticks = list()
 	// Include the next one-minute Cyberpunk Round pulse where possible.
 	var/duration = clamp(SScyberpunk_round.next_fire - world.time + 5 SECONDS, 45 SECONDS, 65 SECONDS)
 	addtimer(CALLBACK(src, PROC_REF(finish_cyberpunk_capture)), duration)
@@ -116,7 +123,14 @@ SUBSYSTEM_DEF(profiler)
 		"map" = SSmapping.current_map?.map_name,
 		"start" = cyberpunk_capture_start,
 		"end" = cyberpunk_capture_sample(cyberpunk_capture_viewer?.resolve()),
+		"short_routes_enabled" = islist(cyberpunk_route_samples) ? SScyberpunk_city_ai.city_short_routes_enabled : null,
+		"city_routes" = cyberpunk_route_samples,
+		"avi_routes" = cyberpunk_avi_route_samples,
+		"avi_horizontal_ms_by_tick" = cyberpunk_avi_route_ticks,
 	)
+	cyberpunk_route_samples = null
+	cyberpunk_avi_route_samples = null
+	cyberpunk_avi_route_ticks = null
 	DumpFile(profile_time = profile_time)
 	if(!CONFIG_GET(flag/auto_profile))
 		StopProfiling()

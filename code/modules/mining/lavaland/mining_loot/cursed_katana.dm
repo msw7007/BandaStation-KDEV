@@ -6,16 +6,23 @@
 #define ATTACK_SHATTER "Shatter"
 
 /obj/item/organ/cyberimp/arm/toolkit/shard
-	name = "dark spoon shard"
-	desc = "An eerie metal shard surrounded by dark energies...of soup drinking. You probably don't think you should have been able to find this."
+	name = "Встроенные столовые приборы"
+	desc = "Выдвижные нож, вилка и ложка."
+	actions_types = list(/datum/action/item_action/organ_action/toggle/toolkit)
+	items_to_create = list(/obj/item/knife/kitchen, /obj/item/kitchen/fork, /obj/item/kitchen/spoon)
+
+/obj/item/organ/cyberimp/arm/toolkit/shard/katana
+	name = "dark shard"
+	desc = "An eerie metal shard surrounded by dark energies."
+	actions_types = list(/datum/action/item_action/organ_action/toggle)
 	icon = 'icons/obj/mining_zones/artefacts.dmi'
 	icon_state = "cursed_katana_organ"
 	organ_flags = ORGAN_ORGANIC | ORGAN_FROZEN | ORGAN_UNREMOVABLE
-	items_to_create = list(/obj/item/kitchen/spoon)
+	items_to_create = list(/obj/item/cursed_katana)
 	extend_sound = 'sound/items/unsheath.ogg'
 	retract_sound = 'sound/items/sheath.ogg'
 
-/obj/item/organ/cyberimp/arm/toolkit/shard/attack_self(mob/user, modifiers)
+/obj/item/organ/cyberimp/arm/toolkit/shard/katana/attack_self(mob/user, modifiers)
 	. = ..()
 	to_chat(user, span_userdanger("The mass goes up your arm and goes inside it!"))
 	playsound(user, 'sound/effects/magic/demon_consume.ogg', 50, TRUE)
@@ -24,13 +31,8 @@
 	user.temporarilyRemoveItemFromInventory(src, TRUE)
 	Insert(user)
 
-/obj/item/organ/cyberimp/arm/toolkit/shard/screwdriver_act(mob/living/user, obj/item/screwtool)
+/obj/item/organ/cyberimp/arm/toolkit/shard/katana/screwdriver_act(mob/living/user, obj/item/screwtool)
 	return
-
-/obj/item/organ/cyberimp/arm/toolkit/shard/katana
-	name = "dark shard"
-	desc = "An eerie metal shard surrounded by dark energies."
-	items_to_create = list(/obj/item/cursed_katana)
 
 /obj/item/organ/cyberimp/arm/toolkit/shard/katana/Retract()
 	var/obj/item/cursed_katana/katana = active_item

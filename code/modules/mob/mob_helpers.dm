@@ -172,6 +172,11 @@
 /proc/shake_camera(mob/M, duration, strength=1)
 	if(!M || !M.client || duration < 1)
 		return
+	if(isliving(M))
+		var/mob/living/wearer = M
+		var/obj/item/organ/cyberimp/utility/skull/skull = wearer.get_cp13_skull_reinforcement()
+		if(skull?.try_cp13_implant_energy(0.25))
+			strength *= skull.camera_shake_multiplier
 	var/client/C = M.client
 	var/oldx = C.pixel_x
 	var/oldy = C.pixel_y

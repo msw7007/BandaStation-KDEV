@@ -36,14 +36,12 @@ const implantBodyParts = [
     slotIds: [
       'neck_device',
       'os_device',
+      'network_os_device',
+      'os_memory_device',
       'brain',
       'eye_sight',
       'ears',
-      'ear_module',
       'tongue',
-      'fangs',
-      'jaw',
-      'nasal_filter',
       'eyelid_device',
     ],
   },
@@ -68,7 +66,6 @@ const implantBodyParts = [
       'heart',
       'lungs',
       'stomach',
-      'stomach_aid',
       'liver',
       'belly_device',
       'chest_device',
@@ -151,7 +148,7 @@ function toImplantBodyPartSlots(
       .filter((slot): slot is CharacterSetupImplantSlot => !!slot);
     const occupiedSlots = bodyPartSlots.reduce(
       (sum, slot) =>
-        sum + (slot.default_state !== 'empty' ? slot.capacity || 1 : 0),
+        sum + (slot.default_state !== 'empty' ? 1 : 0),
       0,
     );
     const totalSlots = bodyPartSlots.reduce(
@@ -231,7 +228,7 @@ function getBodyPartModificationSlots(
       state:
         slot?.default_state === 'empty'
           ? `0/${slot?.capacity || 1}`
-          : `${slot?.capacity || 1}/${slot?.capacity || 1}`,
+          : `1/${slot?.capacity || 1}`,
     });
   }
 
@@ -345,6 +342,14 @@ function BodyModificationList(props: BodyModificationListProps) {
         return false;
       }
 
+      if (
+        modification.listed_in_biometrics !== undefined &&
+        !modification.listed_in_biometrics &&
+        !applied.has(modification.key)
+      ) {
+        return false;
+      }
+
       if (selectedSlot.kind === 'limb') {
         return (
           modification.body_part === selectedBodyPart &&
@@ -402,6 +407,14 @@ function BodyModificationList(props: BodyModificationListProps) {
           <b>{category}</b>
           {modifications.map((modification) => {
             const isApplied = applied.has(modification.key);
+            const hasMatchingLimb =
+              !!modification.pair_type &&
+              serverData?.body_modifications?.some(
+                (other) =>
+                  other.pair_type === modification.pair_type &&
+                  other.body_part !== modification.body_part &&
+                  applied.has(other.key),
+              );
             const isBlocked = incompatible.has(modification.key) && !isApplied;
             const manufacturerOptions = manufacturers[modification.key] || [];
 
@@ -439,6 +452,9 @@ function BodyModificationList(props: BodyModificationListProps) {
                   </div>
                   <div className="CharacterSetup__bodyModText">
                     <strong>{modification.name}</strong>
+                    {hasMatchingLimb && (
+                      <small>{isApplied ? 'Пара −50% энергии' : 'Соберёт пару −50% энергии'}</small>
+                    )}
                     <span>{modification.description}</span>
                     {!!modification.grade && (
                       <small>

@@ -1803,6 +1803,11 @@
 
 /datum/antagonist/cyberpunk/major/rogue_ai/proc/anchor_lost()
 	SIGNAL_HANDLER
+	var/obj/item/organ/brain/cybernetic/ai/uplink = owner?.current?.get_organ_slot(ORGAN_SLOT_BRAIN)
+	if(istype(uplink))
+		var/datum/cyberspace_session/session = uplink.engram_session_ref?.resolve()
+		if(session?.uplink_pilot == owner)
+			session.return_from_uplink_shell()
 	owner?.current?.death()
 
 /datum/antagonist/cyberpunk/major/rogue_ai/proc/snapshot_machines()

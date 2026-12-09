@@ -218,6 +218,10 @@
 	var/avatar_veil_integrity = CYBERSPACE_VEIL_AVATAR_INTEGRITY
 	var/avatar_distance_grace_ticks = 0
 	var/list/datum/weakref/veil_alternative_refs = list()
+	var/mob/living/carbon/uplink_shell
+	var/datum/weakref/uplink_brain_ref
+	var/datum/mind/uplink_pilot
+	var/datum/action/cp13_leave_uplink_shell/uplink_return_action
 
 /datum/cyberspace_session/New(mob/living/body, mode = CYBERSPACE_MODE_AVATAR, atom/movable/engram_anchor = null)
 	. = ..()
@@ -228,6 +232,8 @@
 
 /datum/cyberspace_session/Destroy(force)
 	active = FALSE
+	return_from_uplink_shell()
+	QDEL_NULL(uplink_return_action)
 	QDEL_NULL(avatar)
 	if(body?.cyberspace_session == src)
 		UnregisterSignal(body, COMSIG_MOB_RESET_PERSPECTIVE)
@@ -291,6 +297,7 @@
 	return TRUE
 
 /datum/cyberspace_session/proc/end_session(message = TRUE)
+	return_from_uplink_shell()
 	if(message && body)
 		to_chat(body, span_notice("Your cyberspace projection collapses back into your body."))
 	body?.remove_cyberspace_return_action()
@@ -326,6 +333,9 @@
 		if(istype(server) && !server.is_operational)
 			on_engram_anchor_destroyed(anchor, power_loss = TRUE)
 			return
+	if(uplink_shell)
+		addtimer(CALLBACK(src, PROC_REF(check_avatar_link)), CYBERSPACE_AVATAR_CHECK_INTERVAL)
+		return
 	layer?.sync_imprints()
 	handle_body_overheat_cooling()
 	handle_distance_strain()
@@ -337,6 +347,75 @@
 		next_layer_refresh = world.time + CYBERSPACE_LAYER_REFRESH_INTERVAL
 		local_nodes = layer.nodes
 	addtimer(CALLBACK(src, PROC_REF(check_avatar_link)), CYBERSPACE_AVATAR_CHECK_INTERVAL)
+
+/datum/cyberspace_session/proc/enter_uplink_shell(obj/item/organ/brain/cybernetic/ai/uplink)
+	if(!active || mode != CYBERSPACE_MODE_ENGRAM || uplink_shell || !body?.client || !body.mind || !uplink.can_host_digital_mind())
+		return FALSE
+	var/mob/living/carbon/chassis = uplink.owner
+	// The body might have moved since the last trace refresh.
+	var/turf/chassis_turf = get_turf(chassis)
+	var/turf/imprint_turf = layer?.resolve_physical_turf(chassis_turf?.x, chassis_turf?.y)
+	if(!imprint_turf || avatar.z != imprint_turf.z || get_dist(avatar, imprint_turf) > 1)
+		return FALSE
+	uplink_shell = chassis
+	uplink_brain_ref = WEAKREF(uplink)
+	uplink.engram_session_ref = WEAKREF(src)
+	uplink_pilot = body.mind
+	RegisterSignals(chassis, list(COMSIG_LIVING_DEATH, COMSIG_QDELETING, COMSIG_LIVING_PRE_WABBAJACKED), PROC_REF(on_uplink_shell_lost))
+	avatar.release_body()
+	avatar.invisibility = INVISIBILITY_ABSTRACT
+	uplink_pilot.transfer_to(chassis)
+	if(uplink_pilot.current != chassis)
+		return_from_uplink_shell()
+		return FALSE
+	uplink_return_action = new(src)
+	uplink_return_action.Grant(chassis)
+	to_chat(chassis, span_notice("Вы заняли шасси. Действие «Покинуть корпус» вернёт вас в Сеть."))
+	return TRUE
+
+/datum/cyberspace_session/proc/on_uplink_shell_lost()
+	SIGNAL_HANDLER
+	return_from_uplink_shell()
+
+/datum/cyberspace_session/proc/return_from_uplink_shell()
+	if(!uplink_shell)
+		return FALSE
+	var/mob/living/carbon/chassis = uplink_shell
+	var/datum/mind/pilot = uplink_pilot
+	var/obj/item/organ/brain/cybernetic/ai/uplink = uplink_brain_ref?.resolve()
+	uplink_shell = null
+	uplink_brain_ref = null
+	uplink_pilot = null
+	if(uplink?.engram_session_ref?.resolve() == src)
+		uplink.engram_session_ref = null
+	UnregisterSignal(chassis, list(COMSIG_LIVING_DEATH, COMSIG_QDELETING, COMSIG_LIVING_PRE_WABBAJACKED))
+	QDEL_NULL(uplink_return_action)
+	if(!QDELETED(body) && pilot?.current == chassis)
+		pilot.transfer_to(body)
+	if(active && !QDELETED(avatar) && !QDELETED(body) && pilot?.current == body)
+		avatar.invisibility = 0
+		avatar.assign_body(body, src)
+	return TRUE
+
+/datum/action/cp13_leave_uplink_shell
+	name = "Покинуть корпус"
+	desc = "Вернуться к своей проекции в Сети."
+	button_icon = 'icons/obj/devices/circuitry_n_data.dmi'
+	button_icon_state = "datadisk1"
+
+/datum/action/cp13_leave_uplink_shell/Trigger(mob/clicker, trigger_flags)
+	. = ..()
+	if(!.)
+		return FALSE
+	var/datum/cyberspace_session/session = target
+	return session.return_from_uplink_shell()
+
+/mob/living/silicon/ai/verb/cp13_project_to_network()
+	set name = "Проекция в Сеть"
+	set category = "AI"
+	if(deployed_shell || controlled_equipment || stat == DEAD)
+		return
+	start_cyberspace_session(CYBERSPACE_MODE_ENGRAM, src)
 
 /datum/cyberspace_session/proc/force_return_body_to_origin()
 	if(!body || !body_origin)

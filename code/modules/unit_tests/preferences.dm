@@ -119,7 +119,7 @@
 	TEST_ASSERT_EQUAL(other_agent.get_cyberpunk_role_attribute_points(), 1, "Ryaznov agents receive one additional attribute point.")
 	TEST_ASSERT_EQUAL(agent.cyberpunk_role_professional_skill_points, 4, "Benn agents receive four additional professional points.")
 
-	preferences.character_setup_attributes = list(ATTRIBUTE_STRENGTH = 4, ATTRIBUTE_INTELLIGENCE = 4)
+	preferences.character_setup_attributes = list(ATTRIBUTE_STRENGTH = 4, ATTRIBUTE_INTELLIGENCE = 4, ATTRIBUTE_CHARISMA = 7)
 	preferences.character_setup_perks = list("[SKILL_SURGERY]" = list("1" = 1))
 	TEST_ASSERT(!editor.adjust_role_attribute(list("job" = agent.title, "attribute" = ATTRIBUTE_STRENGTH, "delta" = 1)), "Redistribution must conserve the normal and role points.")
 	for(var/index in 1 to 2)
@@ -148,8 +148,33 @@
 	TEST_ASSERT_EQUAL(preferences.character_setup_attributes[ATTRIBUTE_STRENGTH], 4, "The shared biometric setup must stay independent.")
 	TEST_ASSERT_EQUAL(preferences.character_setup_attributes[ATTRIBUTE_INTELLIGENCE], 4, "The shared biometric setup must stay independent.")
 
+	var/datum/job/resident = SSjob.get_job("City Worker")
+	TEST_ASSERT(resident, "The resident role must be available.")
+	preferences.character_setup_attributes[ATTRIBUTE_CHARISMA] = 6
+	preferences.apply_character_setup_to_mind(character.mind)
+	TEST_ASSERT_EQUAL(character.mind.level_points, 1, "The leftover biometric point must be restored.")
+	preferences.apply_character_role_setup_to_human(character, resident)
+	TEST_ASSERT_EQUAL(character.mind.level_points, 1, "The leftover biometric point must survive role setup and spawn.")
+	preferences.character_setup_attributes[ATTRIBUTE_CHARISMA] = 7
+	var/datum/mind/resident_view = preferences.build_character_role_view(resident)
+	TEST_ASSERT_EQUAL(resident_view.level_points, 0, "The resident must start with the fully distributed biometric pool.")
+	qdel(resident_view)
+	TEST_ASSERT(editor.adjust_role_attribute(list("job" = resident.title, "attribute" = ATTRIBUTE_STRENGTH, "delta" = -1)), "A resident must be able to refund an inherited attribute with no extra role points.")
+	TEST_ASSERT(editor.adjust_role_attribute(list("job" = resident.title, "attribute" = ATTRIBUTE_INTELLIGENCE, "delta" = 1)), "The refunded point must be spendable on another attribute.")
+	preferences.character_setup_attributes[ATTRIBUTE_STRENGTH] = 5
+	preferences.character_setup_attributes[ATTRIBUTE_CHARISMA] = 6
+	preferences.character_setup_perks["[SKILL_COOKING]"] = list("1" = 1)
+	resident_view = preferences.build_character_role_view(resident)
+	TEST_ASSERT_EQUAL(resident_view.get_attribute_base_value(ATTRIBUTE_STRENGTH), 4, "The role must retain its refund relative to updated biometrics.")
+	TEST_ASSERT_EQUAL(resident_view.get_attribute_base_value(ATTRIBUTE_INTELLIGENCE), 5, "The role must keep the reassigned point.")
+	TEST_ASSERT_EQUAL(resident_view.get_character_perk_rank(SKILL_COOKING, 1), 1, "The role must inherit new biometric ranks that it did not edit.")
+	qdel(resident_view)
+	preferences.character_setup_attributes[ATTRIBUTE_STRENGTH] = 4
+	preferences.character_setup_attributes[ATTRIBUTE_CHARISMA] = 7
+	preferences.character_setup_perks -= "[SKILL_COOKING]"
+
 	preferences.character_role_setups[other_agent.title] = list("allocation" = list(
-		"attributes" = list(ATTRIBUTE_STRENGTH = 5, ATTRIBUTE_INTELLIGENCE = 4, ATTRIBUTE_SPIRIT = 6),
+		"attributes" = list(ATTRIBUTE_STRENGTH = 5, ATTRIBUTE_INTELLIGENCE = 4, ATTRIBUTE_SPIRIT = 6, ATTRIBUTE_CHARISMA = 7),
 		"perks" = preferences.character_setup_perks.Copy(),
 	))
 	var/datum/mind/adjusted_view = preferences.build_character_role_view(other_agent)
@@ -267,8 +292,8 @@
 	TEST_ASSERT_EQUAL(patient.get_bodypart(BODY_ZONE_HEAD), old_head, "The chassis choice unexpectedly replaced the head")
 	var/obj/item/organ/tongue/tongue = patient.get_organ_slot(ORGAN_SLOT_TONGUE)
 	var/obj/item/organ/cyberimp/mouth/fangs/fangs = allocate(/obj/item/organ/cyberimp/mouth/fangs/feline)
-	TEST_ASSERT(fangs.Insert(patient), "Fangs could not be installed in their own slot")
-	TEST_ASSERT_EQUAL(patient.get_organ_slot("fangs"), fangs, "Fangs are missing from the mouth")
+	TEST_ASSERT(fangs.Insert(patient), "Fangs could not be installed in the mouth slot")
+	TEST_ASSERT_EQUAL(patient.get_organ_slot(ORGAN_SLOT_TONGUE, 2), fangs, "Fangs are missing from the mouth")
 	TEST_ASSERT_EQUAL(patient.get_organ_slot(ORGAN_SLOT_TONGUE), tongue, "Installing fangs replaced the tongue")
 
 /datum/unit_test/character_setup_cp13_new_implant_slots/Run()
@@ -276,7 +301,7 @@
 	var/obj/item/organ/tongue = patient.get_organ_slot(ORGAN_SLOT_TONGUE)
 	var/obj/item/organ/ears = patient.get_organ_slot(ORGAN_SLOT_EARS)
 	var/obj/item/organ/eyes = patient.get_organ_slot(ORGAN_SLOT_EYES)
-	var/list/implants = list(
+	var/list/saved_slots = list(
 		/obj/item/organ/cyberimp/mouth/fangs/ceramic = "fangs",
 		/obj/item/organ/cyberimp/mouth/fangs/powerjaw = "jaw",
 		/obj/item/organ/cyberimp/mouth/nasal_filter = "nasal_filter",
@@ -285,12 +310,12 @@
 		/obj/item/organ/cyberimp/eyes/sentry = ORGAN_SLOT_EYELID_AUG,
 		/obj/item/organ/cyberimp/utility/skull/chitin = ORGAN_SLOT_SKIN,
 	)
-	for(var/implant_type in implants)
-		var/slot_id = implants[implant_type]
+	for(var/obj/item/organ/implant_type as anything in saved_slots)
+		var/saved_slot = saved_slots[implant_type]
 		var/implant_key = replacetext("[implant_type]", "/", "_")
-		var/datum/body_modification/cybernetic_implant/modification = GLOB.body_modifications["cyberimp_[slot_id]_[implant_key]"]
+		var/datum/body_modification/cybernetic_implant/modification = GLOB.body_modifications["cyberimp_[saved_slot]_[implant_key]"]
 		TEST_ASSERT(istype(modification) && modification.apply_to_human(patient, list()), "[implant_type] could not be equipped")
-		TEST_ASSERT(istype(patient.get_organ_slot(slot_id), implant_type), "[implant_type] installed in an unrelated slot")
+		TEST_ASSERT(istype(patient.get_organ_slot(initial(implant_type.slot), initial(implant_type.slot_index)), implant_type), "[implant_type] installed in an unrelated slot")
 	TEST_ASSERT_EQUAL(patient.get_organ_slot(ORGAN_SLOT_TONGUE), tongue, "The jaw or teeth replaced the tongue")
 	TEST_ASSERT_EQUAL(patient.get_organ_slot(ORGAN_SLOT_EARS), ears, "The radio module replaced the ears")
 	TEST_ASSERT_EQUAL(patient.get_organ_slot(ORGAN_SLOT_EYES), eyes, "The eyelid implant replaced the eyes")
@@ -300,3 +325,55 @@
 	TEST_ASSERT(HAS_TRAIT(patient, TRAIT_NOBREATH), "The air reserve did not provide breathing support")
 	air_reserve.Remove(patient, special = TRUE)
 	TEST_ASSERT(!HAS_TRAIT(patient, TRAIT_NOBREATH), "Removing the air reserve left its breathing support active")
+
+	var/obj/item/organ/cyberimp/mouth/nasal_filter/filter = allocate(/obj/item/organ/cyberimp/mouth/nasal_filter)
+	TEST_ASSERT(filter.Insert(patient) && patient.has_smoke_protection(), "A filter in the neck must protect against smoke")
+	var/datum/surgery_operation/limb/organ_manipulation/internal/operation = allocate(/datum/surgery_operation/limb/organ_manipulation/internal)
+	var/obj/item/organ/cyberimp/mouth/fangs/fangs = allocate(/obj/item/organ/cyberimp/mouth/fangs)
+	TEST_ASSERT(!operation.is_insert_available(patient.get_bodypart(BODY_ZONE_HEAD), fangs, BODY_ZONE_PRECISE_MOUTH), "A power jaw must occupy the same surgical position as fangs")
+	TEST_ASSERT(!operation.is_insert_available(patient.get_bodypart(BODY_ZONE_HEAD), air_reserve, BODY_ZONE_PRECISE_NECK), "Nasal filters must occupy the same neck slot as air reserves")
+
+	var/mob/living/carbon/human/ipc = allocate(/mob/living/carbon/human/consistent)
+	ipc.set_species(/datum/species/ipc)
+	var/obj/item/organ/cyberimp/chest/ipc_upgrade/repair/repair_module = allocate(/obj/item/organ/cyberimp/chest/ipc_upgrade/repair)
+	TEST_ASSERT(repair_module.Insert(ipc), "A compatible IPC must accept the repair module")
+	TEST_ASSERT_EQUAL(ipc.get_organ_slot(ORGAN_SLOT_SPINE), repair_module, "The repair module must occupy the spine")
+
+/datum/unit_test/character_setup_cp13_os_and_memory_slots/Run()
+	var/mob/living/carbon/human/patient = allocate(/mob/living/carbon/human/consistent)
+	var/obj/item/organ/cyberimp/brain/neural_interface/neural = allocate(/obj/item/organ/cyberimp/brain/neural_interface)
+	TEST_ASSERT(neural.Insert(patient), "The memory test requires a functional neural interface.")
+	var/obj/item/organ/cyberimp/brain/operating_system/sandevistan/combat_os = allocate(/obj/item/organ/cyberimp/brain/operating_system/sandevistan)
+	var/obj/item/organ/cyberimp/brain/operating_system/cyberdeck/t2/network_os = allocate(/obj/item/organ/cyberimp/brain/operating_system/cyberdeck/t2)
+	var/obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk/t3/memory = allocate(/obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk/t3)
+	TEST_ASSERT(combat_os.Insert(patient) && network_os.Insert(patient) && memory.Insert(patient), "The two operating systems and Ex-Disk must install together.")
+	TEST_ASSERT_EQUAL(patient.get_organ_slot(ORGAN_SLOT_OS), combat_os, "Installing network chrome replaced the combat OS.")
+	TEST_ASSERT_EQUAL(patient.get_organ_slot(ORGAN_SLOT_NETWORK_OS), network_os, "The network OS is missing from its slot.")
+	TEST_ASSERT_EQUAL(patient.get_organ_slot(ORGAN_SLOT_OS_MEMORY), memory, "Ex-Disk is missing from its slot.")
+	TEST_ASSERT_EQUAL(network_os.internal_deck.get_memory_capacity(), 21, "The integrated deck did not pick up its tier and Ex-Disk memory.")
+	memory.Remove(patient)
+	TEST_ASSERT_EQUAL(network_os.internal_deck.get_memory_capacity(), 9, "The integrated deck retained the removed Ex-Disk capacity.")
+
+/datum/unit_test/character_setup_cp13_linked_jump_energy/Run()
+	var/mob/living/carbon/human/patient = allocate(/mob/living/carbon/human/consistent)
+	var/obj/item/organ/cyberimp/brain/neural_interface/neural = allocate(/obj/item/organ/cyberimp/brain/neural_interface)
+	var/obj/item/organ/cyberimp/leg/vertical_booster/reinforced/left_drive = allocate(/obj/item/organ/cyberimp/leg/vertical_booster/reinforced)
+	var/obj/item/organ/cyberimp/leg/vertical_booster/reinforced/right_drive = allocate(/obj/item/organ/cyberimp/leg/vertical_booster/reinforced)
+	left_drive.slot = ORGAN_SLOT_LEFT_LEG_AUG
+	left_drive.zone = BODY_ZONE_L_LEG
+	TEST_ASSERT(neural.Insert(patient) && left_drive.Insert(patient), "The first leg drive needs a functioning neural interface.")
+	TEST_ASSERT_EQUAL(left_drive.get_cp13_energy_cost(), 10, "A lone drive must have full cost.")
+	TEST_ASSERT(right_drive.Insert(patient), "The right drive could not be installed.")
+	TEST_ASSERT_EQUAL(left_drive.get_cp13_energy_cost(), 5, "Matching drives must share energy.")
+	var/datum/action/left_action = left_drive.actions[1]
+	var/datum/action/right_action = right_drive.actions[1]
+	TEST_ASSERT_EQUAL(left_action.owner, patient, "The remaining button did not stay visible.")
+	TEST_ASSERT_NULL(right_action.owner, "A paired drive must not have a second button.")
+	patient.energy_pool = 8
+	TEST_ASSERT(left_drive.try_cp13_implant_energy(), "The pair could not activate with sufficient energy.")
+	TEST_ASSERT_EQUAL(patient.energy_pool, 3, "The activation charged the wrong amount.")
+	left_drive.Remove(patient)
+	TEST_ASSERT_EQUAL(right_drive.get_cp13_energy_cost(), 10, "Detaching the partner must restore full cost.")
+	TEST_ASSERT_EQUAL(right_action.owner, patient, "The functioning drive lost its button after the other was removed.")
+	TEST_ASSERT(!right_drive.try_cp13_implant_energy(), "A lone drive activated without sufficient energy.")
+	TEST_ASSERT_EQUAL(patient.energy_pool, 3, "A rejected activation consumed energy.")

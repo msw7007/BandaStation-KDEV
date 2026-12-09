@@ -105,7 +105,13 @@ This component is used in vat growing to swab for microbiological samples which 
 
 	LAZYINITLIST(swabbed_items) //If it isn't initialized, initialize it. As we need to pass it by reference
 
-	if(SEND_SIGNAL(target, COMSIG_SWAB_FOR_SAMPLES, swabbed_items) == NONE) //If we found something to swab now we let the swabbed thing handle what it would do, we just sit back and relax now.
+	var/mob/living/carbon/donor = target
+	if(istype(parent, /obj/item/biopsy_tool/organ) && istype(donor) && deprecise_zone(user.zone_selected) == BODY_ZONE_HEAD && donor.dna?.check_mutation(/datum/mutation/telekinesis))
+		var/datum/biological_sample/psionic_sample = new
+		psionic_sample.sample_color = COLOR_SAMPLE_PURPLE
+		psionic_sample.micro_organisms += new /datum/micro_organism/cell_line/organs/psi_eyes
+		swabbed_items += psionic_sample
+	else if(SEND_SIGNAL(target, COMSIG_SWAB_FOR_SAMPLES, swabbed_items) == NONE)
 		to_chat(user, span_warning("You do not manage to find anything on [target]!"))
 		return
 

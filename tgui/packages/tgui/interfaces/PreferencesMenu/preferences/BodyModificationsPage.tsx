@@ -70,6 +70,9 @@ const BodyModificationsPageInner = (props: {
 
   const modificationsByCategory: Record<string, BodyModification[]> = {};
   props.bodyModification.forEach((mod) => {
+    if (mod.listed_in_biometrics !== undefined && !mod.listed_in_biometrics) {
+      return;
+    }
     const category = mod.category;
     if (category) {
       if (!modificationsByCategory[category]) {

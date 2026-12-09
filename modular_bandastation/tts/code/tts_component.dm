@@ -120,12 +120,13 @@
 
 /datum/component/tts_component/proc/get_random_tts_seed_by_gender()
 	var/atom/being_changed = parent
-	var/list/available_seeds = SStts220.get_available_seeds(being_changed)
-	var/tts_choice = SStts220.pick_tts_seed_by_gender(being_changed.gender, available_seeds)
-	var/datum/tts_seed/seed = SStts220.tts_seeds[tts_choice]
-	if(!seed)
-		return null
-	return seed
+	var/mob/speaker = being_changed
+	var/list/allowed_seeds
+	// Only connected players have voice restrictions. The gender index already contains every voice for NPCs.
+	if(istype(speaker) && speaker.client)
+		allowed_seeds = SStts220.get_available_seeds(speaker)
+	var/tts_choice = SStts220.pick_tts_seed_by_gender(being_changed.gender, allowed_seeds)
+	return SStts220.tts_seeds[tts_choice]
 
 /datum/component/tts_component/proc/get_effects(list/additional_effects)
 	var/list/resulting_effects = effects.Copy()

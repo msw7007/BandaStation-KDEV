@@ -20,6 +20,29 @@ GLOBAL_LIST_INIT(character_setup_hidden_organ_replacements, list(
 	/obj/item/organ/stomach/cybernetic,
 	/obj/item/organ/tongue/robot,
 ))
+/// Retired choices retain their keys so a saved character can still remove one.
+GLOBAL_LIST_INIT(character_setup_retired_implants, list(
+	/obj/item/organ/cyberimp/arm/strike_effect,
+	/obj/item/organ/cyberimp/arm/toolkit,
+	/obj/item/organ/cyberimp/brain/surgical_processor/pre_loaded,
+	/obj/item/organ/cyberimp/chest/ipc_upgrade/sealed,
+	/obj/item/organ/cyberimp/chest/kebab_generator/t2,
+	/obj/item/organ/cyberimp/chest/kebab_generator/t3,
+	/obj/item/organ/cyberimp/chest/pump/universal,
+	/obj/item/organ/cyberimp/chest/pump/universal/t2,
+	/obj/item/organ/cyberimp/chest/pump/universal/t3,
+	/obj/item/organ/cyberimp/eyes/hud,
+	/obj/item/organ/cyberimp/eyes/hud/security/syndicate,
+	/obj/item/organ/cyberimp/utility/eyelids,
+	/obj/item/organ/cyberimp/utility/belly,
+	/obj/item/organ/cyberimp/utility/chest,
+	/obj/item/organ/cyberimp/utility/jaw,
+	/obj/item/organ/eyes/night_vision,
+	/obj/item/organ/eyes/robotic/glow/moth,
+	/obj/item/organ/eyes/robotic/moth,
+	/obj/item/organ/heart/cybernetic/anomalock/prebuilt,
+	/obj/item/organ/stomach/cybernetic/ipc_culinary,
+))
 GLOBAL_LIST_INIT_TYPED(body_modifications, /datum/body_modification, init_body_modifications())
 
 /proc/init_body_modifications()
@@ -148,6 +171,7 @@ GLOBAL_LIST_INIT_TYPED(body_modifications, /datum/body_modification, init_body_m
 	var/body_zone = null
 	/// Internal slot this modification occupies/replaces, when known.
 	var/slot_id = null
+
 	/// UI grouping: organ, implant, prosthesis, amputation, feature.
 	var/modification_kind = "feature"
 	/// Optional icon preview for the modification picker.
@@ -156,10 +180,16 @@ GLOBAL_LIST_INIT_TYPED(body_modifications, /datum/body_modification, init_body_m
 	/// RnD/build grade shown in character setup.
 	var/tier = null
 	var/grade = null
+	var/listed_in_biometrics = TRUE
+	var/pair_type
 	var/availability = "available"
 	var/locked_reason = null
 	/// Preference-time chrome load used by the biometrics setup preview.
 	var/chromity_cost = 0
+
+/// The position used for exclusivity when selecting and loading modifications.
+/datum/body_modification/proc/get_slot_position()
+	return slot_id
 
 /datum/body_modification/New()
 	..()

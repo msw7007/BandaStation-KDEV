@@ -362,7 +362,9 @@
 	if(QDELETED(eye_owner) || !ishuman(eye_owner)) //Other carbon mobs don't have eye color.
 		return
 
-	var/obj/item/bodypart/head/head = eye_owner.get_bodypart(BODY_ZONE_HEAD) //if we have eyes we definently have a head anyway
+	var/obj/item/bodypart/head/head = eye_owner.get_bodypart(BODY_ZONE_HEAD)
+	if(!head)
+		return
 	var/previous_flags = head.head_flags
 	head.head_flags |= HEAD_EYECOLOR
 
@@ -382,6 +384,43 @@
 		humie.update_eyes()
 
 	head.head_flags = previous_flags
+
+/obj/item/organ/eyes/robotic/glow/generate_body_overlay(obj/item/bodypart/head/my_head)
+	if(!istype(my_head, /obj/item/bodypart/head/moth))
+		return ..()
+	var/previous_state = eye_icon_state
+	var/previous_iris = iris_overlay
+	var/previous_blink = blink_animation
+	eye_icon_state = eye?.light_on ? "eyes_mothglow" : "motheyes_cyber"
+	iris_overlay = "eyes_moth_cyber_glow_iris"
+	blink_animation = FALSE
+	. = ..()
+	eye_icon_state = previous_state
+	iris_overlay = previous_iris
+	blink_animation = previous_blink
+
+/obj/item/organ/eyes/night_vision/cp13_cybernetic
+	name = "Киберглаза ночного зрения"
+	desc = "Три режима усиления света. T1 даёт базовое ночное зрение."
+	icon_state = "eyes_cyber"
+	organ_flags = ORGAN_ROBOTIC
+	low_light_cutoff = list(3, 5, 7)
+	medium_light_cutoff = list(6, 10, 14)
+	high_light_cutoff = list(12, 18, 24)
+
+/obj/item/organ/eyes/night_vision/cp13_cybernetic/t2
+	name = "Киберглаза ночного зрения T2"
+	desc = "Усиленное ночное зрение. Ярче T1 на всех трёх режимах."
+	low_light_cutoff = list(5, 8, 11)
+	medium_light_cutoff = list(10, 15, 20)
+	high_light_cutoff = list(18, 25, 34)
+
+/obj/item/organ/eyes/night_vision/cp13_cybernetic/t3
+	name = "Киберглаза ночного зрения T3"
+	desc = "Самое яркое ночное зрение из трёх моделей."
+	low_light_cutoff = list(8, 12, 16)
+	medium_light_cutoff = list(14, 20, 28)
+	high_light_cutoff = list(24, 34, 46)
 
 #undef MATCH_LIGHT_COLOR
 #undef USE_CUSTOM_COLOR
@@ -956,6 +995,8 @@
 	), COLORSPACE_HSL)
 
 /obj/item/organ/eyes/robotic/tacvisor/deathsquad
+	name = "Тактический визор EFF · Штурмовой"
+	desc = "Закрытый визор. Отмечает всех, кроме союзников штаба, как враждебных."
 	friendly_faction = IFF_FACTION_CENTCOM
 	hostile_faction = IFF_FACTION_EVERYONE
 	actions_types = null

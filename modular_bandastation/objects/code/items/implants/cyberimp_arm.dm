@@ -10,6 +10,8 @@
 
 /obj/item/organ/cyberimp/arm/toolkit/centcom/Extend(obj/item/augment)
 	. = ..()
+	if(!.)
+		return
 	UnregisterSignal(active_item, COMSIG_ITEM_ATTACK_SELF)
 	UnregisterSignal(active_item, COMSIG_ITEM_ATTACK_SELF_SECONDARY)
 

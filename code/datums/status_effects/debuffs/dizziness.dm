@@ -5,6 +5,9 @@
 	remove_on_fullheal = TRUE
 
 /datum/status_effect/dizziness/on_creation(mob/living/new_owner, duration = 10 SECONDS)
+	var/obj/item/organ/cyberimp/utility/skull/skull = new_owner?.get_cp13_skull_reinforcement()
+	if(skull?.try_cp13_implant_energy(0.75))
+		duration *= skull.vertigo_duration_multiplier
 	src.duration = duration
 	return ..()
 

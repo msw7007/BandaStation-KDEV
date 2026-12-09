@@ -456,6 +456,8 @@ export type TtsData = {
 };
 
 export type BodyModification = {
+  listed_in_biometrics?: BooleanLike;
+  pair_type?: string;
   key: string;
   name: string;
   category: string;

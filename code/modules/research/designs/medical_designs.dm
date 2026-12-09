@@ -1172,7 +1172,7 @@
 
 /datum/design/cybernetic_heart/anomalock
 	name = "Voltaic combat cyberheart"
-	desc = "A cutting-edge cyberheart, originally designed for Nanotrasen killsquad usage but later declassified for normal research. Voltaic technology allows the heart to keep the body upright in dire circumstances, alongside redirecting anomalous flux energy to fully shield the user from shocks and electro-magnetic pulses. Does nothing without a flux anomaly core."
+	desc = /obj/item/organ/heart/cybernetic/anomalock::desc
 	id = "cybernetic_heart_anomalock"
 	construction_time = 5 SECONDS
 	materials = list(
@@ -1677,3 +1677,99 @@
 		/datum/material/silver = HALF_SHEET_MATERIAL_AMOUNT * 0.5,
 	)
 	build_path = /obj/item/wallframe/status_display/vitals/advanced
+
+/datum/design/cybernetic_lungs/cp13_endurance
+	name = /obj/item/organ/lungs/cybernetic/endurance::name
+	desc = /obj/item/organ/lungs/cybernetic/endurance::desc
+	id = "cp13-lungs-endurance"
+	build_path = /obj/item/organ/lungs/cybernetic/endurance
+
+/datum/design/cybernetic_lungs/cp13_critical_oxygenation
+	name = /obj/item/organ/lungs/cybernetic/critical_oxygenation::name
+	desc = /obj/item/organ/lungs/cybernetic/critical_oxygenation::desc
+	id = "cp13-lungs-critical-oxygenation"
+	build_path = /obj/item/organ/lungs/cybernetic/critical_oxygenation
+
+/datum/design/cybernetic_liver/cp13_selective
+	name = /obj/item/organ/liver/cybernetic/selective::name
+	desc = /obj/item/organ/liver/cybernetic/selective::desc
+	id = "cp13-liver-selective"
+	build_path = /obj/item/organ/liver/cybernetic/selective
+
+/datum/design/cybernetic_liver/cp13_overdose_buffer
+	name = /obj/item/organ/liver/cybernetic/overdose_buffer::name
+	desc = /obj/item/organ/liver/cybernetic/overdose_buffer::desc
+	id = "cp13-liver-overdose-buffer"
+	build_path = /obj/item/organ/liver/cybernetic/overdose_buffer
+
+/datum/design/cybernetic_liver/cp13_emergency_purge
+	name = /obj/item/organ/liver/cybernetic/emergency_purge::name
+	desc = /obj/item/organ/liver/cybernetic/emergency_purge::desc
+	id = "cp13-liver-emergency-purge"
+	build_path = /obj/item/organ/liver/cybernetic/emergency_purge
+
+/datum/design/cybernetic_stomach/cp13_recycler
+	name = /obj/item/organ/stomach/cybernetic/recycler::name
+	desc = /obj/item/organ/stomach/cybernetic/recycler::desc
+	id = "cp13-stomach-recycler"
+	build_path = /obj/item/organ/stomach/cybernetic/recycler
+
+/datum/design/cybernetic_stomach/cp13_nutrition_reserve
+	name = /obj/item/organ/stomach/cybernetic/nutrition_reserve::name
+	desc = /obj/item/organ/stomach/cybernetic/nutrition_reserve::desc
+	id = "cp13-stomach-nutrition-reserve"
+	build_path = /obj/item/organ/stomach/cybernetic/nutrition_reserve
+
+/datum/design/cp13_cyberimplant_combat/cp13_ai_uplink
+	name = /obj/item/organ/brain/cybernetic/ai::name
+	desc = /obj/item/organ/brain/cybernetic/ai::desc
+	id = "cp13-ai-uplink"
+	build_path = /obj/item/organ/brain/cybernetic/ai
+
+/datum/design/cp13_cyberimplant/cp13_garrote
+	name = /obj/item/cp13_garrote::name
+	desc = /obj/item/cp13_garrote::desc
+	id = "cp13-garrote"
+	build_path = /obj/item/cp13_garrote
+
+/datum/design/cp13_cyberimplant_combat/cp13_monowire
+	name = /obj/item/organ/cyberimp/arm/toolkit/monowire::name
+	desc = /obj/item/organ/cyberimp/arm/toolkit/monowire::desc
+	id = "cp13-monowire"
+	build_path = /obj/item/organ/cyberimp/arm/toolkit/monowire
+
+/datum/design/cp13_cyberimplant_combat/cp13_monowire_t2
+	name = /obj/item/organ/cyberimp/arm/toolkit/monowire/t2::name
+	desc = /obj/item/organ/cyberimp/arm/toolkit/monowire/t2::desc
+	id = "cp13-monowire-t2"
+	build_path = /obj/item/organ/cyberimp/arm/toolkit/monowire/t2
+
+/datum/design/cp13_cyberimplant_combat/cp13_monowire_t3
+	name = /obj/item/organ/cyberimp/arm/toolkit/monowire/t3::name
+	desc = /obj/item/organ/cyberimp/arm/toolkit/monowire/t3::desc
+	id = "cp13-monowire-t3"
+	build_path = /obj/item/organ/cyberimp/arm/toolkit/monowire/t3
+
+/datum/design/cp13_cyberimplant_combat/cp13_skull
+	name = /obj/item/organ/cyberimp/utility/skull::name
+	desc = /obj/item/organ/cyberimp/utility/skull::desc
+	id = "cp13-skull"
+	build_path = /obj/item/organ/cyberimp/utility/skull
+
+/datum/design/cp13_cyberimplant_combat/cp13_skull_t2
+	name = /obj/item/organ/cyberimp/utility/skull/t2::name
+	desc = /obj/item/organ/cyberimp/utility/skull/t2::desc
+	id = "cp13-skull-t2"
+	build_path = /obj/item/organ/cyberimp/utility/skull/t2
+
+/datum/design/cp13_cyberimplant_combat/cp13_skull_t3
+	name = /obj/item/organ/cyberimp/utility/skull/t3::name
+	desc = /obj/item/organ/cyberimp/utility/skull/t3::desc
+	id = "cp13-skull-t3"
+	build_path = /obj/item/organ/cyberimp/utility/skull/t3
+
+/datum/design/cp13_cyberimplant_combat/cp13_pain_editor
+	name = /obj/item/organ/cyberimp/brain/pain_editor::name
+	desc = /obj/item/organ/cyberimp/brain/pain_editor::desc
+	id = "cp13-pain-editor"
+	build_path = /obj/item/organ/cyberimp/brain/pain_editor

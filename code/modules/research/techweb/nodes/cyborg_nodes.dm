@@ -171,7 +171,6 @@
 		"ci-fangs",
 		"ci-fangs-feline",
 		"ci-chassis-magnetic",
-		"ci-ipc-culinary",
 		"ci-grip-foot",
 		"ci-vertical-booster",
 		"ci-lynx-paws",
@@ -201,11 +200,19 @@
 	description = "Обеспечение оперативного восстановления боеспособности в критических ситуациях."
 	prereq_ids = list(TECHWEB_NODE_CYBER_IMPLANTS)
 	design_ids = list(
+		"cp13-ai-uplink",
+		"cp13-garrote",
+		"cp13-monowire",
+		"cp13-monowire-t2",
+		"cp13-monowire-t3",
+		"cp13-skull",
+		"cp13-skull-t2",
+		"cp13-skull-t3",
+		"cp13-pain-editor",
 		"ci-reviver",
 		"ci-antidrop",
 		"ci-antistun",
 		"ci-tacvisor",
-		"ci-chassis-sealed",
 		"ci-chassis-shield",
 		"ci-ipc-repair",
 		"ci-vertical-booster-reinforced",
@@ -248,6 +255,13 @@
 	description = "Технологии реконструкции биологических систем с применением кибернетических компонентов."
 	prereq_ids = list(TECHWEB_NODE_CYBERNETICS)
 	design_ids = list(
+		"cp13-lungs-endurance",
+		"cp13-lungs-critical-oxygenation",
+		"cp13-liver-selective",
+		"cp13-liver-overdose-buffer",
+		"cp13-liver-emergency-purge",
+		"cp13-stomach-recycler",
+		"cp13-stomach-nutrition-reserve",
 		"cybernetic_eyes_improved",
 		"cybernetic_eyes_improved_moth",
 		"cybernetic_ears_u",

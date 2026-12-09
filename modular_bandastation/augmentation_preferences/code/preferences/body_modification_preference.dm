@@ -17,6 +17,7 @@
 		return list()
 
 	var/list/result = list()
+	var/list/modifications_by_slot = list()
 	for(var/key, value in input)
 		var/datum/body_modification/modification = GLOB.body_modifications[key]
 		if(!istype(modification))
@@ -25,6 +26,12 @@
 		if(!modification.preference_value_valid(value))
 			continue
 
+		var/slot_position = modification.get_slot_position()
+		if(!isnull(slot_position))
+			var/previous_key = modifications_by_slot[slot_position]
+			if(previous_key)
+				result -= previous_key
+			modifications_by_slot[slot_position] = key
 		result[key] = value
 
 	return result

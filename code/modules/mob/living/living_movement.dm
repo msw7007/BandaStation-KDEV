@@ -173,10 +173,15 @@
 	var/original_client_pixel_y = jumping_client?.pixel_y
 	setDir(jump_dir)
 	var/air_distance = long_jump ? 3 : 2
+	var/obj/item/organ/cyberimp/leg/vertical_booster/boost = get_cp13_leg_implant(src, /obj/item/organ/cyberimp/leg/vertical_booster)
+	var/using_boosted_stride = boost && !cyberdemon_implants_blocked() && energy_pool >= boost.get_cp13_energy_cost(4)
+	if(using_boosted_stride)
+		air_distance++
 	var/turf/current_turf = get_turf(src)
 	var/turf/landing_turf = current_turf
 	var/atom/jumpable_obstacle
 	for(var/i in 1 to air_distance)
+		var/turf/previous_turf = landing_turf
 		landing_turf = get_step(landing_turf, jump_dir)
 		if(!landing_turf)
 			reset_jump_pixels(original_pixel_x, original_pixel_y, original_pixel_z)
@@ -184,6 +189,10 @@
 			currently_jumping = FALSE
 			return FALSE
 		if(landing_turf.is_blocked_turf(source_atom = src))
+			var/obj/item/organ/cyberimp/leg/vertical_booster/reinforced/wall_rebound/rebound = boost
+			if(istype(rebound) && rebound.try_wall_rebound(previous_turf, landing_turf, jump_dir))
+				currently_jumping = FALSE
+				return TRUE
 			if(i < air_distance)
 				if(!jumpable_obstacle)
 					jumpable_obstacle = get_jumpable_obstacle(landing_turf)
@@ -194,6 +203,8 @@
 			currently_jumping = FALSE
 			return FALSE
 
+	if(using_boosted_stride)
+		boost.try_cp13_implant_energy(4)
 	var/travel_pixel_x = (landing_turf.x - current_turf.x) * ICON_SIZE_X
 	var/travel_pixel_y = (landing_turf.y - current_turf.y) * ICON_SIZE_Y
 	forceMove(landing_turf)

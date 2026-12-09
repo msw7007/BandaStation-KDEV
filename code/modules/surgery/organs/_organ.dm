@@ -48,6 +48,10 @@
 	var/severe_cooldown //cooldown for severe effects, used for synthetic organ emp effects.
 	/// Minimum chromity overheat maintained by this organ while it works.
 	var/chromity_overheat = 0
+	/// Energy per discrete activation, before tier and corporate efficiency.
+	var/implant_energy_cost = 0
+	/// This organ's electronic effects have been switched off in the neural interface.
+	var/implant_power_off = FALSE
 	/// Temporary minimum overheat maintained by an active organ effect.
 	var/chromity_active_overheat_floor = 0
 	/// Cyberpunk implant behavior flags. Plain organs keep this empty.
@@ -247,10 +251,49 @@ INITIALIZE_IMMEDIATE(/obj/item/organ)
 /obj/item/organ/proc/is_implant_functional()
 	if(!is_implant() || isnull(owner))
 		return FALSE
-	if(owner.stat == DEAD || is_implant_broken() || is_implant_disabled())
+	if(owner.stat == DEAD || implant_power_off || is_implant_broken() || is_implant_disabled())
 		return FALSE
 	if(requires_neural_implant() && !owner.has_neural_implant())
 		return FALSE
+	return TRUE
+
+/// The partner, if this type has a shared action with its counterpart.
+/obj/item/organ/proc/get_cp13_implant_partner(mob/living/carbon/receiver = owner)
+	return null
+
+/obj/item/organ/proc/can_cp13_switch_power()
+	return is_implant() && !is_neural_interface() && ((implant_flags & IMPLANT_PASSIVE) || !length(actions))
+
+/obj/item/organ/proc/set_cp13_implant_power(mob/living/user, enabled)
+	if(!owner || owner != user || !can_cp13_switch_power() || implant_power_off == !enabled)
+		return FALSE
+	implant_power_off = !enabled
+	for(var/trait in organ_traits)
+		if(enabled)
+			ADD_TRAIT(owner, trait, REF(src))
+		else
+			REMOVE_TRAIT(owner, trait, REF(src))
+	on_cp13_implant_power_changed(enabled)
+	return TRUE
+
+/obj/item/organ/proc/on_cp13_implant_power_changed(enabled)
+	return
+
+/obj/item/organ/proc/get_cp13_energy_cost(base_amount = implant_energy_cost)
+	var/obj/item/organ/partner = get_cp13_implant_partner()
+	var/shared_load = partner?.is_implant_functional() && partner.bodypart_owner && !partner.bodypart_owner.bodypart_disabled
+	return max(0, base_amount * (shared_load ? 0.5 : 1) / get_corporate_synergy_multiplier())
+
+/obj/item/organ/proc/try_cp13_implant_energy(base_amount = implant_energy_cost, feedback = FALSE)
+	if(!is_implant_functional() || owner.cyberdemon_implants_blocked())
+		return FALSE
+	var/energy_cost = get_cp13_energy_cost(base_amount)
+	if(owner.energy_pool < energy_cost)
+		if(feedback)
+			owner.balloon_alert(owner, "не хватает энергии")
+		return FALSE
+	if(energy_cost)
+		owner.adjust_energy_pool(-energy_cost)
 	return TRUE
 
 /obj/item/organ/proc/disable_implant(duration = IMPLANT_OVERHEAT_SHUTDOWN_TIME, reason = "disabled")

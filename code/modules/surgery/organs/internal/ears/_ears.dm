@@ -25,6 +25,8 @@
 
 	/// Resistance against loud noises
 	var/bang_protect = EAR_PROTECTION_NONE
+	/// Extra range for the speech mode granted by this pair of cybernetic ears.
+	var/implant_hearing_range_bonus = 0
 	/// Multiplier for both long term and short term ear damage
 	var/damage_multiplier = 1
 
@@ -220,6 +222,8 @@
 	damage_multiplier = 1.5
 
 /obj/item/organ/ears/cat/cybernetic/volume
+	implant_flags = IMPLANT_PASSIVE
+	implant_energy_cost = 0.25
 	name = "volume-adjusting cybernetic cat ears"
 	icon_state = "ears-c-cat-u2"
 	desc = "Advanced cybernetic cat ears capable of dampening loud noises to protect their user."
@@ -227,7 +231,9 @@
 	bang_protect = 1
 
 /obj/item/organ/ears/cat/cybernetic/whisper
-	name = "whisper-sensiive cybernetic cat ears"
+	implant_flags = IMPLANT_PASSIVE
+	implant_energy_cost = 0.25
+	name = "whisper-sensitive cybernetic cat ears"
 	icon_state = "ears-c-cat-green"
 	desc = "Allows the user to more easily hear whispers. The user becomes extremely vulnerable to loud noises, however."
 	damage_multiplier = 3 // 4 would be excessive
@@ -235,6 +241,8 @@
 	bodypart_overlay = /datum/bodypart_overlay/mutant/cat_ears/cybernetic/green
 
 /obj/item/organ/ears/cat/cybernetic/xray
+	implant_flags = IMPLANT_PASSIVE
+	implant_energy_cost = 0.25
 	name = "wall-penetrating cybernetic cat ears"
 	icon_state = "ears-c-cat-blue"
 	desc = "Through the power of modern feline engineering, allows the user to hear speech through walls. The user becomes extremely vulnerable to loud noises, however."
@@ -307,6 +315,8 @@
 	damage_multiplier = 0.75
 
 /obj/item/organ/ears/cybernetic/whisper
+	implant_flags = IMPLANT_PASSIVE
+	implant_energy_cost = 0.25
 	name = "whisper-sensitive cybernetic ears"
 	icon_state = "ears-c-u"
 	desc = "Allows the user to more easily hear whispers. The user becomes extra vulnerable to loud noises, however."
@@ -317,6 +327,8 @@
 	organ_traits = list(TRAIT_GOOD_HEARING)
 
 /obj/item/organ/ears/cybernetic/volume
+	implant_flags = IMPLANT_PASSIVE
+	implant_energy_cost = 0.25
 	name = "volume-adjusting cybernetic ears"
 	icon_state = "ears-c-u"
 	desc = "Advanced cybernetic ears capable of dampening loud noises to protect their user."
@@ -332,6 +344,8 @@
 
 // "X-ray ears" that let you hear through walls
 /obj/item/organ/ears/cybernetic/xray
+	implant_flags = IMPLANT_PASSIVE
+	implant_energy_cost = 0.25
 	name = "wall-penetrating cybernetic ears"
 	icon_state = "ears-c-u"
 	desc = "Through the power of modern engineering, allows the user to hear speech through walls. The user becomes extra vulnerable to loud noises, however."
@@ -350,3 +364,67 @@
 	desc = "Strangest salad you've ever seen."
 	foodtype_flags = PODPERSON_ORGAN_FOODTYPES
 	color = COLOR_LIME
+
+/obj/item/organ/ears/cybernetic/whisper/t2
+	name = "Киберуши для шёпота T2"
+	desc = "Слышат дальше модели T1 на 1 кл. Громкие звуки сильнее повреждают уши."
+	implant_hearing_range_bonus = 1
+
+/obj/item/organ/ears/cybernetic/whisper/t3
+	name = "Киберуши для шёпота T3"
+	desc = "Слышат дальше модели T1 на 2 кл. Громкие звуки сильнее повреждают уши."
+	implant_hearing_range_bonus = 2
+
+/obj/item/organ/ears/cybernetic/xray/t2
+	name = "Киберуши для слуха через стены T2"
+	desc = "Слышат дальше модели T1 на 1 кл. Громкие звуки сильнее повреждают уши."
+	implant_hearing_range_bonus = 1
+
+/obj/item/organ/ears/cybernetic/xray/t3
+	name = "Киберуши для слуха через стены T3"
+	desc = "Слышат дальше модели T1 на 2 кл. Громкие звуки сильнее повреждают уши."
+	implant_hearing_range_bonus = 2
+
+/obj/item/organ/ears/cybernetic/volume/t2
+	name = "Киберуши с защитой от шума T2"
+	desc = "Защищают от резких звуков. Защита слуха повышена до уровня 2."
+	bang_protect = 2
+	damage_multiplier = 0.35
+
+/obj/item/organ/ears/cybernetic/volume/t3
+	name = "Киберуши с защитой от шума T3"
+	desc = "Защищают от резких звуков. Защита слуха повышена до уровня 3."
+	bang_protect = 3
+	damage_multiplier = 0.2
+
+/obj/item/organ/ears/cat/cybernetic/whisper/t2
+	name = "Киберкошкоуши для шёпота T2"
+	desc = "Слышат дальше модели T1 на 1 кл. Громкие звуки сильнее повреждают уши."
+	implant_hearing_range_bonus = 1
+
+/obj/item/organ/ears/cat/cybernetic/whisper/t3
+	name = "Киберкошкоуши для шёпота T3"
+	desc = "Слышат дальше модели T1 на 2 кл. Громкие звуки сильнее повреждают уши."
+	implant_hearing_range_bonus = 2
+
+/obj/item/organ/ears/cat/cybernetic/xray/t2
+	name = "Киберкошкоуши для слуха через стены T2"
+	desc = "Слышат дальше модели T1 на 1 кл. Громкие звуки сильнее повреждают уши."
+	implant_hearing_range_bonus = 1
+
+/obj/item/organ/ears/cat/cybernetic/xray/t3
+	name = "Киберкошкоуши для слуха через стены T3"
+	desc = "Слышат дальше модели T1 на 2 кл. Громкие звуки сильнее повреждают уши."
+	implant_hearing_range_bonus = 2
+
+/obj/item/organ/ears/cat/cybernetic/volume/t2
+	name = "Киберкошкоуши с защитой от шума T2"
+	desc = "Защищают от резких звуков. Защита слуха повышена до уровня 2."
+	bang_protect = 2
+	damage_multiplier = 0.35
+
+/obj/item/organ/ears/cat/cybernetic/volume/t3
+	name = "Киберкошкоуши с защитой от шума T3"
+	desc = "Защищают от резких звуков. Защита слуха повышена до уровня 3."
+	bang_protect = 3
+	damage_multiplier = 0.2

@@ -79,6 +79,8 @@
 #define ORGAN_SLOT_NECK_AUG "neck_device"
 #define ORGAN_SLOT_NEURAL_IMPLANT "neural_implant"
 #define ORGAN_SLOT_OS "os_device"
+#define ORGAN_SLOT_NETWORK_OS "network_os_device"
+#define ORGAN_SLOT_OS_MEMORY "os_memory_device"
 #define CYBERPUNK_OS_SLOT_CAPACITY 1
 #define ORGAN_SLOT_RIGHT_LEG_AUG "r_leg_device"
 #define ORGAN_SLOT_LEFT_LEG_AUG "l_leg_device"

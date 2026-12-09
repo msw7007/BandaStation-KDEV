@@ -44,6 +44,13 @@ type InstalledImplant = {
   maxHealth: number;
   functional: BooleanLike;
   toggleable: BooleanLike;
+  actionLabel?: string;
+  paired?: BooleanLike;
+  sharedAction?: BooleanLike;
+  sharedLoad?: BooleanLike;
+  energyCost?: number;
+  powerSwitch?: BooleanLike;
+  powerOff?: BooleanLike;
   active: BooleanLike;
   isNeuralInterface: BooleanLike;
 };
@@ -59,6 +66,7 @@ type SkillInterfaceData = {
   cryptoKeyTarget?: string;
   levelPoints: number;
   hasAllocationDraft: BooleanLike;
+  canConfirmAllocation: BooleanLike;
   skillPoints: number;
   professionalSkillPoints: number;
   weaponSkillPoints: number;
@@ -94,6 +102,8 @@ const implantBodyParts = [
     slotIds: [
       'neck_device',
       'os_device',
+      'network_os_device',
+      'os_memory_device',
       'neural_implant',
       'brain',
       'eye_sight',
@@ -144,11 +154,13 @@ const implantBodyParts = [
 
 const slotLabels: Record<string, { label: string; icon: string }> = {
   neural_implant: { label: 'Нейроинтерфейс', icon: 'brain' },
-  os_device: { label: 'OS', icon: 'microchip' },
+  os_device: { label: 'ОС', icon: 'microchip' },
+  network_os_device: { label: 'Сетевая ОС', icon: 'network-wired' },
+  os_memory_device: { label: 'Память деки', icon: 'memory' },
   brain: { label: 'Мозг', icon: 'brain' },
   eye_sight: { label: 'Глаза', icon: 'eye' },
   ears: { label: 'Уши', icon: 'ear-listen' },
-  tongue: { label: 'Язык / рот', icon: 'comment' },
+  tongue: { label: 'Рот', icon: 'comment' },
   eyelid_device: { label: 'Веки / HUD', icon: 'eye' },
   neck_device: { label: 'Шея', icon: 'link' },
   spine: { label: 'Позвоночник', icon: 'staff-snake' },
@@ -221,6 +233,7 @@ function ImplantCard(props: {
   implant: InstalledImplant;
   canToggle: boolean;
   onToggle: (implant: InstalledImplant) => void;
+  onSwitchPower: (implant: InstalledImplant) => void;
 }) {
   const { implant } = props;
   return (
@@ -237,6 +250,8 @@ function ImplantCard(props: {
         <small>
           Слот: {slotLabels[implant.slot]?.label || implant.slot} / T
           {implant.tier || 1} / {implant.corp || 'independent'}
+          {!!implant.paired &&
+            (implant.sharedLoad ? ' · Пара −50% энергии' : ' · Пара без синхронизации')}
         </small>
         <small>
           Хром: {implant.chromity || 0}
@@ -248,18 +263,32 @@ function ImplantCard(props: {
         {implant.isNeuralInterface ? (
           <span className="SkillInterface__implantBadge">Доступ</span>
         ) : (
-          <Button
-            icon={implant.active ? 'toggle-on' : 'toggle-off'}
-            color={implant.active ? 'good' : undefined}
-            disabled={!props.canToggle || !implant.toggleable || !implant.functional}
-            onClick={() => props.onToggle(implant)}
-          >
-            {implant.toggleable
-              ? implant.active
-                ? 'Выключить'
-                : 'Включить'
-              : 'Пассивный'}
-          </Button>
+          <>
+            {!!implant.toggleable && (
+              <Button
+                icon={implant.active ? 'toggle-on' : 'toggle-off'}
+                color={implant.active ? 'good' : undefined}
+                disabled={!props.canToggle || !implant.functional}
+                onClick={() => props.onToggle(implant)}
+              >
+                {implant.actionLabel || (implant.active ? 'Выключить' : 'Включить')}
+                {!!implant.energyCost && !implant.active && ` · ${implant.energyCost} эн.`}
+              </Button>
+            )}
+            {!!implant.sharedAction && (
+              <span className="SkillInterface__implantBadge">Общее действие</span>
+            )}
+            {!!implant.powerSwitch && (
+              <Button
+                icon="power-off"
+                disabled={!props.canToggle}
+                selected={!implant.powerOff}
+                onClick={() => props.onSwitchPower(implant)}
+              >
+                {implant.powerOff ? 'Подать питание' : 'Отключить питание'}
+              </Button>
+            )}
+          </>
         )}
       </div>
     </div>
@@ -340,7 +369,7 @@ export const CyberpunkSkillInterface = () => {
                 ? 'диагностический анализ'
                 : hasNeuralInterface
                   ? 'нейроинтерфейс'
-                  : 'нет'}
+                  : 'личное развитие'}
             </span>
             <span>Опыт: {Math.round(data.unconvertedExperience || 0)}</span>
             <span>Ключи памяти: {data.memoryKeys || 0}</span>
@@ -370,7 +399,7 @@ export const CyberpunkSkillInterface = () => {
           </div>
           <div className="SkillInterface__generalXp">
             <div className="SkillInterface__generalXpLabel">
-              <b>Опыт характеристики</b>
+              <b>Общий опыт · превращается в очки при засыпании</b>
               <span>
                 {Math.round(data.unconvertedExperience || 0)}/
                 {generalExperienceMax}
@@ -380,13 +409,17 @@ export const CyberpunkSkillInterface = () => {
               <span style={{ width: `${generalExperienceProgress}%` }} />
             </div>
           </div>
-          {!!data.hasAllocationDraft && !!accessGranted && (
+          {!!data.hasAllocationDraft && (
             <div className="SkillInterface__allocationActions">
               <span>Черновик распределения очков</span>
               <Button icon="undo" onClick={() => act('reset_allocation')}>
                 Сбросить
               </Button>
-              <Button icon="check" onClick={() => act('confirm_allocation')}>
+              <Button
+                icon="check"
+                disabled={!data.canConfirmAllocation}
+                onClick={() => act('confirm_allocation')}
+              >
                 Подтвердить
               </Button>
             </div>
@@ -396,7 +429,7 @@ export const CyberpunkSkillInterface = () => {
         <main className="CharacterSetup__content">
           {!accessGranted && (
             <NoticeBox danger>
-              Нейроинтерфейс не найден. Используйте машину диагностического анализа.
+              Для управления имплантами и чипами нужен нейроинтерфейс.
             </NoticeBox>
           )}
           <div className="CharacterSetup__layout SkillInterface__layout">
@@ -406,17 +439,16 @@ export const CyberpunkSkillInterface = () => {
                 <span>Очки характеристик: {data.levelPoints || 0}</span>
                 <Button
                   icon="exchange-alt"
-                  disabled={!accessGranted || !data.levelPoints}
+                  disabled={!data.canConfirmAllocation || !data.levelPoints}
                   onClick={convertLevelPoint}
                 >
-                  Обменять на 2 очка навыков
+                  Обменять на 2 очка профессии
                 </Button>
               </div>
               {attributeOrder.map((attributeId) => {
                 const runtimeAttribute = runtimeAttributes[attributeId];
                 const attributeValue = runtimeAttribute?.value || 5;
                 const geneticModifier = runtimeAttribute?.genetic_modifier || 0;
-                const spentPhysicalPoints = investedByAttribute[attributeId] ?? 0;
                 return (
                   <div
                     key={attributeId}
@@ -432,8 +464,7 @@ export const CyberpunkSkillInterface = () => {
                       label={attributeNames[attributeId] || attributeId}
                       max={runtimeAttribute?.max}
                       min={runtimeAttribute?.min}
-                      minusDisabled={spentPhysicalPoints >= attributeValue}
-                      plusDisabled={!accessGranted || !data.levelPoints}
+                      plusDisabled={!data.levelPoints}
                       reason={
                         runtimeAttribute?.disabled_reason ||
                         (runtimeAttribute?.effective_value !== undefined &&
@@ -442,7 +473,6 @@ export const CyberpunkSkillInterface = () => {
                           : undefined)
                       }
                       value={attributeValue}
-                      onMinus={() => adjustAttribute(attributeId, -1)}
                       onPlus={() => adjustAttribute(attributeId, 1)}
                     />
                     {!!geneticModifier && (
@@ -512,6 +542,9 @@ export const CyberpunkSkillInterface = () => {
                     onToggle={(target) =>
                       act('toggle_cyberimp', { ref: target.ref })
                     }
+                    onSwitchPower={(target) =>
+                      act('switch_cyberimp_power', { ref: target.ref })
+                    }
                   />
                 ))}
                 {!implants.length && (
@@ -524,7 +557,7 @@ export const CyberpunkSkillInterface = () => {
 
             <CyberPanel title="B. Навыки и профессиональный рост" scrollable>
               <div className="SkillTree__pool">
-                <span>Общие очки навыков: {data.skillPoints || 0}</span>
+                <span>Очки профессии за опыт: {data.skillPoints || 0}</span>
               </div>
               <CyberSectionHeader>Профессиональные навыки</CyberSectionHeader>
               <div className="SkillTree__pool">
@@ -538,11 +571,12 @@ export const CyberpunkSkillInterface = () => {
               />
               <CyberSectionHeader>Боевые / оружейные навыки</CyberSectionHeader>
               <div className="SkillTree__pool">
-                <span>Очки боя: {data.weaponSkillPoints || 0}</span>
+                <span>Остаток стартовых очков боя: {data.weaponSkillPoints || 0}</span>
               </div>
               <SkillTree
                 compact
                 className="SkillTree--weapon"
+                allowRefund={false}
                 runtimeSkills={runtimeSkills || {}}
                 skills={skillsByKind.weapon}
                 onAdjustPerk={adjustPerk}

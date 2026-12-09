@@ -431,3 +431,41 @@
 #undef LIVER_DEFAULT_TOX_RESISTANCE
 #undef LIVER_FAILURE_STAGE_SECONDS
 #undef LIVER_ALCOHOL_DAMAGE_CAP
+
+/obj/item/organ/liver/cybernetic/selective
+	name = "Селективная киберпечень"
+	desc = "Дополнительно фильтрует токсины из крови, сохраняя скорость распада лекарств."
+	implant_flags = IMPLANT_PASSIVE
+	implant_energy_cost = 0.3
+	var/corp_manufacturer = "Benn"
+
+/obj/item/organ/liver/cybernetic/selective/handle_chemical(mob/living/carbon/organ_owner, datum/reagent/chem, seconds_per_tick)
+	. = ..()
+	if(!istype(chem, /datum/reagent/toxin) || chem.volume <= 0)
+		return
+	if(try_cp13_implant_energy(implant_energy_cost * seconds_per_tick))
+		chem.holder.remove_reagent(chem.type, min(0.7 * seconds_per_tick, chem.volume * 0.5))
+
+/obj/item/organ/liver/cybernetic/overdose_buffer
+	name = "Киберпечень «Толеранс»"
+	desc = "Использует энергию, чтобы поднять порог обычной передозировки на 25%."
+	implant_flags = IMPLANT_PASSIVE
+	implant_energy_cost = 0.4
+	var/corp_manufacturer = "Starlight"
+
+/obj/item/organ/liver/cybernetic/overdose_buffer/proc/delays_overdose(datum/reagent/reagent, seconds_per_tick)
+	return reagent.volume < reagent.overdose_threshold * 1.25 && try_cp13_implant_energy(implant_energy_cost * seconds_per_tick)
+
+/obj/item/organ/liver/cybernetic/emergency_purge
+	name = "Киберпечень «Сброс»"
+	desc = "При передозировке ускоренно выводит действующее вещество, расходуя энергию."
+	implant_flags = IMPLANT_PASSIVE
+	implant_energy_cost = 0.8
+	var/corp_manufacturer = "Benn"
+
+/obj/item/organ/liver/cybernetic/emergency_purge/handle_chemical(mob/living/carbon/organ_owner, datum/reagent/chem, seconds_per_tick)
+	. = ..()
+	if(!chem.overdosed && !chem.overdosed_crit)
+		return
+	if(try_cp13_implant_energy(implant_energy_cost * seconds_per_tick))
+		chem.holder.remove_reagent(chem.type, min(2 * seconds_per_tick, chem.volume * 0.5))

@@ -24,7 +24,7 @@
 	if(synthesizing)
 		return
 
-	if(owner.nutrition <= hunger_threshold)
+	if(owner.nutrition <= hunger_threshold && try_cp13_implant_energy())
 		synthesizing = TRUE
 		to_chat(owner, span_notice("You feel less hungry..."))
 		owner.adjust_nutrition(25 * seconds_per_tick)
@@ -97,6 +97,8 @@
 
 
 /obj/item/organ/cyberimp/chest/reviver/proc/heal()
+	if(!is_implant_functional() || !(owner.get_oxy_loss() || owner.get_brute_loss() || owner.get_fire_loss() || owner.get_tox_loss() || owner.has_status_effect(/datum/status_effect/heart_attack)) || !try_cp13_implant_energy())
+		return
 	if(COOLDOWN_FINISHED(src, defib_cooldown))
 		revive_dead()
 
@@ -232,6 +234,9 @@
 	if(SEND_SIGNAL(src, COMSIG_THRUSTER_ACTIVATED, owner) & THRUSTER_ACTIVATION_FAILED)
 		return
 
+	if(!try_cp13_implant_energy(feedback = !silent))
+		SEND_SIGNAL(src, COMSIG_THRUSTER_DEACTIVATED, owner)
+		return
 	on = TRUE
 	set_chromity_active_overheat_floor(round(active_overheat_floor / get_corporate_synergy_multiplier()))
 	owner.add_movespeed_modifier(/datum/movespeed_modifier/jetpack/cybernetic)
@@ -327,6 +332,8 @@
 	if(!cyberpsychosis_ignores_cooldown() && !COOLDOWN_FINISHED(src, adrenaline_cooldown))
 		to_chat(owner, span_warning("[capitalize(src)] is still recharging."))
 		return
+	if(!try_cp13_implant_energy(feedback = TRUE))
+		return
 	boost_duration = tier_value(list(8 SECONDS, 12 SECONDS, 18 SECONDS), TRUE)
 	boost_speed = tier_value(list(-0.15, -0.25, -0.35), TRUE)
 	owner.add_or_update_variable_movespeed_modifier(/datum/movespeed_modifier/cyberimp_adrenaline, multiplicative_slowdown = boost_speed)
@@ -357,7 +364,7 @@
 
 /datum/action/item_action/organ_action/cp13_biomonitor_refill
 	name = "Заправить Biomonitor"
-	desc = "Перелить аварийную дозу из открытой ёмкости в активной руке."
+	desc = "Перелить аварийную дозу из открытой ёмкости в любой руке. Активная рука проверяется первой."
 
 /obj/item/organ/cyberimp/chest/biomonitor/Initialize(mapload)
 	. = ..()
@@ -372,6 +379,8 @@
 	if(!is_implant_functional())
 		return
 	var/obj/item/container = owner.get_active_held_item()
+	if(!container?.is_open_container() || !container.reagents?.total_volume)
+		container = owner.get_inactive_held_item()
 	if(!container?.is_open_container() || !container.reagents?.total_volume)
 		to_chat(owner, span_notice("Biomonitor: [round(reagents.total_volume, 0.1)]/[dose_volume] ед. Возьмите открытую ёмкость с раствором."))
 		return
@@ -390,6 +399,8 @@
 		return
 	if(episode_treated || !reagents.total_volume || !is_implant_functional() || owner.cyberdemon_implants_blocked())
 		return
+	if(!try_cp13_implant_energy())
+		return
 	episode_treated = TRUE
 	reagents.trans_to(owner, reagents.total_volume, methods = INJECT)
 	to_chat(owner, span_warning("Biomonitor вводит аварийную дозу."))
@@ -404,7 +415,7 @@
 
 /obj/item/organ/cyberimp/chest/blood_pump/on_life(seconds_per_tick)
 	. = ..()
-	if(!is_implant_functional())
+	if(!is_implant_functional() || !(owner.get_oxy_loss() || owner.get_stamina_loss()) || !try_cp13_implant_energy(0.2 * seconds_per_tick))
 		return
 	var/synergy = get_corporate_synergy_multiplier()
 	owner.adjust_oxy_loss(-0.4 * synergy * seconds_per_tick, updating_health = FALSE)
@@ -418,6 +429,16 @@
 	slot = ORGAN_SLOT_BELLY_AUG
 	chromity_overheat = 2
 	var/metabolism_multiplier = 0.98
+	COOLDOWN_DECLARE(metabolism_powered_until)
+
+/obj/item/organ/cyberimp/chest/metabolism_booster/proc/get_powered_metabolism_multiplier(seconds_per_tick)
+	if(!is_implant_functional())
+		return 1
+	if(COOLDOWN_FINISHED(src, metabolism_powered_until))
+		if(!try_cp13_implant_energy(0.25 * seconds_per_tick))
+			return 1
+		COOLDOWN_START(src, metabolism_powered_until, seconds_per_tick SECONDS)
+	return metabolism_multiplier
 
 /obj/item/organ/cyberimp/chest/metabolism_booster/Initialize(mapload)
 	. = ..()
@@ -456,10 +477,13 @@
 	/// The overlay for our implant to indicate that, yes, this person has an implant inserted.
 	var/mutable_appearance/stone_overlay
 
-/mob/proc/get_cyberpunk_spine_implant()
+/mob/proc/get_cyberpunk_spine_implant(energy_cost = 0)
 	var/obj/item/organ/cyberimp/chest/spine/spine_implant = get_organ_slot(ORGAN_SLOT_SPINE)
-	if(istype(spine_implant))
-		return spine_implant
+	if(!istype(spine_implant) || !spine_implant.is_implant_functional())
+		return null
+	if(energy_cost > 0 && !spine_implant.try_cp13_implant_energy(energy_cost))
+		return null
+	return spine_implant
 
 /obj/item/organ/cyberimp/chest/spine/emp_act(severity)
 	. = ..()

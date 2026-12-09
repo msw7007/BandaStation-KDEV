@@ -598,6 +598,9 @@ SUBSYSTEM_DEF(cyberpunk_city_ai)
 	/// Upper bound keeps arrivals within the player's district instead of piling everyone into one ring around them.
 	var/npc_spawn_max_distance = 30
 	var/traffic_network_ready = FALSE
+	/// Short paths used by physical city pedestrians on Cyberpunk Test.
+	var/city_short_routes_enabled = TRUE
+	var/list/city_short_routes = list()
 	var/list/traffic_nodes = list()
 	var/list/traffic_lights = list()
 	var/list/traffic_vehicles = list()
@@ -682,6 +685,16 @@ ADMIN_VERB(cyberpunk_idle_life_experiment, R_ADMIN, "CP13 NPC Idle Life Experime
 		return
 	SScyberpunk_city_ai.city_idle_life_experiment = !SScyberpunk_city_ai.city_idle_life_experiment
 	to_chat(user, span_notice("Эксперимент NPC Life [SScyberpunk_city_ai.city_idle_life_experiment ? "включён" : "выключен"]. Отложенных тиков: [SScyberpunk_city_ai.city_idle_social_deferred]. Пакетов: [SScyberpunk_city_ai.city_idle_social_batches]."))
+
+ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие маршруты", "Переключить прямые и сохранённые маршруты на Cyberpunk Test для сравнения профилей.", ADMIN_CATEGORY_DEBUG)
+	if(SSmapping.current_map?.map_name != "Cyberpunk Test")
+		return
+	if(SSprofiler.cyberpunk_capture_running)
+		to_chat(user, span_notice("Переключите режим после окончания записи профиля."))
+		return
+	SScyberpunk_city_ai.city_short_routes_enabled = !SScyberpunk_city_ai.city_short_routes_enabled
+	SScyberpunk_city_ai.city_short_routes.Cut()
+	to_chat(user, span_notice("Переиспользование коротких маршрутов [SScyberpunk_city_ai.city_short_routes_enabled ? "включено" : "выключено"]."))
 
 /datum/controller/subsystem/cyberpunk_city_ai/fire(resumed)
 	var/list/active_players = list()

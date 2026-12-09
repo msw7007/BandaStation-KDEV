@@ -518,6 +518,8 @@ Remember to update _globalvars/traits.dm if you're adding/removing/renaming trai
 #define TRAIT_TOO_TALL "too_tall"
 /// makes your footsteps completely silent
 #define TRAIT_SILENT_FOOTSTEPS "silent_footsteps"
+/// Enables a powered gait suppressor to silence each audible step.
+#define TRAIT_CP13_GAIT_SUPPRESSOR "cp13_gait_suppressor"
 /// hnnnnnnnggggg..... you're pretty good....
 #define TRAIT_NICE_SHOT "nice_shot"
 /// trait added if mob is killed with an anti pest reagent

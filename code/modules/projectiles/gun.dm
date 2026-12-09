@@ -536,8 +536,9 @@
 	if(user.client)
 		used_min_recoil *= (user.client.prefs.read_preference(/datum/preference/numeric/min_recoil_multiplier) / 100)
 	var/final_recoil = clamp(recoil_amount, used_min_recoil, INFINITY)
-	if(get_cp13_arm_implant_for_item(user, src, /obj/item/organ/cyberimp/arm/shock_absorber))
-		final_recoil *= 0.55
+	var/obj/item/organ/cyberimp/arm/shock_absorber/damper = get_cp13_arm_implant_for_item(user, src, /obj/item/organ/cyberimp/arm/shock_absorber)
+	if(damper?.try_cp13_implant_energy(0.5))
+		final_recoil *= damper.recoil_multiplier
 	return final_recoil
 
 /**
@@ -577,7 +578,8 @@
 	var/randomized_bonus_spread = rand(base_bonus_spread, bonus_spread)
 	var/randomized_gun_spread = spread ? rand(0, spread) : 0
 	var/total_random_spread = max(0, randomized_bonus_spread + randomized_gun_spread)
-	total_random_spread = round(total_random_spread * (user?.get_cyberpunk_gun_spread_multiplier(src) || 1))
+	if(total_random_spread && chambered && !(HAS_TRAIT(user, TRAIT_PACIFISM) && chambered.harmful))
+		total_random_spread = round(total_random_spread * (user?.get_cyberpunk_gun_spread_multiplier(src) || 1))
 	var/burst_spread_mult = rand()
 
 	var/modified_burst_delay = burst_delay

@@ -111,8 +111,9 @@
 /obj/item/organ/proc/on_mob_insert(mob/living/carbon/organ_owner, special = FALSE, movement_flags)
 	SHOULD_CALL_PARENT(TRUE)
 
-	for(var/trait in organ_traits)
-		ADD_TRAIT(organ_owner, trait, REF(src))
+	if(!implant_power_off)
+		for(var/trait in organ_traits)
+			ADD_TRAIT(organ_owner, trait, REF(src))
 
 	for(var/datum/action/action as anything in actions)
 		action.Grant(organ_owner)

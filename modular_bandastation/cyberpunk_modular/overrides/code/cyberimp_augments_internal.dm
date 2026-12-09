@@ -10,10 +10,15 @@
 	implant_flags = IMPLANT_REQUIRES_NEURAL
 	failing_desc = "seems to be broken."
 	chromity_overheat = 10
+	implant_energy_cost = 2
+	/// Both versions use one shared activation when installed on opposite limbs.
+	var/cp13_linked_action = FALSE
 	/// Cyberpunk content tier. Most old implants stay tier 1 unless a subtype overrides this.
 	var/implant_tier = 1
 	/// Cyberpunk implant manufacturer used for neural-interface corporate synergy.
 	var/corp_manufacturer = "independent"
+	/// Original slot used in saved character modification keys before a slot move.
+	var/character_setup_legacy_slot
 
 /obj/item/organ/cyberimp/Initialize(mapload)
 	. = ..()
@@ -87,10 +92,59 @@
 		return value * get_corporate_synergy_multiplier()
 	return value
 
+/obj/item/organ/cyberimp/get_cp13_implant_partner(mob/living/carbon/receiver = owner)
+	if(!cp13_linked_action || !receiver)
+		return null
+	var/opposite_slot
+	switch(slot)
+		if(ORGAN_SLOT_LEFT_ARM_AUG)
+			opposite_slot = ORGAN_SLOT_RIGHT_ARM_AUG
+		if(ORGAN_SLOT_RIGHT_ARM_AUG)
+			opposite_slot = ORGAN_SLOT_LEFT_ARM_AUG
+		if(ORGAN_SLOT_LEFT_LEG_AUG)
+			opposite_slot = ORGAN_SLOT_RIGHT_LEG_AUG
+		if(ORGAN_SLOT_RIGHT_LEG_AUG)
+			opposite_slot = ORGAN_SLOT_LEFT_LEG_AUG
+	if(!opposite_slot)
+		return null
+	var/obj/item/organ/cyberimp/partner = receiver.get_organ_slot(opposite_slot)
+	return partner?.type == type ? partner : null
+
+/obj/item/organ/cyberimp/proc/get_cp13_linked_action_source()
+	if(is_implant_functional() && (!cp13_linked_action || (bodypart_owner && !bodypart_owner.bodypart_disabled)))
+		return src
+	var/obj/item/organ/cyberimp/partner = get_cp13_implant_partner()
+	if(partner?.is_implant_functional() && partner.bodypart_owner && !partner.bodypart_owner.bodypart_disabled)
+		return partner
+	return null
+
+/obj/item/organ/cyberimp/proc/is_cp13_pair_secondary()
+	return (slot == ORGAN_SLOT_RIGHT_ARM_AUG || slot == ORGAN_SLOT_RIGHT_LEG_AUG) && get_cp13_implant_partner()
+
+/obj/item/organ/cyberimp/on_mob_insert(mob/living/carbon/receiver, special, movement_flags)
+	. = ..()
+	var/obj/item/organ/cyberimp/partner = get_cp13_implant_partner()
+	if(!partner)
+		return
+	var/obj/item/organ/cyberimp/secondary = is_cp13_pair_secondary() ? src : partner
+	for(var/datum/action/action as anything in secondary.actions)
+		action.Remove(receiver)
+
+/obj/item/organ/cyberimp/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
+	. = ..()
+	var/obj/item/organ/cyberimp/partner = get_cp13_implant_partner(organ_owner)
+	if(!partner)
+		return
+	for(var/datum/action/action as anything in partner.actions)
+		action.Grant(organ_owner)
+
 /obj/item/organ/cyberimp/proc/can_skill_interface_toggle()
 	if(istype(src, /obj/item/organ/cyberimp/brain/neural_interface))
 		return FALSE
 	return length(actions_types) > 0
+
+/obj/item/organ/cyberimp/proc/get_skill_interface_action_label()
+	return null
 
 /obj/item/organ/cyberimp/proc/get_skill_interface_active()
 	if("active" in vars)
@@ -105,10 +159,11 @@
 		return FALSE
 	if(owner != user)
 		return FALSE
-	if(!is_implant_functional())
+	var/obj/item/organ/cyberimp/actual_implant = get_cp13_linked_action_source()
+	if(!actual_implant || user.cyberdemon_implants_blocked())
 		to_chat(user, span_warning("[capitalize(src)] doesn't respond."))
 		return FALSE
-	ui_action_click(user, null)
+	actual_implant.ui_action_click(user, null)
 	return TRUE
 
 /datum/movespeed_modifier/cyberimp_sandevistan
@@ -395,6 +450,8 @@
 	if(!cyberpsychosis_ignores_cooldown() && !COOLDOWN_FINISHED(src, os_cooldown))
 		to_chat(owner, span_warning("[capitalize(src)] is still cooling down."))
 		return FALSE
+	if(!try_cp13_implant_energy(feedback = TRUE))
+		return FALSE
 	active = TRUE
 	COOLDOWN_START(src, os_cooldown, 45 SECONDS * get_cyberpunk_implant_cooldown_multiplier())
 	add_chromity_overheat(active_overheat_floor)
@@ -419,9 +476,11 @@
 	name = "\improper Sandevistan reflex OS"
 	desc = "An active neural OS that accelerates the user and leaves visual afterimages. High-tier models are brutally hot."
 	corp_manufacturer = "Benn"
+	implant_energy_cost = 8
 	active_duration = 6 SECONDS
 	active_overheat_floor = 35
 	var/active_speed_mod = -0.25
+	COOLDOWN_DECLARE(afterimage_cooldown)
 
 /obj/item/organ/cyberimp/brain/operating_system/sandevistan/activate_os()
 	active_speed_mod = tier_value(list(-0.25, -0.6, -1), TRUE)
@@ -430,18 +489,29 @@
 	if(.)
 		owner.add_or_update_variable_movespeed_modifier(/datum/movespeed_modifier/cyberimp_sandevistan, multiplicative_slowdown = active_speed_mod)
 		owner.add_actionspeed_modifier(/datum/actionspeed_modifier/cp13_sandevistan)
-		owner.do_jitter_animation(20)
+		RegisterSignal(owner, COMSIG_MOVABLE_MOVED, PROC_REF(on_sandevistan_move))
+
+/obj/item/organ/cyberimp/brain/operating_system/sandevistan/proc/on_sandevistan_move(mob/living/carbon/wearer, atom/old_loc)
+	SIGNAL_HANDLER
+	if(!active || !isturf(old_loc) || !isturf(wearer.loc) || old_loc == wearer.loc || get_dist(old_loc, wearer) != 1)
+		return
+	if(!COOLDOWN_FINISHED(src, afterimage_cooldown))
+		return
+	COOLDOWN_START(src, afterimage_cooldown, 0.2 SECONDS)
+	new /obj/effect/temp_visual/decoy/fading(old_loc, wearer, 150)
 
 /datum/actionspeed_modifier/cp13_sandevistan
 	multiplicative_slowdown = -0.2
 
 /obj/item/organ/cyberimp/brain/operating_system/sandevistan/deactivate_os()
 	if(owner)
+		UnregisterSignal(owner, COMSIG_MOVABLE_MOVED)
 		owner.remove_movespeed_modifier(/datum/movespeed_modifier/cyberimp_sandevistan)
 		owner.remove_actionspeed_modifier(/datum/actionspeed_modifier/cp13_sandevistan)
 	return ..()
 
 /obj/item/organ/cyberimp/brain/operating_system/sandevistan/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
+	UnregisterSignal(organ_owner, COMSIG_MOVABLE_MOVED)
 	organ_owner.remove_movespeed_modifier(/datum/movespeed_modifier/cyberimp_sandevistan)
 	organ_owner.remove_actionspeed_modifier(/datum/actionspeed_modifier/cp13_sandevistan)
 	deactivate_os()
@@ -459,6 +529,7 @@
 	name = "\improper Berserk motor OS"
 	desc = "An active neural OS that overdrives unarmed and strength-based combat formulas. It runs cooler than reflex acceleration."
 	corp_manufacturer = "Ryaznov"
+	implant_energy_cost = 6
 	active_duration = 10 SECONDS
 	active_overheat_floor = 12
 	var/unarmed_damage_multiplier = 1.5
@@ -517,8 +588,11 @@
 	implant_tier = 3
 
 /obj/item/organ/cyberimp/brain/operating_system/cyberdeck
-	name = "implanted cyberdeck OS"
-	desc = "An OS-slot cyberdeck implant that stores and runs compiled demons without occupying the hands."
+	name = "Сетевая ОС с кибердеком"
+	desc = "Сетевая ОС с кибердеком на 6 единиц памяти. Запускает демонов без ручной деки."
+	slot = ORGAN_SLOT_NETWORK_OS
+	character_setup_legacy_slot = ORGAN_SLOT_OS
+	var/deck_memory_capacity = CYBER_DECK_DEFAULT_MEMORY
 	corp_manufacturer = "Benn"
 	icon_state = "brain_implant"
 	actions_types = list(/datum/action/item_action/organ_action/use)
@@ -545,6 +619,7 @@
 		internal_deck.unregister_middleclick_owner(organ_owner)
 		internal_deck.clear_demon_actions(organ_owner)
 		internal_deck.forceMove(src)
+	return ..()
 
 /obj/item/organ/cyberimp/brain/operating_system/cyberdeck/ui_action_click()
 	if(!is_implant_functional())
@@ -558,7 +633,20 @@
 	if(internal_deck)
 		return internal_deck
 	internal_deck = new(src)
+	internal_deck.memory_capacity = deck_memory_capacity
 	return internal_deck
+
+/obj/item/organ/cyberimp/brain/operating_system/cyberdeck/t2
+	name = "Сетевая ОС с кибердеком T2"
+	desc = "Встроенный кибердек на 9 единиц памяти. Память расширяется Ex-Disk."
+	implant_tier = 2
+	deck_memory_capacity = 9
+
+/obj/item/organ/cyberimp/brain/operating_system/cyberdeck/t3
+	name = "Сетевая ОС с кибердеком T3"
+	desc = "Встроенный кибердек на 12 единиц памяти. Память расширяется Ex-Disk."
+	implant_tier = 3
+	deck_memory_capacity = CYBER_DECK_MAX_MEMORY
 
 /obj/item/organ/cyberimp/utility
 	name = "utility implant"
@@ -575,9 +663,39 @@
 
 /obj/item/organ/cyberimp/utility/skull
 	name = "reinforced skull"
-	desc = "A cranial reinforcement shell. It provides a first-pass slot occupant for skull-grade chrome."
+	desc = "Шанс ослабить травму головы 15%. Уменьшает тряску камеры на 20% и длительность головокружения на 15%."
 	slot = ORGAN_SLOT_NECK_AUG
 	zone = BODY_ZONE_PRECISE_NECK
+	implant_flags = IMPLANT_PASSIVE
+	var/wound_resistance_chance = 15
+	var/wound_damage_multiplier = 0.75
+	var/camera_shake_multiplier = 0.8
+	var/vertigo_duration_multiplier = 0.85
+
+/obj/item/organ/cyberimp/utility/skull/t2
+	name = "Укреплённый череп T2"
+	desc = "Шанс ослабить травму головы 25%. Уменьшает тряску камеры на 35% и длительность головокружения на 30%."
+	implant_tier = 2
+	wound_resistance_chance = 25
+	wound_damage_multiplier = 0.65
+	camera_shake_multiplier = 0.65
+	vertigo_duration_multiplier = 0.7
+
+/obj/item/organ/cyberimp/utility/skull/t3
+	name = "Укреплённый череп T3"
+	desc = "Шанс ослабить травму головы 35%. Уменьшает тряску камеры на 50% и длительность головокружения на 45%."
+	implant_tier = 3
+	wound_resistance_chance = 35
+	wound_damage_multiplier = 0.55
+	camera_shake_multiplier = 0.5
+	vertigo_duration_multiplier = 0.55
+
+/mob/living/proc/get_cp13_skull_reinforcement()
+	RETURN_TYPE(/obj/item/organ/cyberimp/utility/skull)
+	var/obj/item/organ/cyberimp/utility/skull/skull = get_organ_slot(ORGAN_SLOT_NECK_AUG)
+	if(istype(skull) && !istype(skull, /obj/item/organ/cyberimp/utility/skull/subdermal_armor) && iscarbon(src) && skull.is_implant_functional())
+		return skull
+	return null
 
 /obj/item/organ/cyberimp/utility/eyelids
 	name = "eyelid HUD mount"
@@ -586,10 +704,40 @@
 	zone = BODY_ZONE_HEAD
 
 /obj/item/organ/cyberimp/utility/neck
-	name = "neck relay"
-	desc = "A compact neck relay for future breathing, voice and signal chrome."
+	name = "Шейное реле"
+	desc = "Напрямую подключается к соседней консоли или серверу и открывает интерфейс ICE без погружения в Сеть."
 	slot = ORGAN_SLOT_NECK_AUG
 	zone = BODY_ZONE_PRECISE_NECK
+	actions_types = list(/datum/action/item_action/organ_action/cp13_neck_relay)
+
+/datum/action/item_action/organ_action/cp13_neck_relay
+	name = "Подключить шейное реле"
+	desc = "Выбрать соседнее устройство с защитой ICE."
+
+/obj/item/organ/cyberimp/utility/neck/get_skill_interface_action_label()
+	return "Подключиться"
+
+/obj/item/organ/cyberimp/utility/neck/ui_action_click()
+	if(!is_implant_functional())
+		return
+	var/mob/living/carbon/wearer = owner
+	var/list/devices = list()
+	for(var/obj/device in view(1, wearer))
+		if(is_cyberspace_ice_hack_target(device))
+			devices[device] = image(device.icon, icon_state = device.icon_state)
+	if(!length(devices))
+		wearer.balloon_alert(wearer, "рядом нет устройства с ICE")
+		return
+	var/obj/selected = show_radial_menu(wearer, wearer, devices)
+	if(!selected || QDELETED(selected) || owner != wearer || !is_implant_functional() || !(selected in view(1, wearer)))
+		return
+	var/datum/cyberspace_layer/layer = SScyberspace?.get_layer()
+	for(var/datum/cyberspace_node/local_node as anything in layer?.nodes)
+		if(local_node.source_z == selected.z && (selected in local_node.get_live_objects()))
+			if(try_cp13_implant_energy(feedback = TRUE))
+				local_node.start_object_ice_hack(wearer, selected, src)
+			return
+	wearer.balloon_alert(wearer, "у устройства нет доступного порта")
 
 /obj/item/organ/cyberimp/utility/chest
 	name = "chest hardpoint"
@@ -636,6 +784,9 @@
 		var/list/hold_list = owner.get_empty_held_indexes()
 		if(LAZYLEN(hold_list) == owner.held_items.len)
 			to_chat(owner, span_notice("You are not holding any items, your hands relax..."))
+			active = FALSE
+			return
+		if(!try_cp13_implant_energy(feedback = TRUE))
 			active = FALSE
 			return
 		for(var/obj/item/held_item as anything in owner.held_items)
@@ -697,7 +848,25 @@
 	icon_state = "brain_implant_rebooter"
 	slot = ORGAN_SLOT_OS
 	slot_capacity = CYBERPUNK_OS_SLOT_CAPACITY
+	var/reboot_cooldown = 60 SECONDS
 
+
+/obj/item/organ/cyberimp/brain/anti_stun/t2
+	name = "CNS Rebooter T2"
+	desc = "Сбрасывает оглушение и даёт 8 секунд защиты. Базовая перезарядка 50 секунд."
+	implant_tier = 2
+	stun_cap_amount = 0.75 SECONDS
+	stun_resistance_time = 8 SECONDS
+	reboot_cooldown = 50 SECONDS
+
+
+/obj/item/organ/cyberimp/brain/anti_stun/t3
+	name = "CNS Rebooter T3"
+	desc = "Сбрасывает оглушение и даёт 10 секунд защиты. Базовая перезарядка 40 секунд."
+	implant_tier = 3
+	stun_cap_amount = 0.5 SECONDS
+	stun_resistance_time = 10 SECONDS
+	reboot_cooldown = 40 SECONDS
 
 /obj/item/organ/cyberimp/brain/anti_stun/on_mob_remove(mob/living/carbon/implant_owner)
 	. = ..()
@@ -722,6 +891,8 @@
 	if(!is_implant_functional() || (!cyberpsychosis_ignores_cooldown() && !COOLDOWN_FINISHED(src, implant_cooldown)))
 		return
 
+	if(!try_cp13_implant_energy())
+		return
 	owner.SetStun(0)
 	owner.SetKnockdown(0)
 	owner.SetImmobilized(0)
@@ -734,7 +905,7 @@
 	give_stun_buffs(owner)
 	addtimer(CALLBACK(src, PROC_REF(remove_stun_buffs), owner), stun_resistance_time)
 
-	var/reboot_interval = 60 SECONDS * get_cyberpunk_implant_passive_interval_multiplier()
+	var/reboot_interval = reboot_cooldown * get_cyberpunk_implant_passive_interval_multiplier()
 	COOLDOWN_START(src, implant_cooldown, reboot_interval)
 	addtimer(CALLBACK(src, PROC_REF(implant_ready)), reboot_interval)
 
@@ -775,15 +946,7 @@
 
 /obj/item/organ/cyberimp/brain/surgical_processor/examine(mob/user)
 	. = ..()
-	. += span_info("It does not unlock procedures. It improves surgical speed and reduces step failure chance.")
-
-/obj/item/organ/cyberimp/brain/surgical_processor/load_surgeries(mob/living/user, obj/design_holder)
-	balloon_alert(user, "indexing procedures...")
-	playsound(src, 'sound/machines/terminal/terminal_processing.ogg', 25, TRUE)
-	if(do_after(user, 1 SECONDS, target = design_holder))
-		playsound(src, 'sound/machines/terminal/terminal_success.ogg', 25, TRUE)
-		return ITEM_INTERACT_SUCCESS
-	return ITEM_INTERACT_BLOCKING
+	. += span_info("Уменьшает время операций и шанс ошибки. Стандартный набор продвинутых процедур загружен на всех моделях.")
 
 /obj/item/organ/cyberimp/brain/surgical_processor/interact_with_atom(atom/interacting_with, mob/living/user, list/modifiers)
 	if(istype(interacting_with, /obj/item/disk/surgery) || istype(interacting_with, /obj/machinery/computer/operating))
@@ -797,11 +960,16 @@
 
 /obj/item/organ/cyberimp/brain/surgical_processor/on_mob_insert(mob/living/carbon/organ_owner, special, movement_flags)
 	. = ..()
-	organ_owner.add_surgery_speed_mod(REF(src), surgery_speed_multiplier * get_corporate_synergy_multiplier(), null)
+	RegisterSignal(organ_owner, COMSIG_LIVING_OPERATING_ON, PROC_REF(check_surgery))
 
 /obj/item/organ/cyberimp/brain/surgical_processor/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
 	. = ..()
-	organ_owner.remove_surgery_speed_mod(REF(src))
+	UnregisterSignal(organ_owner, COMSIG_LIVING_OPERATING_ON)
+
+/obj/item/organ/cyberimp/brain/surgical_processor/check_surgery(datum/source, atom/movable/operating_on, list/operations)
+	SIGNAL_HANDLER
+	if(is_implant_functional())
+		operations |= loaded_surgeries
 
 /obj/item/organ/cyberimp/brain/surgical_processor/emp_act(severity)
 	. = ..()
@@ -835,7 +1003,7 @@
 	description = "I lost control - Thankfully it's over now."
 	timeout = 5 MINUTES
 
-/obj/item/organ/cyberimp/brain/surgical_processor/pre_loaded
+/obj/item/organ/cyberimp/brain/surgical_processor
 	loaded_surgeries = list(
 		/datum/surgery_operation/basic/tend_wounds/combo/upgraded/master,
 		/datum/surgery_operation/limb/bioware/cortex_folding,
@@ -881,6 +1049,16 @@
 	slot_capacity = CYBERPUNK_OS_SLOT_CAPACITY
 	chromity_overheat = 2
 	var/negative_mood_multiplier = 0.85
+	COOLDOWN_DECLARE(mood_filter_window)
+
+/obj/item/organ/cyberimp/brain/neurostabilizer/proc/get_powered_mood_multiplier()
+	if(!is_implant_functional())
+		return 1
+	if(COOLDOWN_FINISHED(src, mood_filter_window))
+		if(!try_cp13_implant_energy(0.5))
+			return 1
+		COOLDOWN_START(src, mood_filter_window, 3 SECONDS)
+	return negative_mood_multiplier
 
 /obj/item/organ/cyberimp/brain/neurostabilizer/Initialize(mapload)
 	. = ..()
@@ -899,16 +1077,30 @@
 	implant_tier = 3
 
 /obj/item/organ/cyberimp/brain/pain_editor
-	name = "pain editor"
-	desc = "A cranial pain gate for future pain-processing hooks."
+	name = "Редактор боли"
+	desc = "Подавляет непроизвольные реакции на боль, болевое падение и отключение конечности. Травмы, сама боль и риск остановки сердца сохраняются."
 	icon_state = "brain_implant"
 	slot = ORGAN_SLOT_OS
 	slot_capacity = CYBERPUNK_OS_SLOT_CAPACITY
+	implant_flags = IMPLANT_PASSIVE
 	chromity_overheat = 3
+	implant_energy_cost = 2
+	COOLDOWN_DECLARE(pain_filter_window)
+
+/mob/living/proc/cp13_pain_editor_blocks_reaction()
+	var/obj/item/organ/cyberimp/brain/pain_editor/editor = get_organ_slot(ORGAN_SLOT_OS)
+	if(!istype(editor) || !editor.is_implant_functional())
+		return FALSE
+	if(!COOLDOWN_FINISHED(editor, pain_filter_window))
+		return TRUE
+	if(!editor.try_cp13_implant_energy())
+		return FALSE
+	COOLDOWN_START(editor, pain_filter_window, 1 SECONDS)
+	return TRUE
 
 /obj/item/organ/cyberimp/utility/skull/subdermal_armor
 	name = "subdermal armor lattice"
-	desc = "An external armor weave installed under the skin. Higher tiers protect more and slow more."
+	desc = "Подкожная броня головы, торса и биологических конечностей. Защищает от ближних ударов, пуль и лазеров. Модуль ставится в шею."
 	corp_manufacturer = "Ryaznov"
 	implant_flags = IMPLANT_REQUIRES_NEURAL | IMPLANT_PASSIVE | IMPLANT_EXTERNAL
 	chromity_overheat = 2
@@ -924,11 +1116,17 @@
 /obj/item/organ/cyberimp/utility/skull/subdermal_armor/on_mob_insert(mob/living/carbon/organ_owner, special, movement_flags)
 	. = ..()
 	armor_value = tier_value(list(8, 14, 22), TRUE)
-	organ_owner.add_or_update_variable_movespeed_modifier(/datum/movespeed_modifier/cyberimp_subdermal_armor, multiplicative_slowdown = speed_penalty)
+	on_cp13_implant_power_changed(!implant_power_off)
 
 /obj/item/organ/cyberimp/utility/skull/subdermal_armor/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
 	. = ..()
 	organ_owner.remove_movespeed_modifier(/datum/movespeed_modifier/cyberimp_subdermal_armor)
+
+/obj/item/organ/cyberimp/utility/skull/subdermal_armor/on_cp13_implant_power_changed(enabled)
+	if(enabled)
+		owner.add_or_update_variable_movespeed_modifier(/datum/movespeed_modifier/cyberimp_subdermal_armor, multiplicative_slowdown = speed_penalty)
+	else
+		owner.remove_movespeed_modifier(/datum/movespeed_modifier/cyberimp_subdermal_armor)
 
 /obj/item/organ/cyberimp/utility/skull/subdermal_armor/t2
 	name = "subdermal armor lattice T2"
@@ -940,12 +1138,13 @@
 
 /obj/item/organ/cyberimp/utility/skull/opticamo_surface
 	name = "opticamo surface"
-	desc = "Оптическая маскировка кожи на шесть секунд. Сила эффекта зависит от уровня импланта."
+	desc = "Оптическая маскировка кожи на 20 секунд. После выключения требуется 25 секунд на перезарядку."
 	slot = ORGAN_SLOT_SKIN
 	zone = BODY_ZONE_CHEST
 	corp_manufacturer = "Benn"
 	chromity_overheat = 6
 	var/invisibility_strength = 0.35
+	var/camo_duration = 20 SECONDS
 	actions_types = list(/datum/action/item_action/organ_action/cp13_optical_camo)
 	var/active_camo = FALSE
 	COOLDOWN_DECLARE(camo_cooldown)
@@ -960,8 +1159,9 @@
 		return
 	if(!is_implant_functional() || !COOLDOWN_FINISHED(src, camo_cooldown))
 		return
+	if(!try_cp13_implant_energy(feedback = TRUE))
+		return
 	active_camo = TRUE
-	COOLDOWN_START(src, camo_cooldown, 25 SECONDS)
 	add_chromity_overheat(7)
 	owner.add_filter("cp13_optical_camo", 2, list("type" = "color", "color" = list(
 		1, 0, 0, 0,
@@ -970,12 +1170,13 @@
 		0, 0, 0, 1 - invisibility_strength,
 		0, 0, 0, 0,
 	)))
-	addtimer(CALLBACK(src, PROC_REF(end_opticamo), owner), 6 SECONDS, TIMER_UNIQUE | TIMER_OVERRIDE)
+	addtimer(CALLBACK(src, PROC_REF(end_opticamo), owner), camo_duration, TIMER_UNIQUE | TIMER_OVERRIDE)
 
 /obj/item/organ/cyberimp/utility/skull/opticamo_surface/proc/end_opticamo(mob/living/carbon/wearer)
 	if(!active_camo)
 		return
 	active_camo = FALSE
+	COOLDOWN_START(src, camo_cooldown, 25 SECONDS)
 	wearer?.remove_filter("cp13_optical_camo")
 
 /obj/item/organ/cyberimp/utility/skull/opticamo_surface/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
@@ -997,11 +1198,15 @@
 
 /obj/item/organ/cyberimp/utility/skull/opticamo_surface/t2
 	name = "opticamo surface T2"
+	desc = "Оптическая маскировка кожи на 40 секунд. После выключения требуется 25 секунд на перезарядку."
 	implant_tier = 2
+	camo_duration = 40 SECONDS
 
 /obj/item/organ/cyberimp/utility/skull/opticamo_surface/t3
 	name = "opticamo surface T3"
+	desc = "Оптическая маскировка кожи на 60 секунд. После выключения требуется 25 секунд на перезарядку."
 	implant_tier = 3
+	camo_duration = 60 SECONDS
 
 /obj/item/organ/cyberimp/leg
 	name = "leg-mounted implant"
@@ -1011,6 +1216,7 @@
 	slot = ORGAN_SLOT_RIGHT_LEG_AUG
 	w_class = WEIGHT_CLASS_SMALL
 	character_setup_mirror_limb = TRUE
+	cp13_linked_action = TRUE
 	valid_zones = list(
 		BODY_ZONE_R_LEG = ORGAN_SLOT_RIGHT_LEG_AUG,
 		BODY_ZONE_L_LEG = ORGAN_SLOT_LEFT_LEG_AUG,
@@ -1031,11 +1237,33 @@
 /obj/item/organ/cyberimp/leg/speed/on_mob_insert(mob/living/carbon/organ_owner, special, movement_flags)
 	. = ..()
 	speed_bonus = tier_value(list(-0.08, -0.14, -0.22), TRUE)
-	organ_owner.add_or_update_variable_movespeed_modifier(/datum/movespeed_modifier/cyberimp_leg_speed, multiplicative_slowdown = speed_bonus)
+
+/obj/item/organ/cyberimp/leg/speed/on_bodypart_insert(obj/item/bodypart/limb)
+	. = ..()
+	owner?.refresh_cp13_leg_speed()
 
 /obj/item/organ/cyberimp/leg/speed/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
 	. = ..()
-	organ_owner.remove_movespeed_modifier(/datum/movespeed_modifier/cyberimp_leg_speed)
+	organ_owner.refresh_cp13_leg_speed()
+
+/obj/item/organ/cyberimp/leg/speed/on_life(seconds_per_tick)
+	. = ..()
+	if(!owner || get_cp13_leg_implant(owner, /obj/item/organ/cyberimp/leg/speed) != src)
+		return
+	if(owner.move_intent == MOVE_INTENT_RUN && try_cp13_implant_energy(0.25 * seconds_per_tick))
+		owner.refresh_cp13_leg_speed()
+	else
+		owner.remove_movespeed_modifier(/datum/movespeed_modifier/cyberimp_leg_speed)
+
+/obj/item/organ/cyberimp/leg/speed/on_cp13_implant_power_changed(enabled)
+	owner.refresh_cp13_leg_speed()
+
+/mob/living/proc/refresh_cp13_leg_speed()
+	var/obj/item/organ/cyberimp/leg/speed/drive = get_cp13_leg_implant(src, /obj/item/organ/cyberimp/leg/speed)
+	if(drive && move_intent == MOVE_INTENT_RUN)
+		add_or_update_variable_movespeed_modifier(/datum/movespeed_modifier/cyberimp_leg_speed, multiplicative_slowdown = drive.speed_bonus)
+	else
+		remove_movespeed_modifier(/datum/movespeed_modifier/cyberimp_leg_speed)
 
 /obj/item/organ/cyberimp/leg/speed/t2
 	name = "leg speed actuator T2"
@@ -1054,11 +1282,24 @@
 
 /obj/item/organ/cyberimp/leg/silent_step/on_mob_insert(mob/living/carbon/organ_owner, special, movement_flags)
 	. = ..()
-	ADD_TRAIT(organ_owner, TRAIT_SILENT_FOOTSTEPS, REF(src))
+	if(!implant_power_off)
+		ADD_TRAIT(organ_owner, TRAIT_CP13_GAIT_SUPPRESSOR, REF(src))
+
+/obj/item/organ/cyberimp/leg/silent_step/on_cp13_implant_power_changed(enabled)
+	if(enabled)
+		ADD_TRAIT(owner, TRAIT_CP13_GAIT_SUPPRESSOR, REF(src))
+	else
+		REMOVE_TRAIT(owner, TRAIT_CP13_GAIT_SUPPRESSOR, REF(src))
 
 /obj/item/organ/cyberimp/leg/silent_step/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
 	. = ..()
-	REMOVE_TRAIT(organ_owner, TRAIT_SILENT_FOOTSTEPS, REF(src))
+	REMOVE_TRAIT(organ_owner, TRAIT_CP13_GAIT_SUPPRESSOR, REF(src))
+
+/mob/living/proc/cp13_suppress_footstep()
+	if(!HAS_TRAIT(src, TRAIT_CP13_GAIT_SUPPRESSOR))
+		return FALSE
+	var/obj/item/organ/cyberimp/leg/silent_step/suppressor = get_cp13_leg_implant(src, /obj/item/organ/cyberimp/leg/silent_step)
+	return suppressor?.try_cp13_implant_energy(0.25)
 
 /obj/item/organ/cyberimp/leg/grip_foot
 	name = "Grip Foot"
@@ -1066,43 +1307,67 @@
 	icon_state = "implant-toolkit"
 	chromity_overheat = 2
 	implant_flags = IMPLANT_PASSIVE
+	var/climb_time_multiplier = 0.7
+
+/obj/item/organ/cyberimp/leg/grip_foot/t2
+	name = "Grip Foot T2"
+	desc = "Сокращает время подъёма по стенам, лестницам и тросам на 40%."
+	implant_tier = 2
+	climb_time_multiplier = 0.6
+
+/obj/item/organ/cyberimp/leg/grip_foot/t3
+	name = "Grip Foot T3"
+	desc = "Сокращает время подъёма по стенам, лестницам и тросам на 50%."
+	implant_tier = 3
+	climb_time_multiplier = 0.5
 
 /proc/get_cp13_leg_implant(mob/user, implant_type)
 	RETURN_TYPE(/obj/item/organ/cyberimp/leg)
 	if(!iscarbon(user))
 		return null
 	var/mob/living/carbon/carbon_user = user
+	var/obj/item/organ/cyberimp/leg/best_implant
 	for(var/slot_id in list(ORGAN_SLOT_LEFT_LEG_AUG, ORGAN_SLOT_RIGHT_LEG_AUG))
 		var/obj/item/organ/cyberimp/leg/implant = carbon_user.get_organ_slot(slot_id)
 		if(istype(implant, implant_type) && implant.bodypart_owner && !implant.bodypart_owner.bodypart_disabled && implant.is_implant_functional())
-			return implant
-	return null
+			if(!best_implant || implant.implant_tier > best_implant.implant_tier)
+				best_implant = implant
+	return best_implant
 
 /proc/get_cp13_grip_climb_multiplier(mob/user)
-	return get_cp13_leg_implant(user, /obj/item/organ/cyberimp/leg/grip_foot) ? 0.7 : 1
+	var/obj/item/organ/cyberimp/leg/grip_foot/grip = get_cp13_leg_implant(user, /obj/item/organ/cyberimp/leg/grip_foot)
+	return grip?.try_cp13_implant_energy(1) ? grip.climb_time_multiplier : 1
 
 /obj/item/organ/cyberimp/leg/vertical_booster
 	name = "Прыжковый привод"
-	desc = "Поднимает на открытую площадку этажом выше по направлению взгляда."
+	desc = "Увеличивает дальность обычного прыжка на одну клетку. Пара одинаковых приводов делит расход энергии пополам."
 	icon_state = "implant-toolkit"
 	chromity_overheat = 4
-	actions_types = list(/datum/action/item_action/organ_action/cp13_vertical_jump)
+	implant_energy_cost = 10
 	var/landing_distance = 1
 	COOLDOWN_DECLARE(boost_cooldown)
 
 /obj/item/organ/cyberimp/leg/vertical_booster/reinforced
-	name = "Прыжковый привод с повторным импульсом"
-	desc = "Поднимает на этаж выше. Повторный импульс позволяет достичь площадки в двух клетках по направлению взгляда."
+	name = "Прыжковый привод T2"
+	desc = "Увеличивает дальность прыжка на одну клетку и позволяет прыгнуть на площадку этажом выше."
+	implant_tier = 2
 	chromity_overheat = 6
+	actions_types = list(/datum/action/item_action/organ_action/cp13_vertical_jump)
+
+/obj/item/organ/cyberimp/leg/vertical_booster/reinforced/wall_rebound
+	name = "Прыжковый привод T3"
+	desc = "При прыжке в стену отталкивается вверх, если пролёт свободен. Без площадки держится в воздухе две секунды."
+	implant_tier = 3
+	chromity_overheat = 8
 	landing_distance = 2
 
 /datum/action/item_action/organ_action/cp13_vertical_jump
 	name = "Прыжок этажом выше"
 	desc = "Прыгнуть на площадку этажом выше по направлению взгляда."
 
-/obj/item/organ/cyberimp/leg/vertical_booster/proc/get_boost_landing(mob/living/carbon/jumper, turf/start, direction)
+/obj/item/organ/cyberimp/leg/vertical_booster/proc/get_boost_landing(mob/living/carbon/jumper, turf/start, direction, allow_airborne = FALSE)
 	RETURN_TYPE(/turf)
-	if(!start || isgroundlessturf(start) || !(direction in GLOB.cardinals))
+	if(!start || start.density || isgroundlessturf(start) || !(direction in GLOB.cardinals))
 		return null
 	var/turf/opening = get_step_multiz(start, UP)
 	if(!opening || !isgroundlessturf(opening) || opening.is_blocked_turf() || !jumper.can_z_move(UP, start, opening, ZMOVE_INCAPACITATED_CHECKS))
@@ -1111,10 +1376,10 @@
 	for(var/step_number in 1 to landing_distance)
 		landing = get_step(landing, direction)
 		if(!landing || landing.is_blocked_turf())
-			return null
+			break
 		if(!isgroundlessturf(landing))
 			return landing
-	return null
+	return allow_airborne ? opening : null
 
 /obj/item/organ/cyberimp/leg/vertical_booster/ui_action_click()
 	var/mob/living/carbon/jumper = owner
@@ -1128,16 +1393,47 @@
 	if(!landing)
 		jumper.balloon_alert(jumper, "нет площадки этажом выше")
 		return
-	if(!jumper.can_jump() || !jumper.spend_stamina(STAMINA_COST_JUMP * 2, "jump"))
+	if(!jumper.can_jump())
 		jumper.balloon_alert(jumper, "не хватает выносливости")
 		return
-	if(!jumper.zMove(UP, landing, ZMOVE_CHECK_PULLS | ZMOVE_INCAPACITATED_CHECKS))
+	var/energy_cost = get_cp13_energy_cost()
+	if(!try_cp13_implant_energy(feedback = TRUE))
 		return
+	if(!jumper.spend_stamina(STAMINA_COST_JUMP, "jump"))
+		jumper.adjust_energy_pool(energy_cost)
+		jumper.balloon_alert(jumper, "не хватает выносливости")
+		return
+	if(!perform_boost(jumper, landing, charge_energy = FALSE))
+		jumper.adjust_energy_pool(energy_cost)
+
+/obj/item/organ/cyberimp/leg/vertical_booster/proc/perform_boost(mob/living/carbon/jumper, turf/landing, airborne = FALSE, charge_energy = TRUE)
+	if(!COOLDOWN_FINISHED(jumper, cp13_vertical_boost) || !COOLDOWN_FINISHED(src, boost_cooldown))
+		return FALSE
+	var/energy_cost = charge_energy ? get_cp13_energy_cost() : 0
+	if(charge_energy && !try_cp13_implant_energy(feedback = TRUE))
+		return FALSE
+	if(airborne)
+		jumper.set_vertical_state(VERTICAL_STATE_AIRBORNE, 2 SECONDS)
+	if(!jumper.zMove(UP, landing, ZMOVE_CHECK_PULLS | ZMOVE_INCAPACITATED_CHECKS))
+		if(airborne)
+			jumper.set_vertical_state(VERTICAL_STATE_NONE)
+		if(energy_cost)
+			jumper.adjust_energy_pool(energy_cost)
+		return FALSE
 	COOLDOWN_START(src, boost_cooldown, 12 SECONDS)
 	COOLDOWN_START(jumper, cp13_vertical_boost, 12 SECONDS)
 	jumper.adjust_chromity_overheat(landing_distance + 1)
 	jumper.animate_jump_arc(2, jumper.pixel_x, jumper.pixel_y, jumper.pixel_z, 0.2 SECONDS)
-	jumper.visible_message(span_notice("[jumper] запрыгивает на площадку этажом выше."), span_notice("Вы запрыгиваете этажом выше."))
+	jumper.visible_message(span_notice("[jumper] запрыгивает этажом выше."), span_notice("Вы запрыгиваете этажом выше."))
+	return TRUE
+
+/obj/item/organ/cyberimp/leg/vertical_booster/reinforced/wall_rebound/proc/try_wall_rebound(turf/takeoff, turf/obstacle, direction)
+	if(!isclosedturf(obstacle) || owner.vertical_state != VERTICAL_STATE_NONE || !COOLDOWN_FINISHED(owner, cp13_vertical_boost) || !COOLDOWN_FINISHED(src, boost_cooldown))
+		return FALSE
+	var/turf/landing = get_boost_landing(owner, takeoff, direction, allow_airborne = TRUE)
+	if(!landing)
+		return FALSE
+	return perform_boost(owner, landing, airborne = isgroundlessturf(landing))
 
 /mob/living/carbon
 	COOLDOWN_DECLARE(cp13_vertical_boost)
@@ -1167,23 +1463,40 @@
 	name = "киберклыки"
 	desc = "Позволяют укусить удерживаемую крепким захватом цель, если рот открыт."
 	icon_state = "implant_mask"
-	slot = "fangs"
+	slot = ORGAN_SLOT_TONGUE
+	slot_index = 2
+	character_setup_legacy_slot = "fangs"
 	chromity_overheat = 3
 	actions_types = list(/datum/action/item_action/organ_action/cp13_fang_bite)
 	COOLDOWN_DECLARE(bite_cooldown)
 	var/minimum_bite_damage = 9
 	var/maximum_bite_damage = 15
 
+/obj/item/organ/cyberimp/mouth/fangs/t2
+	name = "Киберклыки T2"
+	desc = "Укус по цели в крепком захвате наносит 11–18 физического урона до защиты."
+	implant_tier = 2
+	minimum_bite_damage = 11
+	maximum_bite_damage = 18
+
+
+/obj/item/organ/cyberimp/mouth/fangs/t3
+	name = "Киберклыки T3"
+	desc = "Укус по цели в крепком захвате наносит 13–21 физического урона до защиты."
+	implant_tier = 3
+	minimum_bite_damage = 13
+	maximum_bite_damage = 21
+
 /datum/action/item_action/organ_action/cp13_fang_bite
 	name = "Укусить"
-	desc = "Укусить цель, которую вы держите крепким захватом."
+	desc = "Укусить цель в крепком захвате. Можно также нажать по удерживаемой цели средней кнопкой мыши."
 	button_icon = 'icons/mob/actions/actions_items.dmi'
 	button_icon_state = "feral_mode_off"
 
+/obj/item/organ/cyberimp/mouth/fangs/get_skill_interface_action_label()
+	return "Укусить"
+
 /obj/item/organ/cyberimp/mouth/fangs/ui_action_click()
-	var/obj/item/organ/cyberimp/mouth/fangs/bite_provider = owner?.get_organ_slot("fangs")
-	if(bite_provider != src && bite_provider?.is_implant_functional())
-		return bite_provider.bite_held_target()
 	return bite_held_target()
 
 /obj/item/organ/cyberimp/mouth/fangs/proc/bite_held_target()
@@ -1203,22 +1516,37 @@
 		var/mob/living/carbon/carbon_victim = victim
 		if(!carbon_victim.get_bodypart(target_zone))
 			target_zone = BODY_ZONE_CHEST
+	if(!try_cp13_implant_energy(feedback = TRUE))
+		return
 	var/armor = victim.run_armor_check(target_zone, MELEE)
 	COOLDOWN_START(src, bite_cooldown, 2 SECONDS)
-	var/obj/item/organ/cyberimp/mouth/fangs/powerjaw/jaw = owner.get_organ_slot("jaw")
 	var/bite_damage = rand(minimum_bite_damage, maximum_bite_damage)
-	if(jaw != src && jaw?.is_implant_functional())
-		bite_damage += 3
 	victim.apply_damage(bite_damage, BRUTE, target_zone, armor, sharpness = SHARP_POINTY)
 	owner.visible_message(span_danger("[owner] кусает [victim]!"), span_danger("Вы кусаете [victim.declent_ru(ACCUSATIVE)]!"))
 	log_combat(owner, victim, "bit with cybernetic jaws")
+	return TRUE
 
 /obj/item/organ/cyberimp/mouth/fangs/powerjaw
 	name = "PowerJaw"
-	desc = "Киберпривод челюсти. Позволяет кусать в захвате и усиливает укус киберклыками на 3."
-	slot = "jaw"
+	desc = "Киберпривод челюсти. Позволяет кусать цель в крепком захвате."
+	character_setup_legacy_slot = "jaw"
 	minimum_bite_damage = 6
 	maximum_bite_damage = 10
+
+/obj/item/organ/cyberimp/mouth/fangs/powerjaw/t2
+	name = "PowerJaw T2"
+	desc = "Укус по цели в крепком захвате наносит 8–13 физического урона до защиты."
+	implant_tier = 2
+	minimum_bite_damage = 8
+	maximum_bite_damage = 13
+
+
+/obj/item/organ/cyberimp/mouth/fangs/powerjaw/t3
+	name = "PowerJaw T3"
+	desc = "Укус по цели в крепком захвате наносит 10–16 физического урона до защиты."
+	implant_tier = 3
+	minimum_bite_damage = 10
+	maximum_bite_damage = 16
 
 /obj/item/organ/cyberimp/mouth/fangs/ceramic
 	name = "NewTeeth"
@@ -1227,9 +1555,39 @@
 	maximum_bite_damage = 11
 	chromity_overheat = 1
 
+/obj/item/organ/cyberimp/mouth/fangs/ceramic/t2
+	name = "Керамическая челюсть T2"
+	desc = "Укус по цели в крепком захвате наносит 9–14 физического урона до защиты."
+	implant_tier = 2
+	minimum_bite_damage = 9
+	maximum_bite_damage = 14
+
+
+/obj/item/organ/cyberimp/mouth/fangs/ceramic/t3
+	name = "Керамическая челюсть T3"
+	desc = "Укус по цели в крепком захвате наносит 11–17 физического урона до защиты."
+	implant_tier = 3
+	minimum_bite_damage = 11
+	maximum_bite_damage = 17
+
 /obj/item/organ/cyberimp/mouth/fangs/feline
 	name = "кошачьи киберклыки"
 	desc = "Киберклыки кошачьего профиля. ЭМИ может свести челюсти и повредить язык."
+
+/obj/item/organ/cyberimp/mouth/fangs/feline/t2
+	name = "Кошачьи киберклыки T2"
+	desc = "Укус по цели в крепком захвате наносит 11–18 физического урона до защиты."
+	implant_tier = 2
+	minimum_bite_damage = 11
+	maximum_bite_damage = 18
+
+
+/obj/item/organ/cyberimp/mouth/fangs/feline/t3
+	name = "Кошачьи киберклыки T3"
+	desc = "Укус по цели в крепком захвате наносит 13–21 физического урона до защиты."
+	implant_tier = 3
+	minimum_bite_damage = 13
+	maximum_bite_damage = 21
 
 /obj/item/organ/cyberimp/mouth/fangs/feline/emp_act(severity)
 	. = ..()
@@ -1248,15 +1606,21 @@
 	slot = ORGAN_SLOT_SPINE
 	corp_manufacturer = "Самантас Кеир"
 	chromity_overheat = 3
+	var/requires_robotic_torso = TRUE
 
 /obj/item/organ/cyberimp/chest/ipc_upgrade/biogenic_can_implant(mob/living/carbon/receiver)
+	if(!..())
+		return FALSE
+	if(!requires_robotic_torso)
+		return TRUE
 	var/obj/item/bodypart/torso = receiver?.get_bodypart(BODY_ZONE_CHEST)
-	return ..() && torso && IS_ROBOTIC_LIMB(torso)
+	return torso && IS_ROBOTIC_LIMB(torso)
 
 /obj/item/organ/cyberimp/chest/ipc_upgrade/magnetic
 	name = "магнитные суставы"
 	desc = "Позволяют установить руку или ногу вручную. ЭМИ может отстегнуть роботизированные конечности."
 	organ_traits = list(TRAIT_LIMBATTACHMENT)
+	requires_robotic_torso = FALSE
 
 /obj/item/organ/cyberimp/chest/ipc_upgrade/magnetic/emp_act(severity)
 	var/was_functional = is_implant_functional()
@@ -1312,7 +1676,7 @@
 	name = "реактивный ремонтный модуль КПБ"
 	desc = "Тратит заряд батареи КПБ на устранение механических повреждений и ожогов роботизированных частей."
 	icon_state = "reviver_implant"
-	slot = ORGAN_SLOT_STOMACH_AID
+	character_setup_legacy_slot = ORGAN_SLOT_STOMACH_AID
 
 /obj/item/organ/cyberimp/chest/ipc_upgrade/repair/biogenic_can_implant(mob/living/carbon/receiver)
 	return ..() && is_species(receiver, /datum/species/ipc)
@@ -1338,17 +1702,37 @@
 	var/datum/species/ipc/ipc_species = ipc.dna.species
 	if(!istype(ipc_species) || ipc_species.cyberpunk_ipc_shutdown)
 		return
-	var/damaged_limb = FALSE
+	var/obj/item/bodypart/damaged_limb
 	for(var/obj/item/bodypart/limb as anything in ipc.get_bodyparts())
-		if(IS_ROBOTIC_LIMB(limb) && (limb.brute_dam || limb.burn_dam))
-			damaged_limb = TRUE
-			break
-	var/power_cost = (damaged_limb ? 0.1 : 0.0125) * seconds_per_tick
-	if(ipc_species.cyberpunk_ipc_charge <= power_cost)
+		if(IS_ROBOTIC_LIMB(limb) && !limb.cyberpunk_augmentation_bonus && !limb.cyberpunk_augmentation_damaged && limb.get_damage() > (damaged_limb?.get_damage() || 0))
+			damaged_limb = limb
+	if(!damaged_limb)
+		return
+	var/power_cost = get_cp13_energy_cost(0.1 * seconds_per_tick)
+	if(ipc_species.cyberpunk_ipc_charge < power_cost)
 		return
 	ipc_species.cyberpunk_ipc_charge -= power_cost
-	if(damaged_limb)
-		ipc.heal_overall_damage(brute = 0.25 * seconds_per_tick, burn = 0.25 * seconds_per_tick, required_bodytype = BODYTYPE_ROBOTIC)
+	damaged_limb.heal_damage(0.25 * seconds_per_tick, 0.25 * seconds_per_tick)
+
+/obj/item/organ/cyberimp/chest/bioconditioner
+	name = "Биокондиционер"
+	desc = "Медленно восстанавливает раны и ожоги органических частей тела за счёт сытости."
+	icon_state = "herculean_implant"
+	slot = ORGAN_SLOT_SPINE
+	implant_flags = IMPLANT_PASSIVE
+	chromity_overheat = 2
+
+/obj/item/organ/cyberimp/chest/bioconditioner/on_life(seconds_per_tick)
+	. = ..()
+	if(!is_implant_functional() || owner.nutrition <= NUTRITION_LEVEL_HUNGRY)
+		return
+	var/obj/item/bodypart/damaged_limb
+	for(var/obj/item/bodypart/limb as anything in owner.get_bodyparts())
+		if(IS_ORGANIC_LIMB(limb) && limb.get_damage() > (damaged_limb?.get_damage() || 0))
+			damaged_limb = limb
+	if(damaged_limb && try_cp13_implant_energy(0.25 * seconds_per_tick))
+		owner.adjust_nutrition(-0.1 * seconds_per_tick)
+		damaged_limb.heal_damage(0.25 * seconds_per_tick, 0.25 * seconds_per_tick)
 
 /obj/item/organ/stomach/cybernetic/ipc_culinary
 	name = "вкусовой процессор КПБ"
@@ -1445,6 +1829,8 @@
 	show_scan_markers(detected)
 
 /obj/item/organ/cyberimp/eyes/sentry/proc/show_scan_markers(list/detected)
+	if(!try_cp13_implant_energy(feedback = TRUE))
+		return
 	clear_scan_markers()
 	COOLDOWN_START(src, scan_cooldown, 15 SECONDS)
 	owner.adjust_chromity_overheat(1)
@@ -1475,7 +1861,9 @@
 /obj/item/organ/cyberimp/ears
 	abstract_type = /obj/item/organ/cyberimp/ears
 	zone = BODY_ZONE_PRECISE_EARS
-	slot = "ear_module"
+	slot = ORGAN_SLOT_EARS
+	slot_index = 2
+	character_setup_legacy_slot = "ear_module"
 	icon_state = "implant-toolkit"
 
 /obj/item/organ/cyberimp/ears/radio_scanner
@@ -1503,12 +1891,18 @@
 	QDEL_NULL(receiver)
 	return ..()
 
+/obj/item/organ/cyberimp/ears/radio_scanner/get_skill_interface_active()
+	return !!receiver?.get_listening()
+
 /obj/item/organ/cyberimp/ears/radio_scanner/ui_action_click()
 	if(!is_implant_functional() || QDELETED(receiver))
 		return
 	var/enabled = !receiver.get_listening()
+	if(enabled && !try_cp13_implant_energy(feedback = TRUE))
+		return
 	receiver.set_listening(enabled)
-	to_chat(owner, span_notice(enabled ? "Приём общего эфира раций включён." : "Приёмник выключен."))
+	var/message = enabled ? "Приём общего эфира раций включён." : "Приёмник выключен."
+	to_chat(owner, span_notice(message))
 
 /obj/item/radio/cp13_ear_receiver
 	name = "внутренний радиоприёмник"
@@ -1555,6 +1949,20 @@
 	desc = "Синхронизируется с энергетическим оружием в этой руке и уменьшает разброс на 25%."
 	icon_state = "implant-toolkit"
 	chromity_overheat = 3
+	var/spread_multiplier = 0.75
+
+/obj/item/organ/cyberimp/arm/smart_link/t2
+	name = "Smart Link T2"
+	desc = "Уменьшает разброс энергетического оружия в этой руке на 35%."
+	implant_tier = 2
+	spread_multiplier = 0.65
+
+
+/obj/item/organ/cyberimp/arm/smart_link/t3
+	name = "Smart Link T3"
+	desc = "Уменьшает разброс энергетического оружия в этой руке на 45%."
+	implant_tier = 3
+	spread_multiplier = 0.55
 
 /obj/item/organ/cyberimp/arm/shock_absorber
 	name = "Демпфер отдачи"
@@ -1562,6 +1970,20 @@
 	icon_state = "implant-toolkit"
 	chromity_overheat = 2
 	implant_flags = IMPLANT_PASSIVE
+	var/recoil_multiplier = 0.55
+
+/obj/item/organ/cyberimp/arm/shock_absorber/t2
+	name = "Демпфер отдачи T2"
+	desc = "Гасит тряску от выстрела на 60% для оружия в этой руке."
+	implant_tier = 2
+	recoil_multiplier = 0.4
+
+
+/obj/item/organ/cyberimp/arm/shock_absorber/t3
+	name = "Демпфер отдачи T3"
+	desc = "Гасит тряску от выстрела на 75% для оружия в этой руке."
+	implant_tier = 3
+	recoil_multiplier = 0.25
 
 /proc/get_cp13_arm_implant_for_item(mob/user, obj/item/held_item, implant_type)
 	RETURN_TYPE(/obj/item/organ/cyberimp/arm)
@@ -1589,6 +2011,18 @@
 	desc = "Выдвижной крюк для подъёма на соседний этаж через открытый пролёт."
 	climb_time = 1.5 SECONDS
 
+/obj/item/climbing_hook/cp13_grapple/attack_self(mob/living/user, modifiers)
+	if(user.looking_vertically != UP)
+		return ..()
+	var/turf/opening = get_step_multiz(get_turf(user), UP)
+	if(!opening || opening.density || !opening.zPassOut(DOWN))
+		return ITEM_INTERACT_BLOCKING
+	var/turf/landing = get_step(opening, user.dir)
+	if(!landing || target_blocked(landing, opening))
+		user.balloon_alert(user, "нет площадки для крюка")
+		return ITEM_INTERACT_BLOCKING
+	return ranged_interact_with_atom(landing, user, modifiers)
+
 /obj/item/climbing_hook/cp13_grapple/ranged_interact_with_atom(turf/open/interacting_with, mob/living/user, list/modifiers)
 	var/turf/landing = get_turf(interacting_with)
 	var/turf/above_user = get_step_multiz(get_turf(user), UP)
@@ -1598,10 +2032,29 @@
 
 /obj/item/organ/cyberimp/arm/toolkit/popup_shield
 	name = "Выдвижной щит"
-	desc = "Разворачивает защитный щит в руке с имплантом."
+	desc = "Разворачивает щит прочностью 75."
 	icon_state = "toolkit_engineering"
 	chromity_overheat = 3
 	items_to_create = list(/obj/item/shield/riot)
+
+/obj/item/organ/cyberimp/arm/toolkit/popup_shield/t2
+	name = "Выдвижной щит T2"
+	desc = "Разворачивает щит прочностью 100."
+	implant_tier = 2
+	items_to_create = list(/obj/item/shield/riot/cp13_t2)
+
+
+/obj/item/organ/cyberimp/arm/toolkit/popup_shield/t3
+	name = "Выдвижной щит T3"
+	desc = "Разворачивает щит прочностью 125."
+	implant_tier = 3
+	items_to_create = list(/obj/item/shield/riot/cp13_t3)
+
+/obj/item/shield/riot/cp13_t2
+	max_integrity = 100
+
+/obj/item/shield/riot/cp13_t3
+	max_integrity = 125
 
 /obj/item/organ/cyberimp/arm/toolkit/modular_hand
 	name = "Модульная кисть"
@@ -1642,6 +2095,8 @@
 		return
 	if(owner.has_movespeed_modifier(/datum/movespeed_modifier/cp13_skate))
 		return
+	if(!try_cp13_implant_energy(feedback = TRUE))
+		return
 	skating = TRUE
 	COOLDOWN_START(src, skate_cooldown, 18 SECONDS)
 	owner.adjust_chromity_overheat(3)
@@ -1668,12 +2123,27 @@
 	name = "Self-ICE"
 	desc = "Перехватывает один враждебный киберэффект по носителю с перезарядкой в 45 секунд."
 	chromity_overheat = 3
+	var/shield_cooldown = 45 SECONDS
 	COOLDOWN_DECLARE(shield_recharge)
+
+/obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice/t2
+	name = "Self-ICE T2"
+	desc = "Перехватывает враждебный киберэффект с перезарядкой 35 секунд."
+	implant_tier = 2
+	shield_cooldown = 35 SECONDS
+
+/obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice/t3
+	name = "Self-ICE T3"
+	desc = "Перехватывает враждебный киберэффект с перезарядкой 25 секунд."
+	implant_tier = 3
+	shield_cooldown = 25 SECONDS
 
 /obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice/proc/absorb_intrusion()
 	if(!is_implant_functional() || !COOLDOWN_FINISHED(src, shield_recharge))
 		return FALSE
-	COOLDOWN_START(src, shield_recharge, 45 SECONDS)
+	if(!try_cp13_implant_energy())
+		return FALSE
+	COOLDOWN_START(src, shield_recharge, shield_cooldown)
 	owner.adjust_chromity_overheat(3)
 	to_chat(owner, span_notice("Self-ICE перехватил враждебный киберэффект."))
 	return TRUE
@@ -1681,21 +2151,55 @@
 /obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk
 	name = "Ex-Disk"
 	desc = "Добавляет 4 единицы памяти встроенному кибердеку."
+	slot = ORGAN_SLOT_OS_MEMORY
+	character_setup_legacy_slot = ORGAN_SLOT_OS
 	chromity_overheat = 2
 	var/extra_memory = 4
+
+/obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk/t2
+	name = "Ex-Disk T2"
+	desc = "Добавляет 8 единиц памяти встроенному кибердеку."
+	implant_tier = 2
+	extra_memory = 8
+
+
+/obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk/t3
+	name = "Ex-Disk T3"
+	desc = "Добавляет 12 единиц памяти встроенному кибердеку."
+	implant_tier = 3
+	extra_memory = 12
 
 /obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov
 	name = "Kerenzikov"
 	desc = "После удачного уклонения на 2,5 секунды уменьшает разброс выстрелов на 35%."
 	chromity_overheat = 3
 	var/aim_window_until = 0
+	var/aim_window_duration = 2.5 SECONDS
+	var/spread_multiplier = 0.65
 	COOLDOWN_DECLARE(reflex_cooldown)
+
+/obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov/t2
+	name = "Kerenzikov T2"
+	desc = "После удачного уклонения на 3 секунды уменьшает разброс выстрелов на 45%."
+	implant_tier = 2
+	aim_window_duration = 3 SECONDS
+	spread_multiplier = 0.55
+
+
+/obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov/t3
+	name = "Kerenzikov T3"
+	desc = "После удачного уклонения на 3,5 секунды уменьшает разброс выстрелов на 55%."
+	implant_tier = 3
+	aim_window_duration = 3.5 SECONDS
+	spread_multiplier = 0.45
 
 /obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov/proc/open_aim_window()
 	if(!is_implant_functional() || !COOLDOWN_FINISHED(src, reflex_cooldown))
 		return
+	if(!try_cp13_implant_energy())
+		return
 	COOLDOWN_START(src, reflex_cooldown, 8 SECONDS)
-	aim_window_until = world.time + 2.5 SECONDS
+	aim_window_until = world.time + aim_window_duration
 	owner.adjust_chromity_overheat(2)
 
 /obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
@@ -1712,15 +2216,16 @@
 
 /obj/item/organ/cyberimp/utility/skull/chitin/on_life(seconds_per_tick)
 	. = ..()
-	if(is_implant_functional() && owner.health > owner.maxHealth * 0.6)
+	if(is_implant_functional() && owner.health > owner.maxHealth * 0.6 && (owner.get_brute_loss() || owner.get_fire_loss()) && try_cp13_implant_energy(0.25 * seconds_per_tick))
 		owner.heal_overall_damage(brute = 0.25 * seconds_per_tick, burn = 0.15 * seconds_per_tick, required_bodytype = BODYTYPE_ORGANIC)
 
 /obj/item/organ/cyberimp/mouth/nasal_filter
 	name = "носовые фильтры"
 	desc = "Задерживают аэрозоли из дымовых облаков."
 	icon_state = "implant_mask"
-	slot = "nasal_filter"
-	zone = BODY_ZONE_PRECISE_NOSE
+	slot = ORGAN_SLOT_NECK_AUG
+	zone = BODY_ZONE_PRECISE_NECK
+	character_setup_legacy_slot = "nasal_filter"
 	implant_flags = IMPLANT_PASSIVE
 	chromity_overheat = 1
 
@@ -1734,7 +2239,21 @@
 	chromity_overheat = 2
 	actions_types = list(/datum/action/item_action/organ_action/cp13_air_reserve)
 	var/supplying_air = FALSE
+	var/air_supply_duration = 20 SECONDS
 	var/refill_remaining = 0
+
+/obj/item/organ/cyberimp/mouth/air_reserve/t2
+	name = "Аварийный запас воздуха T2"
+	desc = "Подаёт воздух на 30 секунд. Заполняется после минуты обычного дыхания."
+	implant_tier = 2
+	air_supply_duration = 30 SECONDS
+
+
+/obj/item/organ/cyberimp/mouth/air_reserve/t3
+	name = "Аварийный запас воздуха T3"
+	desc = "Подаёт воздух на 40 секунд. Заполняется после минуты обычного дыхания."
+	implant_tier = 3
+	air_supply_duration = 40 SECONDS
 
 /datum/action/item_action/organ_action/cp13_air_reserve
 	name = "Аварийное дыхание"
@@ -1748,10 +2267,12 @@
 		if(owner)
 			owner.balloon_alert(owner, "резервуар пополняется")
 		return
+	if(!try_cp13_implant_energy(feedback = TRUE))
+		return
 	supplying_air = TRUE
 	refill_remaining = 60
 	ADD_TRAIT(owner, TRAIT_NOBREATH, REF(src))
-	addtimer(CALLBACK(src, PROC_REF(stop_air_supply), owner), 20 SECONDS, TIMER_UNIQUE | TIMER_OVERRIDE)
+	addtimer(CALLBACK(src, PROC_REF(stop_air_supply), owner), air_supply_duration, TIMER_UNIQUE | TIMER_OVERRIDE)
 
 /obj/item/organ/cyberimp/mouth/air_reserve/on_life(seconds_per_tick)
 	. = ..()
@@ -1765,6 +2286,10 @@
 	if(wearer)
 		REMOVE_TRAIT(wearer, TRAIT_NOBREATH, REF(src))
 
+/obj/item/organ/cyberimp/mouth/air_reserve/on_cp13_implant_power_changed(enabled)
+	if(!enabled)
+		stop_air_supply(owner)
+
 /obj/item/organ/cyberimp/mouth/air_reserve/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
 	stop_air_supply(organ_owner)
 	return ..()
@@ -1776,47 +2301,61 @@
 
 /obj/item/organ/cyberimp/chest/subdermal_pocket
 	name = "подкожный карман"
-	desc = "Хранит один крошечный предмет. Действие импланта убирает предмет из активной руки или возвращает его."
+	desc = "Хранит один крошечный предмет. Нажмите с предметом в руке, чтобы убрать его, или с пустой рукой, чтобы достать."
 	icon_state = "implant-toolkit"
 	slot = ORGAN_SLOT_BELLY_AUG
 	zone = BODY_ZONE_PRECISE_GROIN
 	implant_flags = IMPLANT_PASSIVE
 	chromity_overheat = 1
 	actions_types = list(/datum/action/item_action/organ_action/cp13_subdermal_pocket)
-	var/obj/item/stored_item
+	var/pocket_capacity = 1
+
+/obj/item/organ/cyberimp/chest/subdermal_pocket/t2
+	name = "подкожный карман T2"
+	desc = "Хранит два крошечных предмета. Пустая рука достаёт последний убранный предмет."
+	implant_tier = 2
+	pocket_capacity = 2
+
+/obj/item/organ/cyberimp/chest/subdermal_pocket/t3
+	name = "подкожный карман T3"
+	desc = "Хранит три крошечных предмета. Пустая рука достаёт последний убранный предмет."
+	implant_tier = 3
+	pocket_capacity = 3
 
 /datum/action/item_action/organ_action/cp13_subdermal_pocket
 	name = "Подкожный карман"
-	desc = "Убрать или достать крошечный предмет."
+	desc = "Убрать предмет из активной руки или достать последний убранный пустой рукой."
 
 /obj/item/organ/cyberimp/chest/subdermal_pocket/ui_action_click()
 	if(!is_implant_functional())
 		return
-	if(stored_item?.loc == src)
-		if(owner.put_in_active_hand(stored_item))
-			stored_item = null
-		else
+	var/obj/item/held_item = owner.get_active_held_item()
+	if(!held_item)
+		if(!length(contents))
+			return
+		var/obj/item/stored_item = contents[length(contents)]
+		if(stored_item && !owner.put_in_active_hand(stored_item))
 			owner.balloon_alert(owner, "нужна свободная рука")
 		return
-	var/obj/item/held_item = owner.get_active_held_item()
-	if(!held_item || held_item.w_class > WEIGHT_CLASS_TINY || (held_item.item_flags & (ABSTRACT | DROPDEL | HAND_ITEM)))
+	if(length(contents) >= pocket_capacity)
+		owner.balloon_alert(owner, "карман полон")
+		return
+	if(held_item.w_class > WEIGHT_CLASS_TINY || (held_item.item_flags & (ABSTRACT | DROPDEL | HAND_ITEM)))
 		owner.balloon_alert(owner, "нужен крошечный предмет")
 		return
-	if(owner.transferItemToLoc(held_item, src))
-		stored_item = held_item
+	owner.transferItemToLoc(held_item, src)
 
 /obj/item/organ/cyberimp/chest/subdermal_pocket/attack_self(mob/user, modifiers)
-	if(owner || stored_item?.loc != src)
+	if(owner || !length(contents))
 		return ..()
+	var/obj/item/stored_item = contents[length(contents)]
 	if(!user.put_in_inactive_hand(stored_item))
 		stored_item.forceMove(user.drop_location())
-	stored_item = null
 	return ITEM_INTERACT_SUCCESS
 
 /obj/item/organ/cyberimp/chest/subdermal_pocket/Destroy()
-	if(stored_item?.loc == src)
+	for(var/obj/item/stored_item as anything in contents.Copy())
 		stored_item.forceMove(drop_location())
-	stored_item = null
 	return ..()
 
 /obj/item/organ/cyberimp/ears/stress_analyzer
@@ -1838,6 +2377,8 @@
 	if(!subject || subject.stat != CONSCIOUS || !owner.Adjacent(subject))
 		owner.balloon_alert(owner, "нет собеседника перед вами")
 		return
+	if(!try_cp13_implant_energy(feedback = TRUE))
+		return
 	COOLDOWN_START(src, stress_scan_cooldown, 10 SECONDS)
 	var/under_stress = subject.get_total_pain() >= 20 || subject.stamina < subject.max_stamina * 0.4 || subject.health < subject.maxHealth * 0.5
 	to_chat(owner, span_notice("[subject]: [under_stress ? "заметны признаки физического напряжения" : "сигнал ровный"]."))
@@ -1855,13 +2396,17 @@
 	name = "Запись речи"
 	desc = "Начать запись или прочитать журнал."
 
+/obj/item/organ/cyberimp/ears/recorder/get_skill_interface_active()
+	return recording
+
 /obj/item/organ/cyberimp/ears/recorder/ui_action_click()
 	if(!is_implant_functional())
 		return
 	if(recording)
 		recording = FALSE
 		UnregisterSignal(owner, COMSIG_MOVABLE_HEAR)
-		to_chat(owner, span_notice(length(transcript) ? transcript.Join("<br>") : "Записей нет."))
+		var/message = length(transcript) ? transcript.Join("<br>") : "Записей нет."
+		to_chat(owner, span_notice(message))
 		return
 	transcript.Cut()
 	recording = TRUE
@@ -1879,7 +2424,7 @@
 		return
 	var/atom/movable/speaker = hearing_args[HEARING_SPEAKER]
 	var/message = hearing_args[HEARING_RAW_MESSAGE]
-	if(!speaker || !length(message))
+	if(!speaker || !length(message) || !try_cp13_implant_energy(0.2))
 		return
 	if(length(transcript) >= 16)
 		transcript.Cut(1, 2)
@@ -1891,6 +2436,20 @@
 	icon_state = "implant-toolkit"
 	chromity_overheat = 1
 	implant_flags = IMPLANT_PASSIVE
+	var/reload_multiplier = 0.8
+
+/obj/item/organ/cyberimp/arm/tactile_boost/t2
+	name = "Тактильный усилитель T2"
+	desc = "На 30% сокращает время перезарядки лёгкого оружия в этой руке."
+	implant_tier = 2
+	reload_multiplier = 0.7
+
+
+/obj/item/organ/cyberimp/arm/tactile_boost/t3
+	name = "Тактильный усилитель T3"
+	desc = "На 40% сокращает время перезарядки лёгкого оружия в этой руке."
+	implant_tier = 3
+	reload_multiplier = 0.6
 
 /obj/item/organ/cyberimp/arm/toolkit/quick_change
 	name = "Quick Change Mount"
@@ -1944,10 +2503,26 @@
 	name = "Cybersnake"
 	desc = "Выдвижной челюстной манипулятор. Достаёт цель строго перед владельцем через одну свободную клетку."
 	icon_state = "implant_mask"
-	slot = "fangs"
+	slot = ORGAN_SLOT_TONGUE
+	slot_index = 2
+	character_setup_legacy_slot = "fangs"
 	chromity_overheat = 4
 	actions_types = list(/datum/action/item_action/organ_action/cp13_cybersnake)
+	var/strike_range = 2
 	COOLDOWN_DECLARE(strike_cooldown)
+
+/obj/item/organ/cyberimp/mouth/cybersnake/t2
+	name = "Cybersnake T2"
+	desc = "Атакует ближайшую цель перед владельцем на расстоянии до трёх клеток."
+	implant_tier = 2
+	strike_range = 3
+
+
+/obj/item/organ/cyberimp/mouth/cybersnake/t3
+	name = "Cybersnake T3"
+	desc = "Атакует ближайшую цель перед владельцем на расстоянии до четырёх клеток."
+	implant_tier = 3
+	strike_range = 4
 
 /datum/action/item_action/organ_action/cp13_cybersnake
 	name = "Выдвинуть Cybersnake"
@@ -1957,13 +2532,15 @@
 	if(!is_implant_functional() || owner.is_mouth_covered() || !COOLDOWN_FINISHED(src, strike_cooldown))
 		return
 	var/turf/path_tile = get_turf(owner)
-	for(var/distance in 1 to 2)
+	for(var/distance in 1 to strike_range)
 		path_tile = get_step(path_tile, owner.dir)
 		if(!path_tile || path_tile.is_blocked_turf(exclude_mobs = TRUE))
 			return
 		var/mob/living/victim = locate(/mob/living) in path_tile
 		if(!victim)
 			continue
+		if(!try_cp13_implant_energy(feedback = TRUE))
+			return
 		COOLDOWN_START(src, strike_cooldown, 6 SECONDS)
 		owner.adjust_chromity_overheat(2)
 		var/armor = victim.run_armor_check(BODY_ZONE_CHEST, MELEE)
@@ -1971,3 +2548,74 @@
 		owner.visible_message(span_warning("[owner] поражает [victim] челюстным манипулятором."))
 		log_combat(owner, victim, "struck with a cybersnake")
 		return
+
+/obj/item/organ/cyberimp/mouth/dart_injector
+	name = "Челюстной инъектор"
+	desc = "Заправляется из открытой ёмкости в любой руке. Вводит до 3 ед. ближайшей цели прямо перед носителем на расстоянии до 3 клеток."
+	icon_state = "implant_mask"
+	slot = ORGAN_SLOT_TONGUE
+	slot_index = 2
+	chromity_overheat = 4
+	actions_types = list(/datum/action/item_action/organ_action/cp13_dart_injector)
+	var/injection_volume = 3
+	COOLDOWN_DECLARE(injection_cooldown)
+
+/obj/item/organ/cyberimp/mouth/dart_injector/t2
+	name = "Челюстной инъектор T2"
+	desc = "Вводит до 5 ед. ближайшей цели перед носителем на расстоянии до 3 клеток."
+	implant_tier = 2
+	injection_volume = 5
+
+/obj/item/organ/cyberimp/mouth/dart_injector/t3
+	name = "Челюстной инъектор T3"
+	desc = "Вводит до 8 ед. ближайшей цели перед носителем на расстоянии до 3 клеток."
+	implant_tier = 3
+	injection_volume = 8
+
+/datum/action/item_action/organ_action/cp13_dart_injector
+	name = "Челюстной инъектор"
+	desc = "Если заряд пуст, впитать раствор из активной или другой руки. Если заряжен, сделать инъекцию по направлению взгляда."
+
+/obj/item/organ/cyberimp/mouth/dart_injector/Initialize(mapload)
+	. = ..()
+	create_reagents(injection_volume)
+
+/obj/item/organ/cyberimp/mouth/dart_injector/get_skill_interface_action_label()
+	return reagents.total_volume ? "Ввести дозу" : "Впитать"
+
+/obj/item/organ/cyberimp/mouth/dart_injector/ui_action_click()
+	if(!is_implant_functional())
+		return
+	if(!reagents.total_volume)
+		var/obj/item/container = owner.get_active_held_item()
+		if(!container?.is_open_container() || !container.reagents?.total_volume)
+			container = owner.get_inactive_held_item()
+		if(!container?.is_open_container() || !container.reagents?.total_volume)
+			owner.balloon_alert(owner, "нужна открытая ёмкость")
+			return
+		container.reagents.trans_to(src, injection_volume, transferred_by = owner)
+		owner.balloon_alert(owner, "инъектор заправлен")
+		return
+	if(owner.is_mouth_covered() || !COOLDOWN_FINISHED(src, injection_cooldown))
+		return
+	var/turf/path_tile = get_turf(owner)
+	for(var/distance in 1 to 3)
+		path_tile = get_step(path_tile, owner.dir)
+		if(!path_tile || path_tile.is_blocked_turf(exclude_mobs = TRUE))
+			break
+		var/mob/living/carbon/target = locate(/mob/living/carbon) in path_tile
+		if(!target)
+			continue
+		var/target_zone = deprecise_zone(owner.zone_selected)
+		if(!target.reagents || !target.get_bodypart(target_zone) || !target.try_inject(owner, target_zone, INJECT_TRY_SHOW_ERROR_MESSAGE))
+			return
+		if(!try_cp13_implant_energy(feedback = TRUE))
+			return
+		if(!reagents.trans_to(target, injection_volume, transferred_by = owner, methods = INJECT))
+			return
+		COOLDOWN_START(src, injection_cooldown, 6 SECONDS)
+		owner.adjust_chromity_overheat(2)
+		owner.visible_message(span_warning("[owner] поражает [target] дротиком из челюстного инъектора."))
+		log_combat(owner, target, "injected with a jaw implant")
+		return
+	owner.balloon_alert(owner, "нет цели перед вами")

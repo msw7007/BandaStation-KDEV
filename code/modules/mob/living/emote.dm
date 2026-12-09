@@ -425,7 +425,8 @@ BANDASTATION REMOVAL - END */
 	vary = TRUE
 
 /datum/emote/living/scream/run_emote(mob/user, params, type_override, intentional = FALSE)
-	if(!intentional && HAS_TRAIT(user, TRAIT_ANALGESIA))
+	var/mob/living/living_user = user
+	if(!intentional && (HAS_TRAIT(user, TRAIT_ANALGESIA) || (istype(living_user) && living_user.cp13_pain_editor_blocks_reaction())))
 		return
 	return ..()
 
