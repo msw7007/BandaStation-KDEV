@@ -137,7 +137,11 @@
 
 	SEND_SIGNAL(src, COMSIG_GLASS_DRANK, target_mob, user)
 	var/fraction = min(gulp_size / reagents.total_volume, 1)
-	reagents.trans_to(target_mob, gulp_size, transferred_by = user, methods = reagent_consumption_method)
+	var/drink_temperature = reagents.chem_temp
+	var/consumed = reagents.trans_to(target_mob, gulp_size, transferred_by = user, methods = reagent_consumption_method)
+	if(consumed > 0 && (reagent_consumption_method & INGEST) && drink_temperature < T0C + 10)
+		var/cooling = min(5, (T0C + 10 - drink_temperature) * consumed * 0.02)
+		target_mob.adjust_bodytemperature(-cooling, min_temp = drink_temperature)
 	var/atom/movable/screen/hunger/hunger_bar = user.hud_used?.screen_objects[HUD_MOB_HUNGER]
 	if (istype(hunger_bar))
 		hunger_bar.update_hunger_bar()

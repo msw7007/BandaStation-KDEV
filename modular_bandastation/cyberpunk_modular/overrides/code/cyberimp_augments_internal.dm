@@ -281,9 +281,7 @@
 
 /obj/item/organ/cyberimp/brain/neural_interface/proc/refresh_ice_model()
 	var/datum/cyber_ice/ice = get_ice()
-	if(corp_manufacturer && corp_manufacturer != "independent")
-		return ice.configure_model(CYBER_ICE_MODEL_CORPORATE)
-	return ice.configure_model(CYBER_ICE_MODEL_BASIC)
+	return ice.configure_model(get_starting_neural_ice_model(corp_manufacturer))
 
 /obj/item/organ/cyberimp/brain/neural_interface/proc/set_ice_model(model)
 	return get_ice().configure_model(model)

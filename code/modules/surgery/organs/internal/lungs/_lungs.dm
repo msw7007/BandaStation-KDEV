@@ -1012,6 +1012,9 @@
 	breath_noise = "a steady whirr"
 	organ_flags = ORGAN_ROBOTIC
 	maxHealth = STANDARD_ORGAN_THRESHOLD * 0.5
+	implant_flags = IMPLANT_PASSIVE
+	chromity_overheat = 5
+	var/implant_tier = 1
 	var/emp_vulnerability = 80 //Chance of permanent effects if emp-ed.
 
 /obj/item/organ/lungs/cybernetic/emp_act(severity)
@@ -1028,6 +1031,7 @@
 	name = "cybernetic lungs"
 	desc = "A cybernetic version of the lungs found in traditional humanoid entities. Allows for greater intakes of oxygen than organic lungs, requiring slightly less pressure."
 	icon_state = "lungs-c-u"
+	implant_tier = 2
 	maxHealth = 1.5 * STANDARD_ORGAN_THRESHOLD
 	safe_oxygen_min = 13
 	emp_vulnerability = 40
@@ -1036,6 +1040,7 @@
 	name = "upgraded cybernetic lungs"
 	desc = "A more advanced version of the stock cybernetic lungs. Features the ability to filter out lower levels of plasma and carbon dioxide."
 	icon_state = "lungs-c-u2"
+	implant_tier = 3
 	safe_plasma_max = 20
 	safe_co2_max = 20
 	maxHealth = 2 * STANDARD_ORGAN_THRESHOLD
@@ -1219,7 +1224,6 @@
 /obj/item/organ/lungs/cybernetic/endurance
 	name = "Лёгкие «Марафон»"
 	desc = "При нормальном дыхании помогают восстановить выносливость за счёт энергии."
-	implant_flags = IMPLANT_PASSIVE
 	implant_energy_cost = 0.6
 	chromity_overheat = 3
 	var/corp_manufacturer = "Ryaznov"
@@ -1234,7 +1238,6 @@
 /obj/item/organ/lungs/cybernetic/critical_oxygenation
 	name = "Лёгкие «Резерв»"
 	desc = "Пока есть воздух для дыхания, в критическом состоянии ускоряют восстановление оксигенации."
-	implant_flags = IMPLANT_PASSIVE
 	implant_energy_cost = 0.8
 	chromity_overheat = 3
 	var/corp_manufacturer = "Starlight"

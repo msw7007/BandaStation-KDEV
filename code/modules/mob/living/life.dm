@@ -203,13 +203,17 @@
 		carbon_owner.dna?.process_humanoidity_stabilization(seconds_per_tick)
 
 	var/overheat_floor = get_chromity_overheat_floor()
-	if(chromity_overheat > overheat_floor && !is_projected_into_cyberspace())
-		chromity_overheat = max(overheat_floor, chromity_overheat - CHROMITY_OVERHEAT_DECAY * seconds_per_tick)
+	if(chromity_overheat > overheat_floor)
+		var/cooling_per_second = is_projected_into_cyberspace() ? 0 : CHROMITY_OVERHEAT_DECAY
+		var/turf/body_turf = get_turf(src)
+		var/datum/gas_mixture/room_air = body_turf?.return_air()
+		if(room_air && room_air.temperature <= CYBERSPACE_COLD_BODY_COOLING_TEMP)
+			cooling_per_second += CYBERSPACE_COLD_BODY_OVERHEAT_DECAY / (CYBERSPACE_AVATAR_CHECK_INTERVAL / (1 SECONDS))
+		if(bodytemperature < T0C)
+			cooling_per_second += 1
+		chromity_overheat = max(overheat_floor, chromity_overheat - cooling_per_second * seconds_per_tick)
 	else if(chromity_overheat < overheat_floor)
 		chromity_overheat = overheat_floor
-
-	if(bodytemperature < T0C)
-		adjust_chromity_overheat(-seconds_per_tick, respect_floor = TRUE)
 
 	var/effective_chromity = get_effective_chromity()
 	if(chromity_overheat > effective_chromity)
@@ -225,18 +229,28 @@
 	floor_value *= max(0, 1 + get_cyberpunk_skill_perk_bonus(SKILL_COMPATIBILITY, 1) * 0.01)
 	return floor_value
 
-/mob/living/proc/get_effective_chromity()
-	var/effective_chromity = chromity
-	effective_chromity *= 1 + get_cyberpunk_skill_perk_bonus(SKILL_COMPATIBILITY, 2) * 0.01
-	effective_chromity += max(0, get_attribute_value(ATTRIBUTE_SPIRIT) - ATTRIBUTE_DEFAULT) * 2
+/proc/calculate_chromity_limit(base_chromity, compatibility, spirit, species_bonus, stability = 1, genetic_bonus = 0)
+	var/limit = base_chromity * (1 + compatibility * 0.01)
+	limit += max(0, spirit - ATTRIBUTE_DEFAULT) * 2 + species_bonus
+	return limit * stability + genetic_bonus
+
+/mob/living/proc/get_effective_chromity(include_ice = TRUE)
+	var/species_bonus = 0
+	var/stability = 1
 	if(iscarbon(src))
 		var/mob/living/carbon/carbon_owner = src
 		if(carbon_owner.dna)
-			effective_chromity += carbon_owner.dna.species?.cyberpunk_chromity_bonus || 0
-			effective_chromity *= carbon_owner.dna.get_humanoidity_chromity_multiplier()
-	effective_chromity -= get_neural_ice_chromity_penalty()
-	effective_chromity += biogenic_gene_strength(BIOGENIC_CHROMITY_GENE) * BIOGENIC_CHROMITY_BONUS
-	return max(0, effective_chromity)
+			species_bonus = carbon_owner.dna.species?.cyberpunk_chromity_bonus || 0
+			stability = carbon_owner.dna.get_humanoidity_chromity_multiplier()
+	var/limit = calculate_chromity_limit(
+		chromity,
+		get_cyberpunk_skill_perk_bonus(SKILL_COMPATIBILITY, 2),
+		get_attribute_value(ATTRIBUTE_SPIRIT),
+		species_bonus,
+		stability,
+		biogenic_gene_strength(BIOGENIC_CHROMITY_GENE) * BIOGENIC_CHROMITY_BONUS,
+	)
+	return max(0, limit - (include_ice ? get_neural_ice_chromity_penalty() : 0))
 
 /mob/living/proc/get_city_temperature_offset()
 	if(!cyberpunk_genetics_map())

@@ -17,6 +17,7 @@ import {
   CyberPointControl,
 } from '../components/CyberInput';
 import { CyberPanel, CyberSectionHeader } from '../components/CyberPanel';
+import { ImplantMetrics } from '../components/ImplantMetrics';
 import { SkillTree } from '../components/SkillTree';
 import { SlotButton } from '../components/SlotButton';
 import {
@@ -802,23 +803,7 @@ export function CharacterTab() {
         title="C. Аугментации и импланты"
       >
         <div className="CharacterSetup__implantFixed">
-          <div className="CharacterSetup__metrics">
-            <span>
-              Хромированность:{' '}
-              {metrics?.chromity_used ??
-                Math.max(
-                  0,
-                  (metrics?.chromity_max ?? 50) - (metrics?.chromity ?? 50),
-                )}
-              /{metrics?.chromity_max ?? 50}
-              {!!metrics?.ice_chromity_penalty &&
-                `, лед -${metrics.ice_chromity_penalty}`}
-            </span>
-            <span>
-              Перегрев: {metrics?.overheat ?? 0} / пол{' '}
-              {metrics?.overheat_floor ?? 0}
-            </span>
-          </div>
+          <ImplantMetrics metrics={metrics} />
           <CharacterPaperdollHub
             previewImage={data.character_preview_icon}
             previewId={data.character_preview_view}

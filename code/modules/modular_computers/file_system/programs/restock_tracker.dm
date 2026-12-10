@@ -602,27 +602,52 @@
 		))
 	return chips
 
-/proc/cyberpunk_skill_interface_build_implant_metrics(mob/living/living_user, datum/mind/user_mind)
+/proc/cyberpunk_skill_interface_build_implant_metrics(mob/living/living_user, datum/mind/user_mind, datum/preferences/profile)
 	var/chromity_max = CHROMITY_DEFAULT
-	var/compatibility_bonus = user_mind?.get_character_perk_effectiveness(SKILL_COMPATIBILITY, 2) || 0
-	if(compatibility_bonus > 0)
-		chromity_max += round(CHROMITY_DEFAULT * (compatibility_bonus / 100))
-	chromity_max += (living_user?.biogenic_gene_strength(BIOGENIC_CHROMITY_GENE) || 0) * BIOGENIC_CHROMITY_BONUS
-	var/ice_chromity_penalty = living_user?.get_neural_ice_chromity_penalty() || 0
-	var/chromity_used = ice_chromity_penalty
-	var/mob/living/carbon/carbon_user = iscarbon(living_user) ? living_user : null
-	for(var/obj/item/organ/organ as anything in carbon_user?.organs)
-		var/obj/item/organ/cyberimp/implant = organ
-		if(!istype(implant))
-			continue
-		chromity_used += implant.chromity_overheat
+	var/ice_chromity_penalty = 0
+	var/implant_chromity = 0
+	var/overheat = 0
+	var/overheat_floor = 0
+	if(living_user)
+		chromity_max = living_user.get_effective_chromity(include_ice = FALSE)
+		ice_chromity_penalty = living_user.get_neural_ice_chromity_penalty()
+		overheat = living_user.chromity_overheat
+		overheat_floor = living_user.get_chromity_overheat_floor()
+		var/mob/living/carbon/carbon_user = iscarbon(living_user) ? living_user : null
+		for(var/obj/item/organ/organ as anything in carbon_user?.organs)
+			if(organ.is_implant() || IS_ROBOTIC_ORGAN(organ))
+				implant_chromity += organ.chromity_overheat
+	else if(profile)
+		var/datum/species/species_path = profile.read_preference(/datum/preference/choiced/species) || /datum/species/human
+		var/obj/item/organ/cyberimp/brain/neural_interface/starting_interface = initial(species_path.mutantneuralimplant)
+		var/has_neural_interface = starting_interface && !(/datum/quirk/no_neural_interface::name in profile.all_quirks)
+		if(has_neural_interface)
+			var/manufacturer = profile.read_preference(/datum/preference/choiced/corp_align)
+			if(cyberpunk_normalize_manufacturer_id(manufacturer) == "none" || cyberpunk_is_restricted_player_neural_interface(manufacturer))
+				manufacturer = initial(starting_interface.corp_manufacturer)
+			ice_chromity_penalty = get_cyber_ice_model_points(get_starting_neural_ice_model(manufacturer))
+		for(var/modification_key in profile.read_preference(/datum/preference/body_modifications))
+			var/datum/body_modification/modification = GLOB.body_modifications[modification_key]
+			implant_chromity += modification?.chromity_cost || 0
+		overheat_floor = has_neural_interface ? implant_chromity : 0
+		overheat = overheat_floor
+		chromity_max = calculate_chromity_limit(
+			CHROMITY_DEFAULT,
+			user_mind?.get_character_perk_effectiveness(SKILL_COMPATIBILITY, 2) || 0,
+			user_mind?.get_attribute_base_value(ATTRIBUTE_SPIRIT) || ATTRIBUTE_DEFAULT,
+			initial(species_path.cyberpunk_chromity_bonus),
+		)
+
+	var/chromity_used = implant_chromity + ice_chromity_penalty
 	return list(
 		"chromity" = max(0, chromity_max - chromity_used),
-		"chromityMax" = chromity_max,
-		"chromityUsed" = chromity_used,
+		"chromityMax" = round(chromity_max, 0.1),
+		"chromityUsed" = round(chromity_used, 0.1),
 		"iceChromityPenalty" = ice_chromity_penalty,
-		"overheat" = living_user?.chromity_overheat || 0,
-		"overheatFloor" = living_user?.get_chromity_overheat_floor() || 0,
+		"overheat" = round(overheat, 0.1),
+		"overheatFloor" = round(overheat_floor, 0.1),
+		"overheatLimit" = round(max(0, chromity_max - ice_chromity_penalty), 0.1),
+		"preview" = !living_user && !!profile,
 	)
 
 /proc/cyberpunk_skill_interface_implant_body_part(obj/item/organ/implant)
@@ -672,7 +697,7 @@
 			"description" = organ.desc,
 			"slot" = organ.slot,
 			"bodyPart" = cyberpunk_skill_interface_implant_body_part(organ),
-			"tier" = is_cyberimp ? chrome.implant_tier : 1,
+			"tier" = organ.vars["implant_tier"] || 1,
 			"corp" = organ.vars["corp_manufacturer"] || "independent",
 			"chromity" = organ.chromity_overheat,
 			"activeOverheat" = organ.chromity_active_overheat_floor,

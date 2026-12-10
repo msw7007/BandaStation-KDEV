@@ -9294,7 +9294,7 @@
 /turf/open/floor/iron/dark,
 /area/cyberpunk/city/corporate/field_medical)
 "wH" = (
-/obj/structure/cyberspace_ice_bath,
+/obj/structure/cyberspace_ice_bath/jacuzzi,
 /obj/structure/cable,
 /obj/effect/landmark/start{
 	name = "Агент Старлайт"

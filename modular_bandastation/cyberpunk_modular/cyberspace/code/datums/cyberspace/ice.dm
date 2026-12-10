@@ -25,24 +25,34 @@
 	. = ..()
 	current_reserve = get_max_reserve()
 
+/proc/get_cyber_ice_model_points(model)
+	switch(model)
+		if(CYBER_ICE_MODEL_MK2)
+			return 12
+		if(CYBER_ICE_MODEL_CORPORATE)
+			return 16
+		if(CYBER_ICE_MODEL_IMPROVED)
+			return 20
+	return 4 * NEURAL_INTERFACE_DEFAULT_ICE_STAT
+
+/proc/get_starting_neural_ice_model(manufacturer)
+	return cyberpunk_normalize_manufacturer_id(manufacturer) == "none" ? CYBER_ICE_MODEL_BASIC : CYBER_ICE_MODEL_CORPORATE
+
 /datum/cyber_ice/proc/configure_model(new_model)
 	switch(new_model)
 		if(CYBER_ICE_MODEL_MK2)
 			model = CYBER_ICE_MODEL_MK2
 			model_name = "MK2 civilian ICE"
-			set_even_distribution(12)
 		if(CYBER_ICE_MODEL_CORPORATE)
 			model = CYBER_ICE_MODEL_CORPORATE
 			model_name = "Corporate reinforced ICE"
-			set_even_distribution(16)
 		if(CYBER_ICE_MODEL_IMPROVED)
 			model = CYBER_ICE_MODEL_IMPROVED
 			model_name = "Improved ICE"
-			set_even_distribution(20)
 		else
 			model = CYBER_ICE_MODEL_BASIC
 			model_name = "Basic ICE"
-			set_even_distribution(8)
+	set_even_distribution(get_cyber_ice_model_points(model))
 	current_reserve = get_max_reserve()
 	return TRUE
 

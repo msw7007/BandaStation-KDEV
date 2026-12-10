@@ -9,9 +9,11 @@ import {
   CyberPanel,
   CyberSectionHeader,
 } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
+import { ImplantMetrics } from './PreferencesMenu/CharacterSetup/components/ImplantMetrics';
 import { SkillTree } from './PreferencesMenu/CharacterSetup/components/SkillTree';
 import { attributeOrder } from './PreferencesMenu/CharacterSetup/helpers';
 import type {
+  CharacterSetupImplantMetrics,
   CharacterSetupRuntimeSkill,
   CharacterSetupSkill,
 } from './PreferencesMenu/types';
@@ -19,15 +21,6 @@ import type {
 type SkillchipEntry = {
   name: string;
   ref: string;
-};
-
-type ImplantMetrics = {
-  chromity: number;
-  chromityMax: number;
-  chromityUsed: number;
-  iceChromityPenalty: number;
-  overheat: number;
-  overheatFloor: number;
 };
 
 type InstalledImplant = {
@@ -91,7 +84,7 @@ type SkillInterfaceData = {
   runtimeSkills: Record<string, CharacterSetupRuntimeSkill>;
   skillchips: SkillchipEntry[];
   implants: InstalledImplant[];
-  implantMetrics?: ImplantMetrics;
+  implantMetrics?: CharacterSetupImplantMetrics;
 };
 
 const implantBodyParts = [
@@ -505,19 +498,7 @@ export const CyberpunkSkillInterface = () => {
               className="CharacterSetup__centerPanel CharacterSetup__biometricsPanel"
               title="C. Аугментации и импланты"
             >
-              <div className="CharacterSetup__metrics">
-                <span>
-                  Хромированность: {metrics?.chromity ?? 0}/
-                  {metrics?.chromityMax ?? 0}
-                  {!!metrics?.chromityUsed && ` (-${metrics.chromityUsed})`}
-                  {!!metrics?.iceChromityPenalty &&
-                    `, лед -${metrics.iceChromityPenalty}`}
-                </span>
-                <span>
-                  Перегрев: {metrics?.overheat ?? 0}
-                  {!!metrics?.overheatFloor && ` / пол ${metrics.overheatFloor}`}
-                </span>
-              </div>
+              <ImplantMetrics metrics={metrics} />
               <CyberSectionHeader>Установленные импланты</CyberSectionHeader>
               <div className="CharacterSetup__headerActions">
                 <Button

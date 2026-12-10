@@ -337,7 +337,6 @@
 		addtimer(CALLBACK(src, PROC_REF(check_avatar_link)), CYBERSPACE_AVATAR_CHECK_INTERVAL)
 		return
 	layer?.sync_imprints()
-	handle_body_overheat_cooling()
 	handle_distance_strain()
 	handle_engram_freedom()
 	handle_free_engram_growth()
@@ -576,28 +575,6 @@
 	if(body.has_neural_implant())
 		body.adjust_chromity_overheat(1)
 	addtimer(CALLBACK(src, PROC_REF(apply_passive_overheat), interval), interval, TIMER_DELETE_ME)
-
-/datum/cyberspace_session/proc/handle_body_overheat_cooling()
-	if(!body)
-		return FALSE
-	var/cooling = get_body_overheat_cooling()
-	if(cooling <= 0)
-		return FALSE
-	return body.adjust_chromity_overheat(-cooling) < 0
-
-/datum/cyberspace_session/proc/get_body_overheat_cooling()
-	var/cooling = 0
-	var/turf/body_turf = get_turf(body)
-	if(!body_turf)
-		return cooling
-	var/datum/gas_mixture/environment = body_turf.return_air()
-	if(environment && environment.temperature <= CYBERSPACE_COLD_BODY_COOLING_TEMP)
-		cooling += CYBERSPACE_COLD_BODY_OVERHEAT_DECAY
-	for(var/obj/structure/cyberspace_ice_bath/bath in body_turf)
-		if(bath.has_cooling_ice())
-			cooling += CYBERSPACE_ICE_BATH_OVERHEAT_DECAY / body.get_city_chrome_heat_factor()
-			break
-	return cooling
 
 /datum/cyberspace_session/proc/handle_passive_net_data()
 	if(!body?.mind || world.time < next_passive_net_data)

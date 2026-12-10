@@ -129,31 +129,8 @@
 		if(temporary_skill)
 			qdel(skill_datum)
 
-	var/chromity_max = get_preference_chromity_max(user_mind)
-	var/chromity_used = get_preference_body_modification_chromity_cost()
-	var/neural_ice_chromity_penalty = 0
-	var/list/implant_metrics = list(
-		"chromity" = max(0, chromity_max - chromity_used),
-		"chromity_max" = chromity_max,
-		"chromity_used" = chromity_used,
-		"ice_chromity_penalty" = neural_ice_chromity_penalty,
-		"overheat" = CHROMITY_OVERHEAT_DEFAULT,
-		"overheat_floor" = CHROMITY_OVERHEAT_DEFAULT,
-		"has_neural_implant" = TRUE,
-		"editable" = FALSE,
-		"disabled_reason" = null,
-	)
-	if(isliving(user))
-		var/mob/living/living_user = user
-		neural_ice_chromity_penalty = living_user.get_neural_ice_chromity_penalty()
-		chromity_used += neural_ice_chromity_penalty
-		implant_metrics["chromity"] = max(0, chromity_max - chromity_used)
-		implant_metrics["chromity_max"] = chromity_max
-		implant_metrics["chromity_used"] = chromity_used
-		implant_metrics["ice_chromity_penalty"] = neural_ice_chromity_penalty
-		implant_metrics["overheat"] = living_user.chromity_overheat
-		implant_metrics["overheat_floor"] = living_user.get_chromity_overheat_floor()
-		implant_metrics["has_neural_implant"] = living_user.has_neural_implant()
+	var/mob/living/living_user = isliving(user) ? user : null
+	var/list/implant_metrics = cyberpunk_skill_interface_build_implant_metrics(living_user, user_mind, preferences)
 
 	data["character_setup"] = list(
 		"attributes" = attributes,
@@ -337,26 +314,6 @@
 		"weapon_defense_break_bonus_per_level" = weapon_defense_break_bonus_per_level,
 		"perks" = perk_definitions,
 	)
-
-/datum/preference_middleware/character_setup/proc/get_preference_chromity_max(datum/mind/user_mind)
-	var/chromity_max = CHROMITY_DEFAULT
-	var/compatibility_bonus = user_mind?.get_character_perk_effectiveness(SKILL_COMPATIBILITY, 2) || 0
-	if(compatibility_bonus > 0)
-		chromity_max += round(CHROMITY_DEFAULT * (compatibility_bonus / 100))
-	return chromity_max
-
-/datum/preference_middleware/character_setup/proc/get_preference_body_modification_chromity_cost()
-	var/list/current_modifications = preferences.read_preference(/datum/preference/body_modifications)
-	if(!islist(current_modifications) || !length(current_modifications))
-		return 0
-
-	var/chromity_cost = 0
-	for(var/body_modification_key in current_modifications)
-		var/datum/body_modification/modification = GLOB.body_modifications[body_modification_key]
-		if(!istype(modification))
-			continue
-		chromity_cost += modification.chromity_cost
-	return chromity_cost
 
 /datum/preference_middleware/character_setup/proc/get_implant_slot_definitions()
 	return list(

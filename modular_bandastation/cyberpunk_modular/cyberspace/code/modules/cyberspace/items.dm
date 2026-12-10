@@ -61,39 +61,131 @@
 	do_sparks(3, TRUE, loc, spark_type = /datum/effect_system/basic/spark_spread/quantum)
 
 /obj/structure/cyberspace_ice_bath
-	name = "neural ice bath"
-	desc = "A chilled bath for lowering neural-interface overheat while the body is connected to cyberspace."
-	icon = 'icons/obj/watercloset.dmi'
-	icon_state = "sink_alt"
+	name = "ванна"
+	desc = "Ванна на двоих. Перетащите на неё персонажа, чтобы погрузиться. Альт-клик переключает режим."
+	icon = 'icons/obj/cp13_bath.dmi'
+	icon_state = "bath"
 	density = FALSE
 	anchored = TRUE
-	layer = ABOVE_OBJ_LAYER
+	can_buckle = TRUE
+	buckle_lying = 90
+	buckle_prevents_pull = TRUE
+	max_buckled_mobs = 2
+	var/capacity = 120
+	var/absorbing = FALSE
+	var/has_liquid = FALSE
+	/// One cooling timer per occupant so cooling starts after five full seconds in ice.
+	var/list/cooling_timers
+
+/obj/structure/cyberspace_ice_bath/jacuzzi
+	name = "джакузи"
+	desc = "Джакузи на троих. Перетащите на него персонажа, чтобы погрузиться. Альт-клик переключает режим."
+	icon_state = "jacuzzi"
+	capacity = 180
+	max_buckled_mobs = 3
 
 /obj/structure/cyberspace_ice_bath/Initialize(mapload)
 	. = ..()
-	create_reagents(CYBERSPACE_ICE_BATH_CAPACITY, NO_REACT)
+	create_reagents(capacity, REFILLABLE | DRAINABLE | AMOUNT_VISIBLE)
+	RegisterSignal(reagents, COMSIG_REAGENTS_HOLDER_UPDATED, PROC_REF(on_contents_changed))
+
+/obj/structure/cyberspace_ice_bath/Destroy()
+	UnregisterSignal(reagents, COMSIG_REAGENTS_HOLDER_UPDATED)
+	if(datum_flags & DF_ISPROCESSING)
+		STOP_PROCESSING(SSobj, src)
+	for(var/mob/living/bather as anything in cooling_timers)
+		deltimer(cooling_timers[bather])
+	cooling_timers = null
+	return ..()
 
 /obj/structure/cyberspace_ice_bath/examine(mob/user)
 	. = ..()
-	var/ice_amount = reagents?.get_reagent_amount(/datum/reagent/consumable/ice) || 0
-	. += span_notice("It contains [round(ice_amount, 0.1)]/[CYBERSPACE_ICE_BATH_CAPACITY] units of ice.")
-	if(ice_amount < CYBERSPACE_ICE_BATH_MIN_ICE)
-		. += span_warning("It needs at least [CYBERSPACE_ICE_BATH_MIN_ICE] units of ice to cool a connected neural interface.")
+	var/ice_amount = reagents.get_reagent_amount(/datum/reagent/consumable/ice)
+	. += span_notice("Места [length(buckled_mobs)]/[max_buckled_mobs]. Жидкость [round(reagents.total_volume, 0.1)]/[capacity] ед. Лёд [round(ice_amount, 0.1)] ед.")
+	. += span_notice(absorbing ? "Режим «Впитывание». Кожа впитывает жидкость по 0,1 ед. за тик." : "Режим «Набор». Жидкость плещется в ванне.")
+	if(ice_amount > 0)
+		. += span_notice("Лёд снимает 1 ед. перегрева каждые 5 секунд у погружённых, даже при подключении к Сети.")
 
-/obj/structure/cyberspace_ice_bath/attackby(obj/item/attacking_item, mob/user, list/modifiers, list/attack_modifiers)
-	if(attacking_item.reagents?.has_reagent(/datum/reagent/consumable/ice))
-		var/free_capacity = reagents.maximum_volume - reagents.total_volume
-		if(free_capacity <= 0)
-			to_chat(user, span_warning("[src] is already full."))
-			return TRUE
-		var/transferred = attacking_item.reagents.trans_to(src, min(30, free_capacity), target_id = /datum/reagent/consumable/ice, transferred_by = user)
-		if(transferred)
-			to_chat(user, span_notice("You add ice to [src]."))
-			return TRUE
-	return ..()
+/obj/structure/cyberspace_ice_bath/click_alt(mob/user)
+	absorbing = !absorbing
+	balloon_alert(user, absorbing ? "впитывание" : "набор")
+	update_immersion_processing()
+	return CLICK_ACTION_SUCCESS
 
-/obj/structure/cyberspace_ice_bath/proc/has_cooling_ice()
-	return reagents?.has_reagent(/datum/reagent/consumable/ice, CYBERSPACE_ICE_BATH_MIN_ICE)
+/obj/structure/cyberspace_ice_bath/update_overlays()
+	. = ..()
+	if(has_liquid)
+		. += "[icon_state]_liquid"
+
+/obj/structure/cyberspace_ice_bath/is_buckle_possible(mob/living/target, force, check_loc)
+	return iscarbon(target) && ..()
+
+/obj/structure/cyberspace_ice_bath/post_buckle_mob(mob/living/buckled_mob)
+	. = ..()
+	if(has_liquid)
+		playsound(src, 'sound/effects/splash.ogg', 35, TRUE)
+	update_immersion_processing()
+
+/obj/structure/cyberspace_ice_bath/post_unbuckle_mob(mob/living/unbuckled_mob)
+	. = ..()
+	cancel_ice_cooling(unbuckled_mob)
+	update_immersion_processing()
+
+/obj/structure/cyberspace_ice_bath/buckle_feedback(mob/living/being_buckled, mob/buckler)
+	if(being_buckled == buckler)
+		being_buckled.visible_message(span_notice("[buckler] погружается в [src]."), span_notice("Вы погружаетесь в [src]."))
+	else
+		being_buckled.visible_message(span_notice("[buckler] помогает [being_buckled] погрузиться в [src]."), span_notice("[buckler] погружает вас в [src]."))
+
+/obj/structure/cyberspace_ice_bath/unbuckle_feedback(mob/living/unbuckled_mob, mob/unbuckler)
+	if(unbuckled_mob == unbuckler)
+		unbuckled_mob.visible_message(span_notice("[unbuckler] выбирается из [src]."), span_notice("Вы выбираетесь из [src]."))
+	else
+		unbuckled_mob.visible_message(span_notice("[unbuckler] поднимает [unbuckled_mob] из [src]."), span_notice("[unbuckler] поднимает вас из [src]."))
+
+/obj/structure/cyberspace_ice_bath/proc/on_contents_changed()
+	SIGNAL_HANDLER
+	var/is_filled = reagents.total_volume > 0
+	if(has_liquid != is_filled)
+		has_liquid = is_filled
+		update_appearance(UPDATE_OVERLAYS)
+	update_immersion_processing()
+
+/obj/structure/cyberspace_ice_bath/proc/update_immersion_processing()
+	if(QDELETED(src))
+		return
+	if(absorbing && has_liquid && has_buckled_mobs())
+		START_PROCESSING(SSobj, src)
+	else if(datum_flags & DF_ISPROCESSING)
+		STOP_PROCESSING(SSobj, src)
+
+	var/has_ice = reagents.has_reagent(/datum/reagent/consumable/ice)
+	for(var/mob/living/bather as anything in buckled_mobs)
+		if(!has_ice)
+			cancel_ice_cooling(bather)
+		else if(!cooling_timers?[bather])
+			LAZYSET(cooling_timers, bather, addtimer(CALLBACK(src, PROC_REF(cool_occupant), bather), 5 SECONDS, TIMER_STOPPABLE))
+
+/obj/structure/cyberspace_ice_bath/proc/cancel_ice_cooling(mob/living/bather)
+	var/timer_id = cooling_timers?[bather]
+	if(timer_id)
+		deltimer(timer_id)
+		LAZYREMOVE(cooling_timers, bather)
+
+/obj/structure/cyberspace_ice_bath/proc/cool_occupant(mob/living/bather)
+	LAZYREMOVE(cooling_timers, bather)
+	if(QDELETED(bather) || bather.buckled != src || !reagents.has_reagent(/datum/reagent/consumable/ice))
+		return
+	if(bather.stat != DEAD && bather.chromity_overheat > 0)
+		bather.adjust_chromity_overheat(-1, respect_floor = TRUE)
+	LAZYSET(cooling_timers, bather, addtimer(CALLBACK(src, PROC_REF(cool_occupant), bather), 5 SECONDS, TIMER_STOPPABLE))
+
+/obj/structure/cyberspace_ice_bath/process(seconds_per_tick)
+	if(!absorbing || !has_liquid || !has_buckled_mobs())
+		return PROCESS_KILL
+	for(var/mob/living/carbon/bather in buckled_mobs.Copy())
+		if(bather.buckled == src && bather.stat != DEAD)
+			reagents.trans_to(bather, 0.1, methods = PATCH, show_message = FALSE)
 
 /proc/get_redeemed_veil_reward_keys()
 	var/static/list/redeemed_keys = list()

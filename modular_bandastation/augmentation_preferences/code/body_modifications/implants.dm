@@ -74,7 +74,8 @@
 /datum/body_modification/implants/robotic/lungs
 	key = "cybernetic_lungs"
 	name = "Кибернетические лёгкие"
-	category = "Органы"
+	category = "Импланты"
+	modification_kind = "implant"
 	replacement_organ = /obj/item/organ/lungs/cybernetic
 
 /datum/body_modification/implants/robotic/stomach
@@ -108,6 +109,11 @@
 	icon = initial(organ_type.icon)
 	icon_state = initial(organ_type.icon_state)
 	replacement_description = initial(organ_type.desc)
+	if(ispath(organ_type, /obj/item/organ/lungs/cybernetic))
+		category = "Импланты"
+		modification_kind = "implant"
+		var/obj/item/organ/lungs/cybernetic/lungs_type = organ_type
+		tier = initial(lungs_type.implant_tier)
 	chromity_cost = max(1, initial(organ_type.chromity_overheat) || 5)
 	return ..()
 
@@ -170,7 +176,7 @@
 		locked_reason = "Требуется роботизированный торс."
 	grade = null
 	tier = null
-	chromity_cost = max(1, initial(implant_type.chromity_overheat) || 5)
+	chromity_cost = initial(implant_type.chromity_overheat)
 	return ..()
 
 /datum/body_modification/cybernetic_implant/get_description()

@@ -333,15 +333,13 @@ export type CharacterSetupImplantSlot = {
 };
 
 export type CharacterSetupImplantMetrics = {
-  chromity: number;
-  chromity_max: number;
-  chromity_used?: number;
-  ice_chromity_penalty?: number;
+  chromityMax: number;
+  chromityUsed: number;
+  iceChromityPenalty: number;
   overheat: number;
-  overheat_floor: number;
-  has_neural_implant: BooleanLike;
-  editable: BooleanLike;
-  disabled_reason?: string;
+  overheatFloor: number;
+  overheatLimit: number;
+  preview: BooleanLike;
 };
 
 export type CharacterSetupNeuralManufacturer = {
