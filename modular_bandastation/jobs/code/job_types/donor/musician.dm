@@ -12,6 +12,18 @@
 	plasmaman_outfit = /datum/outfit/plasmaman/curator
 	tgui_icon = FA_ICON_MUSIC
 
+/// Issue the personal stage revolver only on the owner's eligible job spawn.
+/datum/job/donor/musician/after_spawn(mob/living/spawned, client/player_client)
+	. = ..()
+	if(!ishuman(spawned) || player_client?.ckey != "mrix" || spawned.mind?.assigned_role != src)
+		return
+	if(player_client.get_donator_level() < DONATOR_TIER_5)
+		return
+	var/mob/living/carbon/human/musician = spawned
+	var/obj/item/gun/ballistic/revolver/hrsh12/revolver = new(musician)
+	if(!musician.equip_to_storage(revolver, ITEM_SLOT_BACK, indirect_action = TRUE))
+		musician.put_in_hands(revolver)
+
 /datum/outfit/job/donor/musician
 	name = "Musician"
 	jobtype = /datum/job/donor/musician

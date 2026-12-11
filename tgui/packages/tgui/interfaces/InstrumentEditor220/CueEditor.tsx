@@ -68,7 +68,10 @@ export function CueEditor({
     cues: rows.map(({ time, text }) => ({ time, text })),
   });
   const commit = (action?: PlayAction) => {
-    if (!source.audio_hash) return false;
+    if (!source.audio_hash) {
+      setError('OGG track information is not ready. Wait for it to update and try again.');
+      return false;
+    }
     try {
       validateCues(rows, length);
       upload(document(), action);

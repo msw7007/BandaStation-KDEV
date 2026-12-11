@@ -57,6 +57,49 @@
 /datum/song/handheld/music_clock_test/emit_song_cue(mob/living/singer, text, use_tts)
 	emitted_cues += text
 
+/// Empty cue documents must still start and encode OGG, regardless of singing/TTS flags.
+/datum/unit_test/music_ogg_empty_cues
+	parent_type = /datum/unit_test/music_with_test_minds
+
+/datum/unit_test/music_ogg_empty_cues/Run()
+	var/mob/living/carbon/human/consistent/player = allocate_player()
+	player.mind.assigned_role = allocate(/datum/job/donor/musician)
+	var/obj/item/instrument/guitar/instrument = allocate(/obj/item/instrument/guitar, run_loc_floor_bottom_left)
+	if(!player.put_in_active_hand(instrument))
+		return Fail("Could not hold the empty OGG fixture.", __FILE__, __LINE__)
+	var/datum/song/handheld/music_clock_test/song = allocate(/datum/song/handheld/music_clock_test, instrument, list("cshbassgt"))
+	song.auto_unison_enabled = FALSE
+	song.playback_mode = "file"
+	song.file_track = 'sound/items/bikehorn.ogg'
+	song.file_track_length = 60 SECONDS
+	var/cases = 0
+	for(var/auto_sing in list(FALSE, TRUE))
+		for(var/tts in list(FALSE, TRUE))
+			for(var/warm in list(FALSE, TRUE))
+				for(var/sheet in 1 to 3)
+					song.stop_playing()
+					song.auto_sing = auto_sing
+					song.singing_tts = tts
+					song.file_transfer_data = null
+					song.file_transfer_hash = null
+					if(warm && !song.prepare_file_transfer())
+						return Fail("Could not warm the server OGG encoding.", __FILE__, __LINE__)
+					var/list/cues = list()
+					if(sheet > 1)
+						cues += list(list("time" = 0, "text" = sheet == 2 ? "" : "   "))
+					var/raw = json_encode(list("version" = 1, "cues" = cues))
+					song.receive_music_document(list("id" = "empty-[++cases]", "kind" = "cues", "index" = 0, "count" = 1, "part" = raw), player)
+					// UI actions require a real client; exercise the engine's public start separately.
+					song.start_playing(player)
+					if(song.music_document_upload?["state"] != "complete" || !song.playing || length(song.song_cues) || !length(song.file_transfer_data) || !song.file_transfer_token || song.using_sound_channels != 1)
+						return Fail("Empty OGG case[cases] failed: singing=[auto_sing], TTS=[tts], warm=[warm], sheet=[sheet], upload=[song.music_document_upload?["state"]], playing=[song.playing], cues=[length(song.song_cues)], data=[length(song.file_transfer_data)], token=[song.file_transfer_token], channels=[song.using_sound_channels].", __FILE__, __LINE__)
+					song.process_file_playing()
+					if(!song.playing || length(song.emitted_cues))
+						return Fail("Empty cues stopped OGG or emitted speech.", __FILE__, __LINE__)
+	song.stop_playing()
+	if(song.using_sound_channels)
+		Fail("Empty OGG matrix leaked a sound channel.", __FILE__, __LINE__)
+
 /// Real audio time must drive lyrics, listener positions and repeat catch-up after a server stall.
 /datum/unit_test/music_ogg_realtime
 	parent_type = /datum/unit_test/music_with_test_minds

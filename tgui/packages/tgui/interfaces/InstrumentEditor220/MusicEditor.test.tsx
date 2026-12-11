@@ -1,7 +1,101 @@
-import { expect, it, mock } from 'bun:test';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, it, mock, spyOn } from 'bun:test';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import * as events from '../../events/act';
 import { gameDataAtom, store } from '../../events/store';
 import { InstrumentEditor220, MusicEditor, TopBar } from '../InstrumentEditor220';
+
+const emptySheets = [[], [{ time: 0, text: '' }], [{ time: 0, text: '   ' }]];
+const emptyOggCases = [false, true].flatMap((autoSing) =>
+  [false, true].flatMap((tts) =>
+    [false, true].flatMap((prepared) =>
+      emptySheets.map((cues, sheet) => [autoSing, tts, sheet, prepared, cues] as const),
+    ),
+  ),
+);
+
+it.each(emptyOggCases)(
+  'starts empty OGG sheet with autoSing=%s tts=%s sheet=%s prepared=%s',
+  async (autoSing, tts, _sheet, prepared, cues) => {
+    const previous = store.get(gameDataAtom);
+    const send = spyOn(events, 'sendAct').mockImplementation(() => {});
+    store.set(gameDataAtom, {
+      advanced_music_access: true,
+      playback_mode: 'file',
+      file_track_name: 'empty.ogg',
+      file_track_length_seconds: 180,
+      file_preparation: prepared ? 'ready' : 'preparing',
+      file_transfer_percent: prepared ? 100 : 0,
+      instrument_ready: true,
+      multi_tracks: [],
+      cue_document: { version: 1, audio_hash: 'a'.repeat(32), cues },
+      auto_sing: autoSing,
+      singing_tts: tts,
+      volume: 30,
+      min_volume: 0,
+      max_volume: 100,
+      repeat: 0,
+      max_repeats: 10,
+    });
+    const view = render(<InstrumentEditor220 />);
+    try {
+      fireEvent.click(screen.getByText('Start'));
+      await waitFor(() =>
+        expect(send.mock.calls.some(([action]) => action === 'upload_music_document')).toBe(true),
+      );
+      const request = send.mock.calls.find(([action]) => action === 'upload_music_document')![1] as {
+        kind: string; part: string; count: number; play_action: string;
+      };
+      expect(request.kind).toBe('cues');
+      expect(request.count).toBe(1);
+      expect(request.play_action).toBe('play_music');
+      expect(JSON.parse(request.part).cues).toEqual(cues);
+    } finally {
+      view.unmount();
+      send.mockRestore();
+      store.set(gameDataAtom, previous);
+    }
+  },
+);
+
+it('reports missing cue metadata instead of silently ignoring Start, then accepts a metadata refresh', async () => {
+  const previous = store.get(gameDataAtom);
+  const send = spyOn(events, 'sendAct').mockImplementation(() => {});
+  const data = {
+    advanced_music_access: true,
+    playback_mode: 'file',
+    file_track_name: 'empty.ogg',
+    audio_hash: 'a'.repeat(32),
+    file_track_length_seconds: 180,
+    instrument_ready: true,
+    multi_tracks: [],
+    cue_document: { version: 1, audio_hash: null, cues: [] },
+    volume: 30,
+    min_volume: 0,
+    max_volume: 100,
+    repeat: 0,
+    max_repeats: 10,
+  };
+  store.set(gameDataAtom, data);
+  const view = render(<InstrumentEditor220 />);
+  try {
+    fireEvent.click(screen.getByText('Start'));
+    expect(screen.getByText('OGG track information is not ready. Wait for it to update and try again.')).toBeTruthy();
+    expect(send.mock.calls.some(([action]) => action === 'upload_music_document')).toBe(false);
+    store.set(gameDataAtom, {
+      ...data,
+      cue_document: { ...data.cue_document, audio_hash: data.audio_hash },
+    });
+    view.rerender(<InstrumentEditor220 />);
+    fireEvent.click(screen.getByText('Start'));
+    await waitFor(() =>
+      expect(send.mock.calls.some(([action]) => action === 'upload_music_document')).toBe(true),
+    );
+  } finally {
+    view.unmount();
+    send.mockRestore();
+    store.set(gameDataAtom, previous);
+  }
+});
 
 it('separates confirmed OGG delivery from audio preparation', () => {
   const previous = store.get(gameDataAtom);

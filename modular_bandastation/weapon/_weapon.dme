@@ -31,6 +31,7 @@
 #include "code/ranged/ballistic/magazines.dm"
 #include "code/ranged/ballistic/mounted_machine_gun.dm"
 #include "code/ranged/ballistic/projectiles.dm"
+#include "code/ranged/ballistic/hrsh12.dm"
 
 // MARK: Ranged - Ballistic: NT
 #include "code/ranged/ballistic/nanotrasen/pistols/gp9.dm"
