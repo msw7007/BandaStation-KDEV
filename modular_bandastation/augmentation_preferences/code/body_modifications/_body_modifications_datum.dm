@@ -24,10 +24,12 @@ GLOBAL_LIST_INIT(character_setup_hidden_organ_replacements, list(
 GLOBAL_LIST_INIT(character_setup_retired_implants, list(
 	/obj/item/organ/cyberimp/arm/strike_effect,
 	/obj/item/organ/cyberimp/arm/toolkit,
+	/obj/item/organ/cyberimp/arm/toolkit/gun,
 	/obj/item/organ/cyberimp/brain/surgical_processor/pre_loaded,
 	/obj/item/organ/cyberimp/chest/ipc_upgrade/sealed,
 	/obj/item/organ/cyberimp/chest/kebab_generator/t2,
 	/obj/item/organ/cyberimp/chest/kebab_generator/t3,
+	/obj/item/organ/cyberimp/chest/pump,
 	/obj/item/organ/cyberimp/chest/pump/universal,
 	/obj/item/organ/cyberimp/chest/pump/universal/t2,
 	/obj/item/organ/cyberimp/chest/pump/universal/t3,

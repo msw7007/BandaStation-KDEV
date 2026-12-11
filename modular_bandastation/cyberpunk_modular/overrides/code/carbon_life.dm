@@ -614,15 +614,17 @@
 /mob/living/carbon/proc/get_oxygenation_target(blood_transport, heart_delivery, lung_uptake, pressure)
 	return clamp(blood_transport * heart_delivery * pressure * lung_uptake * 16.7, 0, 100)
 
+/mob/living/carbon/proc/should_lower_blood_pressure(blood_transport)
+	return (IsSleeping() || body_position == LYING_DOWN) && CAN_HAVE_BLOOD(src) && blood_transport < (BLOOD_VOLUME_SAFE / BLOOD_VOLUME_NORMAL)
+
 /mob/living/carbon/proc/handle_oxygenation(seconds_per_tick)
 	var/blood_transport = get_blood_oxygen_transport_ratio()
 	var/heart_efficiency = get_organ_efficiency(ORGAN_SLOT_HEART)
 	var/lung_efficiency = get_organ_efficiency(ORGAN_SLOT_LUNGS)
-	if(IsSleeping() || body_position == LYING_DOWN)
+	if(should_lower_blood_pressure(blood_transport))
 		blood_pressure = max(0.9, blood_pressure - 0.01 * seconds_per_tick)
 	else
-		var/stamina_pressure = max_stamina ? clamp(1 - (stamina / max_stamina), 0, 1) : 0
-		blood_pressure = clamp(0.75 + heart_efficiency * 0.5 + stamina_pressure * 0.5, 0.1, 2)
+		blood_pressure = initial(blood_pressure)
 	var/new_oxygenation = get_oxygenation_target(
 		blood_transport,
 		get_heart_oxygen_delivery_multiplier(heart_efficiency),

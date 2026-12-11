@@ -262,24 +262,17 @@
 /obj/item/healthanalyzer/proc/scan_pressure(mob/living/carbon/patient)
 	var/asleep = !!patient.IsSleeping()
 	var/resting = asleep || patient.body_position == LYING_DOWN
-	var/heart_efficiency = patient.get_organ_efficiency(ORGAN_SLOT_HEART)
-	var/stamina_fraction = patient.max_stamina ? clamp(patient.stamina / patient.max_stamina, 0, 1) : 1
-	// The standing and resting contributions mirror carbon/handle_oxygenation.
+	var/lowering_at_rest = resting && patient.should_lower_blood_pressure(patient.get_blood_oxygen_transport_ratio())
 	var/list/reading = list(
 		"value" = round(patient.blood_pressure * 100, 0.1),
 		"posture" = asleep ? "Сон" : (resting ? "Лёжа" : "Стоя"),
-		"resting" = resting,
-		"heartEfficiency" = round(heart_efficiency * 100, 0.1),
-		"stamina" = round(patient.stamina),
-		"maxStamina" = patient.max_stamina,
+		"loweringAtRest" = lowering_at_rest,
 	)
-	if(resting)
+	if(lowering_at_rest)
 		reading["restingFloor"] = 90
-		reading["restingStep"] = 2
+		reading["restingRate"] = 1
 	else
-		reading["baseline"] = 75
-		reading["heart"] = round(heart_efficiency * 50, 0.1)
-		reading["exertion"] = round((1 - stamina_fraction) * 50, 0.1)
+		reading["baseline"] = initial(patient.blood_pressure) * 100
 	return reading
 
 /obj/item/healthanalyzer/proc/scan_bodypart(obj/item/bodypart/part, include_damage, include_wounds)

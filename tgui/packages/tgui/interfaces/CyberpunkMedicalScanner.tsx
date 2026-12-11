@@ -63,12 +63,9 @@ type BodyZone = {
 type Pressure = {
   value: number;
   posture: string;
-  heartEfficiency: number;
-  stamina: number;
-  maxStamina: number;
 } & (
-  | { resting: true; restingFloor: number; restingStep: number }
-  | { resting: false; baseline: number; heart: number; exertion: number }
+  | { loweringAtRest: true; restingFloor: number; restingRate: number }
+  | { loweringAtRest: false; baseline: number }
 );
 type Organ = {
   name: string;
@@ -256,7 +253,7 @@ function BodyScan({ scan }: { scan: HealthScan }) {
         >
           <span className="tile-label">Давление</span>
           <strong>
-            {number(scan.pressure.value)} <small>% от базового</small>
+            {number(scan.pressure.value)} <small>% от нормы</small>
           </strong>
           <span className="pressure-action">
             Разбор <Icon name={pressureOpen ? 'chevron-up' : 'chevron-down'} />
@@ -459,31 +456,21 @@ function PressureDetails({ reading }: { reading: Pressure }) {
   return (
     <section className="pressure-detail">
       <header>
-        <h3>Что влияет на давление</h3>
+        <h3>Расчёт давления</h3>
         <span>{reading.posture}</span>
       </header>
-      {reading.resting ? (
+      {reading.loweringAtRest ? (
         <dl>
           <Readout label="Нижняя граница">
             {percent(reading.restingFloor)}
           </Readout>
-          <Readout label="Снижение каждые 2 с">
-            {`${number(reading.restingStep)} п. п.`}
+          <Readout label="Снижение при кровопотере">
+            {`${number(reading.restingRate)} п. п./с`}
           </Readout>
         </dl>
       ) : (
         <dl>
-          <Readout label="Базовый вклад">
-            {`${number(reading.baseline)} п. п.`}
-          </Readout>
-          <Readout label={`Сердце · ${percent(reading.heartEfficiency)}`}>
-            {`+${number(reading.heart)} п. п.`}
-          </Readout>
-          <Readout
-            label={`Выносливость · ${reading.stamina}/${reading.maxStamina}`}
-          >
-            {`+${number(reading.exertion)} п. п.`}
-          </Readout>
+          <Readout label="Норма">{percent(reading.baseline)}</Readout>
         </dl>
       )}
     </section>

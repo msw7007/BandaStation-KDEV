@@ -691,14 +691,15 @@
 		var/obj/item/organ/cyberimp/driver = is_cyberimp ? chrome.get_cp13_linked_action_source() : null
 		var/paired = organ.get_cp13_implant_partner()
 		var/shared_action = is_cyberimp && chrome.is_cp13_pair_secondary()
+		var/implant_tier = ("implant_tier" in organ.vars) ? organ.vars["implant_tier"] : 1
 		implants += list(list(
 			"ref" = REF(organ),
 			"name" = organ.name,
 			"description" = organ.desc,
 			"slot" = organ.slot,
 			"bodyPart" = cyberpunk_skill_interface_implant_body_part(organ),
-			"tier" = organ.vars["implant_tier"] || 1,
-			"corp" = organ.vars["corp_manufacturer"] || "independent",
+			"tier" = implant_tier || 1,
+			"corp" = organ.get_cyberpunk_manufacturer() || "independent",
 			"chromity" = organ.chromity_overheat,
 			"activeOverheat" = organ.chromity_active_overheat_floor,
 			"damage" = round(organ.damage, 0.1),

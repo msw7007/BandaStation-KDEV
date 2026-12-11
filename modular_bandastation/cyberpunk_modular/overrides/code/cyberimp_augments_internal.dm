@@ -866,22 +866,13 @@
 	stun_resistance_time = 10 SECONDS
 	reboot_cooldown = 40 SECONDS
 
-/obj/item/organ/cyberimp/brain/anti_stun/on_mob_remove(mob/living/carbon/implant_owner)
-	. = ..()
-	UnregisterSignal(implant_owner, signalCache)
-	UnregisterSignal(implant_owner, COMSIG_LIVING_ENTER_STAMCRIT)
-	remove_stun_buffs(implant_owner)
-
-/obj/item/organ/cyberimp/brain/anti_stun/on_mob_insert(mob/living/carbon/receiver)
-	. = ..()
-	RegisterSignals(receiver, signalCache, PROC_REF(on_signal))
-	RegisterSignal(receiver, COMSIG_LIVING_ENTER_STAMCRIT, PROC_REF(on_stamcrit))
-
 /obj/item/organ/cyberimp/brain/anti_stun/on_signal(datum/source, amount)
+	SIGNAL_HANDLER
 	if(is_implant_functional() && amount > 0)
 		addtimer(CALLBACK(src, PROC_REF(clear_stuns)), stun_cap_amount, TIMER_UNIQUE|TIMER_OVERRIDE)
 
 /obj/item/organ/cyberimp/brain/anti_stun/on_stamcrit(datum/source)
+	SIGNAL_HANDLER
 	if(is_implant_functional())
 		addtimer(CALLBACK(src, PROC_REF(clear_stuns)), stun_cap_amount, TIMER_UNIQUE|TIMER_OVERRIDE)
 
@@ -955,14 +946,6 @@
 	if(istype(tool, /obj/item/disk/surgery))
 		return load_surgeries(user, tool)
 	return NONE
-
-/obj/item/organ/cyberimp/brain/surgical_processor/on_mob_insert(mob/living/carbon/organ_owner, special, movement_flags)
-	. = ..()
-	RegisterSignal(organ_owner, COMSIG_LIVING_OPERATING_ON, PROC_REF(check_surgery))
-
-/obj/item/organ/cyberimp/brain/surgical_processor/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
-	. = ..()
-	UnregisterSignal(organ_owner, COMSIG_LIVING_OPERATING_ON)
 
 /obj/item/organ/cyberimp/brain/surgical_processor/check_surgery(datum/source, atom/movable/operating_on, list/operations)
 	SIGNAL_HANDLER

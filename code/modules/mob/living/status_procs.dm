@@ -96,7 +96,7 @@
 		return
 	if(amount > 0 && roll_cyberpunk_fortitude_knockdown_resist())
 		return
-	amount *= get_cyberpunk_knockdown_duration_multiplier()
+	amount *= get_cyberpunk_knockdown_duration_multiplier(amount)
 	var/datum/status_effect/incapacitating/knockdown/K = IsKnockdown()
 	if(K)
 		K.duration = max(amount, K.duration)
@@ -113,7 +113,7 @@
 		return
 	if(amount > 0 && roll_cyberpunk_fortitude_knockdown_resist())
 		return
-	amount *= get_cyberpunk_knockdown_duration_multiplier()
+	amount *= get_cyberpunk_knockdown_duration_multiplier(amount)
 	var/datum/status_effect/incapacitating/knockdown/K = IsKnockdown()
 	if(amount <= 0)
 		if(K)
@@ -132,7 +132,7 @@
 		return
 	if(amount > 0 && roll_cyberpunk_fortitude_knockdown_resist())
 		return
-	amount *= get_cyberpunk_knockdown_duration_multiplier()
+	amount *= get_cyberpunk_knockdown_duration_multiplier(amount)
 	var/datum/status_effect/incapacitating/knockdown/K = IsKnockdown()
 	if(K)
 		K.duration += amount

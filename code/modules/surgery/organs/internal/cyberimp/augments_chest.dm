@@ -286,7 +286,7 @@
 
 /obj/item/organ/cyberimp/chest/blackrock_reverse_cordial
 	name = "\improper Blackrock reverse cordial system"
-	desc = "A chest control implant that shortens debuffs, knockdowns and slow-control effects."
+	desc = "A chest control implant that shortens knockdowns and newly applied stuns, paralysis, immobilization, staggers and dazes."
 	corp_manufacturer = "Starlight"
 	icon_state = "reviver_implant"
 	slot = ORGAN_SLOT_CHEST_AUG
@@ -300,6 +300,20 @@
 /obj/item/organ/cyberimp/chest/blackrock_reverse_cordial/on_mob_insert(mob/living/carbon/organ_owner, special, movement_flags)
 	. = ..()
 	control_duration_multiplier = max(0.05, 1 - ((1 - tier_value(list(0.8, 0.5, 0.2))) * get_corporate_synergy_multiplier()))
+	RegisterSignal(organ_owner, COMSIG_LIVING_STATUS_APPLIED, PROC_REF(shorten_control_status))
+
+/obj/item/organ/cyberimp/chest/blackrock_reverse_cordial/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
+	UnregisterSignal(organ_owner, COMSIG_LIVING_STATUS_APPLIED)
+	return ..()
+
+/obj/item/organ/cyberimp/chest/blackrock_reverse_cordial/proc/shorten_control_status(mob/living/source, datum/status_effect/effect)
+	SIGNAL_HANDLER
+	if(effect.duration <= 0)
+		return
+	// Knockdowns use the Cyberpunk duration hook, including when reapplied.
+	if(istype(effect, /datum/status_effect/incapacitating/stun) || istype(effect, /datum/status_effect/incapacitating/immobilized) || istype(effect, /datum/status_effect/incapacitating/paralyzed) || istype(effect, /datum/status_effect/staggered) || istype(effect, /datum/status_effect/dazed))
+		if(try_cp13_implant_energy())
+			effect.duration *= control_duration_multiplier
 
 /obj/item/organ/cyberimp/chest/blackrock_reverse_cordial/t2
 	name = "\improper Blackrock reverse cordial system T2"

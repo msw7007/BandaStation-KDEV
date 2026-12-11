@@ -537,9 +537,18 @@
 	reduction += max(0, get_attribute_value(ATTRIBUTE_STRENGTH) - ATTRIBUTE_DEFAULT)
 	return max(0.1, 1 - reduction * 0.01)
 
-/mob/living/proc/get_cyberpunk_knockdown_duration_multiplier()
+/mob/living/proc/get_cyberpunk_knockdown_duration_multiplier(amount)
 	var/reduction = get_cyberpunk_skill_perk_bonus(SKILL_FORTITUDE, 3)
 	return max(0.1, 1 - reduction * 0.01)
+
+/mob/living/carbon/get_cyberpunk_knockdown_duration_multiplier(amount)
+	. = ..()
+	if(amount <= 0)
+		return
+
+	var/obj/item/organ/cyberimp/chest/blackrock_reverse_cordial/cordial = get_organ_slot(ORGAN_SLOT_CHEST_AUG)
+	if(istype(cordial) && cordial.try_cp13_implant_energy())
+		. *= cordial.control_duration_multiplier
 
 /mob/living/proc/roll_cyberpunk_fortitude_knockdown_resist()
 	var/chance = get_cyberpunk_skill_perk_bonus(SKILL_FORTITUDE, 6, "value_2")

@@ -86,7 +86,8 @@
 
 /obj/structure/cyberspace_ice_bath/Initialize(mapload)
 	. = ..()
-	create_reagents(capacity, REFILLABLE | DRAINABLE | AMOUNT_VISIBLE)
+	// Preserve the poured mixture so warm water does not consume the cooling ice immediately.
+	create_reagents(capacity, REFILLABLE | DRAINABLE | AMOUNT_VISIBLE | NO_REACT)
 	RegisterSignal(reagents, COMSIG_REAGENTS_HOLDER_UPDATED, PROC_REF(on_contents_changed))
 
 /obj/structure/cyberspace_ice_bath/Destroy()
