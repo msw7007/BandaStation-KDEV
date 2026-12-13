@@ -68,13 +68,13 @@
 	list_reagents = list(/datum/reagent/medicine/mannitol = 30)
 
 /obj/item/reagent_containers/cup/bottle/multiver
-	name = "multiver bottle"
-	desc = "A small bottle of multiver, which removes toxins and other chemicals from the bloodstream but causes shortness of breath. All effects scale with the amount of reagents in the patient."
-	list_reagents = list(/datum/reagent/medicine/c2/multiver = 30)
+	name = "флакон каломитара"
+	desc = "Каломитар медленно выводит ядовитые реагенты из крови. Большая доза токсична."
+	list_reagents = list(/datum/reagent/medicine/calomel = 30)
 
 /obj/item/reagent_containers/cup/bottle/calomel
-	name = "calomel bottle"
-	desc = "A small bottle of calomel, a toxic drug which quickly removes chemicals from the bloodstream. Does not cause additional harm in heavily-injured people."
+	name = "флакон каломитара"
+	desc = "Каломитар медленно выводит ядовитые реагенты из крови. Большая доза токсична."
 	list_reagents = list(/datum/reagent/medicine/calomel = 30)
 
 /obj/item/reagent_containers/cup/bottle/phlogiston

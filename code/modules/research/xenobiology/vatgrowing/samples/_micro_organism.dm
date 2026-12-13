@@ -9,6 +9,9 @@
 /datum/micro_organism/proc/get_details(show_details)
 	return span_notice("[desc]")
 
+/datum/micro_organism/proc/copy_for_growth()
+	return new type()
+
 ///A "mob" cell. Can grow into a mob in a growing vat.
 /datum/micro_organism/cell_line
 	///Our growth so far, needs to get up to 100
@@ -86,7 +89,7 @@
 /datum/micro_organism/cell_line/proc/succeed_growing(obj/machinery/vatgrower/vat)
 	do_smoke(0, vat, vat.loc)
 	for(var/x in 1 to resulting_atom_count)
-		var/atom/thing = new resulting_atom(get_turf(vat))
+		var/atom/thing = spawn_result(get_turf(vat))
 		ADD_TRAIT(thing, TRAIT_VATGROWN, "vatgrowing")
 		vat.visible_message(span_nicegreen("[thing] pops out of [vat]!"))
 		//We maybe add some color. the chance is static for now, but idewally we would be able to manipulate it in the future.
@@ -98,6 +101,38 @@
 				mutate_color(thing)
 
 		SEND_SIGNAL(vat.biological_sample, COMSIG_SAMPLE_DEPOSITED, thing)
+
+/datum/micro_organism/cell_line/proc/spawn_result(turf/location)
+	return new resulting_atom(location)
+
+/// A selected genome from biogenics, grown on the manual culture cycle.
+/datum/micro_organism/cell_line/biogenic
+	name = "биогенная культура"
+	desc = "Клеточная линия из картриджа биогеники."
+	growth_rate = 0.6
+	consumption_rate = 0.08
+	required_reagents = list(/datum/reagent/consumable/nutriment/protein, /datum/reagent/consumable/liquidgibs)
+	var/datum/biogenic_genome/genome
+	var/crossed = FALSE
+
+/datum/micro_organism/cell_line/biogenic/copy_for_growth()
+	var/datum/micro_organism/cell_line/biogenic/copy = ..()
+	copy.set_genome(genome.copy_genome())
+	copy.crossed = crossed
+	return copy
+
+/datum/micro_organism/cell_line/biogenic/proc/set_genome(datum/biogenic_genome/new_genome)
+	genome = new_genome
+	var/atom/body = genome.get_cytology_form()
+	resulting_atom = body
+	desc = "Генотип [genome.describe()]. Результат выращивания: [initial(body.name)]."
+	if(crossed)
+		desc += " Гибридная культура."
+
+/datum/micro_organism/cell_line/biogenic/spawn_result(turf/location)
+	var/datum/biogenic_genome/offspring = genome.copy_genome()
+	offspring.form_type = offspring.get_cytology_form()
+	return offspring.spawn_organism(location)
 
 ///Overriden to show more info like needs, supplementary and supressive reagents and also growth.
 /datum/micro_organism/cell_line/get_details(show_details)

@@ -32,11 +32,11 @@ Regenerative extracts:
 	user.do_attack_animation(interacting_with)
 	// BANDASTATION EDIT START
 	var/list/extract_reagents = list(
-		/datum/reagent/medicine/c2/helbital = 3,
-		/datum/reagent/medicine/c2/lenturi = 4,
+		/datum/reagent/medicine/c2/libital = 3,
+		/datum/reagent/medicine/c2/aiuri = 4,
 		/datum/reagent/medicine/c2/tirimol = 5,
 	)
-	extract_reagents += isjellyperson(H) ? list(/datum/reagent/toxin/amanitin = 7) :  list(/datum/reagent/medicine/c2/multiver = 15)
+	extract_reagents += isjellyperson(H) ? list(/datum/reagent/toxin/amanitin = 7) : list(/datum/reagent/medicine/c2/multiver = 8)
 	if(H.reagents)
 		H.reagents.add_reagent_list(extract_reagents)
 	else

@@ -258,14 +258,14 @@
 	list_reagents = list(/datum/reagent/medicine/epinephrine = 15)
 
 /obj/item/reagent_containers/syringe/multiver
-	name = "syringe (multiver)"
-	desc = "Contains multiver. Diluted with granibitaluri."
-	list_reagents = list(/datum/reagent/medicine/c2/multiver = 6, /datum/reagent/medicine/granibitaluri = 9)
+	name = "шприц (каломитар)"
+	desc = "Содержит каломитар и гранибиталури."
+	list_reagents = list(/datum/reagent/medicine/calomel = 6, /datum/reagent/medicine/granibitaluri = 9)
 
 /obj/item/reagent_containers/syringe/calomel
-	name = "syringe (calomel)"
-	desc = "Contains calomel - a toxic drug for rapidly removing chemicals from the body."
-	list_reagents = list(/datum/reagent/medicine/calomel = 15)
+	name = "шприц (каломитар)"
+	desc = "Содержит каломитар для выведения токсинов из крови."
+	list_reagents = list(/datum/reagent/medicine/calomel = 8)
 
 /obj/item/reagent_containers/syringe/convermol
 	name = "syringe (convermol)"
@@ -281,11 +281,6 @@
 	name = "bioterror syringe"
 	desc = "Contains several paralyzing reagents."
 	list_reagents = list(/datum/reagent/consumable/ethanol/neurotoxin = 5, /datum/reagent/toxin/mutetoxin = 5, /datum/reagent/toxin/sodium_thiopental = 5)
-
-/obj/item/reagent_containers/syringe/calomel
-	name = "syringe (calomel)"
-	desc = "Contains calomel."
-	list_reagents = list(/datum/reagent/medicine/calomel = 15)
 
 /obj/item/reagent_containers/syringe/plasma
 	name = "syringe (plasma)"
@@ -400,14 +395,14 @@
 	list_reagents = list(/datum/reagent/spider_extract = 1)
 
 /obj/item/reagent_containers/syringe/oxandrolone
-	name = "syringe (oxandrolone)"
-	desc = "Contains oxandrolone, used to treat severe burns."
-	list_reagents = list(/datum/reagent/medicine/oxandrolone = 15)
+	name = "шприц (оксаури)"
+	desc = "Содержит оксаури для лечения тяжёлых ожогов."
+	list_reagents = list(/datum/reagent/medicine/oxandrolone = 8)
 
 /obj/item/reagent_containers/syringe/salacid
-	name = "syringe (salicylic acid)"
-	desc = "Contains salicylic acid, used to treat severe brute damage."
-	list_reagents = list(/datum/reagent/medicine/sal_acid = 15)
+	name = "шприц (салибитал)"
+	desc = "Содержит салибитал для лечения тяжёлого физического урона."
+	list_reagents = list(/datum/reagent/medicine/sal_acid = 8)
 
 /obj/item/reagent_containers/syringe/penacid
 	name = "syringe (pentetic acid)"

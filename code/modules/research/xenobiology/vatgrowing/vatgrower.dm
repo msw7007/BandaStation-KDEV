@@ -104,7 +104,7 @@
 		return ITEM_INTERACT_FAILURE
 	biological_sample = new
 	for(var/datum/micro_organism/m in petri.sample.micro_organisms)
-		biological_sample.micro_organisms += new m.type()
+		biological_sample.micro_organisms += m.copy_for_growth()
 	biological_sample.sample_layers = petri.sample.sample_layers
 	biological_sample.sample_color = petri.sample.sample_color
 	balloon_alert(user, "added sample")
@@ -190,6 +190,9 @@
 	return
 
 /obj/machinery/vatgrower/small/deposit_sample(mob/user, obj/item/petri_dish/petri)
+	if(petri.sample?.get_biogenic_culture())
+		balloon_alert(user, "нужен большой чан")
+		return ITEM_INTERACT_FAILURE
 	. = ..()
 
 	if(. != ITEM_INTERACT_SUCCESS)

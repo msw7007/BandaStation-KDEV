@@ -17,6 +17,8 @@
 	max_total_storage = 30
 	max_slots = 14
 	animated = FALSE
+	cyberpunk_insert_delay = 1 SECONDS
+	cyberpunk_remove_delay = 1 SECONDS
 
 /datum/storage/surgery_tray/New(atom/parent, max_slots, max_specific_storage, max_total_storage, rustle_sound, remove_rustle_sound)
 	. = ..()

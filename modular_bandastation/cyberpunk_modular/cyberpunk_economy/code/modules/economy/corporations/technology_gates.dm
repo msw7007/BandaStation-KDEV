@@ -196,7 +196,7 @@
 		if(CYBERPUNK_CORP_RYAZNOV)
 			return (node.id == TECHWEB_NODE_ENERGY_MANIPULATION || get_cyberpunk_techweb_node_corporation_id(node) == id) && !node.hidden
 		if(CYBERPUNK_CORP_STARLIGHT)
-			return node.id in list(TECHWEB_NODE_SHUTTLE_ENG, TECHWEB_NODE_MATERIAL_PROC, TECHWEB_NODE_BLUESPACE_THEORY, TECHWEB_NODE_APPLIED_BLUESPACE, TECHWEB_NODE_OFFICE_EQUIP, TECHWEB_NODE_TELECOMS)
+			return node.id in list(TECHWEB_NODE_SHUTTLE_ENG, TECHWEB_NODE_MATERIAL_PROC, TECHWEB_NODE_BLUESPACE_THEORY, TECHWEB_NODE_APPLIED_BLUESPACE, TECHWEB_NODE_OFFICE_EQUIP, TECHWEB_NODE_TELECOMS, "starlight_kinetic_reactor", "starlight_energy_portal")
 		if(CYBERPUNK_CORP_HO_SHI)
 			return node.id in list(TECHWEB_NODE_CYBER_IMPLANTS, TECHWEB_NODE_AUGMENTATION, TECHWEB_NODE_CYBERNETICS, TECHWEB_NODE_CYBER_ORGANS, TECHWEB_NODE_CYBER_ORGANS_ADV, TECHWEB_NODE_CYBER_ORGANS_UPGRADED)
 		if(CYBERPUNK_CORP_BLACKROCK)
@@ -262,6 +262,8 @@
 	if(!(corporation_id in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids()))
 		return null
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+	if(!corporation)
+		corporation = SScyberpunk_corporations.create_cyberpunk_corporation(corporation_id)
 	if(!corporation.research_web)
 		corporation.research_web = new(corporation, capitalize(corporation_id))
 	return corporation.research_web

@@ -223,6 +223,8 @@
 			data["supplyVendors"] = corporation.get_supply_vendors_ui()
 			data["canManageSupply"] = corporation.can_represent(employee)
 			data["staffDispatch"] = cyb_staff_dispatch_ui_data(user, corporation_id)
+			var/obj/machinery/workstation = computer?.loc
+			data["miningFlight"] = workstation?.get_cyberpunk_mining_flight_ui(employee)
 		if("contracts")
 			data["recipientOptions"] = SSeconomy.get_cyberpunk_contract_recipient_options()
 			var/list/gear = list()
@@ -263,6 +265,9 @@
 		if("management")
 			if(action == "staff_dispatch")
 				return cyb_staff_dispatch_ui_act(employee, corporation_id, params)
+			if(action == "call_mining_flight")
+				var/obj/machinery/workstation = computer?.loc
+				return workstation?.call_cyberpunk_mining_flight(employee)
 			if(!(action in list("buy_level_upgrade", "choose_edict", "subscribe", "request_service", "toggle_service_auto", "complete_service_request", "cancel_service_request", "outsource_service_request", "use_service_chip", "supply_toggle", "supply_auto_toggle", "supply_order", "clear_cargo_tracking")))
 				return FALSE
 		if("technology")
@@ -779,6 +784,7 @@
 		data["externalTrade"] = get_external_trade_offer(trader)
 	if(corporation_id && corporation_id != CYBERPUNK_CORP_GOVERNMENT)
 		data["staffDispatch"] = cyb_staff_dispatch_ui_data(user, corporation_id)
+		data["miningFlight"] = get_cyberpunk_mining_flight_ui(trader)
 		data["hireCandidates"] = corporation?.get_hire_candidates(trader, src)
 		if(corporation?.has_technical_policy_access(trader, "head"))
 			data["supplyVendors"] = corporation.get_supply_vendors_ui()
@@ -790,6 +796,8 @@
 	if(.)
 		return
 	params["corporation_id"] = corporation_id
+	if(action == "call_mining_flight")
+		return call_cyberpunk_mining_flight(ui.user)
 	if(action == "staff_dispatch" && corporation_id && corporation_id != CYBERPUNK_CORP_GOVERNMENT)
 		if(is_operational && ui.user.can_perform_action(src, FORBID_TELEKINESIS_REACH))
 			cyb_staff_dispatch_ui_act(ui.user, corporation_id, params)
@@ -842,6 +850,59 @@
 
 /obj/machinery/modular_computer/preset/corporate_terminal/get_cyberpunk_market_company()
 	return corporation_id
+
+/obj/machinery/proc/can_call_cyberpunk_mining_flight(mob/living/user)
+	if(!istype(user) || get_cyberpunk_market_company() != CYBERPUNK_CORP_STARLIGHT || is_cyberpunk_public_market() || !is_operational || !anchored || !isturf(loc) || is_area_virtual(get_area(src)))
+		return FALSE
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_STARLIGHT)
+	return !!(corporation?.get_employee(user) || corporation?.can_represent(user))
+
+/obj/machinery/proc/get_cyberpunk_mining_flight_ui(mob/living/user)
+	if(!can_call_cyberpunk_mining_flight(user))
+		return null
+	var/obj/effect/landmark/cyberpunk_city_point/staff_mining_pad/pad = cyberpunk_staff_mining_departure()
+	if(!pad)
+		return null
+	var/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/shuttle = cyberpunk_get_staff_mining_shuttle()
+	var/status = "Борт доступен для вызова"
+	var/seconds = 0
+	if(shuttle)
+		switch(shuttle.avi_state)
+			if("city_boarding")
+				status = shuttle.manual_dispatch ? "Посадка в городе" : "Посадка в городе · сбор отряда"
+				if(shuttle.manual_dispatch)
+					seconds = shuttle.depart_at - world.time
+			if("outbound")
+				status = "Летит на шахту"
+				seconds = shuttle.depart_at - world.time
+			if("mining")
+				status = "Стоит на шахте"
+				seconds = shuttle.mining_ends_at - world.time
+			if("mine_boarding")
+				status = "Посадка на шахте"
+				seconds = shuttle.depart_at - world.time
+			if("returning")
+				status = "Возвращается в город"
+				seconds = shuttle.depart_at - world.time
+	var/area/departure_area = get_area(pad)
+	return list(
+		"status" = status,
+		"stop" = departure_area?.name,
+		"seconds" = max(0, CEILING(seconds / (1 SECONDS), 1)),
+		"canCall" = !shuttle || (shuttle.avi_state == "city_boarding" && !shuttle.manual_dispatch),
+	)
+
+/obj/machinery/proc/call_cyberpunk_mining_flight(mob/living/user)
+	if(!can_call_cyberpunk_mining_flight(user) || !user.can_perform_action(src, FORBID_TELEKINESIS_REACH))
+		return FALSE
+	var/obj/effect/landmark/cyberpunk_city_point/staff_mining_pad/pad = cyberpunk_staff_mining_departure()
+	var/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/shuttle = pad?.get_or_start_flight()
+	if(!shuttle)
+		balloon_alert(user, "площадка недоступна")
+	else if(shuttle.request_departure())
+		var/area/departure_area = get_area(pad)
+		to_chat(user, span_notice("Шахтный АВИ вызван. Посадка: [departure_area.name]."))
+	return TRUE
 
 /// Use the same cargo visibility and access restrictions for quotes and purchases.
 /proc/cyberpunk_external_trade_pack_available(datum/supply_pack/pack, list/access)

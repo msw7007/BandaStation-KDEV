@@ -93,6 +93,91 @@
 		TEST_ASSERT(!removed_status || !added_status.bonus_active, "The `[added_status.type]` bonus was not deactivated after removing [total_inserted] of the [total_organs_needed] required organs from the mob, when it was expected.")
 
 
+/datum/unit_test/cp13_cytology_inheritance
+/datum/unit_test/cp13_cytology_inheritance/Run()
+	var/turf/bench = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/operator = allocate(/mob/living/carbon/human/consistent, bench)
+	var/obj/item/petri_dish/dish = allocate(/obj/item/petri_dish, bench)
+	var/obj/item/biogenic_sample/snail_sample = allocate(/obj/item/biogenic_sample, operator)
+	var/obj/item/biogenic_sample/lizard_sample = allocate(/obj/item/biogenic_sample, operator)
+	snail_sample.biogenic_genome = allocate(/datum/biogenic_genome, /mob/living/basic/snail, list("A+", "A+", "B+", "B+"))
+	lizard_sample.biogenic_genome = allocate(/datum/biogenic_genome, /mob/living/basic/lizard, list("C+", "C+", "D0", "D0"))
+
+	TEST_ASSERT_EQUAL(dish.item_interaction(operator, snail_sample, list()), ITEM_INTERACT_SUCCESS, "Could not place the first culture")
+	TEST_ASSERT_EQUAL(dish.item_interaction(operator, lizard_sample, list()), ITEM_INTERACT_SUCCESS, "Could not cross the second culture")
+	TEST_ASSERT_NULL(snail_sample.biogenic_genome, "First cartridge was not cleared")
+	TEST_ASSERT_NULL(lizard_sample.biogenic_genome, "Second cartridge was not cleared")
+	var/datum/micro_organism/cell_line/biogenic/dish_culture = dish.sample.get_biogenic_culture()
+	TEST_ASSERT(dish_culture.crossed, "Cross was not recorded")
+	TEST_ASSERT_EQUAL(dish_culture.genome.describe(), "A+ / C+ · B+ / D0", "Hybrid alleles do not match both parents")
+	TEST_ASSERT_EQUAL(dish_culture.genome.form_type, /mob/living/basic/snail, "The dish changed form before growth")
+
+	var/obj/machinery/vatgrower/vat = allocate(/obj/machinery/vatgrower, bench)
+	TEST_ASSERT_EQUAL(vat.deposit_sample(operator, dish), ITEM_INTERACT_SUCCESS, "Could not place the hybrid in the vat")
+	var/datum/micro_organism/cell_line/biogenic/vat_culture = vat.biological_sample.get_biogenic_culture()
+	TEST_ASSERT_NOTEQUAL(vat_culture.genome, dish_culture.genome, "Vat and dish share a mutable genome")
+	vat.reagents.add_reagent(/datum/reagent/consumable/nutriment/protein, 5)
+	vat.reagents.add_reagent(/datum/reagent/consumable/liquidgibs, 5)
+	vat_culture.growth = 99.9
+	TEST_ASSERT(vat_culture.handle_growth(vat), "Hybrid culture could not complete growth")
+	var/mob/living/basic/snail/biogenic_turbo/turbo = locate() in bench
+	TEST_ASSERT_NOTNULL(turbo, "Three positive alleles in the snail line did not produce a turbo snail")
+	allocated += turbo
+	TEST_ASSERT_NULL(vat.biological_sample, "The completed single growth cycle left a sample in the vat")
+	TEST_ASSERT_EQUAL(turbo.biogenic_genome.describe(), dish_culture.genome.describe(), "Vat offspring lost inherited alleles")
+	TEST_ASSERT(/mob/living/basic/lizard in turbo.biogenic_genome.lineage, "Vat offspring lost the other parent's lineage")
+
+	var/datum/biogenic_genome/second_generation = turbo.biogenic_genome.cross_with(turbo.biogenic_genome, /mob/living/basic/snail)
+	var/atom/movable/child = second_generation.spawn_organism(bench)
+	allocated += child
+	TEST_ASSERT(istype(child, /mob/living/basic/snail/biogenic_turbo), "Hybrid parents cannot pass on the selected form")
+	TEST_ASSERT(/mob/living/basic/lizard in child.biogenic_genome.lineage, "Second generation lost its ancestry")
+
+	var/datum/biogenic_genome/slime_genome = allocate(/datum/biogenic_genome, /mob/living/basic/slime, list("I-", "J-", "K-", "L+"))
+	TEST_ASSERT_EQUAL(slime_genome.get_cytology_form(), /mob/living/basic/slime/biogenic_unstable, "Three negative alleles did not produce an unstable slime")
+	var/datum/biogenic_genome/cat_genome = allocate(/datum/biogenic_genome, /mob/living/basic/pet/cat, list("I-", "J-", "K-", "L+"))
+	TEST_ASSERT_EQUAL(cat_genome.get_cytology_form(), /mob/living/basic/pet/cat, "A cat wrongly qualified for the slime form")
+	var/datum/biogenic_genome/ordinary_snail = allocate(/datum/biogenic_genome, /mob/living/basic/snail, list("A+", "B+", "C0", "D-"))
+	TEST_ASSERT_EQUAL(ordinary_snail.get_cytology_form(), /mob/living/basic/snail, "Two positive alleles qualified for the turbo form")
+
+/datum/unit_test/cp13_lavaland_biogenics
+/datum/unit_test/cp13_lavaland_biogenics/Run()
+	var/list/fauna = list(
+		/mob/living/basic/mining/goliath,
+		/mob/living/basic/mining/watcher,
+		/mob/living/basic/mining/basilisk,
+		/mob/living/basic/mining/hivelord,
+		/mob/living/basic/mining/legion,
+		/mob/living/basic/mining/legion_brood,
+		/mob/living/basic/mining/lobstrosity/lava,
+		/mob/living/basic/mining/bileworm,
+		/mob/living/basic/mining/brimdemon,
+		/mob/living/basic/mining/goldgrub,
+		/mob/living/basic/mining/gutlunch,
+		/mob/living/basic/mining/mook,
+		/mob/living/basic/raptor,
+	)
+	for(var/mob_type in fauna)
+		var/mob/living/basic/donor = allocate(mob_type, run_loc_floor_bottom_left)
+		var/datum/biogenic_genome/genome = donor.get_biogenic_genome()
+		TEST_ASSERT_NOTNULL(genome, "[mob_type] could not supply a genome")
+		var/datum/micro_organism/cell_line/biogenic/culture = allocate(/datum/micro_organism/cell_line/biogenic)
+		culture.set_genome(genome.copy_genome())
+		var/atom/movable/offspring = culture.spawn_result(run_loc_floor_bottom_left)
+		allocated += offspring
+		TEST_ASSERT_EQUAL(offspring.type, mob_type, "Cytology replaced the base form of [mob_type]")
+		TEST_ASSERT_EQUAL(offspring.biogenic_genome.describe(), genome.describe(), "[mob_type] lost its DNA during growth")
+		if(istype(offspring, /mob/living/basic/mining/legion))
+			var/mob/living/basic/mining/legion/legion = offspring
+			TEST_ASSERT_EQUAL(legion.corpse_type, /obj/effect/mob_spawn/corpse/human/legioninfested/skeleton/charred, "Grown legion retained wild host loot")
+		qdel(offspring)
+		qdel(donor)
+
+	for(var/boss_type in list(/mob/living/basic/mining/legion/large, /mob/living/basic/mining/tendril, /mob/living/simple_animal/hostile/megafauna/dragon))
+		var/mob/living/boss = allocate(boss_type, run_loc_floor_bottom_left)
+		TEST_ASSERT_NULL(boss.get_biogenic_genome(), "Boss or spawner [boss_type] was sampleable")
+		qdel(boss)
+
 #ifdef CP13_GENETICS_TESTS
 /datum/unit_test/cp13_biogenic_inheritance
 /datum/unit_test/cp13_biogenic_inheritance/Run()

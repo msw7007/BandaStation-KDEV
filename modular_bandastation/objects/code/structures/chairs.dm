@@ -310,6 +310,7 @@ MAPPING_DIRECTIONAL_HELPERS(/obj/item/chair/stool/bar/dark, 0)
 	name = "folding fuel generator"
 	desc = "A compact fuel-fed generator packed into a folding frame."
 	anchored = FALSE
+	circuit = /obj/item/circuitboard/machine/cyberpunk_gasoline_generator/foldable
 
 /obj/machinery/power/cyberpunk_generator/gasoline/foldable/get_cyberpunk_structure_category()
 	return "foldable_structure"

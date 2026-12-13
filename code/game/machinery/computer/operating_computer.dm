@@ -146,8 +146,35 @@
 
 	return UI_INTERACTIVE
 
-/obj/machinery/computer/operating/ui_interact(mob/user, datum/tgui/ui)
+/obj/machinery/computer/operating/proc/get_cp13_observation_patient(mob/user)
+	var/mob/living/carbon/human/closest
+	var/closest_distance = 2
+	for(var/mob/living/carbon/human/patient in view(2, src))
+		if(patient == user || patient.body_position != LYING_DOWN)
+			continue
+		var/distance = get_dist(src, patient)
+		if(distance > closest_distance || (closest && distance == closest_distance && patient != table?.patient))
+			continue
+		closest = patient
+		closest_distance = distance
+	return closest
+
+/obj/machinery/computer/operating/attack_hand_secondary(mob/user, list/modifiers)
 	. = ..()
+	if(. != SECONDARY_ATTACK_CALL_NORMAL || !ishuman(user) || !cyberpunk_uses_city_comms() || !can_interact(user))
+		return .
+	add_fingerprint(user)
+	update_last_used(user)
+	ui_interact(user, show_protocols = TRUE)
+	return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
+
+/obj/machinery/computer/operating/ui_interact(mob/user, datum/tgui/ui, show_protocols = FALSE)
+	. = ..()
+	if(!ui && !show_protocols && ishuman(user) && cyberpunk_uses_city_comms())
+		var/mob/living/carbon/human/viewer = user
+		var/mob/living/carbon/human/nearest = get_cp13_observation_patient(user)
+		if(nearest && viewer.open_cp13_surgery_observation(nearest, src))
+			return
 	ui = SStgui.try_update_ui(user, src, ui)
 	if(ui)
 		return

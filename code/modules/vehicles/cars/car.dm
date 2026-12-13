@@ -112,6 +112,8 @@
 	return try_step_multiz(direction)
 
 /datum/cyberpunk_vehicle_part
+	var/source_item_type
+	var/variant = "standard"
 	var/name = "vehicle part"
 	var/category = "part"
 	var/manufacturer = "Starlight"
@@ -188,6 +190,8 @@
 		"category" = category,
 		"manufacturer" = manufacturer,
 		"tier" = tier,
+		"source_item_type" = source_item_type ? "[source_item_type]" : null,
+		"variant" = variant,
 		"max_health" = max_health,
 		"health" = health,
 		"effect_desc" = effect_desc,
@@ -218,6 +222,11 @@
 		max(1, isnum(record["max_health"]) ? record["max_health"] : 100),
 		copytext_char("[record["effect_desc"] || "Provides baseline vehicle function."]", 1, 512),
 	)
+	var/source_item_type = istext(record["source_item_type"]) ? text2path(record["source_item_type"]) : null
+	if(ispath(source_item_type, /obj/item/cyberpunk_vehicle_part))
+		part.source_item_type = source_item_type
+	if(record["variant"] in list("standard", "performance", "reinforced", "economy"))
+		part.variant = record["variant"]
 	part.manufacturer = copytext_char("[record["manufacturer"] || "Starlight"]", 1, MAX_NAME_LEN)
 	part.tier = clamp(isnum(record["tier"]) ? record["tier"] : 1, 1, 10)
 	part.health = clamp(isnum(record["health"]) ? record["health"] : part.max_health, 0, part.max_health)
@@ -238,6 +247,29 @@
 	part.bad_grip = max(0, isnum(record["bad_grip"]) ? record["bad_grip"] : 0.45)
 	part.space_grip = max(0, isnum(record["space_grip"]) ? record["space_grip"] : 0.1)
 	return part
+
+/// Keep the installed specification on the physical part, including wear and applied tuning.
+/datum/cyberpunk_vehicle_part/proc/recover_vehicle_part(atom/location)
+	var/item_type = source_item_type
+	if(!item_type)
+		switch(category)
+			if("hull")
+				item_type = /obj/item/cyberpunk_vehicle_part/hull
+			if("drivetrain")
+				item_type = /obj/item/cyberpunk_vehicle_part/drivetrain
+			if("engine")
+				item_type = /obj/item/cyberpunk_vehicle_part/engine
+			else
+				item_type = /obj/item/cyberpunk_vehicle_part
+	var/obj/item/cyberpunk_vehicle_part/item = new item_type(location)
+	item.name = name
+	item.desc = effect_desc
+	item.part_category = category
+	item.manufacturer = manufacturer
+	item.part_tier = tier
+	item.part_variant = variant
+	item.recovered_part_record = cyberpunk_to_persistent_record()
+	return item
 
 /obj/item/cyberpunk_vehicle_part
 	name = "Starlight vehicle part"
@@ -268,6 +300,7 @@
 	var/manufacturer = "Starlight"
 	var/part_variant = "standard"
 	var/part_tier = 1
+	var/list/recovered_part_record
 
 /obj/item/cyberpunk_vehicle_part/proc/get_part_variant_name()
 	switch(part_variant)
@@ -280,6 +313,9 @@
 	return "Standard"
 
 /obj/item/cyberpunk_vehicle_part/proc/cycle_part_variant(mob/user)
+	if(recovered_part_record && !recovered_part_record["source_item_type"])
+		to_chat(user, span_notice("У снятой детали сохранилась только текущая настройка."))
+		return
 	switch(part_variant)
 		if("standard")
 			part_variant = "performance"
@@ -298,10 +334,17 @@
 /obj/item/cyberpunk_vehicle_part/examine(mob/user)
 	. = ..()
 	. += span_notice("Tier: T[part_tier].")
-	. += span_notice("Variant: [get_part_variant_name()]. Use in hand before installation to cycle Standard, Performance, Reinforced and Economy variants.")
+	if(recovered_part_record)
+		. += span_notice("Condition: [round(recovered_part_record["health"], 0.1)]/[recovered_part_record["max_health"]].")
+	if(!recovered_part_record || recovered_part_record["source_item_type"])
+		. += span_notice("Variant: [get_part_variant_name()]. Use in hand before installation to cycle Standard, Performance, Reinforced and Economy variants.")
 
 /obj/item/cyberpunk_vehicle_part/proc/build_part_datum()
+	if(recovered_part_record && (!recovered_part_record["source_item_type"] || recovered_part_record["variant"] == part_variant))
+		return cyberpunk_vehicle_part_from_persistent_record(recovered_part_record)
 	var/datum/cyberpunk_vehicle_part/part = new(part_name, part_category, part_health, part_effect)
+	part.source_item_type = type
+	part.variant = part_variant
 	part.manufacturer = manufacturer
 	part.tier = part_tier
 	part.speed_multiplier = speed_multiplier
@@ -322,6 +365,9 @@
 	part.space_grip = space_grip
 	apply_part_tier_to(part)
 	apply_part_variant_to(part)
+	if(recovered_part_record)
+		var/old_health_fraction = recovered_part_record["health"] / max(1, recovered_part_record["max_health"])
+		part.health = part.max_health * old_health_fraction
 	return part
 
 /obj/item/cyberpunk_vehicle_part/proc/apply_part_tier_to(datum/cyberpunk_vehicle_part/part)
@@ -1305,29 +1351,7 @@
 		if(part.category != category)
 			continue
 		vehicle_parts.Cut(i, i + 1)
-		var/obj/item/cyberpunk_vehicle_part/removed = new /obj/item/cyberpunk_vehicle_part(drop_location())
-		removed.part_name = part.name
-		removed.name = part.name
-		removed.part_category = part.category
-		removed.part_health = part.max_health
-		removed.part_effect = part.effect_desc
-		removed.speed_multiplier = part.speed_multiplier
-		removed.acceleration_multiplier = part.acceleration_multiplier
-		removed.maneuver_multiplier = part.maneuver_multiplier
-		removed.traction_multiplier = part.traction_multiplier
-		removed.grip_switch_multiplier = part.grip_switch_multiplier
-		removed.brake_multiplier = part.brake_multiplier
-		removed.fuel_multiplier = part.fuel_multiplier
-		removed.max_fuel_multiplier = part.max_fuel_multiplier
-		removed.resource_type = part.resource_type
-		removed.passenger_capacity = part.passenger_capacity
-		removed.mechanism_capacity = part.mechanism_capacity
-		removed.running_gear_slots = part.running_gear_slots
-		removed.floor_grip = part.floor_grip
-		removed.rough_grip = part.rough_grip
-		removed.bad_grip = part.bad_grip
-		removed.space_grip = part.space_grip
-		removed.manufacturer = part.manufacturer
+		var/obj/item/cyberpunk_vehicle_part/removed = part.recover_vehicle_part(drop_location())
 		qdel(part)
 		recalculate_cyberpunk_vehicle()
 		return removed
@@ -3342,6 +3366,10 @@
 	vehicle_move_delay = 0
 	engine_sound = 'sound/vehicles/carrev.ogg'
 	engine_sound_length = 2 SECONDS
+	light_system = OVERLAY_LIGHT_DIRECTIONAL
+	light_range = 6
+	light_power = 2
+	light_on = FALSE
 	var/panel_open = FALSE
 	var/list/datum/cyberpunk_vehicle_part/vehicle_parts
 	var/fuel = 2000
@@ -3424,6 +3452,25 @@
 /obj/vehicle/sealed/car/cyberpunk/generate_actions()
 	. = ..()
 	initialize_passenger_action_type(/datum/action/vehicle/sealed/cyberpunk_lean_out)
+	initialize_controller_action_type(/datum/action/vehicle/sealed/headlights/cyberpunk, VEHICLE_CONTROL_DRIVE)
+
+/datum/action/vehicle/sealed/headlights/cyberpunk
+	name = "Фары"
+	desc = "Включает и выключает фары машины."
+
+/datum/action/vehicle/sealed/headlights/cyberpunk/Trigger(mob/clicker, trigger_flags)
+	. = ..()
+	if(.)
+		var/obj/vehicle/sealed/car/cyberpunk/car = vehicle_entered_target
+		car.update_headlight_direction()
+
+/obj/vehicle/sealed/car/cyberpunk/proc/update_headlight_direction()
+	if(!headlights_toggle)
+		return
+	// The chassis rotates independently of dir, which is fixed for the body sprite.
+	var/heading = dir2angle(cy_visual_fixed_dir) + cy_visual_current_rotation
+	var/datum/component/overlay_lighting/headlights = GetComponent(/datum/component/overlay_lighting)
+	headlights?.set_direction(angle2dir(heading))
 
 /obj/vehicle/sealed/car/cyberpunk/Initialize(mapload)
 	. = ..()
@@ -3658,7 +3705,10 @@
 		clear_control_vector()
 
 	var/mob/living/driver = get_primary_driver()
-	if(!driver)
+	var/datum/cyberpunk_vehicle_part/hull = get_vehicle_part("hull")
+	var/datum/cyberpunk_vehicle_part/drivetrain = get_vehicle_part("drivetrain")
+	var/datum/cyberpunk_vehicle_part/engine = get_vehicle_part("engine")
+	if(!driver || !hull || !drivetrain || !engine)
 		cy_reset_driver_input()
 	var/speed_multiplier = driver?.get_cyberpunk_driving_speed_multiplier() || 1
 	var/reaction_multiplier = driver?.get_cyberpunk_driving_reaction_multiplier() || 1
@@ -3667,9 +3717,9 @@
 	var/fuel_multiplier = driver?.get_cyberpunk_driving_fuel_multiplier() || 1
 	var/corporate_vehicle_multiplier = get_vehicle_corporate_synergy_multiplier(driver)
 
-	var/hull_health = get_part_health_fraction("hull")
-	var/drivetrain_health = get_part_health_fraction("drivetrain")
-	var/engine_health = get_part_health_fraction("engine")
+	var/hull_health = hull ? hull.health_fraction() : 1
+	var/drivetrain_health = drivetrain ? drivetrain.health_fraction() : 1
+	var/engine_health = engine ? engine.health_fraction() : 1
 	var/turf_grip = get_current_turf_grip_multiplier()
 	var/max_speed = base_max_speed * speed_multiplier * corporate_vehicle_multiplier * get_starlight_archive_speed_multiplier() * get_vehicle_stat_multiplier("speed") * turf_grip * (0.35 + engine_health * 0.65) * (0.55 + hull_health * 0.45)
 	var/pedestrian_yield_speed = max_speed * 0.1
@@ -4282,13 +4332,18 @@
 
 #ifdef UNIT_TESTS
 /datum/unit_test/cyberpunk_car_collision/Run()
-	var/turf/start = locate(run_loc_floor_bottom_left.x + 3, run_loc_floor_bottom_left.y + 3, run_loc_floor_bottom_left.z)
+	var/start_x = round((run_loc_floor_bottom_left.x + run_loc_floor_top_right.x) / 2)
+	var/start_y = round((run_loc_floor_bottom_left.y + run_loc_floor_top_right.y) / 2)
+	var/turf/start = locate(start_x, start_y, run_loc_floor_bottom_left.z)
+	var/turf/obstacle_turf = locate(start_x, start_y + 2, start.z)
+	if(!isfloorturf(obstacle_turf))
+		return Fail("The collision crate needs a free floor tile.", __FILE__, __LINE__)
 	var/obj/vehicle/sealed/car/cyberpunk/car = allocate(/obj/vehicle/sealed/car/cyberpunk, start)
 	STOP_PROCESSING(SSfastprocess, car)
 	car.cy_visual_current_rotation = 0
 	var/start_px = car.cy_world_px
 	var/start_py = car.cy_world_py
-	var/obj/structure/closet/crate/obstacle = allocate(/obj/structure/closet/crate, locate(start.x, start.y + 2, start.z))
+	var/obj/structure/closet/crate/obstacle = allocate(/obj/structure/closet/crate, obstacle_turf)
 	if(car.cy_find_pixel_collision(start_px, start_py, 0, list(obstacle)))
 		return Fail("The unrotated car must fit just below an obstacle at its bumper", __FILE__, __LINE__)
 	if(car.cy_find_pixel_collision(start_px, start_py + 18, 0, list(obstacle)) != obstacle)
@@ -4457,6 +4512,7 @@
 	update_visual_dir()
 
 /obj/vehicle/sealed/car/cyberpunk/proc/update_vehicle_pixel_visuals(animate_shift = TRUE)
+	update_headlight_direction()
 	var/target_pixel_x = round(subpixel_x)
 	var/target_pixel_y = round(subpixel_y)
 	if(!animate_shift || pixel_animation_time <= 0)
@@ -4719,7 +4775,7 @@
 		return drivetrain.rough_grip
 	return drivetrain.bad_grip
 
-/obj/vehicle/sealed/car/cyberpunk/proc/install_vehicle_part(datum/cyberpunk_vehicle_part/new_part)
+/obj/vehicle/sealed/car/cyberpunk/proc/install_vehicle_part(datum/cyberpunk_vehicle_part/new_part, mob/living/user)
 	if(!new_part)
 		return FALSE
 	for(var/i in 1 to length(vehicle_parts))
@@ -4727,6 +4783,9 @@
 		if(old_part.category != new_part.category)
 			continue
 		vehicle_parts[i] = new_part
+		var/obj/item/cyberpunk_vehicle_part/removed = old_part.recover_vehicle_part(drop_location())
+		if(user)
+			user.put_in_hands(removed)
 		qdel(old_part)
 		recalculate_vehicle_body()
 		return TRUE
@@ -4828,7 +4887,7 @@
 		if(!user.transferItemToLoc(part_item, src))
 			return ITEM_INTERACT_BLOCKING
 		var/datum/cyberpunk_vehicle_part/new_part = part_item.build_part_datum()
-		install_vehicle_part(new_part)
+		install_vehicle_part(new_part, user)
 		qdel(part_item)
 		balloon_alert(user, "part installed")
 		return ITEM_INTERACT_SUCCESS
@@ -4890,6 +4949,8 @@
 	balloon_alert(user, panel_open ? "panel open" : "panel closed")
 	playsound(src, 'sound/items/tools/screwdriver.ogg', 50, TRUE)
 	update_appearance(UPDATE_OVERLAYS)
+	if(panel_open && has_part_removal_tools(user))
+		ui_interact(user)
 	return ITEM_INTERACT_SUCCESS
 
 /obj/vehicle/sealed/car/cyberpunk/wrench_act(mob/living/user, obj/item/tool)
@@ -4918,6 +4979,33 @@
 			worst_part = part
 	return worst_part
 
+/obj/vehicle/sealed/car/cyberpunk/proc/has_part_removal_tools(mob/living/user)
+	if(!istype(user))
+		return FALSE
+	var/has_wrench = FALSE
+	var/has_screwdriver = FALSE
+	for(var/obj/item/tool in user.held_items)
+		switch(tool.tool_behaviour)
+			if(TOOL_WRENCH)
+				has_wrench = TRUE
+			if(TOOL_SCREWDRIVER)
+				has_screwdriver = TRUE
+	return has_wrench && has_screwdriver
+
+/obj/vehicle/sealed/car/cyberpunk/proc/remove_vehicle_part(mob/living/user, datum/cyberpunk_vehicle_part/part)
+	if(!panel_open || !part || !(part in vehicle_parts) || !has_part_removal_tools(user))
+		return FALSE
+	var/turf/player_turf = get_turf(user)
+	if(!player_turf || !user.can_perform_action(src, NEED_HANDS | SILENT_ADJACENCY))
+		return FALSE
+	part.recover_vehicle_part(player_turf)
+	vehicle_parts.Remove(part)
+	qdel(part)
+	cy_reset_driver_input()
+	recalculate_vehicle_body()
+	balloon_alert(user, "деталь снята")
+	return TRUE
+
 /obj/vehicle/sealed/car/cyberpunk/ui_state(mob/user)
 	return GLOB.physical_state
 
@@ -4931,7 +5019,9 @@
 	var/list/data = list()
 	var/list/part_data = list()
 	for(var/datum/cyberpunk_vehicle_part/part as anything in vehicle_parts)
-		part_data += list(part.get_vehicle_part_ui_data())
+		var/list/part_info = part.get_vehicle_part_ui_data()
+		part_info["ref"] = REF(part)
+		part_data += list(part_info)
 	var/list/mechanism_data = list()
 	for(var/i in 1 to length(installed_mechanisms))
 		var/obj/machinery/machine = installed_mechanisms[i]
@@ -4946,6 +5036,7 @@
 		))
 	data["name"] = name
 	data["panelOpen"] = panel_open
+	data["canRemovePart"] = panel_open && has_part_removal_tools(user)
 	data["integrity"] = atom_integrity
 	data["maxIntegrity"] = max_integrity
 	data["fuel"] = round(fuel, 0.1)
@@ -4974,6 +5065,12 @@
 	. = ..()
 	if(.)
 		return
+	if(action == "removePart")
+		var/part_ref = params["ref"]
+		if(!istext(part_ref))
+			return FALSE
+		var/datum/cyberpunk_vehicle_part/part = locate(part_ref)
+		return remove_vehicle_part(ui.user, part)
 	if(action == "ejectMechanism")
 		var/index = text2num(params["index"])
 		if(index < 1 || index > length(installed_mechanisms))
@@ -5002,7 +5099,7 @@
 	if(!islist(record))
 		return
 	var/list/part_records = record["parts"]
-	if(islist(part_records) && length(part_records))
+	if(islist(part_records))
 		QDEL_LIST(vehicle_parts)
 		vehicle_parts = list()
 		for(var/list/part_record as anything in part_records)

@@ -11,6 +11,8 @@
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	addiction_types = list(/datum/addiction/opioids = 20)
 	metabolized_traits = list(TRAIT_ANALGESIA)
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/tramalgin
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/tramadol/on_mob_life(mob/living/carbon/affected_mob)
 	if(volume > 20)

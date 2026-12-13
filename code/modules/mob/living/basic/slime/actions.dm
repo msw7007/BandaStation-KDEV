@@ -118,8 +118,12 @@
 			continue
 		slime_friends += possible_friend
 
+	var/offspring_type = istype(src, /mob/living/basic/slime/biogenic_unstable) ? type : /mob/living/basic/slime
 	for(var/i in 1 to 3)
-		var/mob/living/basic/slime/baby = new(drop_loc, get_random_mutation())
+		var/mob/living/basic/slime/baby = new offspring_type(drop_loc, get_random_mutation())
+		if(biogenic_genome)
+			baby.biogenic_genome = biogenic_genome.copy_genome()
+			baby.biogenic_refresh_genome()
 		created_slimes += baby
 		for(var/slime_friend in slime_friends)
 			baby.befriend(slime_friend)

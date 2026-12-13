@@ -436,6 +436,11 @@
 	if(!istype(owner) || usr != owner || !source_label)
 		return
 	var/details = "Нагрев [round(owner.chromity_overheat, 0.1)]/[round(owner.get_effective_chromity(), 0.1)]"
+	var/datum/reagent/medicine/immunosuppressant/medicine = owner.reagents?.has_reagent(/datum/reagent/medicine/immunosuppressant, needs_metabolizing = TRUE)
+	if(medicine)
+		details += "<br>Лимит без иммунодепрессанта [round(owner.get_effective_chromity(include_immunosuppressant = FALSE), 0.1)]"
+		if(medicine.volume <= 1)
+			details += "<br>Действие иммунодепрессанта ослабевает."
 	if(source_label != "Личная энергия")
 		details = "Личная энергия [round(owner.energy_pool)]/[round(owner.max_energy_pool)]<br>[details]"
 	openToolTip(owner, src, params, title = "[source_label] [round(current_energy)]/[round(maximum_energy)]", content = details)

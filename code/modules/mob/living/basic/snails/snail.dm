@@ -29,6 +29,12 @@
 	/// What do we turn into if effected by a regal rat?
 	var/minion_path = /mob/living/basic/snail/angry
 
+/mob/living/basic/snail/biogenic_turbo
+	name = "турбоулитка"
+	desc = "Биогенная улитка, которая передвигается быстрее обычной."
+	speed = 2
+	gold_core_spawnable = NO_SPAWN
+
 /mob/living/basic/snail/Initialize(mapload)
 	. = ..()
 	var/static/list/loc_connections = list(COMSIG_ATOM_ENTERED = PROC_REF(on_entered))

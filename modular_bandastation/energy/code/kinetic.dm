@@ -1,7 +1,9 @@
 /obj/machinery/power/cyberpunk_generator/kinetic
 	name = "kinetic reactor"
 	desc = "A wheel-shaft-generator assembly. It needs a spin-up, then produces power from inertia while wearing its shaft and heating the motor."
-	icon_state = "rtg"
+	icon = 'modular_bandastation/energy/icons/power_machines.dmi'
+	icon_state = "kinetic"
+	base_icon_state = "kinetic"
 	base_power_gen = 18 KILO WATTS
 	corp_manufacturer = CYBERPUNK_CORP_STARLIGHT
 	cyberpunk_required_technology_id = "starlight_kinetic_reactor"
@@ -91,8 +93,9 @@
 /obj/machinery/power/cyberpunk_dynamo
 	name = "emergency dynamo"
 	desc = "A manual emergency generator. Cranking it gives a small grid pulse and can spin up adjacent kinetic reactors."
-	icon = 'icons/obj/machines/engine/other.dmi'
-	icon_state = "portgen0_0"
+	icon = 'modular_bandastation/energy/icons/power_machines.dmi'
+	icon_state = "dynamo"
+	base_icon_state = "dynamo"
 	density = TRUE
 	anchored = TRUE
 	use_power = NO_POWER_USE

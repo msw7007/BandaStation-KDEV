@@ -34,8 +34,8 @@
 /datum/techweb_node/cytology/New()
 	if(cyberpunk_genetics_map())
 		display_name = "Биогеника"
-		description = "Работа с пробами животных, клонирование и выращивание биогенных тканей для пересадки."
-		design_ids = list("biogenics", "limbgrower", "pandemic")
+		description = "Работа с пробами животных, клонирование, селекция клеточных линий и выращивание тканей для пересадки."
+		design_ids = list("biogenics", "limbgrower", "pandemic", "vatgrower", "petri_dish", "swab", "biopsy_tool")
 	return ..()
 
 /datum/techweb_node/xenobiology

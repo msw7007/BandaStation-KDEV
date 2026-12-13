@@ -814,11 +814,15 @@ GLOBAL_LIST_EMPTY(features_by_species)
 		return TRUE
 
 	if(target.body_position == STANDING_UP || (target.appears_alive() && target.stat != SOFT_CRIT && target.stat != HARD_CRIT))
+		if(target.body_position == LYING_DOWN && user.open_cp13_surgery_observation(target))
+			return TRUE
 		target.help_shake_act(user)
 		if(target != user)
 			log_combat(user, target, "shaken")
 		return TRUE
 
+	if(target.stat == DEAD && user.open_cp13_surgery_observation(target))
+		return TRUE
 	user.do_cpr(target)
 
 ///This proc handles punching damage. IMPORTANT: Our owner is the TARGET and not the USER in this proc. For whatever reason...

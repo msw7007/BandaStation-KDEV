@@ -318,7 +318,7 @@
 			if(staff.role != "specialist" || recipient_corporation != CYBERPUNK_CORP_STARLIGHT)
 				return FALSE
 			var/datum/cyberpunk_contract_condition/mining/condition = locate() in completion_conditions
-			var/obj/effect/landmark/cyberpunk_city_point/pad = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_mining_pad", npc)
+			var/obj/effect/landmark/cyberpunk_city_point/pad = cyberpunk_staff_mining_departure()
 			if(!condition || !pad)
 				return FALSE
 			for(var/obj/item/stack/ore/batch in range(1, pad))

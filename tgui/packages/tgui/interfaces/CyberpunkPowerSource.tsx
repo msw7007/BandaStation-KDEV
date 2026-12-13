@@ -58,7 +58,15 @@ type SpecialData = {
   reserve_kj?: number;
   reserve_limit_kj?: number;
   customer_account_id?: string | null;
+  supplier_account_id?: string | null;
+  purchase_price_per_kj?: number;
+  can_clear_supplier?: BooleanLike;
   estimated_price?: number;
+  subscription_enabled?: BooleanLike;
+  subscription_price?: number;
+  subscription_minutes?: number;
+  subscription_remaining?: number;
+  can_manage_account?: BooleanLike;
   input_level?: string;
   wheels?: number;
   max_wheels?: number;
@@ -105,13 +113,13 @@ const barRanges = {
   good: [-Infinity, 0.5],
   average: [0.5, 0.8],
   bad: [0.8, Infinity],
-};
+} as const;
 
 const inverseBarRanges = {
   bad: [-Infinity, 0.25],
   average: [0.25, 0.55],
   good: [0.55, Infinity],
-};
+} as const;
 
 export const CyberpunkPowerSource = (props) => {
   const { act, data } = useBackend<Data>();
@@ -141,7 +149,7 @@ export const CyberpunkPowerSource = (props) => {
   return (
     <Window width={760} height={560}>
       <Window.Content scrollable>
-        {!anchored && <NoticeBox warning>Machine is not anchored.</NoticeBox>}
+        {!anchored && <NoticeBox color="average">Machine is not anchored.</NoticeBox>}
         {!connected && <NoticeBox danger>No powernet connection.</NoticeBox>}
         <Stack>
           <Stack.Item width="46%">
@@ -256,17 +264,37 @@ const SpecialPanel = ({
               {special.input_level}
               <Button icon="plus" onClick={() => act('adjust_input', { delta: 5000 })} />
             </LabeledList.Item>
+            <LabeledList.Item label="Тариф выкупа">
+              {special.purchase_price_per_kj} кр. / кДж
+            </LabeledList.Item>
+            <LabeledList.Item label="Счёт для выплат">
+              {special.supplier_account_id ||
+                'Приложите ID. Пока энергия передаётся без выплаты.'}
+            </LabeledList.Item>
           </LabeledList>
+          {!!special.supplier_account_id && (
+            <Button
+              icon="unlink"
+              disabled={!special.can_clear_supplier}
+              onClick={() => act('clear_supplier')}
+            >
+              Отвязать счёт
+            </Button>
+          )}
         </Section>
       );
     case 'corporate_collector':
       return (
         <Section title="Corporate Collector">
-          <CorporationSelector
-            selected={special.provider_id}
-            action="set_provider"
-            act={act}
-          />
+          {special.subscription_enabled || special.subscription_remaining ? (
+            <Box>{special.provider}</Box>
+          ) : (
+            <CorporationSelector
+              selected={special.provider_id}
+              action="set_provider"
+              act={act}
+            />
+          )}
           <LabeledList>
             <LabeledList.Item label="Reserve">
               {special.reserve_kj}/{special.reserve_limit_kj} kJ
@@ -274,12 +302,36 @@ const SpecialPanel = ({
             <LabeledList.Item label="Customer">
               {special.customer_account_id || 'not linked'}
             </LabeledList.Item>
-            <LabeledList.Item label="Estimated tick price">
-              {special.estimated_price || 0} cr
-            </LabeledList.Item>
+            {!!special.subscription_enabled ? (
+              <LabeledList.Item label="До продления">
+                {special.subscription_remaining || 0} с
+              </LabeledList.Item>
+            ) : (
+              <LabeledList.Item label="Тариф за такт">
+                {special.estimated_price || 0} кр.
+              </LabeledList.Item>
+            )}
           </LabeledList>
-          <Button icon="unlink" color="bad" onClick={() => act('clear_account')}>
-            Clear Account
+          <Button
+            icon="repeat"
+            selected={!!special.subscription_enabled}
+            disabled={!special.can_manage_account}
+            tooltip="Списание при запуске и при каждом продлении. Смена тарифа останавливает подачу."
+            onClick={() => act('toggle_subscription')}
+          >
+            Подписка · {special.subscription_price} кр. /{' '}
+            {special.subscription_minutes} мин
+          </Button>
+          <Button
+            icon="unlink"
+            color="bad"
+            disabled={
+              !special.customer_account_id ||
+              (!!special.subscription_enabled && !special.can_manage_account)
+            }
+            onClick={() => act('clear_account')}
+          >
+            Отвязать счёт
           </Button>
         </Section>
       );

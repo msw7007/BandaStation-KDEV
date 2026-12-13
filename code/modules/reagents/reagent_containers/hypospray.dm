@@ -259,8 +259,8 @@
 	volume = 10
 
 /obj/item/reagent_containers/hypospray/medipen/salbutamol
-	name = "salbutamol medipen"
-	desc = "An autoinjector containing salbutamol, used to heal oxygen damage quickly."
+	name = "автоинъектор сальмола"
+	desc = "Содержит сальмол для быстрого лечения кислородного урона."
 	icon_state = "salpen"
 	inhand_icon_state = "salpen"
 	base_icon_state = "salpen"

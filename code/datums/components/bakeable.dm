@@ -11,6 +11,9 @@
 	///Time spent baking so far
 	var/current_bake_time = 0
 
+	/// Cooking time multiplier of the baker who closed the oven.
+	var/cyberpunk_cooking_time_multiplier = 1
+
 	/// REF() to the mind which placed us in an oven
 	var/who_baked_us
 
@@ -65,6 +68,8 @@
 /datum/component/bakeable/proc/on_baking_start(datum/source, atom/used_oven, mob/baker)
 	SIGNAL_HANDLER
 
+	var/mob/living/cook = baker
+	cyberpunk_cooking_time_multiplier = positive_result && istype(cook) ? cook.get_cyberpunk_cooking_machine_time_multiplier() : 1
 	if(baker && baker.mind)
 		who_baked_us = REF(baker.mind)
 
@@ -75,7 +80,7 @@
 	// Let our signal know if we're baking something good or ... burning something
 	var/baking_result = positive_result ? COMPONENT_BAKING_GOOD_RESULT : COMPONENT_BAKING_BAD_RESULT
 
-	current_bake_time += seconds_per_tick * 10 //turn it into ds
+	current_bake_time += seconds_per_tick * 10 / cyberpunk_cooking_time_multiplier //turn it into ds
 	if(current_bake_time >= required_bake_time)
 		finish_baking(used_oven)
 

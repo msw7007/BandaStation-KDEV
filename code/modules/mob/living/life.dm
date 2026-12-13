@@ -189,6 +189,10 @@
 
 /mob/living/proc/process_mood_state(seconds_per_tick)
 	sync_mood_from_moodlets()
+	if(mood < 0 && reagents?.has_reagent(/datum/reagent/medicine/cannabidol, needs_metabolizing = TRUE))
+		mood *= 0.7
+	if(reagents?.has_reagent(/datum/reagent/inverse/cp13_cannabidol, needs_metabolizing = TRUE))
+		mood -= 4
 	if(has_character_giga_perk(ATTRIBUTE_SPIRIT))
 		mood = max(mood, (mind?.get_character_skill_level(SKILL_ENDURANCE) || 0) * 2)
 	mood = clamp(mood, -30, 20)
@@ -234,14 +238,14 @@
 	limit += max(0, spirit - ATTRIBUTE_DEFAULT) * 2 + species_bonus
 	return limit * stability + genetic_bonus
 
-/mob/living/proc/get_effective_chromity(include_ice = TRUE)
+/mob/living/proc/get_effective_chromity(include_ice = TRUE, include_immunosuppressant = TRUE)
 	var/species_bonus = 0
 	var/stability = 1
 	if(iscarbon(src))
 		var/mob/living/carbon/carbon_owner = src
 		if(carbon_owner.dna)
 			species_bonus = carbon_owner.dna.species?.cyberpunk_chromity_bonus || 0
-			stability = carbon_owner.dna.get_humanoidity_chromity_multiplier()
+			stability = carbon_owner.dna.get_humanoidity_chromity_multiplier(include_immunosuppressant = FALSE)
 	var/limit = calculate_chromity_limit(
 		chromity,
 		get_cyberpunk_skill_perk_bonus(SKILL_COMPATIBILITY, 2),
@@ -250,6 +254,13 @@
 		stability,
 		biogenic_gene_strength(BIOGENIC_CHROMITY_GENE) * BIOGENIC_CHROMITY_BONUS,
 	)
+	if(include_immunosuppressant && iscarbon(src))
+		var/datum/reagent/medicine/immunosuppressant/medicine = reagents?.has_reagent(/datum/reagent/medicine/immunosuppressant, needs_metabolizing = TRUE)
+		if(medicine)
+			limit += medicine.chromity_bonus()
+		var/datum/reagent/inverse/cp13_immunosuppressant/inversion = reagents?.has_reagent(/datum/reagent/inverse/cp13_immunosuppressant, needs_metabolizing = TRUE)
+		if(inversion)
+			limit -= (inversion.overdosed ? 10 : 6) * clamp(inversion.volume, 0, 1)
 	return max(0, limit - (include_ice ? get_neural_ice_chromity_penalty() : 0))
 
 /mob/living/proc/get_city_temperature_offset()

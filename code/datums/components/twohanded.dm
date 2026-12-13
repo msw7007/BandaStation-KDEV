@@ -483,7 +483,7 @@
 	item_flags = ABSTRACT | DROPDEL | NOBLUDGEON
 	resistance_flags = INDESTRUCTIBLE | LAVA_PROOF | FIRE_PROOF | UNACIDABLE | ACID_PROOF
 	var/mob/living/holder
-	var/mob/living/grabbed
+	var/atom/movable/grabbed
 	var/power_hold = FALSE
 
 /obj/item/cyberpunk_grab_hold/Initialize(mapload)

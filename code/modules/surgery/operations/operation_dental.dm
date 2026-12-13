@@ -49,7 +49,7 @@
 	surgeon.transferItemToLoc(tool, limb, TRUE)
 
 	var/datum/action/item_action/activate_pill/pill_action = new(tool)
-	pill_action.name = "Активировать [declent_ru(tool.name, NOMINATIVE)]"
+	pill_action.name = "Активировать [tool.declent_ru(ACCUSATIVE)]"
 	pill_action.build_all_button_icons()
 	pill_action.Grant(limb.owner) //The pill never actually goes in an inventory slot, so the owner doesn't inherit actions from it
 
@@ -138,7 +138,7 @@
 	if(!do_after(owner, owner.stat * (2.5 SECONDS), owner,  IGNORE_USER_LOC_CHANGE | IGNORE_INCAPACITATED))
 		return FALSE
 	var/obj/item/pill = target
-	to_chat(owner, span_notice("Вы стискиваете зубы и раздавливаете имплантированную [declent_ru(pill.name, ACCUSATIVE)]!"))
+	to_chat(owner, span_notice("Вы стискиваете зубы и раздавливаете имплантированную [pill.declent_ru(ACCUSATIVE)]!"))
 	owner.log_message("swallowed an implanted pill, [pill]", LOG_ATTACK)
 	pill.reagents.trans_to(owner, pill.reagents.total_volume, transferred_by = owner, methods = INGEST)
 	qdel(pill)

@@ -115,14 +115,17 @@
 /datum/surgery_operation/limb/organ_manipulation/proc/get_remove_options(obj/item/bodypart/limb, operating_zone)
 	var/list/options = list()
 	for(var/obj/item/organ/organ as anything in get_removable_organs(limb, operating_zone))
-		var/datum/radial_menu_choice/option = LAZYACCESS(cached_organ_manipulation_options, "[organ.type]_remove")
+		var/key = "[organ.type]_remove_[organ.slot]_[organ.slot_index]"
+		var/datum/radial_menu_choice/option = LAZYACCESS(cached_organ_manipulation_options, key)
 		if(!option)
 			option = new()
 			option.image = image('icons/hud/surgery_radial.dmi', "base")
 			option.image.overlays += add_radial_overlays(organ.type)
 			option.name = "Извлечь [initial(organ.name)]."
 			option.info = "Извлечь [initial(organ.name)] из пациента."
-			LAZYSET(cached_organ_manipulation_options, "[organ.type]_remove", option)
+			if(organ.slot_capacity > 1)
+				option.name = "Извлечь [initial(organ.name)] (позиция [organ.slot_index])."
+			LAZYSET(cached_organ_manipulation_options, key, option)
 
 		options[option] = list("[OPERATION_ACTION]" = "remove", "[OPERATION_REMOVED_ORGAN]" = organ)
 
@@ -141,6 +144,9 @@
 	var/list/result = list()
 	result[option] = list("[OPERATION_ACTION]" = "insert")
 	return result
+
+/datum/surgery_operation/limb/organ_manipulation/get_surgery_field_organ(operating_on, tool, list/operation_args)
+	return operation_args?[OPERATION_ACTION] == "insert" ? tool : operation_args?[OPERATION_REMOVED_ORGAN]
 
 /datum/surgery_operation/limb/organ_manipulation/operate_check(mob/living/patient, obj/item/bodypart/limb, mob/living/surgeon, tool, list/operation_args)
 	if(!..())
@@ -201,8 +207,8 @@
 		span_notice("[surgeon] успешно извлекает [organ.name] из [limb.ru_plaintext_zone[GENITIVE]] у [limb.owner.declent_ru(GENITIVE)]!"),
 		span_notice("[surgeon] успешно извлекает что-то из [limb.ru_plaintext_zone[GENITIVE]] у [limb.owner.declent_ru(GENITIVE)]!"),
 	)
-	display_pain(limb.owner, "Ваша [limb.ru_plaintext_zone[PREPOSITIONAL]] пульсирует от боли, вы больше не чувствуете свой [declent_ru(organ.name, ACCUSATIVE)]!")
-	log_combat(surgeon, limb.owner, "surgically removed [declent_ru(organ.name, ACCUSATIVE)] from")
+	display_pain(limb.owner, "Ваша [limb.ru_plaintext_zone[PREPOSITIONAL]] пульсирует от боли, вы больше не чувствуете свой [organ.declent_ru(ACCUSATIVE)]!")
+	log_combat(surgeon, limb.owner, "surgically removed [organ.declent_ru(ACCUSATIVE)] from")
 	if (limb.owner)
 		organ.Remove(limb.owner)
 	else

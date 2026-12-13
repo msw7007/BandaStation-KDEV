@@ -1,7 +1,9 @@
 /obj/machinery/power/cyberpunk_generator/cold_fusion
 	name = "cold fusion collider"
 	desc = "An advanced Ryaznov reactor. It produces large power, but unstable operation can seed anomalies."
-	icon_state = "rtg"
+	icon = 'modular_bandastation/energy/icons/power_machines.dmi'
+	icon_state = "cold_fusion"
+	base_icon_state = "cold_fusion"
 	base_power_gen = 180 KILO WATTS
 	corp_manufacturer = CYBERPUNK_CORP_RYAZNOV
 	cyberpunk_required_technology_id = "ryaznov_cold_fusion"
@@ -34,7 +36,9 @@
 /obj/machinery/power/cyberpunk_generator/bioreactor
 	name = "bioreactor"
 	desc = "A Benn reactor that disassembles organic mass into energy."
-	icon_state = "rtg"
+	icon = 'modular_bandastation/energy/icons/power_machines.dmi'
+	icon_state = "bioreactor"
+	base_icon_state = "bioreactor"
 	base_power_gen = 60 KILO WATTS
 	corp_manufacturer = CYBERPUNK_CORP_BENN
 	cyberpunk_required_technology_id = "benn_bioreactor"
@@ -90,7 +94,9 @@
 /obj/machinery/power/cyberpunk_generator/energy_portal
 	name = "energy portal"
 	desc = "A Starlight crystal portal. Emitters keep it productive and contained; instability draws hostile attention."
-	icon_state = "rtg"
+	icon = 'modular_bandastation/energy/icons/power_machines.dmi'
+	icon_state = "energy_portal"
+	base_icon_state = "energy_portal"
 	base_power_gen = 220 KILO WATTS
 	corp_manufacturer = CYBERPUNK_CORP_STARLIGHT
 	cyberpunk_required_technology_id = "starlight_energy_portal"

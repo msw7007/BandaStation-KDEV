@@ -1166,8 +1166,12 @@
 	ph = 10.5
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED|REAGENT_AFFECTS_WOUNDS
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/septozine
+	inverse_chem_val = 0.3
 
-/datum/reagent/space_cleaner/sterilizine/expose_mob(mob/living/exposed_mob, methods=TOUCH, reac_volume)
+/datum/reagent/space_cleaner/sterilizine/expose_mob(mob/living/exposed_mob, methods=TOUCH, reac_volume, show_message = TRUE, touch_protection = 0)
+	if(expose_cp13_medicine_inverse(exposed_mob, methods, reac_volume, show_message, touch_protection))
+		return
 	. = ..()
 	if(!(methods & (TOUCH|VAPOR|PATCH)))
 		return

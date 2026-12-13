@@ -29,6 +29,7 @@ export const CyberpunkVehicle = () => {
     maxOccupants,
     mechanisms,
     mechanismSlots,
+    canRemovePart,
     mechanismData = [],
     parts = [],
     vectors = {},
@@ -130,6 +131,14 @@ export const CyberpunkVehicle = () => {
                       {part.effect}
                     </LabeledList.Item>
                   </LabeledList>
+                  <Button
+                    icon="wrench"
+                    disabled={!canRemovePart}
+                    tooltip="Откройте панель и возьмите ключ и отвёртку в разные руки."
+                    onClick={() => act('removePart', { ref: part.ref })}
+                  >
+                    Снять деталь
+                  </Button>
                 </Box>
               ))}
             </Section>

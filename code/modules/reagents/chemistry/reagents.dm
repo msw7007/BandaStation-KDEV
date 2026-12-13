@@ -34,6 +34,8 @@
 	var/metabolization_rate = REAGENTS_METABOLISM
 	/// above this overdoses happen
 	var/overdose_threshold = 0
+	/// Use a fixed threshold for drugs with dosage limits independent of batch purity.
+	var/fixed_overdose_threshold = FALSE
 	/// above this the big bad overdoses happen
 	var/overdose_crit_threshold = 0 // BANDASTATION ADDITION: NEW CHEMS
 	/// You fucked up and this is now triggering its overdose effects, purge that shit quick.
@@ -229,7 +231,8 @@
 /// Called when this reagent is first added to a mob
 /datum/reagent/proc/on_mob_add(mob/living/affected_mob, amount)
 	// Scale the overdose threshold of the chem by the difference between the default and creation purity.
-	overdose_threshold += (src.creation_purity - initial(purity)) * overdose_threshold
+	if(!fixed_overdose_threshold)
+		overdose_threshold += (src.creation_purity - initial(purity)) * overdose_threshold
 	if(added_traits)
 		affected_mob.add_traits(added_traits, "base:[type]")
 

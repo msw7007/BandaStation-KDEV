@@ -58,6 +58,20 @@
 		/datum/stock_part/micro_laser = 1,
 	)
 
+/obj/item/circuitboard/machine/cyberpunk_gasoline_generator
+	name = "Gasoline Generator"
+	greyscale_colors = CIRCUIT_COLOR_ENGINEERING
+	build_path = /obj/machinery/power/cyberpunk_generator/gasoline
+	req_components = list(
+		/obj/item/stack/cable_coil = 10,
+		/datum/stock_part/capacitor = 2,
+		/datum/stock_part/micro_laser = 1,
+	)
+
+/obj/item/circuitboard/machine/cyberpunk_gasoline_generator/foldable
+	name = "Folding Gasoline Generator"
+	build_path = /obj/machinery/power/cyberpunk_generator/gasoline/foldable
+
 /obj/item/circuitboard/machine/cyberpunk_nuclear_block
 	name = "Nuclear Energy Block"
 	greyscale_colors = CIRCUIT_COLOR_ENGINEERING
@@ -97,4 +111,12 @@
 		/obj/item/stack/cable_coil = 20,
 		/datum/stock_part/capacitor = 4,
 		/datum/stock_part/scanning_module = 2,
+	)
+
+/obj/item/circuitboard/machine/cyberpunk_corporate_collector/apartment
+	name = "Apartment Energy Collector"
+	build_path = /obj/machinery/power/cyberpunk_generator/corporate_collector/apartment
+	req_components = list(
+		/obj/item/stack/cable_coil = 4,
+		/datum/stock_part/capacitor = 1,
 	)

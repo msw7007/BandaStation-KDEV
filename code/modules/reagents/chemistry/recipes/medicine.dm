@@ -27,7 +27,7 @@
 
 /datum/chemical_reaction/medicine/oculine
 	results = list(/datum/reagent/medicine/oculine = 3)
-	required_reagents = list(/datum/reagent/medicine/c2/multiver = 1, /datum/reagent/carbon = 1, /datum/reagent/hydrogen = 1)
+	required_reagents = list(/datum/reagent/medicine/calomel = 1, /datum/reagent/carbon = 1, /datum/reagent/hydrogen = 1)
 	mix_message = "The mixture bubbles noticeably and becomes a dark grey color!"
 	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_ORGAN
 	//Fermichem vars
@@ -54,8 +54,8 @@
 
 
 /datum/chemical_reaction/medicine/inacusiate
-	results = list(/datum/reagent/medicine/inacusiate = 2)
-	required_reagents = list(/datum/reagent/water = 1, /datum/reagent/carbon = 1, /datum/reagent/medicine/c2/multiver = 1)
+	results = list(/datum/reagent/medicine/inacusiate = 3)
+	required_reagents = list(/datum/reagent/medicine/calomel = 1, /datum/reagent/water = 1, /datum/reagent/carbon = 1)
 	mix_message = "The mixture sputters loudly and becomes a light grey color!"
 	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_ORGAN
 	//Fermichem vars
@@ -148,64 +148,39 @@
 	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_OTHER
 
 /datum/chemical_reaction/medicine/sal_acid
-	results = list(/datum/reagent/medicine/sal_acid = 5)
-	required_reagents = list(/datum/reagent/sodium = 1, /datum/reagent/phenol = 1, /datum/reagent/carbon = 1, /datum/reagent/oxygen = 1, /datum/reagent/toxin/acid = 1)
+	results = list(/datum/reagent/medicine/sal_acid = 4)
+	required_reagents = list(/datum/reagent/medicine/c2/libital = 3, /datum/reagent/phenol = 1, /datum/reagent/oxygen = 1)
 	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_BRUTE
+	required_temp = 395
+	optimal_temp = 420
+	overheat_temp = 660
+	optimal_ph_min = 6.4
+	optimal_ph_max = 7.2
+	determin_ph_range = 3
 
 /datum/chemical_reaction/medicine/oxandrolone
-	results = list(/datum/reagent/medicine/oxandrolone = 6)
-	required_reagents = list(/datum/reagent/carbon = 3, /datum/reagent/phenol = 1, /datum/reagent/hydrogen = 1, /datum/reagent/oxygen = 1)
+	results = list(/datum/reagent/medicine/oxandrolone = 4)
+	required_reagents = list(/datum/reagent/medicine/c2/aiuri = 3, /datum/reagent/phenol = 1, /datum/reagent/carbon = 1)
 	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_BURN
+	required_temp = 395
+	optimal_temp = 420
+	overheat_temp = 660
+	optimal_ph_min = 6.8
+	optimal_ph_max = 7.6
+	determin_ph_range = 3
 
 /datum/chemical_reaction/medicine/salbutamol
-	results = list(/datum/reagent/medicine/salbutamol = 5)
-	required_reagents = list(/datum/reagent/medicine/sal_acid = 1, /datum/reagent/lithium = 1, /datum/reagent/aluminium = 1, /datum/reagent/bromine = 1, /datum/reagent/ammonia = 1)
+	results = list(/datum/reagent/medicine/salbutamol = 4)
+	required_reagents = list(/datum/reagent/ammonia = 2, /datum/reagent/lithium = 1, /datum/reagent/bromine = 1)
 	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_OXY
 
 /datum/chemical_reaction/medicine/albuterol_creation
-	results = list(/datum/reagent/medicine/albuterol = 15)
-	required_reagents = list(/datum/reagent/lithium = 3, /datum/reagent/aluminium = 3, /datum/reagent/bromine = 3, /datum/reagent/medicine/c2/convermol = 1)
+	results = list(/datum/reagent/medicine/albuterol = 4)
+	required_reagents = list(/datum/reagent/medicine/salbutamol = 2, /datum/reagent/aluminium = 1, /datum/reagent/oxygen = 1)
 	reaction_tags = REACTION_TAG_MODERATE | REACTION_TAG_ORGAN | REACTION_TAG_OTHER
-	required_temp = 400
-	optimal_temp = 600
-	overheat_temp = 900
-
-/datum/chemical_reaction/medicine/salbutamol_to_albuterol
-	results = list(/datum/reagent/medicine/albuterol = 4, /datum/reagent/medicine/sal_acid = 0.5, /datum/reagent/ammonia = 0.5)
-	required_catalysts = list(/datum/reagent/toxin/acid = 1)
-	required_reagents = list(/datum/reagent/medicine/salbutamol = 5, /datum/reagent/medicine/c2/convermol = 1)
-	reaction_tags = REACTION_TAG_MODERATE | REACTION_TAG_ORGAN | REACTION_TAG_OTHER | REACTION_TAG_ACTIVE
-	required_temp = 500
-	optimal_temp = 610
-	overheat_temp = 980
-	thermic_constant = 75
-	rate_up_lim = 10
-	mix_message = "The solution rapidly changes colors, boiling into a pale blue."
-
-/datum/chemical_reaction/medicine/albuterol_to_salbutamol
-	results = list(/datum/reagent/medicine/salbutamol = 2, /datum/reagent/ammonia = 1)
-	required_catalysts = list(/datum/reagent/toxin/acid = 1)
-	required_reagents = list(/datum/reagent/medicine/albuterol = 3, /datum/reagent/oxygen = 1)
-	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_ORGAN | REACTION_TAG_OTHER | REACTION_TAG_ACTIVE
 	required_temp = 300
-	optimal_temp = 500
-	overheat_temp = 800
-	mix_message = "The solution breaks apart, turning a deeper blue."
-
-/datum/chemical_reaction/medicine/albuterol_to_convermol
-	results = list(/datum/reagent/medicine/c2/convermol = 1, /datum/reagent/lithium = 3, /datum/reagent/aluminium = 3, /datum/reagent/bromine = 3)
-	required_catalysts = list(/datum/reagent/toxin/acid/fluacid = 1)
-	required_reagents = list(/datum/reagent/medicine/albuterol = 5)
-	reaction_tags = REACTION_TAG_MODERATE | REACTION_TAG_ORGAN | REACTION_TAG_OTHER | REACTION_TAG_ACTIVE
-	required_temp = 900
-	optimal_temp = 920
-	overheat_temp = 990
-	thermic_constant = 25
-	mix_message = "The solution rapidly breaks apart, turning a mix of colors."
-
-/datum/chemical_reaction/medicine/albuterol_to_convermol/overheated(datum/reagents/holder, datum/equilibrium/equilibrium, step_volume_added, impure = FALSE)
-	var/bonus = impure ? 2 : 1
-	explode_smoke(holder, equilibrium, 7.5 * bonus, TRUE, TRUE)
+	optimal_temp = 330
+	overheat_temp = 550
 
 /datum/chemical_reaction/medicine/ephedrine
 	results = list(/datum/reagent/medicine/ephedrine = 4)
@@ -329,7 +304,7 @@
 
 /datum/chemical_reaction/medicine/antihol
 	results = list(/datum/reagent/medicine/antihol = 3)
-	required_reagents = list(/datum/reagent/consumable/ethanol = 1, /datum/reagent/medicine/c2/multiver = 1, /datum/reagent/copper = 1)
+	required_reagents = list(/datum/reagent/medicine/calomel = 1, /datum/reagent/consumable/ethanol = 1, /datum/reagent/copper = 1)
 	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_OTHER
 	//FermiChem vars:
 	required_temp = 1
@@ -363,10 +338,21 @@
 	required_reagents = list(/datum/reagent/medicine/cryoxadone = 1, /datum/reagent/toxin/slimejelly = 1)
 	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_BRUTE |REACTION_TAG_BURN | REACTION_TAG_TOXIN | REACTION_TAG_OXY
 
-/datum/chemical_reaction/medicine/haloperidol
-	results = list(/datum/reagent/medicine/haloperidol = 5)
-	required_reagents = list(/datum/reagent/chlorine = 1, /datum/reagent/fluorine = 1, /datum/reagent/aluminium = 1, /datum/reagent/medicine/potass_iodide = 1, /datum/reagent/fuel/oil = 1)
+/datum/chemical_reaction/medicine/cannabidol
+	results = list(/datum/reagent/medicine/cannabidol = 4)
+	required_reagents = list(/datum/reagent/cp13_cannabis_extract = 2, /datum/reagent/medicine/mannitol = 1, /datum/reagent/water = 1)
 	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_OTHER
+
+/datum/chemical_reaction/medicine/haloperidol
+	results = list(/datum/reagent/medicine/haloperidol = 4)
+	required_reagents = list(/datum/reagent/medicine/psicodine = 3, /datum/reagent/medicine/potass_iodide = 1, /datum/reagent/aluminium = 1)
+	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_OTHER
+	required_temp = 340
+	optimal_temp = 360
+	overheat_temp = 555
+	optimal_ph_min = 5
+	optimal_ph_max = 6
+	determin_ph_range = 3
 
 /datum/chemical_reaction/medicine/regen_jelly
 	results = list(/datum/reagent/medicine/regen_jelly = 2)

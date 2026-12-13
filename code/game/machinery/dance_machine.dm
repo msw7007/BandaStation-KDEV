@@ -245,6 +245,7 @@
 	icon = 'icons/obj/machines/music.dmi'
 	icon_state = "jukebox"
 	w_class = WEIGHT_CLASS_BULKY
+	custom_materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT * 5)
 
 /obj/item/packed_concertspeaker/attack_self(mob/user, modifiers)
 	var/turf/target_turf = get_turf(user)
@@ -261,12 +262,14 @@
 	icon = 'icons/obj/devices/circuitry_n_data.dmi'
 	icon_state = "component"
 	w_class = WEIGHT_CLASS_NORMAL
+	custom_materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT * 3)
 
 /obj/item/disk/concert
 	name = "concert disk"
 	desc = "A single-track concert disk for the DJ deck."
 	icon_state = "datadisk0"
 	w_class = WEIGHT_CLASS_SMALL
+	custom_materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT)
 	/// Track data; intentionally uses existing audio content.
 	var/track_name = "Tintin on the Moon"
 	var/track_path = 'sound/music/lobby_music/title3.ogg'

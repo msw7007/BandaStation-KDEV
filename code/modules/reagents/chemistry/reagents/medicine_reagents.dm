@@ -22,6 +22,8 @@
 	color = "#DB90C6"
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/thermodestabilizer
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/leporazine/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -87,6 +89,8 @@
 	ph = 4
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/dissynaptizine
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/synaptizine/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -127,6 +131,8 @@
 	color = "#7CD4FF"
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/neuroheater
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/neurostabilizer/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -134,20 +140,49 @@
 
 /datum/reagent/medicine/immunosuppressant
 	name = "Immunosuppressant"
-	description = "A controlled immunosuppressive stabilizer that temporarily raises humanoidity while it metabolizes."
+	description = "Temporarily stabilizes humanoidity and increases chromity tolerance. The effect gradually falls off as the last unit is metabolized."
 	ph = 7.1
 	color = "#A8D7B0"
+	metabolization_rate = REAGENTS_METABOLISM / 24
+	overdose_threshold = 15
+	fixed_overdose_threshold = TRUE
+	inverse_chem = /datum/reagent/inverse/cp13_immunosuppressant
+	inverse_chem_val = 0.3
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 
+	/// Accumulated stabilization from this course, separate from other temporary bonuses.
+	var/humanoidity_bonus = 0
+
 /datum/reagent/medicine/immunosuppressant/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	if(!affected_mob.dna)
+	var/datum/dna/patient_dna = affected_mob.dna
+	if(!patient_dna)
 		return
-	var/missing_humanoidity = HUMANOIDITY_DEFAULT - affected_mob.dna.get_effective_humanoidity()
-	if(missing_humanoidity <= 0)
+	var/missing_humanoidity = HUMANOIDITY_DEFAULT - patient_dna.get_effective_humanoidity(include_immunosuppressant = FALSE)
+	var/previous_bonus = humanoidity_bonus
+	humanoidity_bonus = min(missing_humanoidity, humanoidity_bonus + seconds_per_tick)
+	if(humanoidity_bonus != previous_bonus || volume < 1)
+		patient_dna.update_humanoidity(FALSE)
+
+/datum/reagent/medicine/immunosuppressant/on_mob_end_metabolize(mob/living/carbon/affected_mob)
+	. = ..()
+	if(!humanoidity_bonus)
 		return
-	affected_mob.dna.adjust_humanoidity_stabilized_bonus(min(missing_humanoidity, metabolization_ratio * seconds_per_tick))
+	humanoidity_bonus = 0
+	affected_mob.dna?.update_humanoidity(FALSE)
+
+/datum/reagent/medicine/immunosuppressant/proc/active_humanoidity_bonus()
+	return humanoidity_bonus * clamp(volume, 0, 1)
+
+/datum/reagent/medicine/immunosuppressant/proc/chromity_bonus()
+	return 8 * clamp(volume, 0, 1)
+
+/datum/reagent/medicine/immunosuppressant/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	affected_mob.adjust_organ_loss(ORGAN_SLOT_LIVER, 0.25 * seconds_per_tick, required_organ_flag = affected_organ_flags)
+	if(affected_mob.adjust_stamina_loss(seconds_per_tick, updating_stamina = FALSE))
+		return UPDATE_MOB_HEALTH
 
 /datum/reagent/medicine/sansufentanyl
 	name = "Sansufentanyl"
@@ -156,6 +191,8 @@
 	ph = 6.2
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/sansofentox
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/sansufentanyl/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -179,6 +216,8 @@
 	burning_volume = 0.1
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/cryogelidia
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/cryoxadone/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -215,6 +254,8 @@
 	ph = 12
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/thermolysadone
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/pyroxadone/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -309,11 +350,12 @@
 //Goon Chems. Ported mainly from Goonstation. Easily mixable (or not so easily) and provide a variety of effects.
 
 /datum/reagent/medicine/oxandrolone
-	name = "Oxandrolone"
+	name = "Оксаури"
 	description = "Stimulates the healing of severe burns. Extremely rapidly heals severe burns and slowly heals minor ones. Overdose will worsen existing burns."
 	color = "#1E8BFF"
 	metabolization_rate = 0.5 * REAGENTS_METABOLISM
-	overdose_threshold = 25
+	overdose_threshold = 12
+	fixed_overdose_threshold = TRUE
 	ph = 10.7
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
@@ -346,6 +388,8 @@
 	ph = 5.5
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/hemodysbalance
+	inverse_chem_val = 0.3
 
 	/// Add about half this much extra blood regen per second.
 	var/extra_regen = 0.25
@@ -403,6 +447,8 @@
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED|REAGENT_AFFECTS_WOUNDS
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 	metabolized_traits = list(TRAIT_ANALGESIA)
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/irritant_salve
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/mine_salve/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -413,6 +459,8 @@
 		return UPDATE_MOB_HEALTH
 
 /datum/reagent/medicine/mine_salve/expose_mob(mob/living/exposed_mob, methods=TOUCH, reac_volume, show_message = TRUE, touch_protection = 0)
+	if(expose_cp13_medicine_inverse(exposed_mob, methods, reac_volume, show_message, touch_protection))
+		return
 	. = ..()
 	if(!iscarbon(exposed_mob) || (exposed_mob.stat == DEAD))
 		return
@@ -490,29 +538,29 @@
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 
 /datum/reagent/medicine/calomel
-	name = "Calomel"
-	description = "Quickly purges the body of all chemicals except itself. The more health a person has, \
-		the more toxin damage it will deal. It can heal toxin damage when people have low enough health."
+	name = "Каломитар"
+	description = "Slowly clears toxins while sparing other medicines. Large doses are toxic."
 	color = "#c85319"
 	taste_description = "acid"
-	overdose_threshold = 20
+	overdose_threshold = 12
+	fixed_overdose_threshold = TRUE
+	inverse_chem = /datum/reagent/inverse/cp13_anticalomitar
+	inverse_chem_val = 0.3
 	ph = 1.5
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 
 /datum/reagent/medicine/calomel/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	for(var/datum/reagent/target_reagent as anything in affected_mob.reagents.reagent_list)
-		if(istype(target_reagent, /datum/reagent/medicine/calomel))
-			continue
-		affected_mob.reagents.remove_reagent(target_reagent.type, 1.5 * target_reagent.purge_multiplier * metabolization_ratio * seconds_per_tick)
-	var/toxin_amount = round(affected_mob.health / 40, 0.1)
-	if(affected_mob.adjust_tox_loss(0.5 * toxin_amount * metabolization_ratio * seconds_per_tick, updating_health = FALSE, required_biotype = affected_biotype))
+	var/dose = metabolization_ratio * seconds_per_tick
+	var/clearance = holder.cp13_clearance_factor() * dose
+	for(var/datum/reagent/toxin/target_reagent in affected_mob.reagents.reagent_list.Copy())
+		affected_mob.reagents.remove_reagent(target_reagent.type, 0.45 * target_reagent.purge_multiplier * clearance)
+	if(affected_mob.adjust_tox_loss(0.15 * dose, updating_health = FALSE, required_biotype = affected_biotype))
 		return UPDATE_MOB_HEALTH
 
 /datum/reagent/medicine/calomel/overdose_process(mob/living/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	affected_mob.reagents.remove_reagent(type, 1 * metabolization_ratio * seconds_per_tick)
 	if(affected_mob.adjust_tox_loss(1.25 * metabolization_ratio * seconds_per_tick, updating_health = FALSE, required_biotype = affected_biotype))
 		return UPDATE_MOB_HEALTH
 
@@ -558,6 +606,8 @@
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 	metabolized_traits = list(TRAIT_HALT_RADIATION_EFFECTS)
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/antiradium
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/potass_iodide/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -586,11 +636,12 @@
 			affected_mob.reagents.remove_reagent(reagent.type, 2 * reagent.purge_multiplier * metabolization_ratio * seconds_per_tick)
 
 /datum/reagent/medicine/sal_acid
-	name = "Salicylic Acid"
+	name = "Салибитал"
 	description = "Stimulates the healing of severe bruises. Extremely rapidly heals severe bruising and slowly heals minor ones. Overdose will worsen existing bruising."
 	color = "#D2D2D2"
 	metabolization_rate = 0.5 * REAGENTS_METABOLISM
-	overdose_threshold = 25
+	overdose_threshold = 12
+	fixed_overdose_threshold = TRUE
 	ph = 2.1
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
@@ -614,7 +665,7 @@
 			return UPDATE_MOB_HEALTH
 
 /datum/reagent/medicine/salbutamol
-	name = "Salbutamol"
+	name = "Сальмол"
 	description = "Rapidly restores oxygen deprivation as well as preventing more of it to an extent."
 	color = COLOR_CYAN
 	metabolization_rate = 0.25 * REAGENTS_METABOLISM
@@ -623,6 +674,8 @@
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 	inverse_chem_val = 0.25
 	inverse_chem = /datum/reagent/inverse/salbutamol
+	overdose_threshold = 15
+	fixed_overdose_threshold = TRUE
 
 /datum/reagent/medicine/salbutamol/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -637,18 +690,27 @@
 	if(need_mob_update)
 		return UPDATE_MOB_HEALTH
 
+/datum/reagent/medicine/salbutamol/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = metabolization_ratio * seconds_per_tick
+	affected_mob.adjust_jitter(2 SECONDS * dose)
+	affected_mob.losebreath = min(affected_mob.losebreath + dose, 10)
+
 /datum/reagent/medicine/albuterol
 	name = "Albuterol"
 	description = "A potent bronchodilator capable of increasing the amount of gas inhaled by the lungs. Is highly effective at shutting down asthma attacks, \
 		but only when inhaled. Overdose causes over-dilation, resulting in reduced lung function. "
 	taste_description = "bitter and salty air"
 	overdose_threshold = 30
+	fixed_overdose_threshold = TRUE
 	color = "#8df5f0"
 	metabolization_rate = REAGENTS_METABOLISM
 	ph = 4
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 	default_container = /obj/item/reagent_containers/inhaler_canister
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/bronchostazine
+	inverse_chem_val = 0.3
 
 	/// The decrement we will apply to the received_pressure_mult of our targets lungs.
 	var/pressure_mult_increment = 0.4
@@ -656,30 +718,39 @@
 	var/secondary_overdose_effect_cycle_threshold = 40
 	/// We stop increasing stamina damage once we reach this number.
 	var/maximum_od_stamina_damage = 80
+	var/inhaled = FALSE
+	var/bronchodilation_active = FALSE
+
+/datum/reagent/medicine/albuterol/expose_mob(mob/living/patient, methods, reac_volume, show_message, touch_protection)
+	. = ..()
+	if(!(methods & INHALE) || !iscarbon(patient) || holder != patient.reagents)
+		return
+	inhaled = TRUE
+	if(metabolizing)
+		enable_bronchodilation(patient)
 
 /datum/reagent/medicine/albuterol/on_mob_metabolize(mob/living/affected_mob)
 	. = ..()
+	if(inhaled && iscarbon(affected_mob))
+		enable_bronchodilation(affected_mob)
 
-	if (!iscarbon(affected_mob))
+/datum/reagent/medicine/albuterol/proc/enable_bronchodilation(mob/living/carbon/patient)
+	if(bronchodilation_active)
 		return
-
-	// has additional effects on asthma, but that's handled in the quirk
-
-	RegisterSignal(affected_mob, COMSIG_CARBON_LOSE_ORGAN, PROC_REF(holder_lost_organ))
-	RegisterSignal(affected_mob, COMSIG_CARBON_GAIN_ORGAN, PROC_REF(holder_gained_organ))
-	var/mob/living/carbon/carbon_mob = affected_mob
-	var/obj/item/organ/lungs/holder_lungs = carbon_mob.get_organ_slot(ORGAN_SLOT_LUNGS)
+	bronchodilation_active = TRUE
+	RegisterSignal(patient, COMSIG_CARBON_LOSE_ORGAN, PROC_REF(holder_lost_organ))
+	RegisterSignal(patient, COMSIG_CARBON_GAIN_ORGAN, PROC_REF(holder_gained_organ))
+	var/obj/item/organ/lungs/holder_lungs = patient.get_organ_slot(ORGAN_SLOT_LUNGS)
 	holder_lungs?.adjust_received_pressure_mult(pressure_mult_increment)
 
 /datum/reagent/medicine/albuterol/on_mob_end_metabolize(mob/living/affected_mob)
 	. = ..()
-
-	if (!iscarbon(affected_mob))
+	if(!bronchodilation_active || !iscarbon(affected_mob))
 		return
-
+	bronchodilation_active = FALSE
 	UnregisterSignal(affected_mob, list(COMSIG_CARBON_LOSE_ORGAN, COMSIG_CARBON_GAIN_ORGAN))
-	var/mob/living/carbon/carbon_mob = affected_mob
-	var/obj/item/organ/lungs/holder_lungs = carbon_mob.get_organ_slot(ORGAN_SLOT_LUNGS)
+	var/mob/living/carbon/patient = affected_mob
+	var/obj/item/organ/lungs/holder_lungs = patient.get_organ_slot(ORGAN_SLOT_LUNGS)
 	holder_lungs?.adjust_received_pressure_mult(-pressure_mult_increment)
 
 /datum/reagent/medicine/albuterol/overdose_process(mob/living/affected_mob, seconds_per_tick, metabolization_ratio)
@@ -780,6 +851,8 @@
 	ph = 11.5
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/histamider
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/diphenhydramine/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -800,6 +873,8 @@
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 	addiction_types = list(/datum/addiction/opioids = 30)
 	metabolized_traits = list(TRAIT_ANALGESIA)
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/morphalgin
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/morphine/on_mob_metabolize(mob/living/affected_mob)
 	. = ..()
@@ -1066,6 +1141,8 @@
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 	metabolized_traits = list(TRAIT_NOCRITDAMAGE)
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/adrenolysin
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/epinephrine/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -1135,6 +1212,8 @@
 	var/instant = FALSE
 	/// The maximum amount of damage we can revive from, as a ratio of max health
 	var/max_revive_damage_ratio = 2
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/inert_reagent
+	inverse_chem_val = 0.3
 
 // To override for subtypes.
 /datum/reagent/medicine/strange_reagent/proc/pre_rez_check(atom/thing_to_rez)
@@ -1174,7 +1253,9 @@
 	var/expected_amount_to_full_heal = round(max_health / healing_per_reagent_unit, DAMAGE_PRECISION) / excess_healing_ratio
 	return amount_needed_to_revive + expected_amount_to_full_heal
 
-/datum/reagent/medicine/strange_reagent/expose_mob(mob/living/exposed_mob, methods=TOUCH, reac_volume)
+/datum/reagent/medicine/strange_reagent/expose_mob(mob/living/exposed_mob, methods=TOUCH, reac_volume, show_message = TRUE, touch_protection = 0)
+	if(expose_cp13_medicine_inverse(exposed_mob, methods, reac_volume, show_message, touch_protection))
+		return
 	if(exposed_mob.stat != DEAD || !(exposed_mob.mob_biotypes & MOB_ORGANIC))
 		return ..()
 
@@ -1194,6 +1275,7 @@
 		return
 
 	var/needed_to_revive = calculate_amount_needed_to_revive(exposed_mob)
+	needed_to_revive += ceil(exposed_mob.reagents?.get_reagent_amount(/datum/reagent/inverse/cp13_medicine/inert_reagent) * 0.5)
 	if(reac_volume < needed_to_revive)
 		exposed_mob.visible_message(span_warning("[exposed_mob]'s body convulses a bit, and then falls still once more."))
 		exposed_mob.do_jitter_animation(10)
@@ -1293,7 +1375,7 @@
 	send_tip_of_the_round(affected_mob, message, source = "Мудрость, вызванная химическими веществами")
 
 /datum/reagent/medicine/neurine
-	name = "Neurine"
+	name = "Нейритол"
 	description = "Reacts with neural tissue, helping reform damaged connections. Can cure minor traumas."
 	color = COLOR_SILVER //ditto
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED | REAGENT_DEAD_PROCESS
@@ -1342,6 +1424,8 @@
 	ph = 2
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/dismutadone
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/mutadone/on_mob_metabolize(mob/living/affected_mob)
 	. = ..()
@@ -1452,6 +1536,8 @@
 	ph = 6.7
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/glucostazine
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/insulin/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -1467,6 +1553,8 @@
 	ph = 8.5
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED|REAGENT_NO_RANDOM_RECIPE
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/inaprodelin
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/inaprovaline/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -1483,8 +1571,12 @@
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 	affected_biotype = MOB_ORGANIC | MOB_MINERAL | MOB_PLANT // no healing ghosts
 	affected_respiration_type = ALL
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/degenerative_jelly
+	inverse_chem_val = 0.3
 
-/datum/reagent/medicine/regen_jelly/expose_mob(mob/living/exposed_mob, reac_volume)
+/datum/reagent/medicine/regen_jelly/expose_mob(mob/living/exposed_mob, methods, reac_volume, show_message, touch_protection)
+	if(expose_cp13_medicine_inverse(exposed_mob, methods, reac_volume, show_message, touch_protection))
+		return
 	. = ..()
 	if(!ishuman(exposed_mob) || (reac_volume < 0.5))
 		return
@@ -1595,10 +1687,14 @@
 
 /datum/reagent/medicine/haloperidol
 	name = "Haloperidol"
-	description = "Increases depletion rates for most stimulating/hallucinogenic drugs. Reduces druggy effects and jitteriness. Severe stamina regeneration penalty, causes drowsiness. Small chance of brain damage."
+	description = "Reduces agitation and hallucinations. Excessive doses cause deep sedation and damage the brain."
 	color = "#27870a"
 	metabolization_rate = 0.4 * REAGENTS_METABOLISM
 	ph = 4.3
+	overdose_threshold = 12
+	fixed_overdose_threshold = TRUE
+	inverse_chem = /datum/reagent/inverse/cp13_hallucidol
+	inverse_chem_val = 0.3
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 
@@ -1618,10 +1714,16 @@
 		affected_mob.reagents.remove_reagent(type, 1.25 * metabolization_rate * metabolization_ratio * seconds_per_tick)
 
 	var/need_mob_update = FALSE
-	if(SPT_PROB(10, seconds_per_tick))
-		need_mob_update += affected_mob.adjust_organ_loss(ORGAN_SLOT_BRAIN, 1, 50, affected_organ_flags)
 	need_mob_update += affected_mob.adjust_stamina_loss(3.125 * metabolization_ratio * seconds_per_tick, updating_stamina = FALSE, required_biotype = affected_biotype)
 	if(need_mob_update)
+		return UPDATE_MOB_HEALTH
+
+/datum/reagent/medicine/haloperidol/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = metabolization_ratio * seconds_per_tick
+	affected_mob.adjust_drowsiness(8 SECONDS * dose)
+	affected_mob.Paralyze(2 SECONDS * dose)
+	if(affected_mob.adjust_organ_loss(ORGAN_SLOT_BRAIN, dose, required_organ_flag = affected_organ_flags))
 		return UPDATE_MOB_HEALTH
 
 //used for changeling's adrenaline power
@@ -1695,6 +1797,8 @@
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 	metabolized_traits = list(TRAIT_STABLELIVER)
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/higatox
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/cordiolis_hepatico
 	name = "Cordiolis Hepatico"
@@ -1740,6 +1844,8 @@
 	metabolized_traits = list(TRAIT_SLEEPIMMUNE)
 	/// To track overdose progress
 	var/overdose_progress = 0
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/somnifin
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/modafinil/on_mob_life(mob/living/carbon/metabolizer, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -1794,8 +1900,36 @@
 	if(need_mob_update)
 		return UPDATE_MOB_HEALTH
 
+/datum/reagent/cp13_cannabis_extract
+	name = "Экстракт конопли"
+	description = "An extract from the ordinary plant, used to prepare cannabidol."
+	color = "#758A3B"
+	ph = 6
+	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED | REAGENT_NO_RANDOM_RECIPE
+
+/datum/reagent/medicine/cannabidol
+	name = "Канабидол"
+	description = "Softens negative mood. Excessive doses cause drowsiness and poor coordination."
+	color = "#779C6B"
+	ph = 6.7
+	overdose_threshold = 12
+	fixed_overdose_threshold = TRUE
+	inverse_chem = /datum/reagent/inverse/cp13_cannabidol
+	inverse_chem_val = 0.3
+	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
+
+/datum/reagent/medicine/cannabidol/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	affected_mob.adjust_drowsiness(0.5 SECONDS * seconds_per_tick * metabolization_ratio)
+
+/datum/reagent/medicine/cannabidol/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	affected_mob.adjust_drowsiness(4 SECONDS * dose)
+	affected_mob.adjust_dizzy(3 SECONDS * dose)
+
 /datum/reagent/medicine/psicodine
-	name = "Psicodine"
+	name = "Псикидол"
 	description = "Suppresses anxiety and other various forms of mental distress. Overdose causes hallucinations and minor toxin damage."
 	color = "#07E79E"
 	metabolization_rate = 0.25 * REAGENTS_METABOLISM
@@ -1804,6 +1938,8 @@
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 	metabolized_traits = list(TRAIT_FEARLESS)
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/dyspsicodol
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/psicodine/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -1847,6 +1983,8 @@
 	metabolization_rate = 1.5 * REAGENTS_METABOLISM
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/silibio_tox
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/silibinin/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -1862,6 +2000,8 @@
 	taste_description = "numbing bitterness"
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/polypyrox
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/polypyr/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio) //I wanted a collection of small positive effects, this is as hard to obtain as coniine after all.
 	. = ..()
@@ -1892,6 +2032,8 @@
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 	metabolized_traits = list(TRAIT_ANALGESIA)
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/granitox
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/granibitaluri/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -1926,6 +2068,8 @@
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 	metabolized_traits = list(TRAIT_COAGULATING)
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/antisagrin
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/coagulant/on_mob_metabolize(mob/living/affected_mob)
 	. = ..()
@@ -2015,6 +2159,8 @@
 	ph = 10.6
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/emetron
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/ondansetron/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -2042,6 +2188,8 @@
 		/datum/reagent/drug/krokodil,
 		/datum/reagent/inverse/krokodil,
 	)
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/opiostazine
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/naloxone/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()

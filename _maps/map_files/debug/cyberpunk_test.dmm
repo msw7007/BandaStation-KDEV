@@ -9775,6 +9775,11 @@
 /turf/open/floor/iron/white,
 /area/cyberpunk/city/corporate/benn)
 
+"zz" = (
+/obj/structure/sign/cyberpunk_mining_stop/city,
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/parking)
+
 (1,1,1) = {"
 aa
 aa
@@ -12616,7 +12621,7 @@ dE
 dE
 dP
 eo
-dP
+zz
 dP
 rY
 se

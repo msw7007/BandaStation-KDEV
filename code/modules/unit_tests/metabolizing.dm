@@ -66,22 +66,20 @@
 	SSmobs.pause()
 
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human/consistent)
-	var/obj/item/reagent_containers/applicator/pill/pill = allocate(/obj/item/reagent_containers/applicator/pill)
-	var/datum/reagent/drug/methamphetamine/meth = /datum/reagent/drug/methamphetamine
+	var/meth_type = /datum/reagent/drug/methamphetamine
+	var/datum/reagent/drug/methamphetamine/meth = GLOB.chemical_reagents_list[meth_type]
 
-	// Give them enough meth to be consumed in 2 metabolizations
-	pill.reagents.add_reagent(meth, 1.9 * initial(meth.metabolization_rate) * SSMOBS_DT)
-	pill.layers_remaining = 0
-	pill.interact_with_atom(user, user)
+	// Start with a bloodstream dose sized for two liver ticks for this patient.
+	user.reagents.add_reagent(meth_type, 1.8 * meth.get_metabolization_amount(user, SSMOBS_DT))
 
 	user.Life(SSMOBS_DT)
 
-	TEST_ASSERT(user.reagents.has_reagent(meth), "User does not have meth in their system after consuming it")
+	TEST_ASSERT(user.reagents.has_reagent(meth_type), "User does not have meth in their system after consuming it")
 	TEST_ASSERT(user.has_movespeed_modifier(/datum/movespeed_modifier/reagent/methamphetamine), "User consumed meth, but did not gain movespeed modifier")
 
 	user.Life(SSMOBS_DT)
 
-	TEST_ASSERT(!user.reagents.has_reagent(meth), "User still has meth in their system when it should've finished metabolizing")
+	TEST_ASSERT(!user.reagents.has_reagent(meth_type), "User still has meth in their system when it should've finished metabolizing")
 	TEST_ASSERT(!user.has_movespeed_modifier(/datum/movespeed_modifier/reagent/methamphetamine), "User still has movespeed modifier despite not containing any more meth")
 
 /datum/unit_test/on_mob_end_metabolize/Destroy()

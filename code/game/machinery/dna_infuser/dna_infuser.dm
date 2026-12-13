@@ -283,11 +283,17 @@
 
 /datum/biogenic_genome
 	var/donor_type
+	/// The body passed on by cloning and breeding. Cytology can select a new form.
+	var/form_type
+	/// Donor types that contributed to this line.
+	var/list/lineage
 	var/list/alleles = list()
 	var/list/bonuses
 
 /datum/biogenic_genome/New(donor_type, list/inherited_alleles)
 	src.donor_type = donor_type
+	form_type = donor_type
+	lineage = list(donor_type)
 	if(inherited_alleles)
 		alleles = inherited_alleles.Copy()
 	else
@@ -321,7 +327,13 @@
 	if(!istype(src, /mob/living/basic) && !istype(src, /mob/living/simple_animal) && !ismonkey(src))
 		return FALSE
 	var/mob/living/animal = src
-	return !animal.mind && !animal.client && (animal.mob_biotypes & MOB_ORGANIC) && !(animal.mob_biotypes & (MOB_ROBOTIC | MOB_UNDEAD))
+	if(animal.mind || animal.client || !(animal.mob_biotypes & MOB_ORGANIC) || (animal.mob_biotypes & MOB_ROBOTIC))
+		return FALSE
+	if(animal.compare_sentience_type(SENTIENCE_BOSS) || istype(animal, /mob/living/simple_animal/hostile/megafauna) || istype(animal, /mob/living/simple_animal/hostile/asteroid/elite) || istype(animal, /mob/living/basic/mining/tendril))
+		return FALSE
+	if(animal.mob_biotypes & MOB_UNDEAD)
+		return istype(animal, /mob/living/basic/mining/legion) || istype(animal, /mob/living/basic/mining/legion_brood)
+	return TRUE
 
 /atom/movable/proc/get_biogenic_genome()
 	RETURN_TYPE(/datum/biogenic_genome)
@@ -344,6 +356,38 @@
 
 /datum/biogenic_genome/proc/describe()
 	return "[alleles[1]] / [alleles[2]] · [alleles[3]] / [alleles[4]]"
+
+/datum/biogenic_genome/proc/copy_genome()
+	var/datum/biogenic_genome/copy = new(donor_type, alleles)
+	copy.form_type = form_type
+	copy.lineage = lineage.Copy()
+	return copy
+
+/// Select the form on completion of cytological growth. Count raw allele signs before bonuses are clamped.
+/datum/biogenic_genome/proc/get_cytology_form()
+	var/positive = 0
+	var/negative = 0
+	for(var/allele in alleles)
+		switch(copytext(allele, 2))
+			if("+")
+				positive++
+			if("-")
+				negative++
+	if(positive >= 3 && ispath(donor_type, /mob/living/basic/snail))
+		return /mob/living/basic/snail/biogenic_turbo
+	if(negative >= 3 && ispath(donor_type, /mob/living/basic/slime))
+		return /mob/living/basic/slime/biogenic_unstable
+	return form_type
+
+/datum/biogenic_genome/proc/spawn_organism(atom/location)
+	var/atom/movable/organism = new form_type(location)
+	if(istype(organism, /mob/living/basic/mining/legion))
+		var/mob/living/basic/mining/legion/legion = organism
+		// Grown specimens have no host whose equipment could be recovered.
+		legion.corpse_type = /obj/effect/mob_spawn/corpse/human/legioninfested/skeleton/charred
+	organism.biogenic_genome = src
+	organism.biogenic_refresh_genome()
+	return organism
 
 /datum/biogenic_genome/proc/mutate(max_shift = 1, neutral_only = TRUE)
 	var/list/candidates = list()
@@ -385,7 +429,16 @@
 			second_allele = first_allele
 		inherited += first_allele
 		inherited += second_allele
-	return new /datum/biogenic_genome(offspring_type || pick(donor_type, partner.donor_type), inherited)
+	var/datum/biogenic_genome/body_parent = src
+	if(!offspring_type)
+		body_parent = pick(src, partner)
+	else if(offspring_type != donor_type && offspring_type == partner.donor_type)
+		body_parent = partner
+	var/datum/biogenic_genome/offspring = new(offspring_type || body_parent.donor_type, inherited)
+	if(offspring.donor_type == body_parent.donor_type)
+		offspring.form_type = body_parent.form_type
+	offspring.lineage = lineage | partner.lineage
+	return offspring
 
 /atom/movable
 	var/biogenic_mutagen_ready = 0
@@ -438,15 +491,13 @@
 	var/mob/living/second = second_parent.resolve()
 	if(biogenic_can_pair(first, second))
 		var/datum/biogenic_genome/offspring = first.biogenic_genome.cross_with(second.biogenic_genome)
-		var/atom/movable/child = new offspring.donor_type(get_turf(first))
-		child.biogenic_genome = offspring
-		child.biogenic_refresh_genome()
+		offspring.spawn_organism(get_turf(first))
 		first.visible_message(span_notice("У [first] и [second] появилось потомство."))
 	qdel(src)
 
 /obj/item/biogenic_sample
 	name = "картридж биологической пробы"
-	desc = "Портативная кассета. ЛКМ по существу отбирает пробу, ПКМ по двум существам назначает пару для разведения."
+	desc = "Портативная кассета. ЛКМ по существу отбирает пробу, по чашке Петри переносит её в культуру. ПКМ по двум существам назначает пару для разведения."
 	icon = 'icons/obj/medical/syringe.dmi'
 	icon_state = "syringe_0"
 	w_class = WEIGHT_CLASS_TINY
@@ -470,7 +521,7 @@
 		return ITEM_INTERACT_BLOCKING
 	if(!do_after(user, 2 SECONDS, target = donor) || biogenic_genome || loc != user || !user.Adjacent(donor))
 		return ITEM_INTERACT_BLOCKING
-	biogenic_genome = new(genome.donor_type, genome.alleles)
+	biogenic_genome = genome.copy_genome()
 	name = "проба ([donor.name])"
 	to_chat(user, span_notice("Проба получена. Генотип [biogenic_genome.describe()]."))
 	return ITEM_INTERACT_SUCCESS
@@ -681,16 +732,14 @@
 		growth_reagents.remove_reagent(/datum/reagent/consumable/liquidgibs, 5)
 		var/obj/item/organ/tissue = new tissue_type(drop_location())
 		tissue.name = "биогенная ткань ([tissue.name])"
-		tissue.biogenic_genome = new(genome.donor_type, genome.alleles)
+		tissue.biogenic_genome = genome.copy_genome()
 		tissue.biogenic_tissue_bonuses = biogenic_tissue_profile(genome, tissue_type)
 		tissue.biogenic_apply_organ_threshold()
 	else
-		var/datum/biogenic_genome/clone_genome = new(genome.donor_type, genome.alleles)
+		var/datum/biogenic_genome/clone_genome = genome.copy_genome()
 		for(var/index in 1 to minutes_saved)
 			clone_genome.mutate(max_shift = 2, neutral_only = FALSE)
-		var/atom/movable/clone = new genome.donor_type(drop_location())
-		clone.biogenic_genome = clone_genome
-		clone.biogenic_refresh_genome()
+		clone_genome.spawn_organism(drop_location())
 	QDEL_NULL(sample)
 	say("Выращивание завершено. Результат у станции.")
 

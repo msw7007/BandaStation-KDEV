@@ -250,15 +250,24 @@
 
 	return FALSE
 
-/datum/dna/proc/get_effective_humanoidity()
+/datum/dna/proc/get_immunosuppressant_humanoidity_bonus()
+	var/datum/reagent/medicine/immunosuppressant/medicine = holder?.reagents?.has_reagent(/datum/reagent/medicine/immunosuppressant, needs_metabolizing = TRUE)
+	return medicine ? medicine.active_humanoidity_bonus() : 0
+
+/datum/dna/proc/get_effective_humanoidity(include_immunosuppressant = TRUE)
 	var/effective_bonus = humanoidity_stabilized_bonus
+	if(include_immunosuppressant)
+		effective_bonus += get_immunosuppressant_humanoidity_bonus()
+		var/datum/reagent/inverse/cp13_immunosuppressant/inversion = holder?.reagents?.has_reagent(/datum/reagent/inverse/cp13_immunosuppressant, needs_metabolizing = TRUE)
+		if(inversion)
+			effective_bonus -= (inversion.overdosed ? 12 : 6) * min(inversion.volume, 1)
 	var/datum/mutation/biotechcompat/biotech_compatibility = get_mutation(/datum/mutation/biotechcompat)
 	if(biotech_compatibility)
 		effective_bonus += biotech_compatibility.humanoidity_bonus
 	return clamp(humanoidity + effective_bonus, 0, HUMANOIDITY_DEFAULT)
 
-/datum/dna/proc/get_humanoidity_chromity_multiplier()
-	var/effective_humanoidity = get_effective_humanoidity()
+/datum/dna/proc/get_humanoidity_chromity_multiplier(include_immunosuppressant = TRUE)
+	var/effective_humanoidity = get_effective_humanoidity(include_immunosuppressant)
 	if(effective_humanoidity >= HUMANOIDITY_CHROMITY_START)
 		return 1
 	if(effective_humanoidity <= HUMANOIDITY_CHROMITY_ZERO)

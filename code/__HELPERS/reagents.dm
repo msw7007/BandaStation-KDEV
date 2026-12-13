@@ -177,10 +177,19 @@
 
 ///Returns reagent datum from reagent name string
 /proc/get_chem_id(chem_name)
-	for(var/X in GLOB.chemical_reagents_list)
-		var/datum/reagent/R = GLOB.chemical_reagents_list[X]
-		if(ckey(chem_name) == ckey(LOWER_TEXT(R.name)))
-			return X
+	if(!istext(chem_name) || !length(chem_name))
+		return null
+	var/query = lowertext(chem_name)
+	var/query_key = ckey(query)
+	var/normalized_match
+	for(var/reagent_type in GLOB.chemical_reagents_list)
+		var/datum/reagent/reagent = GLOB.chemical_reagents_list[reagent_type]
+		var/reagent_name = lowertext(reagent.name)
+		if(query == reagent_name)
+			return reagent_type
+		if(!normalized_match && query_key && query_key == ckey(reagent_name))
+			normalized_match = reagent_type
+	return normalized_match
 
 /proc/reagent_paths_list_to_text(list/reagents, addendum)
 	var/list/temp = list()

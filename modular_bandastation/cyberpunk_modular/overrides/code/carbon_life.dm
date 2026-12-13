@@ -592,7 +592,12 @@
 
 /mob/living/carbon/proc/get_organ_efficiency(slot)
 	var/obj/item/organ/organ = get_organ_slot(slot)
-	return organ?.get_efficiency() || 0
+	var/efficiency = organ?.get_efficiency() || 0
+	if(slot == ORGAN_SLOT_LUNGS && reagents?.has_reagent(/datum/reagent/inverse/cp13_medicine/bronchostazine, needs_metabolizing = TRUE))
+		return efficiency * 0.65
+	if(slot == ORGAN_SLOT_LIVER && reagents?.has_reagent(/datum/reagent/inverse/cp13_medicine/higatox, needs_metabolizing = TRUE))
+		return efficiency * 0.75
+	return efficiency
 
 /mob/living/carbon/proc/get_lung_puncture_count()
 	var/obj/item/organ/lungs/lungs = get_organ_slot(ORGAN_SLOT_LUNGS)
@@ -609,6 +614,13 @@
 /mob/living/carbon/proc/get_heart_oxygen_delivery_multiplier(heart_efficiency)
 	if(undergoing_cardiac_arrest())
 		heart_efficiency = 0
+	var/datum/reagent/medicine/c2/penthrite/penthrite = reagents?.has_reagent(/datum/reagent/medicine/c2/penthrite, needs_metabolizing = TRUE)
+	if(health <= HEALTH_THRESHOLD_CRIT && penthrite && !penthrite.overdosed && HAS_TRAIT_FROM(src, TRAIT_STABLEHEART, penthrite.type))
+		heart_efficiency = max(heart_efficiency, 0.55)
+	if(reagents?.has_reagent(/datum/reagent/inverse/cp13_penthrite, needs_metabolizing = TRUE))
+		heart_efficiency *= 0.65
+	if(health <= HEALTH_THRESHOLD_CRIT && reagents?.has_reagent(/datum/reagent/inverse/cp13_medicine/adrenolysin, needs_metabolizing = TRUE))
+		heart_efficiency *= 0.75
 	return heart_efficiency * 3
 
 /mob/living/carbon/proc/get_oxygenation_target(blood_transport, heart_delivery, lung_uptake, pressure)

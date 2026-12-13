@@ -45,11 +45,11 @@
 	display_results(
 		surgeon,
 		patient,
-		span_notice("Вы успешно извлекаете [declent_ru(implant, ACCUSATIVE)] из [patient.declent_ru(GENITIVE)]."),
-		span_notice("[surgeon] успешно извлекает [declent_ru(implant, ACCUSATIVE)] из [patient.declent_ru(GENITIVE)]!"),
+		span_notice("Вы успешно извлекаете [implant.declent_ru(ACCUSATIVE)] из [patient.declent_ru(GENITIVE)]."),
+		span_notice("[surgeon] успешно извлекает [implant.declent_ru(ACCUSATIVE)] из [patient.declent_ru(GENITIVE)]!"),
 		span_notice("[surgeon] успешно извлекает что-то из [patient.declent_ru(GENITIVE)]!"),
 	)
-	display_pain(patient, "Вы чувствуете, как ваш [declent_ru(implant.name, ACCUSATIVE)] вытаскивают из вас!")
+	display_pain(patient, "Вы чувствуете, как ваш [implant.declent_ru(ACCUSATIVE)] вытаскивают из вас!")
 	implant.removed(patient)
 
 	if(QDELETED(implant))
@@ -65,9 +65,9 @@
 	display_results(
 		surgeon,
 		patient,
-		span_notice("Вы помещаете [declent_ru(implant, ACCUSATIVE)] в [case]."),
-		span_notice("[surgeon] помещает [declent_ru(implant, ACCUSATIVE)] в [case]."),
-		span_notice("[surgeon] помещает что-то в [declent_ru(implant, ACCUSATIVE)]."),
+		span_notice("Вы помещаете [implant.declent_ru(ACCUSATIVE)] в [case]."),
+		span_notice("[surgeon] помещает [implant.declent_ru(ACCUSATIVE)] в [case]."),
+		span_notice("[surgeon] помещает что-то в [case.declent_ru(ACCUSATIVE)]."),
 	)
 
 /datum/surgery_operation/basic/implant_removal/proc/get_case(mob/living/surgeon, mob/living/target)

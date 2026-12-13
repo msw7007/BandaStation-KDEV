@@ -8,6 +8,7 @@ import { MarkdownRenderer } from './MarkdownViewer';
 import { KeybindingsPage } from './PreferencesMenu/GamePreferences/KeybindingsPage';
 
 type CodexSection = {
+  id?: string;
   title: string;
   body: string;
 };
@@ -47,7 +48,8 @@ export const Codex = () => {
   const [focusedBinding, setFocusedBinding] = useState<string>();
   const [query, setQuery] = useState('');
   const needle = query.trim().toLowerCase();
-  const blocks = [encyclopediaBlock, ...(data.blocks ?? [])]
+  const allBlocks: CodexBlock[] = [encyclopediaBlock, ...(data.blocks ?? [])];
+  const blocks = allBlocks
     .map((block) => ({
       ...block,
       items: block.items.filter(
@@ -70,7 +72,14 @@ export const Codex = () => {
   const selectedItem =
     selectedBlock?.items.find((item) => item.id === selectedItemId) ||
     selectedBlock?.items[0];
-  const [selectedSectionIndex, setSelectedSectionIndex] = useState(0);
+  const [chosenSectionIndex, setChosenSectionIndex] = useState<number>();
+  const matchingSectionIndex = needle
+    ? selectedItem?.sections.findIndex(({ title, body }) =>
+        [title, body].some((text) => text.toLowerCase().includes(needle)),
+      )
+    : undefined;
+  const selectedSectionIndex =
+    chosenSectionIndex ?? Math.max(0, matchingSectionIndex ?? 0);
   const selectedSection =
     selectedItem?.sections[selectedSectionIndex] || selectedItem?.sections[0];
   const article = selectedSection?.body.replace(
@@ -93,12 +102,12 @@ export const Codex = () => {
   const selectBlock = (block: CodexBlock) => {
     setSelectedBlockId(block.id);
     setSelectedItemId(block.items[0]?.id);
-    setSelectedSectionIndex(0);
+    setChosenSectionIndex(undefined);
   };
 
   const selectItem = (item: CodexItem) => {
     setSelectedItemId(item.id);
-    setSelectedSectionIndex(0);
+    setChosenSectionIndex(undefined);
   };
 
   return (
@@ -140,7 +149,7 @@ export const Codex = () => {
                   value={query}
                   onChange={(value) => {
                     setQuery(value);
-                    setSelectedSectionIndex(0);
+                    setChosenSectionIndex(undefined);
                   }}
                 />
               </Stack.Item>
@@ -216,11 +225,11 @@ export const Codex = () => {
                       <Section title="Темы" fill scrollable>
                         <Stack vertical>
                           {selectedItem?.sections.map((section, index) => (
-                            <Stack.Item key={section.title}>
+                            <Stack.Item key={section.id ?? section.title}>
                               <Button
                                 fluid
                                 selected={index === selectedSectionIndex}
-                                onClick={() => setSelectedSectionIndex(index)}
+                                onClick={() => setChosenSectionIndex(index)}
                               >
                                 {section.title}
                               </Button>

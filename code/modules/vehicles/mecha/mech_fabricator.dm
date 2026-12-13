@@ -31,7 +31,7 @@
 	var/top_job_id = 0
 
 	/// Part currently stored in the Exofab.
-	var/obj/item/stored_part
+	var/atom/movable/stored_part
 
 	/// Coefficient for the speed of item building. Based on the installed parts.
 	var/time_coeff = 1
@@ -303,9 +303,10 @@
  * * dispensed_design - Design datum to attempt to dispense.
  */
 /obj/machinery/mecha_part_fabricator/proc/dispense_built_part(datum/design/dispensed_design)
-	var/obj/item/built_part = dispensed_design.create_result(src)
-	if(istype(stored_research, /datum/techweb/cyberpunk_corporate))
-		built_part.set_cyberpunk_manufacturer(corp_manufacturer)
+	var/atom/movable/built_part = dispensed_design.create_result(src)
+	var/obj/item/built_item = built_part
+	if(istype(built_item) && istype(stored_research, /datum/techweb/cyberpunk_corporate))
+		built_item.set_cyberpunk_manufacturer(corp_manufacturer)
 	SSblackbox.record_feedback("nested tally", "lathe_printed_items", 1, list("[type]", "[built_part.type]"))
 
 	being_built = null

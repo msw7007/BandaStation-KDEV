@@ -1,7 +1,7 @@
 
 /datum/chemical_reaction/sterilizine
 	results = list(/datum/reagent/space_cleaner/sterilizine = 3)
-	required_reagents = list(/datum/reagent/consumable/ethanol = 1, /datum/reagent/medicine/c2/multiver = 1, /datum/reagent/chlorine = 1)
+	required_reagents = list(/datum/reagent/medicine/calomel = 1, /datum/reagent/consumable/ethanol = 1, /datum/reagent/chlorine = 1)
 	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_UNIQUE | REACTION_TAG_OTHER
 
 /datum/chemical_reaction/lube
@@ -551,7 +551,7 @@
 
 /datum/chemical_reaction/carpet/simple_neon_violet
 	results = list(/datum/reagent/carpet/neon/simple_violet = 2)
-	required_reagents = list(/datum/reagent/carpet = 1, /datum/reagent/consumable/tinlux = 1, /datum/reagent/medicine/c2/helbital = 1)
+	required_reagents = list(/datum/reagent/carpet = 1, /datum/reagent/consumable/tinlux = 1, /datum/reagent/medicine/c2/libital = 1)
 
 /datum/chemical_reaction/carpet/simple_neon_pink
 	results = list(/datum/reagent/carpet/neon/simple_pink = 2)

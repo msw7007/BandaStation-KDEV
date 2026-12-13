@@ -42,6 +42,12 @@
 	/// The rate at which blood is pumped by the heart is multiplied by this (value of 0 disables blood regeneration entirely)
 	var/blood_regeneration_multiplier = 1
 
+/obj/item/organ/heart/get_efficiency()
+	. = ..()
+	var/datum/reagent/medicine/c2/probital/probital = owner?.reagents?.has_reagent(/datum/reagent/medicine/c2/probital, needs_metabolizing = TRUE)
+	if(probital)
+		. *= probital.overdosed ? 0.65 : 0.85
+
 /obj/item/organ/heart/update_icon_state()
 	. = ..()
 	icon_state = "[base_icon_state]-[beating ? "on" : "off"]"

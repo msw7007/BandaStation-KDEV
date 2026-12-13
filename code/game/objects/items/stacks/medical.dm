@@ -609,9 +609,6 @@
 	merge_type = /obj/item/stack/medical/ointment
 	apply_verb = "намазываем на"
 
-/obj/item/stack/medical/ointment/grind_results()
-	return list(/datum/reagent/medicine/c2/lenturi = 10)
-
 /obj/item/stack/medical/ointment/suicide_act(mob/living/user)
 	user.visible_message(span_suicide("[user] выдавливает [src.declent_ru(ACCUSATIVE)] в свой рот! [capitalize(user.ru_p_they())] не знает, что оно токсично?"))
 	return TOXLOSS

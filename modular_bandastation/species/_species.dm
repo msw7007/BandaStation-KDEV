@@ -517,6 +517,10 @@
 		limb.heal_damage(brute = 12)
 
 /datum/species/ipc/proc/cyberpunk_charge_from(mob/living/carbon/human/ipc, mob/living/user, obj/item/stock_parts/power_store/cell/cell)
+	var/mob/living/carbon/human/species/ipc_chassis/chassis = ipc
+	if(istype(chassis) && !chassis.has_ipc_battery())
+		to_chat(user, span_notice("Сначала установите исправную микробатарею."))
+		return FALSE
 	var/energy = min(1000, cell.charge, (100 - cyberpunk_ipc_charge) * 20)
 	if(energy <= 0 || !cell.use(energy))
 		to_chat(user, span_notice("Подзарядка сейчас невозможна."))
@@ -542,3 +546,123 @@
 	REMOVE_TRAIT(ipc, TRAIT_INCAPACITATED, "ipc_power")
 	REMOVE_TRAIT(ipc, TRAIT_IMMOBILIZED, "ipc_power")
 	to_chat(ipc, span_notice("Ваш корпус снова включён."))
+
+/// A fabricated IPC begins as an unpowered torso with empty component slots.
+/mob/living/carbon/human/species/ipc_chassis
+	name = "шасси КПБ"
+	race = /datum/species/ipc
+	use_random_name = FALSE
+
+/mob/living/carbon/human/species/ipc_chassis/Initialize(mapload)
+	. = ..()
+	fully_replace_character_name(newname = "Шасси КПБ ([rand(1, 9999)])")
+	for(var/obj/item/organ/organ as anything in organs.Copy())
+		organ.Remove(src, special = TRUE, movement_flags = NO_ID_TRANSFER)
+		qdel(organ)
+	for(var/obj/item/bodypart/limb as anything in get_bodyparts())
+		if(limb.body_zone == BODY_ZONE_CHEST)
+			continue
+		limb.drop_limb()
+		qdel(limb)
+	var/datum/species/ipc/ipc_kind = dna.species
+	ipc_kind.cyberpunk_ipc_charge = 0
+	ipc_kind.cyberpunk_ipc_shutdown = TRUE
+	death()
+
+/mob/living/carbon/human/species/ipc_chassis/proc/has_ipc_battery()
+	var/obj/item/organ/heart/cp13_ipc_battery/battery = get_organ_slot(ORGAN_SLOT_HEART)
+	return istype(battery) && !(battery.organ_flags & ORGAN_FAILING)
+
+/mob/living/carbon/human/species/ipc_chassis/proc/has_assembled_ipc_body()
+	for(var/zone in GLOB.all_body_zones)
+		var/obj/item/bodypart/limb = get_bodypart(zone)
+		if(!limb || IS_STUMP(limb) || !IS_ROBOTIC_LIMB(limb))
+			return FALSE
+	return TRUE
+
+/mob/living/carbon/human/species/ipc_chassis/can_be_revived()
+	var/datum/species/ipc/ipc_kind = dna?.species
+	if(!istype(ipc_kind))
+		return ..()
+	var/obj/item/organ/brain/brain = get_organ_slot(ORGAN_SLOT_BRAIN)
+	if(!has_assembled_ipc_body() || !has_ipc_battery() || !brain || !IS_ROBOTIC_ORGAN(brain) || (brain.organ_flags & ORGAN_FAILING))
+		return FALSE
+	if(ipc_kind.cyberpunk_ipc_charge < 5 || HAS_TRAIT(src, TRAIT_SUICIDED))
+		return FALSE
+	return ..()
+
+/mob/living/carbon/human/species/ipc_chassis/item_interaction(mob/living/user, obj/item/tool, list/modifiers)
+	if(!istype(tool, /obj/item/mmi/posibrain) || user.combat_mode || !is_species(src, /datum/species/ipc))
+		return ..()
+	var/obj/item/mmi/posibrain/interface = tool
+	var/mob/living/brain/pilot = interface.brainmob
+	if(stat != DEAD || get_organ_slot(ORGAN_SLOT_BRAIN) || mind || key)
+		balloon_alert(user, "ядро уже установлено")
+		return ITEM_INTERACT_BLOCKING
+	if(!has_assembled_ipc_body() || !has_ipc_battery())
+		balloon_alert(user, "сначала соберите корпус и установите батарею")
+		return ITEM_INTERACT_BLOCKING
+	if(interface.brain || !pilot?.mind || pilot.stat == DEAD || HAS_TRAIT(pilot, TRAIT_SUICIDED))
+		balloon_alert(user, "нужен активный позитронный блок")
+		return ITEM_INTERACT_BLOCKING
+	if(!user.transferItemToLoc(interface, drop_location()))
+		return ITEM_INTERACT_BLOCKING
+	var/obj/item/organ/brain/cybernetic/cp13_ipc_core/core = new(drop_location())
+	if(!core.Insert(src))
+		qdel(core)
+		return ITEM_INTERACT_BLOCKING
+	fully_replace_character_name(newname = pilot.real_name)
+	pilot.mind.transfer_to(src)
+	qdel(interface)
+	to_chat(user, span_notice("Личность перенесена. Зарядите корпус и перезапустите его ПКМ."))
+	return ITEM_INTERACT_SUCCESS
+
+/mob/living/carbon/human/species/ipc_chassis/revive(full_heal_flags = NONE, excess_healing = 0, force_grab_ghost = FALSE)
+	. = ..()
+	if(. && is_species(src, /datum/species/ipc))
+		var/datum/species/ipc/ipc_kind = dna.species
+		ipc_kind.cyberpunk_ipc_shutdown = FALSE
+		REMOVE_TRAIT(src, TRAIT_INCAPACITATED, "ipc_power")
+		REMOVE_TRAIT(src, TRAIT_IMMOBILIZED, "ipc_power")
+
+/mob/living/carbon/human/species/ipc_chassis/attack_hand_secondary(mob/living/user, list/modifiers)
+	if(stat != DEAD || !is_species(src, /datum/species/ipc) || user.combat_mode || !user.Adjacent(src))
+		return ..()
+	if(!can_be_revived())
+		balloon_alert(user, "для запуска нужен собранный корпус, ядро и заряд")
+		return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
+	if(do_after(user, 4 SECONDS, src) && stat == DEAD && can_be_revived() && revive())
+		balloon_alert(user, "корпус запущен")
+	return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
+
+/mob/living/carbon/human/species/ipc_chassis/examine(mob/user)
+	. = ..()
+	if(stat == DEAD && is_species(src, /datum/species/ipc))
+		. += span_notice("Установите роботизированные конечности и голову, вживите микробатарею и подключите активный позитронный блок. После зарядки нажмите ПКМ для запуска.")
+
+/obj/item/organ/brain/cybernetic/cp13_ipc_core
+	name = "позитронное ядро КПБ"
+	desc = "Переносимое ядро личности, монтируется в грудной отсек синтетика."
+	icon = 'icons/obj/devices/assemblies.dmi'
+	icon_state = "posibrain"
+	zone = BODY_ZONE_CHEST
+	visual = FALSE
+	can_smoothen_out = FALSE
+
+/obj/item/organ/brain/cybernetic/cp13_ipc_core/biogenic_can_implant(mob/living/carbon/receiver)
+	return is_species(receiver, /datum/species/ipc) && ..()
+
+/obj/item/organ/heart/cp13_ipc_battery
+	name = "микробатарея КПБ"
+	desc = "Внутренний контроллер питания. После установки корпус нужно зарядить от внешней батареи."
+	icon = 'icons/obj/machines/cell_charger.dmi'
+	icon_state = "cell"
+	organ_flags = ORGAN_ROBOTIC | ORGAN_VITAL
+	decay_factor = 0
+	blood_regeneration_multiplier = 0
+
+/obj/item/organ/heart/cp13_ipc_battery/update_icon_state()
+	icon_state = initial(icon_state)
+
+/obj/item/organ/heart/cp13_ipc_battery/biogenic_can_implant(mob/living/carbon/receiver)
+	return istype(receiver, /mob/living/carbon/human/species/ipc_chassis) && is_species(receiver, /datum/species/ipc) && ..()

@@ -1,8 +1,9 @@
 /obj/machinery/power/cyberpunk_generator/government_import
 	name = "government emergency power import"
 	desc = "A city reserve power meter. It imports fixed power into the local grid and bills the government account."
-	icon_state = "portgen1_0"
-	base_icon_state = "portgen1"
+	icon = 'modular_bandastation/energy/icons/power_machines.dmi'
+	icon_state = "government_import"
+	base_icon_state = "government_import"
 	base_power_gen = 75 KILO WATTS
 	corp_manufacturer = CYBERPUNK_CORP_GOVERNMENT
 	circuit = /obj/item/circuitboard/machine/cyberpunk_government_import

@@ -461,7 +461,12 @@
 	TEST_ASSERT_NOTNULL(bus, "The anti-energy vest must have a grounding bus.")
 	var/datum/action/item_action/cyberpunk_active_module/action = bus.active_action
 	TEST_ASSERT_NOTNULL(action, "The grounding bus must create an action.")
-	TEST_ASSERT_EQUAL(length(vest.actions), 1, "The passive modules must not create buttons.")
+	var/datum/cyberpunk_item_module/insulation_lining/lining = locate() in vest.cyberpunk_modules
+	TEST_ASSERT_NOTNULL(lining?.active_action, "The lining must provide its thermal dump action.")
+	var/datum/cyberpunk_item_module/ablative_mesh/mesh = locate() in vest.cyberpunk_modules
+	TEST_ASSERT_NOTNULL(mesh, "The anti-energy vest must have ablative mesh.")
+	TEST_ASSERT_NULL(mesh.active_action, "The passive mesh must not create an action.")
+	TEST_ASSERT_EQUAL(length(vest.actions), 2, "The vest must expose both active modules exactly once.")
 	TEST_ASSERT_NULL(action.owner, "An unworn vest must not grant an action.")
 	wearer.equip_to_slot(vest, ITEM_SLOT_OCLOTHING)
 	TEST_ASSERT_EQUAL(action.owner, wearer, "The wearer must receive the grounding pulse action.")
@@ -894,6 +899,7 @@
 	var/list/fabricators = SSmachines.get_machines_by_type_and_subtypes(/obj/machinery/rnd/production/techfab)
 	for(var/company_id in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids())
 		var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation(company_id)
+		TEST_ASSERT(company?.reorganized, "[company_id] must be seeded with its Cyberpunk Test profile.")
 		var/obj/machinery/rnd/production/techfab/site
 		for(var/obj/machinery/rnd/production/techfab/machine as anything in fabricators)
 			if(machine.stored_research == company.research_web)
@@ -1476,3 +1482,34 @@
 		log_game("CP13 acceptance treatment | [company_id] | ordinary injury, lying patient | brute [before] to [after]")
 		qdel(specialist)
 		qdel(patient)
+
+
+/datum/unit_test/cp13_object_pull_occupies_hand/Run()
+	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human/consistent)
+	var/turf/nearby = get_step(user, EAST)
+	var/obj/item/surgery_tray/tray = allocate(/obj/item/surgery_tray, nearby)
+	var/obj/item/scalpel/scalpel = allocate(/obj/item/scalpel)
+	var/obj/item/retractor/retractor = allocate(/obj/item/retractor)
+	TEST_ASSERT(user.put_in_inactive_hand(scalpel), "Failed to occupy the other hand")
+
+	if(cyberpunk_uses_city_comms())
+		user.base_click_ctrl(tray)
+	else
+		user.pull_cyberpunk_object_by_hand(tray)
+	TEST_ASSERT_EQUAL(user.pulling, tray, "Pulling did not attach the tray")
+	var/obj/item/cyberpunk_grab_hold/grip = user.get_active_held_item()
+	TEST_ASSERT(istype(grip), "The tray pull did not occupy a hand")
+	TEST_ASSERT_EQUAL(grip.grabbed, tray, "The occupied hand was not linked to the tray")
+
+	var/obj/item/surgery_tray/next_tray = allocate(/obj/item/surgery_tray, nearby)
+	TEST_ASSERT(user.pull_cyberpunk_object_by_hand(next_tray), "Switching objects could not reuse the hand occupied by the pull")
+	TEST_ASSERT_NULL(tray.pulledby, "Switching objects did not release the first tray")
+	TEST_ASSERT_EQUAL(user.pulling, next_tray, "The second tray did not become the active pull")
+	user.stop_pulling()
+	TEST_ASSERT_NULL(user.get_active_held_item(), "Stopping the pull kept the hand occupied")
+	TEST_ASSERT_NULL(user.cyberpunk_grab_hold_item, "Stopping the pull left a registered grip")
+
+	TEST_ASSERT(user.put_in_active_hand(retractor), "Failed to fill the second hand")
+	TEST_ASSERT(!user.pull_cyberpunk_object_by_hand(tray), "The user pulled an object with both hands occupied")
+	TEST_ASSERT_NULL(user.pulling, "A rejected pull left the object attached")
+	TEST_ASSERT_EQUAL(user.get_active_held_item(), retractor, "The rejected pull displaced an existing item")

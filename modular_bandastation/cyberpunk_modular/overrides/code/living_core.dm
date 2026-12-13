@@ -601,16 +601,19 @@
 		return fail_cyberpunk_grab_attempt(target, upgrade)
 	return TRUE
 
-/mob/living/proc/create_cyberpunk_grab_hold_item(mob/living/target, power_hold = FALSE)
+/mob/living/proc/create_cyberpunk_grab_hold_item(atom/movable/target, power_hold = FALSE)
 	var/obj/item/cyberpunk_grab_hold/hold_item = new(src)
 	hold_item.holder = src
 	hold_item.grabbed = target
 	hold_item.power_hold = power_hold
 	hold_item.name = power_hold ? "two-handed grab" : "grab hold"
 	hold_item.desc = power_hold ? "This hand reinforces a two-handed grab." : "This hand is occupied by an active grab."
+	if(isobj(target))
+		hold_item.name = "Удержание ([target.name])"
+		hold_item.desc = "Эта рука занята, пока вы тащите [target.declent_ru(ACCUSATIVE)]."
 	return hold_item
 
-/mob/living/proc/equip_cyberpunk_grab_hold_item(mob/living/target, power_hold = FALSE)
+/mob/living/proc/equip_cyberpunk_grab_hold_item(atom/movable/target, power_hold = FALSE)
 	var/hand_index = get_cyberpunk_free_grab_hand()
 	if(!hand_index)
 		return null
@@ -761,12 +764,6 @@
 		reset_cyberpunk_grab_durability()
 		return TRUE
 
-/mob/living/stop_pulling()
-	cyberpunk_grab_durability = 0
-	cyberpunk_grab_max_durability = 0
-	clear_cyberpunk_grab_hold_items()
-	return ..()
-
 /**
  * Updates the offsets of the passed mob according to the passed grab state and the direction between them and us
  *
@@ -824,9 +821,30 @@
 	set category = null // BANDASTATION REPLACEMENT: Original: "Object"
 
 	if(istype(AM) && Adjacent(AM))
-		start_pulling(AM)
-	else if(!combat_mode) //Don;'t cancel pulls if misclicking in combat mode.
+		if(ishuman(src) && isobj(AM) && cyberpunk_uses_city_comms())
+			pull_cyberpunk_object_by_hand(AM)
+		else
+			start_pulling(AM)
+	else if(!combat_mode) // Don't cancel pulls if misclicking in combat mode.
 		stop_pulling()
+
+/// The explicit object-pull action occupies a hand, just like a passive grab.
+/mob/living/proc/pull_cyberpunk_object_by_hand(obj/target)
+	var/has_grip = !QDELETED(cyberpunk_grab_hold_item) && is_holding(cyberpunk_grab_hold_item)
+	if(has_grip && cyberpunk_grab_hold_item.grabbed == target && pulling == target)
+		return TRUE
+	if(!has_grip && !get_cyberpunk_free_grab_hand())
+		to_chat(src, span_warning("Нужна свободная рука, чтобы тащить предмет."))
+		return FALSE
+	if(pulling != target)
+		start_pulling(target)
+	if(pulling != target)
+		return FALSE
+	cyberpunk_grab_hold_item = equip_cyberpunk_grab_hold_item(target)
+	if(!cyberpunk_grab_hold_item)
+		stop_pulling()
+		return FALSE
+	return TRUE
 
 /mob/living/stop_pulling()
 	if(ismob(pulling))
@@ -834,7 +852,10 @@
 	var/mob/living/target = pulling
 	if(istype(target) && combat_mode && target.combat_mode)
 		target.cyberpunk_grab_protected_until = world.time + 1.5 SECONDS
-	..()
+	. = ..()
+	cyberpunk_grab_durability = 0
+	cyberpunk_grab_max_durability = 0
+	clear_cyberpunk_grab_hold_items()
 	update_pull_movespeed()
 	update_pull_hud_icon()
 
@@ -1266,6 +1287,8 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	return ..()
 
 /mob/living/carbon/human/cyberpunk_npc/attack_hand(mob/user, list/modifiers)
+	if(body_position == LYING_DOWN && !LAZYACCESS(modifiers, RIGHT_CLICK) && length(get_exposed_cp13_surgery_parts()))
+		return ..()
 	var/mob/living/living_user = user
 	if(!cyberpunk_stationary_npc && istype(living_user) && !living_user.combat_mode && !LAZYACCESS(modifiers, RIGHT_CLICK))
 		cyberpunk_try_prompted_ambient_speech(living_user, modifiers)

@@ -17,7 +17,7 @@
 	var/obj/item/card/id/advanced/keycard = subject.wear_id
 
 	// Test two accesses at once just to make sure the script hasn't changed on us.
-	keycard.access = list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS)
+	keycard.set_access(list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS))
 	door.req_access = list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS)
 	subject.Bump(door)
 	TEST_ASSERT_EQUAL(door.density, FALSE, "Subject with valid access failed to open airlock access-locked behind req_access!")
@@ -34,7 +34,7 @@
 	// Alright, now to test req_one_access. The two systems should be mutually exclusive, so we'll reset the access on the keycard and the door before we continue..
 	door.req_access = null
 	door.req_one_access = list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS)
-	keycard.access = list(ACCESS_MAINT_TUNNELS)
+	keycard.set_access(list(ACCESS_MAINT_TUNNELS))
 	subject.Bump(door)
 	TEST_ASSERT_EQUAL(door.density, FALSE, "Subject with valid access failed to open airlock access-locked behind req_one_access!")
 	door.close()
@@ -97,7 +97,7 @@
 	subject.equipOutfit(/datum/outfit/job/assistant/consistent)
 
 	var/obj/item/card/id/advanced/keycard = subject.wear_id
-	keycard.access = list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS)
+	keycard.set_access(list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS))
 
 	// Test TK on an access-free airlock
 	door.attack_tk(subject)
@@ -110,7 +110,7 @@
 	TEST_ASSERT_EQUAL(door.density, TRUE, "Subject with telekinesis managed to open access-locked airlock at range (with access)!")
 
 	// Test TK on an access-locked airlock without having valid access - this should also fail
-	keycard.access = list()
+	keycard.clear_access()
 	door.attack_tk(subject)
 	TEST_ASSERT_EQUAL(door.density, TRUE, "Subject with telekinesis managed to open access-locked airlock at range (with no access)!")
 
@@ -127,7 +127,7 @@
 	subject_mech.mob_enter(subject_pilot)
 
 	var/obj/item/card/id/advanced/keycard = subject_pilot.wear_id
-	keycard.access = list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS)
+	keycard.set_access(list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS))
 
 	// Test bumping an access-free airlock - this should open
 	subject_mech.Bump(door)
@@ -156,7 +156,7 @@
 	ADD_TRAIT(subject, TRAIT_HANDS_BLOCKED, INNATE_TRAIT)
 
 	var/obj/item/card/id/advanced/keycard = subject.wear_id
-	keycard.access = list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS)
+	keycard.set_access(list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS))
 
 	// Test that you can bump open an access-free airlock with hands blocked.
 	subject.Bump(door)
@@ -185,7 +185,7 @@
 	var/mob/living/carbon/human/subject = EASY_ALLOCATE()
 	subject.equipOutfit(/datum/outfit/job/assistant/consistent)
 	var/obj/item/card/id/advanced/keycard = subject.wear_id
-	keycard.access = list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS)
+	keycard.set_access(list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS))
 
 	subject.Bump(door)
 	TEST_ASSERT_EQUAL(door.density, FALSE, "Subject failed to open access-locked airlock before id wire cut!")
@@ -213,7 +213,7 @@
 	door.req_access = list(ACCESS_ENGINEERING)
 
 	var/obj/item/card/id/advanced/keycard = EASY_ALLOCATE()
-	keycard.access = list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS)
+	keycard.set_access(list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS))
 
 	keycard.Bump(door)
 	TEST_ASSERT_EQUAL(door.density, FALSE, "Throwing an ID at an access-locked airlock failed to open it before id wire cut!")

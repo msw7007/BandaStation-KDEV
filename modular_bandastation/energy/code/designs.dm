@@ -56,6 +56,16 @@
 	cyberpunk_technology_corporation_id = CYBERPUNK_CORP_BENN
 	cyberpunk_required_technology_id = "benn_chemical_teg"
 
+/datum/design/board/cyberpunk_gasoline_generator
+	name = "Gasoline Generator Board"
+	desc = "The circuit board for a compact fuel-fed generator."
+	id = "cyberpunk_gasoline_generator_board"
+	build_path = /obj/item/circuitboard/machine/cyberpunk_gasoline_generator
+	category = list(RND_CATEGORY_MACHINE + RND_SUBCATEGORY_MACHINE_ENGINEERING)
+	departmental_flags = DEPARTMENT_BITFLAG_ENGINEERING
+	cyberpunk_technology_corporation_id = CYBERPUNK_CORP_RYAZNOV
+	cyberpunk_required_technology_id = "ryaznov_power"
+
 /datum/design/board/cyberpunk_nuclear_block
 	name = "Nuclear Energy Block Board"
 	desc = "The circuit board for a coolant-managed uranium energy block."
@@ -143,3 +153,49 @@
 	departmental_flags = DEPARTMENT_BITFLAG_ENGINEERING
 	cyberpunk_technology_corporation_id = CYBERPUNK_CORP_RYAZNOV
 	cyberpunk_required_technology_id = "ryaznov_nuclear_block"
+
+/datum/techweb_node/cyberpunk_kinetic_reactor
+	id = "starlight_kinetic_reactor"
+	display_name = "Кинетические реакторы"
+	description = "Накопление энергии маховиком и передача её через вал на генератор."
+	prereq_ids = list(TECHWEB_NODE_MATERIAL_PROC)
+	design_ids = list("cyberpunk_kinetic_reactor_board", "cyberpunk_kinetic_wheel", "cyberpunk_kinetic_shaft", "cyberpunk_kinetic_motor")
+	research_costs = list(TECHWEB_POINT_TYPE_GENERIC = TECHWEB_TIER_1_POINTS)
+	announce_channels = list(RADIO_CHANNEL_ENGINEERING)
+
+/datum/techweb_node/cyberpunk_bioreactor
+	id = "benn_bioreactor"
+	display_name = "Биоэнергетика"
+	description = "Переработка органического сырья в биомассу для выработки электричества."
+	prereq_ids = list(TECHWEB_NODE_CHEM_SYNTHESIS)
+	design_ids = list("cyberpunk_bioreactor_board")
+	research_costs = list(TECHWEB_POINT_TYPE_GENERIC = TECHWEB_TIER_2_POINTS)
+	announce_channels = list(RADIO_CHANNEL_ENGINEERING)
+
+/datum/techweb_node/cyberpunk_cold_fusion
+	id = "ryaznov_cold_fusion"
+	display_name = "Коллайдер холодного синтеза"
+	description = "Выработка электричества в коллайдере с управляемой нестабильностью."
+	prereq_ids = list(TECHWEB_NODE_PLASMA_CONTROL)
+	design_ids = list("cyberpunk_cold_fusion_board")
+	research_costs = list(TECHWEB_POINT_TYPE_GENERIC = TECHWEB_TIER_3_POINTS)
+	announce_channels = list(RADIO_CHANNEL_ENGINEERING)
+
+/datum/techweb_node/cyberpunk_energy_portal
+	id = "starlight_energy_portal"
+	display_name = "Энергетические порталы"
+	description = "Извлечение энергии из стабилизированного блюспейс-портала."
+	prereq_ids = list(TECHWEB_NODE_APPLIED_BLUESPACE, "starlight_kinetic_reactor")
+	design_ids = list("cyberpunk_energy_portal_board")
+	research_costs = list(TECHWEB_POINT_TYPE_GENERIC = TECHWEB_TIER_3_POINTS)
+	announce_channels = list(RADIO_CHANNEL_ENGINEERING)
+
+/datum/design/board/cyberpunk_apartment_collector
+	name = "Apartment Energy Collector Board"
+	desc = "The circuit board for a compact residential supply meter."
+	id = "cyberpunk_apartment_collector_board"
+	build_path = /obj/item/circuitboard/machine/cyberpunk_corporate_collector/apartment
+	category = list(RND_CATEGORY_MACHINE + RND_SUBCATEGORY_MACHINE_ENGINEERING)
+	departmental_flags = DEPARTMENT_BITFLAG_ENGINEERING
+	cyberpunk_technology_corporation_id = CYBERPUNK_CORP_RYAZNOV
+	cyberpunk_required_technology_id = "ryaznov_power"

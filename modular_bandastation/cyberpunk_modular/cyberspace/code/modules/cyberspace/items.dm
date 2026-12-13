@@ -71,6 +71,7 @@
 	buckle_lying = 90
 	buckle_prevents_pull = TRUE
 	max_buckled_mobs = 2
+	custom_materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT * 5)
 	var/capacity = 120
 	var/absorbing = FALSE
 	var/has_liquid = FALSE
@@ -83,6 +84,7 @@
 	icon_state = "jacuzzi"
 	capacity = 180
 	max_buckled_mobs = 3
+	custom_materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT * 8)
 
 /obj/structure/cyberspace_ice_bath/Initialize(mapload)
 	. = ..()

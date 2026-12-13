@@ -46,8 +46,10 @@
 	return "[slot]#[slot_index]"
 
 /proc/organ_slot_base_key(slot)
-	var/list/split_slot = splittext("[slot]", "#")
-	return split_slot[1]
+	if(!istext(slot))
+		return slot
+	var/index_suffix = findtext(slot, "#")
+	return index_suffix ? copytext(slot, 1, index_suffix) : slot
 
 /mob/living/carbon/get_organ_slot(slot, slot_index = 1)
 	. = organs_slot[organ_slot_storage_key(slot, slot_index)]

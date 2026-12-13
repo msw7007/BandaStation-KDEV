@@ -1456,12 +1456,8 @@
 	var/remove_delay = 2 SECONDS * (user ? user.get_cyberpunk_item_module_time_multiplier(src) : 1)
 	if(!do_after(user, remove_delay, target = src, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST))
 		return TRUE
-	var/module_name = module.name
-	if(remove_cyberpunk_module(module, user))
-		if(length(get_missing_cyberpunk_weapon_modules()))
-			cyberpunk_weapon_assembled = FALSE
-		recalculate_cyberpunk_weapon_stats()
-		to_chat(user, span_notice("You remove [module_name] from [src]."))
+	if(!eject_cyberpunk_module(module, user))
+		to_chat(user, span_warning("Не удалось извлечь модуль."))
 	return TRUE
 
 /obj/item/proc/can_cyberpunk_weapon_hold_melee_coating()
@@ -1763,11 +1759,10 @@
 	var/remove_delay = 2 SECONDS * (user ? user.get_cyberpunk_item_module_time_multiplier(src) : 1)
 	if(!do_after(user, remove_delay, target = src, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST))
 		return ITEM_INTERACT_BLOCKING
-	var/module_name = module.name
-	if(remove_cyberpunk_module(module, user))
-		to_chat(user, span_notice("You remove [module_name] from [src]."))
+	if(eject_cyberpunk_module(module, user))
 		return ITEM_INTERACT_SUCCESS
-	return ..()
+	to_chat(user, span_warning("Не удалось извлечь модуль."))
+	return ITEM_INTERACT_BLOCKING
 
 /obj/item/screwdriver_act(mob/living/user, obj/item/tool)
 	if(is_cyberpunk_modular_weapon())

@@ -65,6 +65,7 @@
 		"plumbing_rcd_service",
 		"plunger",
 		"fluid_ducts",
+		"cyberpunk_chemical_teg_board",
 	)
 	research_costs = list(TECHWEB_POINT_TYPE_GENERIC = TECHWEB_TIER_1_POINTS)
 	announce_channels = list(RADIO_CHANNEL_MEDICAL)

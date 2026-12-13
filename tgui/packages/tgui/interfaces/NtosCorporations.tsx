@@ -299,6 +299,12 @@ export type CorporateInterfaceData = {
   canManageTrade?: BooleanLike;
   corporateApps?: { id: string; name: string; installed: BooleanLike }[];
   staffDispatch?: StaffDispatchData;
+  miningFlight?: {
+    status: string;
+    stop?: string;
+    seconds: number;
+    canCall: BooleanLike;
+  };
   accountName?: string;
   accountBalance: number;
   corporations: Corporation[];
@@ -369,6 +375,7 @@ export function NtosCorporationsContent(props: {
         : displayTabs;
   const supplements = [
     ...(data.staffDispatch ? [['staff', 'Диспетчерская НПЦ']] : []),
+    ...(data.miningFlight ? [['miningFlight', 'Шахтный АВИ']] : []),
     ...(data.supplyVendors ? [['supply', 'Снабжение']] : []),
   ];
   const sectionTabs: Record<string, string[][]> = {
@@ -470,6 +477,27 @@ export function NtosCorporationsContent(props: {
                 </div>
                 {activeCorporationTab === 'staff' && data.staffDispatch ? (
                   <CyberpunkDispatch data={data.staffDispatch} act={act} />
+                ) : activeCorporationTab === 'miningFlight' && data.miningFlight ? (
+                  <div className="StyleGuide__blockShell">
+                    <div className="StyleGuide__blockTitle">Шахтный АВИ</div>
+                    <LabeledList>
+                      <LabeledList.Item label="Состояние">
+                        {data.miningFlight.status}
+                        {data.miningFlight.seconds > 0 && ` · ${data.miningFlight.seconds} сек.`}
+                      </LabeledList.Item>
+                      <LabeledList.Item label="Городская площадка">
+                        {data.miningFlight.stop}
+                      </LabeledList.Item>
+                    </LabeledList>
+                    <button
+                      type="button"
+                      className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
+                      disabled={!data.miningFlight.canCall}
+                      onClick={() => act('call_mining_flight')}
+                    >
+                      Вызвать АВИ
+                    </button>
+                  </div>
                 ) : activeCorporationTab === 'personnel' ? (
                   <EmployeesPanel corporation={visibleCorporation} candidates={data.hireCandidates || []} />
                 ) : activeCorporationTab === 'supply' ? (

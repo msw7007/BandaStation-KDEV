@@ -424,7 +424,7 @@
 		data["subjectHumanoidity"] = scanner_occupant.dna.get_effective_humanoidity()
 		data["subjectHumanoidityRaw"] = scanner_occupant.dna.humanoidity
 		data["subjectHumanoidityPenalty"] = scanner_occupant.dna.humanoidity_genetic_penalty
-		data["subjectHumanoidityStabilizedBonus"] = scanner_occupant.dna.humanoidity_stabilized_bonus
+		data["subjectHumanoidityStabilizedBonus"] = round(scanner_occupant.dna.humanoidity_stabilized_bonus + scanner_occupant.dna.get_immunosuppressant_humanoidity_bonus(), 0.1)
 		data["isMonkey"] = ismonkey(scanner_occupant)
 		data["subjectUNI"] = scanner_occupant.dna.unique_identity
 		data["subjectUF"] = scanner_occupant.dna.unique_features

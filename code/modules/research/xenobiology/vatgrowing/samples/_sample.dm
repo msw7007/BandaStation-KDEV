@@ -24,11 +24,17 @@
 
 ///Takes another sample and merges it into use. This can cause one very big sample but we limit it to 3 layers.
 /datum/biological_sample/proc/Merge(datum/biological_sample/other_sample)
+	if(get_biogenic_culture() || other_sample.get_biogenic_culture())
+		return FALSE
 	if(sample_layers >= 3)//No more than 3 layers, at that point you're entering danger zone.
 		return FALSE
 	micro_organisms += other_sample.micro_organisms
 	qdel(other_sample)
 	return TRUE
+
+/datum/biological_sample/proc/get_biogenic_culture()
+	RETURN_TYPE(/datum/micro_organism/cell_line/biogenic)
+	return locate(/datum/micro_organism/cell_line/biogenic) in micro_organisms
 
 ///Call handle_growth on all our microorganisms.
 /datum/biological_sample/proc/handle_growth(obj/machinery/vatgrower/vat)

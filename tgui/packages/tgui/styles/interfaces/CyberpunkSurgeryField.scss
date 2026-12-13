@@ -1,0 +1,411 @@
+.CyberpunkSurgeryField {
+  --field-line: #18d8ff55;
+  --field-muted: #9eb4bf;
+  --field-accent: var(--sg-cyan-dim);
+  box-sizing: border-box;
+  display: grid;
+  gap: 0.65rem;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 25rem;
+  padding: 0.6rem;
+
+  &[data-operating] {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  &__window.Layout__content--scrollable {
+    overflow-y: auto;
+  }
+
+  .CyberPanel {
+    --cy-border: var(--field-line);
+    --cy-danger-border: #ff334a70;
+    min-width: 0;
+  }
+
+  &__header {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  &__skinStatus {
+    color: var(--sg-cyan);
+  }
+
+  &__layout {
+    display: grid;
+    gap: 0.65rem;
+    grid-template-areas: 'field actions';
+    grid-template-columns: minmax(0, 1fr) min(35%, 18rem);
+    min-height: 0;
+
+    &[data-diagnostics='true'] {
+      grid-template-areas: 'diagnostics field actions';
+      grid-template-columns: min(25%, 16rem) minmax(0, 1fr) min(27%, 18rem);
+    }
+  }
+
+  &__surface {
+    --instruction-height: 0px;
+    container-type: size;
+    display: grid;
+    grid-area: field;
+    grid-template-rows: minmax(0, 1fr) var(--instruction-height);
+    min-height: 0;
+    min-width: 0;
+    border: 1px solid var(--field-line);
+    background: var(--sg-panel);
+
+    &[data-instructions] {
+      --instruction-height: 3.75rem;
+    }
+  }
+
+  &__field {
+    align-self: center;
+    aspect-ratio: 1;
+    background-color: var(--sg-panel);
+    background-image:
+      linear-gradient(90deg, #29414b55 1px, transparent 1px),
+      linear-gradient(#29414b55 1px, transparent 1px);
+    background-size: 10% 10%;
+    justify-self: center;
+    max-width: 535px;
+    outline-offset: -2px;
+    position: relative;
+    touch-action: none;
+    user-select: none;
+    width: 100%;
+    width: min(100%, max(0px, calc(100cqh - var(--instruction-height))));
+  }
+
+  &__anatomy {
+    height: 88%;
+    left: 28%;
+    pointer-events: none;
+    position: absolute;
+    top: 6%;
+    width: 44%;
+  }
+
+  &__overlay {
+    height: 100%;
+    inset: 0;
+    pointer-events: none;
+    position: absolute;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    width: 100%;
+  }
+
+  &__zone {
+    fill: transparent;
+    pointer-events: all;
+    stroke: transparent;
+    stroke-width: 2;
+
+    &[data-active='true'] {
+      fill: #53d9e412;
+      stroke: #5399a480;
+    }
+
+    &:hover {
+      fill: #53d9e426;
+      stroke: #9cf5ff9c;
+    }
+  }
+
+  &__siteLink {
+    stroke: var(--sg-cyan);
+    stroke-dasharray: 6 6;
+    stroke-opacity: 0.55;
+    stroke-width: 2;
+  }
+
+  &__observationMarker {
+    fill: var(--sg-panel);
+    stroke: var(--sg-red);
+    stroke-width: 4;
+
+    &[data-highlighted='true'] {
+      fill: var(--sg-red);
+    }
+  }
+
+  &__injuryMarker {
+    fill: #ffce78;
+    stroke: var(--sg-black);
+    stroke-width: 3;
+
+    &[data-bleeding='true'] {
+      fill: var(--sg-red);
+    }
+
+    &[data-highlighted='true'] {
+      stroke: #e2fbff;
+    }
+  }
+
+  &__bleeding {
+    color: #ff7685;
+    font-style: normal;
+  }
+
+  &__guide {
+    fill: none;
+
+    circle {
+      fill: var(--sg-cyan-dim);
+      stroke: var(--sg-black);
+      stroke-width: 3;
+    }
+
+    &[data-highlighted='true'] {
+      .CyberpunkSurgeryField__corridor {
+        stroke-opacity: 0.36;
+      }
+
+      .CyberpunkSurgeryField__centerline {
+        stroke: #e2fbff;
+      }
+
+      circle {
+        stroke: var(--sg-cyan);
+      }
+    }
+  }
+
+  &__guide &__guideEnd {
+    fill: var(--sg-panel);
+    stroke: var(--sg-cyan);
+  }
+
+  &__corridor {
+    stroke: var(--sg-cyan);
+    stroke-opacity: 0.16;
+  }
+
+  &__centerline {
+    stroke: var(--sg-cyan-dim);
+  }
+
+  &__hitArea {
+    cursor: crosshair;
+    pointer-events: stroke;
+    stroke: transparent;
+  }
+
+  &__trace {
+    fill: none;
+    stroke: #ffd582;
+    stroke-width: 8;
+  }
+
+  &__instruction {
+    background-color: var(--sg-cyan-dark);
+    color: var(--field-accent);
+    overflow: auto;
+    padding: 0.5rem 0.75rem;
+  }
+
+  &__sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+
+    > .CyberPanel {
+      flex-shrink: 0;
+    }
+
+    p {
+      color: var(--field-muted);
+      margin: 0.3rem 0;
+    }
+  }
+
+  &__diagnostics {
+    grid-area: diagnostics;
+  }
+
+  &__actions {
+    grid-area: actions;
+  }
+
+  &__actions--operating {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) 8rem;
+    overflow: hidden;
+  }
+
+  &__vitals {
+    display: grid;
+    gap: 0.3rem;
+    margin: 0.45rem 0 0;
+  }
+
+  &__vital {
+    align-items: center;
+    background: #10191f;
+    border: 1px solid var(--field-line);
+    display: flex;
+    gap: 0.45rem;
+    isolation: isolate;
+    justify-content: space-between;
+    min-height: 1.65rem;
+    padding: 0.24rem 0.45rem;
+    position: relative;
+
+    dd {
+      color: #d7fcff;
+      font-variant-numeric: tabular-nums;
+      margin: 0;
+      text-align: right;
+    }
+  }
+
+  &__vitalFill {
+    background: linear-gradient(90deg, #193842, #25535f);
+    inset: 0 auto 0 0;
+    position: absolute;
+    z-index: -1;
+  }
+
+  &__steps {
+    display: grid;
+    gap: 0.2rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+
+    li {
+      border-left: 2px solid var(--field-line);
+      display: grid;
+      gap: 0.1rem;
+      padding: 0.25rem 0.45rem;
+
+      &[data-highlighted='true'] {
+        background: var(--sg-cyan-dark);
+        border-color: var(--sg-cyan);
+        color: var(--sg-cyan-dim);
+      }
+
+      span {
+        color: var(--field-muted);
+        font-size: 0.8rem;
+      }
+    }
+  }
+
+  &__tools {
+    grid-row: 3;
+    min-width: 0;
+  }
+
+  .StyleGuide__textSwitch#{&}__inventoryTabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  &__toolActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+
+  &__toolStrip {
+    display: flex;
+    gap: 0.38rem;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0.4rem 1px 0.3rem;
+    scrollbar-color: #376677 #10191f;
+    scrollbar-width: thin;
+
+    p {
+      align-self: center;
+      color: var(--field-muted);
+      margin: 0.2rem 0;
+    }
+  }
+
+  button#{&}__toolCard {
+    --card-size: 86px;
+    align-items: center;
+    box-sizing: border-box;
+    display: grid;
+    flex: 0 0 var(--card-size);
+    grid-template-rows: 1rem 1fr 1.9rem;
+    height: var(--card-size);
+    justify-items: center;
+    padding: 0.3rem;
+    text-align: center;
+    width: var(--card-size);
+  }
+
+  &__toolSource {
+    color: var(--field-accent);
+    font-size: 0.76rem;
+    font-weight: 600;
+  }
+
+  &__toolIcon {
+    align-items: center;
+    display: flex;
+    height: 100%;
+    justify-content: center;
+    min-height: 0;
+    width: 100%;
+
+    img {
+      display: block;
+      height: 100%;
+      image-rendering: pixelated;
+      max-height: 36px;
+      max-width: 40px;
+      object-fit: contain;
+    }
+  }
+
+  &__toolName {
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    display: -webkit-box;
+    font-size: 0.78rem;
+    line-height: 1.15;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+
+  h2 {
+    color: var(--field-accent);
+    font-size: 1rem;
+    margin: 0 0 0.3rem;
+  }
+
+  button {
+    background: #192f39;
+    border: 1px solid #376677;
+    color: var(--field-text);
+    cursor: pointer;
+    font: inherit;
+    padding: 0.25rem 0.48rem;
+
+    &:hover:not(:disabled),
+    &[aria-pressed='true'] {
+      background: #234653;
+      border-color: var(--field-accent);
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
+  }
+}

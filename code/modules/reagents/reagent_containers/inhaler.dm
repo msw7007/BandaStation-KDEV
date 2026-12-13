@@ -271,12 +271,12 @@
 	icon_state = "inhaler_medical"
 
 /obj/item/inhaler/salbutamol
-	name = "salbutamol inhaler"
+	name = "ингалятор сальмола"
 	icon_state = "inhaler_medical"
 	initial_casister_path = /obj/item/reagent_containers/inhaler_canister/salbutamol
 
 /obj/item/reagent_containers/inhaler_canister/salbutamol
-	name = "salbutamol canister"
+	name = "баллончик сальмола"
 	icon_state = "canister_medical"
 	list_reagents = list(/datum/reagent/medicine/salbutamol = 30)
 

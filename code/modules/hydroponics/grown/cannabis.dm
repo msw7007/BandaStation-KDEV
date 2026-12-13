@@ -126,6 +126,11 @@
 	tastes = list("cannabis" = 1)
 	wine_power = 20
 
+/obj/item/food/grown/cannabis/grind_results()
+	if(type != /obj/item/food/grown/cannabis)
+		return ..()
+	return list(/datum/reagent/cp13_cannabis_extract = max(1, seed.potency * 0.15))
+
 /obj/item/food/grown/cannabis/rainbow
 	seed = /obj/item/seeds/cannabis/rainbow
 	name = "rainbow cannabis leaf"

@@ -373,7 +373,7 @@
 	genes = list(/datum/plant_gene/trait/sticky, /datum/plant_gene/trait/stinging)
 	graft_gene = /datum/plant_gene/trait/sticky
 	growing_icon = 'icons/obj/service/hydroponics/growing_vegetables.dmi'
-	reagents_add = list(/datum/reagent/water = 0.08, /datum/reagent/consumable/nutriment = 0.05, /datum/reagent/medicine/c2/helbital = 0.05)
+	reagents_add = list(/datum/reagent/water = 0.08, /datum/reagent/consumable/nutriment = 0.05, /datum/reagent/medicine/c2/libital = 0.05)
 
 ///Star Cactus Plants.
 /obj/item/food/grown/star_cactus

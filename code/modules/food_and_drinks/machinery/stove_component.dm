@@ -24,6 +24,8 @@
 	var/container_y = 8
 	/// Modifies how much temperature is exposed to the reagents, and in turn modifies how fast the reagents are heated.
 	var/heat_coefficient = 0.033
+	/// Cooking time multiplier of the cook who started the burner or placed the current pot.
+	var/cyberpunk_cooking_time_multiplier = 1
 
 /datum/component/stove/Initialize(container_x = 0, container_y = 8, obj/item/spawn_container)
 	if(!ismachinery(parent))
@@ -82,17 +84,18 @@
 		turn_off()
 		return
 
-	container?.reagents.expose_temperature(SOUP_BURN_TEMP + 80, heat_coefficient)
+	container?.reagents.expose_temperature(SOUP_BURN_TEMP + 80, heat_coefficient / cyberpunk_cooking_time_multiplier)
 	real_parent.use_energy(real_parent.active_power_usage)
 
 	var/turf/stove_spot = real_parent.loc
 	if(isturf(stove_spot))
 		stove_spot.hotspot_expose(SOUP_BURN_TEMP + 80, 100)
 
-/datum/component/stove/proc/turn_on()
+/datum/component/stove/proc/turn_on(mob/user)
 	var/obj/machinery/real_parent = parent
 	if(real_parent.machine_stat & (BROKEN|NOPOWER))
 		return
+	update_cooking_time_multiplier(user)
 	START_PROCESSING(SSmachines, src)
 	on = TRUE
 	real_parent.update_appearance(UPDATE_OVERLAYS)
@@ -101,23 +104,24 @@
 	var/obj/machinery/real_parent = parent
 	STOP_PROCESSING(SSmachines, src)
 	on = FALSE
+	cyberpunk_cooking_time_multiplier = 1
 	real_parent.update_appearance(UPDATE_OVERLAYS)
 
-/datum/component/stove/proc/on_attack_hand_secondary(obj/machinery/source)
+/datum/component/stove/proc/on_attack_hand_secondary(obj/machinery/source, mob/user)
 	SIGNAL_HANDLER
 
-	toggle_mode()
+	toggle_mode(user)
 
 	return COMPONENT_SECONDARY_CANCEL_ATTACK_CHAIN
 
-/datum/component/stove/proc/on_attack_robot_secondary(obj/machinery/source)
+/datum/component/stove/proc/on_attack_robot_secondary(obj/machinery/source, mob/user)
 	SIGNAL_HANDLER
 
-	toggle_mode()
+	toggle_mode(user)
 
 	return COMPONENT_SECONDARY_CANCEL_ATTACK_CHAIN
 
-/datum/component/stove/proc/toggle_mode()
+/datum/component/stove/proc/toggle_mode(mob/user)
 	var/obj/machinery/real_parent = parent
 	if(on)
 		turn_off()
@@ -127,11 +131,15 @@
 		return
 
 	else
-		turn_on()
+		turn_on(user)
 
 	real_parent.balloon_alert_to_viewers("прожиг [on ? "включен" : "отключен"]")
 	playsound(real_parent, 'sound/machines/click.ogg', 30, TRUE)
 	playsound(real_parent, on ? 'sound/items/tools/welderactivate.ogg' : 'sound/items/tools/welderdeactivate.ogg', 15, TRUE)
+
+/datum/component/stove/proc/update_cooking_time_multiplier(mob/user)
+	var/mob/living/cook = user
+	cyberpunk_cooking_time_multiplier = istype(cook) && istype(container, /obj/item/reagent_containers/cup/soup_pot) ? cook.get_cyberpunk_cooking_machine_time_multiplier() : 1
 
 /datum/component/stove/proc/on_attackby(obj/machinery/source, obj/item/attacking_item, mob/user, params)
 	SIGNAL_HANDLER
@@ -221,6 +229,7 @@
 	new_container.vis_flags |= VIS_INHERIT_PLANE
 
 	container = new_container
+	update_cooking_time_multiplier(user)
 	container.pixel_x = container_x
 	container.pixel_y = container_y
 
@@ -239,6 +248,7 @@
 	container.pixel_x = container.base_pixel_x
 	container.pixel_y = container.base_pixel_y
 	container = null
+	cyberpunk_cooking_time_multiplier = 1
 
 	update_smoke_type()
 	real_parent.update_appearance(UPDATE_OVERLAYS)

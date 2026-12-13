@@ -203,17 +203,17 @@
 	icon_state = "pill15"
 
 /obj/item/reagent_containers/applicator/pill/salbutamol
-	name = "salbutamol pill"
+	name = "таблетка сальмола"
 	desc = "Used to treat oxygen deprivation."
 	icon_state = "pill16"
-	list_reagents = list(/datum/reagent/medicine/salbutamol = 30)
+	list_reagents = list(/datum/reagent/medicine/salbutamol = 10)
 	rename_with_volume = TRUE
 
 /obj/item/reagent_containers/applicator/pill/multiver
-	name = "multiver pill"
-	desc = "Neutralizes many common toxins and scales with unique medicine in the system. Diluted with granibitaluri."
+	name = "таблетка каломитара"
+	desc = "Выводит токсины из крови. Содержит гранибиталури."
 	icon_state = "pill17"
-	list_reagents = list(/datum/reagent/medicine/c2/multiver = 5, /datum/reagent/medicine/granibitaluri = 5)
+	list_reagents = list(/datum/reagent/medicine/calomel = 5, /datum/reagent/medicine/granibitaluri = 5)
 	rename_with_volume = TRUE
 
 /obj/item/reagent_containers/applicator/pill/epinephrine
@@ -249,17 +249,17 @@
 	rename_with_volume = TRUE
 
 /obj/item/reagent_containers/applicator/pill/salicylic
-	name = "salicylic acid pill"
-	desc = "Used to dull pain."
+	name = "таблетка салибитала"
+	desc = "Лечит физический урон, особенно при тяжёлых повреждениях."
 	icon_state = "pill9"
-	list_reagents = list(/datum/reagent/medicine/sal_acid = 24)
+	list_reagents = list(/datum/reagent/medicine/sal_acid = 8)
 	rename_with_volume = TRUE
 
 /obj/item/reagent_containers/applicator/pill/oxandrolone
-	name = "oxandrolone pill"
+	name = "таблетка оксаури"
 	desc = "Used to stimulate burn healing."
 	icon_state = "pill11"
-	list_reagents = list(/datum/reagent/medicine/oxandrolone = 24)
+	list_reagents = list(/datum/reagent/medicine/oxandrolone = 8)
 	rename_with_volume = TRUE
 
 /obj/item/reagent_containers/applicator/pill/insulin

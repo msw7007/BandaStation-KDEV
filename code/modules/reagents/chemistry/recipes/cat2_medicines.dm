@@ -2,52 +2,6 @@
 /*****BRUTE*****/
 //oops no theme - standard reactions with no whistles
 
-/datum/chemical_reaction/medicine/helbital
-	results = list(/datum/reagent/medicine/c2/helbital = 3)
-	required_reagents = list(/datum/reagent/consumable/sugar = 1, /datum/reagent/fluorine = 1, /datum/reagent/carbon = 1)
-	mix_message = "The mixture turns into a thick, yellow powder."
-	//FermiChem vars:
-	required_temp = 250
-	optimal_temp = 1000
-	overheat_temp = 550
-	optimal_ph_min = 5
-	optimal_ph_max = 9.5
-	determin_ph_range = 4
-	temp_exponent_factor = 1
-	ph_exponent_factor = 4
-	thermic_constant = 100
-	H_ion_release = 4
-	rate_up_lim = 55
-	purity_min = 0.55
-	reaction_flags = REACTION_PH_VOL_CONSTANT
-	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_BRUTE
-
-/datum/chemical_reaction/medicine/helbital/overly_impure(datum/reagents/holder, datum/equilibrium/equilibrium, step_volume_added)
-	explode_fire_vortex(holder, equilibrium, 1, 1, "impure")
-	holder.chem_temp += 2.5
-	var/datum/reagent/helbital = holder.has_reagent(/datum/reagent/medicine/c2/helbital)
-	if(!helbital)
-		return
-	if(helbital.purity <= 0.25)
-		if(prob(25))
-			new /obj/effect/hotspot(holder.my_atom.loc)
-			holder.remove_reagent(/datum/reagent/medicine/c2/helbital, 2)
-			holder.chem_temp += 5
-			holder.my_atom.audible_message(span_notice("[icon2html(holder.my_atom, viewers(DEFAULT_MESSAGE_RANGE, src))] The impurity of the reacting helbital is too great causing [holder.my_atom] to let out a hearty burst of flame, evaporating part of the product!"))
-
-/datum/chemical_reaction/medicine/helbital/overheated(datum/reagents/holder, datum/equilibrium/equilibrium, step_volume_added)
-	. = ..()//drains product
-	explode_fire_vortex(holder, equilibrium, 2, 2, "overheat", TRUE)
-
-/datum/chemical_reaction/medicine/helbital/reaction_finish(datum/reagents/holder, datum/equilibrium/reaction, react_vol)
-	. = ..()
-	var/datum/reagent/helbital = holder.has_reagent(/datum/reagent/medicine/c2/helbital)
-	if(!helbital)
-		return
-	if(helbital.purity <= 0.1) //So people don't ezmode this by keeping it at min
-		explode_fire(holder, null, 3)
-		clear_products(holder)
-
 /datum/chemical_reaction/medicine/libital
 	results = list(/datum/reagent/medicine/c2/libital = 3)
 	required_reagents = list(/datum/reagent/phenol = 1, /datum/reagent/oxygen = 1, /datum/reagent/nitrogen = 1)
@@ -68,7 +22,7 @@
 
 /datum/chemical_reaction/medicine/probital
 	results = list(/datum/reagent/medicine/c2/probital = 4)
-	required_reagents = list(/datum/reagent/copper = 1, /datum/reagent/acetone = 2,  /datum/reagent/phosphorus = 1)
+	required_reagents = list(/datum/reagent/copper = 1, /datum/reagent/acetone = 2, /datum/reagent/consumable/nutriment/fat/oil/corn = 1)
 	required_temp = 225
 	optimal_temp = 700
 	overheat_temp = 750
@@ -88,24 +42,6 @@
 //These are all endothermic!
 
 //This is a relatively simple demonstration have splitting negatives/having purity based negatives
-//Since it requires silver - I don't want to make it too hard
-/datum/chemical_reaction/medicine/lenturi
-	results = list(/datum/reagent/medicine/c2/lenturi = 5)
-	required_reagents = list(/datum/reagent/ammonia = 1, /datum/reagent/silver = 1, /datum/reagent/sulfur = 1, /datum/reagent/oxygen = 1, /datum/reagent/chlorine = 1)
-	required_temp = 200
-	optimal_temp = 300
-	overheat_temp = 500
-	optimal_ph_min = 6
-	optimal_ph_max = 11
-	determin_ph_range = 6
-	temp_exponent_factor = 1
-	ph_exponent_factor = 2
-	thermic_constant = -175 //Though, it is a test in endothermicity
-	H_ion_release = -2.5
-	rate_up_lim = 30
-	purity_min = 0.25
-	reaction_flags = REACTION_PH_VOL_CONSTANT
-	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_BURN
 
 /datum/chemical_reaction/medicine/aiuri
 	results = list(/datum/reagent/medicine/c2/aiuri = 4)
@@ -134,18 +70,18 @@
 	playsound(holder.my_atom, 'sound/effects/explosion/explosion1.ogg', 50, 1)
 
 /datum/chemical_reaction/medicine/hercuri
-	results = list(/datum/reagent/medicine/c2/hercuri = 5)
-	required_reagents = list(/datum/reagent/cryostylane = 3, /datum/reagent/bromine = 1, /datum/reagent/lye = 1)
+	results = list(/datum/reagent/medicine/c2/hercuri = 4)
+	required_reagents = list(/datum/reagent/consumable/aloejuice = 2, /datum/reagent/consumable/ice = 1, /datum/reagent/bromine = 1)
 	is_cold_recipe = TRUE
-	required_temp = 47
-	optimal_temp = 10
-	overheat_temp = 5
-	optimal_ph_min = 6
-	optimal_ph_max = 10
-	determin_ph_range = 1
-	temp_exponent_factor = 3
-	thermic_constant = -40
-	H_ion_release = 3.7
+	required_temp = WATER_MATTERSTATE_CHANGE_TEMP
+	optimal_temp = 270
+	overheat_temp = 235
+	optimal_ph_min = 5.5
+	optimal_ph_max = 8
+	determin_ph_range = 2
+	temp_exponent_factor = 1
+	thermic_constant = 0
+	H_ion_release = 0
 	rate_up_lim = 50
 	purity_min = 0.15
 	reaction_flags = REACTION_PH_VOL_CONSTANT | REACTION_CLEAR_INVERSE
@@ -164,31 +100,23 @@
 //These react faster with optional oxygen, and have blastback effects! (the oxygen makes their fail states deadlier)
 
 /datum/chemical_reaction/medicine/convermol
-	results = list(/datum/reagent/medicine/c2/convermol = 3)
-	required_reagents = list(/datum/reagent/hydrogen = 1, /datum/reagent/fluorine = 1, /datum/reagent/fuel/oil = 1)
-	required_temp = 370
+	results = list(/datum/reagent/medicine/c2/convermol = 4)
+	required_reagents = list(/datum/reagent/consumable/korta_nectar = 2, /datum/reagent/nitrogen = 1, /datum/reagent/oxygen = 1)
+	required_temp = 285
 	mix_message = "The mixture rapidly turns into a dense pink liquid."
-	optimal_temp = 420
-	overheat_temp = 570 //Ash will be created before this - so it's pretty rare that overheat is actually triggered
-	optimal_ph_min = 3.045 //Rigged to blow once without oxygen
+	optimal_temp = 305
+	overheat_temp = 480
+	optimal_ph_min = 5
 	optimal_ph_max = 8.5
 	determin_ph_range = 2
 	temp_exponent_factor = 0.75
 	ph_exponent_factor = 1.25
-	thermic_constant = 15
-	H_ion_release = -1
+	thermic_constant = 0
+	H_ion_release = 0
 	rate_up_lim = 50
 	purity_min = 0.25
 	reaction_flags = REACTION_PH_VOL_CONSTANT|REACTION_CLEAR_INVERSE
 	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_OXY
-
-/datum/chemical_reaction/medicine/convermol/reaction_step(datum/reagents/holder, datum/equilibrium/reaction, delta_t, delta_ph, step_reaction_vol)
-	. = ..()
-	var/datum/reagent/oxy = holder.has_reagent(/datum/reagent/oxygen)
-	if(oxy)
-		holder.remove_reagent(/datum/reagent/oxygen, 0.25)
-	else
-		reaction.delta_t = delta_t/10 //slow without oxygen
 
 /datum/chemical_reaction/medicine/convermol/overheated(datum/reagents/holder, datum/equilibrium/equilibrium, step_volume_added, impure = FALSE)
 	var/range = impure ? 4 : 3
@@ -207,23 +135,23 @@
 
 
 /datum/chemical_reaction/medicine/tirimol
-	results = list(/datum/reagent/medicine/c2/tirimol = 5)
-	required_reagents = list(/datum/reagent/nitrogen = 3, /datum/reagent/acetone = 2)
-	required_catalysts = list(/datum/reagent/toxin/acid = 1, /datum/reagent/oxygen = 1)
+	results = list(/datum/reagent/medicine/c2/tirimol = 4)
+	required_reagents = list(/datum/reagent/medicine/salbutamol = 3, /datum/reagent/acetone = 1, /datum/reagent/nitrogen = 1)
 	mix_message = "The mixture turns into a tired reddish pink liquid."
-	optimal_temp = 900
-	overheat_temp = 720
-	optimal_ph_min = 5
-	optimal_ph_max = 7.1
-	determin_ph_range = 2
+	optimal_temp = 325
+	overheat_temp = 530
+	optimal_ph_min = 7.2
+	optimal_ph_max = 8
+	determin_ph_range = 3
 	temp_exponent_factor = 4
 	ph_exponent_factor = 1.8
-	thermic_constant = -20
-	H_ion_release = 3
+	thermic_constant = 0
+	H_ion_release = 0
 	rate_up_lim = 50
 	purity_min = 0.2
 	reaction_flags = REACTION_PH_VOL_CONSTANT
 	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_OXY
+	required_temp = 295
 
 //Sleepytime for chem
 /datum/chemical_reaction/medicine/tirimol/overheated(datum/reagents/holder, datum/equilibrium/equilibrium, step_volume_added, impure = FALSE)
@@ -263,20 +191,30 @@
 	reaction_flags = REACTION_PH_VOL_CONSTANT | REACTION_CLEAR_INVERSE
 	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_TOXIN
 
+/datum/chemical_reaction/medicine/phytoiver
+	results = list(/datum/reagent/medicine/c2/phytoiver = 4)
+	required_reagents = list(/datum/reagent/consumable/soymilk = 2, /datum/reagent/consumable/salt = 1, /datum/reagent/oxygen = 1)
+	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_TOXIN
+
+/datum/chemical_reaction/medicine/phytoitar
+	results = list(/datum/reagent/medicine/c2/phytoitar = 4)
+	required_reagents = list(/datum/reagent/consumable/aloejuice = 2, /datum/reagent/medicine/calomel = 1, /datum/reagent/consumable/sugar = 1)
+	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_OTHER
+
 /datum/chemical_reaction/medicine/multiver
-	results = list(/datum/reagent/medicine/c2/multiver = 2)
-	required_reagents = list(/datum/reagent/ash = 1, /datum/reagent/consumable/salt = 1)
+	results = list(/datum/reagent/medicine/c2/multiver = 4)
+	required_reagents = list(/datum/reagent/medicine/calomel = 3, /datum/reagent/ash = 1, /datum/reagent/silicon = 1)
 	mix_message = "The mixture yields a fine black powder."
 	required_temp = 380
 	optimal_temp = 400
 	overheat_temp = 410
-	optimal_ph_min = 5
-	optimal_ph_max = 9.5
+	optimal_ph_min = 6.2
+	optimal_ph_max = 7
 	determin_ph_range = 4
 	temp_exponent_factor = 0.1
 	ph_exponent_factor = 1
 	thermic_constant = 0
-	H_ion_release = 0.015
+	H_ion_release = 0
 	rate_up_lim = 10
 	purity_min = 0.1 //Fire is our worry for now
 	reaction_tags = REACTION_TAG_EASY | REACTION_TAG_HEALING | REACTION_TAG_PLANT | REACTION_TAG_TOXIN
@@ -301,18 +239,18 @@
 		holder.my_atom.visible_message(span_notice("[icon2html(holder.my_atom, viewers(DEFAULT_MESSAGE_RANGE, src))] The Monover begins to glow!"))
 
 /datum/chemical_reaction/medicine/syriniver
-	results = list(/datum/reagent/medicine/c2/syriniver = 5)
-	required_reagents = list(/datum/reagent/sulfur = 1, /datum/reagent/fluorine = 1, /datum/reagent/toxin = 1, /datum/reagent/nitrous_oxide = 2)
-	required_temp = 250
-	optimal_temp = 310
+	results = list(/datum/reagent/medicine/c2/syriniver = 4)
+	required_reagents = list(/datum/reagent/medicine/c2/seiver = 3, /datum/reagent/stable_plasma = 1, /datum/reagent/oxygen = 1)
+	required_temp = 275
+	optimal_temp = 305
 	overheat_temp = NO_OVERHEAT
-	optimal_ph_min = 6.5
-	optimal_ph_max = 9
+	optimal_ph_min = 7
+	optimal_ph_max = 8
 	determin_ph_range = 6
 	temp_exponent_factor = 2
 	ph_exponent_factor = 0.5
 	thermic_constant = -20
-	H_ion_release = -5.5
+	H_ion_release = 0
 	rate_up_lim = 20 //affected by pH too
 	purity_min = 0.3
 	reaction_flags = REACTION_PH_VOL_CONSTANT

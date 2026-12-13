@@ -1,7 +1,9 @@
 /obj/machinery/power/cyberpunk_generator/chemical_teg
 	name = "chemical thermoelectric generator"
 	desc = "A compact TEG that runs on hot and cold reagent cartridges instead of atmos pipe math."
-	icon_state = "rtg"
+	icon = 'modular_bandastation/energy/icons/power_machines.dmi'
+	icon_state = "chemical_teg"
+	base_icon_state = "chemical_teg"
 	base_power_gen = 8 KILO WATTS
 	corp_manufacturer = CYBERPUNK_CORP_BENN
 	cyberpunk_required_technology_id = "benn_chemical_teg"
@@ -84,11 +86,12 @@
 /obj/machinery/power/cyberpunk_generator/gasoline
 	name = "gasoline generator"
 	desc = "A compact fuel-fed generator. Feed it welding fuel or equivalent gasoline blend and connect it to a cable node."
-	icon_state = "portgen0_0"
-	base_icon_state = "portgen0"
+	icon = 'modular_bandastation/energy/icons/power_machines.dmi'
+	icon_state = "gasoline_0"
+	base_icon_state = "gasoline"
 	base_power_gen = 6 KILO WATTS
 	corp_manufacturer = CYBERPUNK_CORP_RYAZNOV
-	circuit = /obj/item/circuitboard/machine/cyberpunk_chemical_teg
+	circuit = /obj/item/circuitboard/machine/cyberpunk_gasoline_generator
 	var/fuel_units = 0
 	var/max_fuel_units = 250
 	var/fuel_burn_rate = 1

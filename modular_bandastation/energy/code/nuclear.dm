@@ -1,7 +1,9 @@
 /obj/machinery/power/cyberpunk_generator/nuclear_block
 	name = "nuclear energy block"
 	desc = "A compact uranium energy block with four coolant rods. Cold cores do not pay out; overheated broken cores fail violently."
-	icon_state = "rtg"
+	icon = 'modular_bandastation/energy/icons/power_machines.dmi'
+	icon_state = "nuclear_block"
+	base_icon_state = "nuclear_block"
 	base_power_gen = 120 KILO WATTS
 	corp_manufacturer = CYBERPUNK_CORP_RYAZNOV
 	cyberpunk_required_technology_id = "ryaznov_nuclear_block"

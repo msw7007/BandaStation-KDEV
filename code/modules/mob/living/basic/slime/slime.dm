@@ -146,6 +146,15 @@
 	ai_controller.set_blackboard_key(BB_SLIME_EVOLVE, evolve_action)
 	ai_controller.set_blackboard_key(BB_SLIME_REPRODUCE, reproduce_action)
 
+/mob/living/basic/slime/biogenic_unstable
+	name = "нестабильный слайм"
+	desc = "Слайм из нестабильной биогенной культуры. Его оболочка тоньше обычной."
+
+/mob/living/basic/slime/biogenic_unstable/Initialize(mapload, new_type = /datum/slime_type/grey, new_life_stage = SLIME_LIFE_STAGE_BABY)
+	. = ..()
+	maxHealth *= 0.75
+	health = min(health, maxHealth)
+
 /mob/living/basic/slime/Destroy()
 	QDEL_NULL(evolve_action)
 	QDEL_NULL(reproduce_action)

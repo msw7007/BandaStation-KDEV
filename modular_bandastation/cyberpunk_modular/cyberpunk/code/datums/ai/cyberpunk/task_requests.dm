@@ -1463,7 +1463,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			workplace = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_robotics", npc, corporation_id = npc.cyberpunk_corporation_id)
 			duty = "robotics"
 		if(CYBERPUNK_CORP_STARLIGHT)
-			workplace = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_mining_pad", npc)
+			workplace = cyberpunk_staff_mining_departure()
 			duty = "mine_outbound"
 		if(CYBERPUNK_CORP_HO_SHI, CYBERPUNK_CORP_BLACKROCK)
 			workplace = SScyberpunk_city_ai.find_corporate_research_workplace(npc.cyberpunk_corporation_id)
@@ -3239,67 +3239,112 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 
 /obj/effect/landmark/cyberpunk_city_point/staff_mining_pad
 	purpose = "staff_mining_pad"
-	var/datum/weakref/shuttle_ref
+
+GLOBAL_VAR(cyberpunk_staff_mining_shuttle)
+GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
+
+/proc/cyberpunk_staff_mining_departure()
+	for(var/obj/effect/landmark/cyberpunk_city_point/staff_mining_pad/pad as anything in SScyberpunk_city_ai.city_points["staff_mining_pad"])
+		if(!QDELETED(pad) && isturf(pad.loc))
+			return pad
+
+/proc/cyberpunk_get_staff_mining_shuttle()
+	var/datum/weakref/reference = GLOB.cyberpunk_staff_mining_shuttle
+	return reference?.resolve()
+
+/obj/effect/landmark/cyberpunk_city_point/staff_mining_pad/proc/get_or_start_flight()
+	var/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/shuttle = cyberpunk_get_staff_mining_shuttle()
+	if(shuttle)
+		return shuttle
+	var/obj/effect/landmark/cyberpunk_city_point/mine = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_mine", src)
+	var/turf/city_pad = get_turf(src)
+	var/turf/mine_pad = get_turf(mine)
+	if(!city_pad || !mine_pad || city_pad.z == mine_pad.z || city_pad.is_blocked_turf(exclude_mobs = TRUE))
+		return null
+	shuttle = new(city_pad)
+	shuttle.city_landing = city_pad
+	shuttle.mine_landing = mine_pad
+	shuttle.depart_at = world.time + 12 SECONDS
+	shuttle.boarding_deadline = world.time + 3 MINUTES
+	shuttle.avi_state = "city_boarding"
+	GLOB.cyberpunk_staff_mining_shuttle = WEAKREF(shuttle)
+	START_PROCESSING(SSobj, shuttle)
+	return shuttle
 
 /obj/effect/landmark/cyberpunk_city_point/staff_mining_pad/proc/board_mining_flight(mob/living/carbon/human/cyberpunk_npc/npc)
-	var/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/shuttle = shuttle_ref?.resolve()
-	if(!shuttle)
-		var/obj/effect/landmark/cyberpunk_city_point/mine = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_mine", src)
-		var/turf/city_pad = get_turf(src)
-		var/turf/mine_pad = get_turf(mine)
-		if(!city_pad || !mine_pad || city_pad.z == mine_pad.z || city_pad.is_blocked_turf(exclude_mobs = TRUE))
-			return FALSE
-		shuttle = new(city_pad)
-		shuttle.city_landing = city_pad
-		shuttle.mine_landing = mine_pad
-		shuttle.depart_at = world.time + 12 SECONDS
-		shuttle.boarding_deadline = world.time + 3 MINUTES
-		shuttle.avi_state = "city_boarding"
-		shuttle_ref = WEAKREF(shuttle)
-		START_PROCESSING(SSobj, shuttle)
-	if(shuttle.avi_state != "city_boarding")
+	var/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/shuttle = get_or_start_flight()
+	if(shuttle?.avi_state != "city_boarding")
 		return FALSE
 	return shuttle.board_miner(npc, crew = TRUE)
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining
-	name = "шахтный АВИ Старлайт"
-	desc = "Ведёт рейсы между городом и шахтой. Нажмите на АВИ у площадки, чтобы сесть на борт."
+/obj/vehicle/ridden/cyberpunk/avi/automated/mining_shuttle
 	cyberpunk_staff_flight = TRUE
-	cyberpunk_route_corporation_id = CYBERPUNK_CORP_STARLIGHT
 	var/turf/city_landing
 	var/turf/mine_landing
 	var/depart_at
-	var/boarding_deadline
-	var/next_mining_at
-	var/mining_ends_at
-	var/list/datum/weakref/mining_crew = list()
-	var/list/datum/weakref/mined_ore = list()
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/attack_hand(mob/user, list/modifiers)
+/obj/vehicle/ridden/cyberpunk/avi/automated/mining_shuttle/attack_hand(mob/user, list/modifiers)
 	var/mob/living/passenger = user
 	if(istype(passenger) && board_miner(passenger))
 		return TRUE
 	to_chat(user, span_warning("Посадка на шахтный АВИ сейчас недоступна."))
 	return TRUE
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/container_resist_act(mob/living/user)
+/obj/vehicle/ridden/cyberpunk/avi/automated/mining_shuttle/container_resist_act(mob/living/user)
 	if(user.loc == src && (avi_state in list("city_boarding", "mine_boarding")))
 		avi_cargo -= user
-		mining_crew -= WEAKREF(user)
 		user.forceMove(get_turf(src))
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/proc/board_miner(mob/living/passenger, crew = FALSE)
-	if(!(avi_state in list("city_boarding", "mine_boarding")) || !isturf(passenger.loc) || passenger.stat != CONSCIOUS || passenger.buckled || passenger.anchored || !Adjacent(passenger) || length(avi_cargo) >= 8)
+/obj/vehicle/ridden/cyberpunk/avi/automated/mining_shuttle/proc/board_miner(mob/living/passenger, crew = FALSE)
+	if(!istype(passenger) || !(avi_state in list("city_boarding", "mine_boarding")) || !isturf(passenger.loc) || passenger.stat != CONSCIOUS || passenger.buckled || passenger.anchored || !Adjacent(passenger) || length(avi_cargo) >= 8)
 		return FALSE
+	avi_cargo |= passenger
+	passenger.forceMove(src)
+	return TRUE
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/mining_shuttle/proc/land_at(turf/landing)
+	forceMove(landing)
+	avi_dropoff_turf = landing
+	cyberpunk_avi_unload_cargo()
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/mining_shuttle/Destroy()
+	city_landing = null
+	mine_landing = null
+	return ..()
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining
+	parent_type = /obj/vehicle/ridden/cyberpunk/avi/automated/mining_shuttle
+	name = "шахтный АВИ Старлайт"
+	desc = "Ведёт рейсы между городом и шахтой. Нажмите на АВИ у площадки, чтобы сесть на борт."
+	cyberpunk_route_corporation_id = CYBERPUNK_CORP_STARLIGHT
+	var/boarding_deadline
+	var/next_mining_at
+	var/mining_ends_at
+	var/manual_dispatch = FALSE
+	var/list/datum/weakref/mining_crew = list()
+	var/list/datum/weakref/mined_ore = list()
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/container_resist_act(mob/living/user)
+	. = ..()
+	if(user.loc != src)
+		mining_crew -= WEAKREF(user)
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/board_miner(mob/living/passenger, crew = FALSE)
 	if(crew)
 		var/mob/living/carbon/human/cyberpunk_npc/npc = passenger
 		if(!istype(npc) || npc.cyberpunk_corporation_id != CYBERPUNK_CORP_STARLIGHT || npc.cyberpunk_staff_slot?.role != "specialist")
 			return FALSE
-		mining_crew |= WEAKREF(npc)
-	else if(avi_state == "city_boarding" && length(avi_cargo) - length(mining_crew) >= 6)
+	else if(!manual_dispatch && avi_state == "city_boarding" && length(avi_cargo) - length(mining_crew) >= 6)
 		return FALSE
-	avi_cargo |= passenger
-	passenger.forceMove(src)
+	. = ..()
+	if(. && crew)
+		mining_crew |= WEAKREF(passenger)
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/proc/request_departure()
+	if(avi_state != "city_boarding" || manual_dispatch)
+		return FALSE
+	manual_dispatch = TRUE
+	depart_at = max(depart_at, world.time + 12 SECONDS)
 	return TRUE
 
 /obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/process(seconds_per_tick)
@@ -3310,11 +3355,11 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 				var/mob/living/miner = reference.resolve()
 				if(miner?.loc == src && miner.stat == CONSCIOUS)
 					ready_crew++
-			if(ready_crew >= 2 && world.time >= depart_at)
+			if((manual_dispatch || ready_crew >= 2) && world.time >= depart_at)
 				avi_state = "outbound"
 				depart_at = world.time + 15 SECONDS
 				visible_message(span_notice("[src] отправляется на шахту."))
-			else if(world.time >= boarding_deadline)
+			else if(!manual_dispatch && world.time >= boarding_deadline)
 				qdel(src)
 		if("outbound")
 			if(world.time >= depart_at)
@@ -3351,11 +3396,6 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 						ore.merge_with_loc()
 				qdel(src)
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/proc/land_at(turf/landing)
-	forceMove(landing)
-	avi_dropoff_turf = landing
-	cyberpunk_avi_unload_cargo()
-
 /obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/proc/collect_mining_ore()
 	var/static/list/ore_types = list(
 		/obj/item/stack/ore/iron,
@@ -3383,9 +3423,130 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 /obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/Destroy()
 	mining_crew = null
 	mined_ore = null
-	city_landing = null
-	mine_landing = null
 	return ..()
+
+/obj/structure/sign/cyberpunk_mining_stop
+	name = "остановка шахтного АВИ"
+	desc = "Гражданский рейс между парковкой и шахтой. Нажмите на борт для посадки. На борт можно перетащить один рудный ящик."
+	icon_state = "cargo"
+	var/datum/weakref/shuttle_ref
+
+/obj/structure/sign/cyberpunk_mining_stop/Initialize(mapload)
+	. = ..()
+	GLOB.cyberpunk_mining_bus_stops += src
+
+/obj/structure/sign/cyberpunk_mining_stop/Destroy()
+	GLOB.cyberpunk_mining_bus_stops -= src
+	return ..()
+
+/obj/structure/sign/cyberpunk_mining_stop/examine(mob/user)
+	. = ..()
+	var/obj/vehicle/ridden/cyberpunk/avi/automated/mining_bus/shuttle = shuttle_ref?.resolve()
+	. += span_notice(shuttle ? shuttle.departure_message(get_turf(src)) : "Рейс пока недоступен.")
+
+/obj/structure/sign/cyberpunk_mining_stop/city
+	name = "остановка АВИ · Парковка"
+
+/obj/structure/sign/cyberpunk_mining_stop/city/Initialize(mapload)
+	. = ..()
+	return INITIALIZE_HINT_LATELOAD
+
+/obj/structure/sign/cyberpunk_mining_stop/city/LateInitialize()
+	. = ..()
+	start_service()
+
+/obj/structure/sign/cyberpunk_mining_stop/city/proc/start_service()
+	if(QDELETED(src) || shuttle_ref?.resolve())
+		return
+	var/obj/structure/sign/cyberpunk_mining_stop/mine/other_stop = locate() in GLOB.cyberpunk_mining_bus_stops
+	var/turf/city_pad = get_turf(src)
+	var/turf/mine_pad = get_turf(other_stop)
+	if(!city_pad || !mine_pad || city_pad.z == mine_pad.z)
+		return
+	if(city_pad.is_blocked_turf(exclude_mobs = TRUE))
+		addtimer(CALLBACK(src, PROC_REF(start_service)), 5 SECONDS, TIMER_UNIQUE)
+		return
+	var/obj/vehicle/ridden/cyberpunk/avi/automated/mining_bus/shuttle = new(city_pad)
+	shuttle.city_stop = WEAKREF(src)
+	shuttle.city_landing = city_pad
+	shuttle.mine_landing = mine_pad
+	shuttle.avi_state = "city_boarding"
+	shuttle.depart_at = world.time + 45 SECONDS
+	shuttle_ref = WEAKREF(shuttle)
+	other_stop.shuttle_ref = shuttle_ref
+	START_PROCESSING(SSobj, shuttle)
+
+/obj/structure/sign/cyberpunk_mining_stop/mine
+	name = "остановка АВИ · Шахта"
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/mining_bus
+	parent_type = /obj/vehicle/ridden/cyberpunk/avi/automated/mining_shuttle
+	name = "гражданский АВИ · Парковка — Шахта"
+	desc = "Рейсовый АВИ. Нажмите для посадки или перетащите на борт один рудный ящик."
+	var/datum/weakref/city_stop
+	var/datum/weakref/ore_box_ref
+	var/landing_delayed = FALSE
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/mining_bus/Destroy()
+	var/obj/structure/sign/cyberpunk_mining_stop/city/stop = city_stop?.resolve()
+	if(stop)
+		addtimer(CALLBACK(stop, TYPE_PROC_REF(/obj/structure/sign/cyberpunk_mining_stop/city, start_service)), 45 SECONDS, TIMER_UNIQUE)
+	return ..()
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/mining_bus/examine(mob/user)
+	. = ..()
+	. += span_notice(departure_message(get_turf(src)))
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/mining_bus/mouse_drop_receive(atom/dropping, mob/living/user, params)
+	var/obj/structure/ore_box/box = dropping
+	if(!istype(box))
+		return ..()
+	var/obj/structure/ore_box/loaded = ore_box_ref?.resolve()
+	if(!(avi_state in list("city_boarding", "mine_boarding")) || box.anchored || !isturf(box.loc) || (loaded?.loc == src) || !Adjacent(box) || !user?.Adjacent(box) || !user?.can_perform_action(src, NEED_HANDS) || length(avi_cargo) >= 8)
+		return FALSE
+	avi_cargo += box
+	box.forceMove(src)
+	ore_box_ref = WEAKREF(box)
+	balloon_alert(user, "ящик на борту")
+	return TRUE
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/mining_bus/proc/departure_message(turf/stop)
+	if(landing_delayed)
+		return "Рейс задержан, посадочная площадка занята."
+	var/seconds = max(0, CEILING((depart_at - world.time) / (1 SECONDS), 1))
+	if(avi_state in list("city_boarding", "mine_boarding"))
+		if(get_turf(src) == stop)
+			return "Посадка открыта. Отправление через [seconds] сек."
+		seconds += 15
+	else if((avi_state == "outbound" && stop == city_landing) || (avi_state == "returning" && stop == mine_landing))
+		seconds += 60
+	return "Следующее прибытие через [seconds] сек."
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/mining_bus/process(seconds_per_tick)
+	if(world.time < depart_at)
+		return
+	switch(avi_state)
+		if("city_boarding", "mine_boarding")
+			avi_state = avi_state == "city_boarding" ? "outbound" : "returning"
+			depart_at = world.time + 15 SECONDS
+			visible_message(span_notice("[src] отправляется."))
+		if("outbound", "returning")
+			var/turf/landing = avi_state == "outbound" ? mine_landing : city_landing
+			var/obj/structure/ore_box/box = ore_box_ref?.resolve()
+			var/has_box = box?.loc == src
+			var/turf/box_dropoff = has_box && landing ? cyberpunk_external_import_crate_turf(landing) : null
+			if(!landing || landing.is_blocked_turf(exclude_mobs = TRUE) || (has_box && !box_dropoff))
+				landing_delayed = TRUE
+				depart_at = world.time + 5 SECONDS
+				return
+			landing_delayed = FALSE
+			avi_state = avi_state == "outbound" ? "mine_boarding" : "city_boarding"
+			depart_at = world.time + 45 SECONDS
+			if(has_box)
+				avi_cargo -= box
+			land_at(landing)
+			if(has_box)
+				box.forceMove(box_dropoff)
 
 /obj/effect/landmark/cyberpunk_city_point/custody
 	purpose = "custody"

@@ -1,6 +1,11 @@
 //CYBERPUNK CORPORATIONS - subsystem-facing registry helpers.
 /proc/cyberpunk_reorganized_corporations()
-	return SSmapping?.current_map?.map_name == "Cyberpunk Test"
+	var/datum/map_config/active_map = SSmapping?.current_map
+	// Corporations can seed before Mapping replaces the placeholder with the configured map.
+	var/datum/map_config/configured_map = config?.defaultmap
+	if(!SSmapping?.initialized && active_map?.defaulted && configured_map && !configured_map.defaulted)
+		active_map = configured_map
+	return active_map?.map_name == "Cyberpunk Test"
 
 /datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_commercial_corporation_ids()
 	var/list/ids = list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT)

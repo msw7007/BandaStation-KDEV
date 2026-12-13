@@ -10,6 +10,11 @@
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/starlight/staff_mine)
 
+"d" = (
+/obj/structure/sign/cyberpunk_mining_stop/mine,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/starlight/staff_mine)
+
 (1,1,1) = {"
 a
 a
@@ -292,7 +297,7 @@ a
 a
 b
 b
-b
+d
 b
 b
 "}

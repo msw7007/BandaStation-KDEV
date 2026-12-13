@@ -23,8 +23,7 @@
 	inverse_chem = /datum/reagent/inverse/helgrasp
 	var/helbent = FALSE
 	var/reaping = FALSE
-	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
-	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	chemical_flags = REAGENT_NO_RANDOM_RECIPE
 
 /datum/reagent/medicine/c2/helbital/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -101,29 +100,40 @@
 
 /datum/reagent/medicine/c2/libital //messes with your liber
 	name = "Libital"
-	description = "A bruise reliever. Does minor liver damage."
+	description = "Treats physical damage, including punctures and cuts. Can damage the lungs."
 	color = "#ECEC8D" // rgb: 236 236 141
 	ph = 8.2
 	taste_description = "bitter with a hint of alcohol"
 	inverse_chem_val = 0.3
 	inverse_chem = /datum/reagent/inverse/libitoil
+	overdose_threshold = 12
+	fixed_overdose_threshold = TRUE
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 
 /datum/reagent/medicine/c2/libital/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
 	var/need_mob_update
-	need_mob_update = affected_mob.adjust_organ_loss(ORGAN_SLOT_LIVER, 0.3 * metabolization_ratio * seconds_per_tick, required_organ_flag = affected_organ_flags)
+	need_mob_update = affected_mob.adjust_organ_loss(ORGAN_SLOT_LUNGS, 0.3 * metabolization_ratio * seconds_per_tick, required_organ_flag = affected_organ_flags)
 	need_mob_update += affected_mob.adjust_brute_loss(-3 * normalise_creation_purity() * metabolization_ratio * seconds_per_tick, updating_health = FALSE, required_bodytype = affected_bodytype)
 	if(need_mob_update)
 		return UPDATE_MOB_HEALTH
 
+/datum/reagent/medicine/c2/libital/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = metabolization_ratio * seconds_per_tick
+	affected_mob.adjust_organ_loss(ORGAN_SLOT_LUNGS, 0.7 * dose, required_organ_flag = affected_organ_flags)
+	if(affected_mob.adjust_oxy_loss(1.5 * dose, updating_health = FALSE, required_biotype = affected_biotype, required_respiration_type = affected_respiration_type))
+		return UPDATE_MOB_HEALTH
+
 /datum/reagent/medicine/c2/probital
 	name = "Probital"
-	description = "Originally developed as a prototype gym supplement for those looking for quick workout turnover, this oral medication quickly repairs broken muscle tissue but causes lactic acid buildup, tiring the patient. Overdosing can cause extreme drowsiness. An influx of nutrients promotes the muscle repair even further."
+	description = "Slowly repairs physical damage and temporarily reduces heart function. Taken orally, it produces a factor that converts food into restorative peptides."
 	color = "#FFFF6B"
 	ph = 5.5
-	overdose_threshold = 20
+	metabolization_rate = 0.35 * REAGENTS_METABOLISM
+	overdose_threshold = 12
+	fixed_overdose_threshold = TRUE
 	inverse_chem_val = 0.5//Though it's tough to get
 	inverse_chem = /datum/reagent/medicine/metafactor //Seems thematically intact
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
@@ -131,30 +141,14 @@
 
 /datum/reagent/medicine/c2/probital/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	var/need_mob_update
-	need_mob_update = affected_mob.adjust_brute_loss(-3 * metabolization_ratio * normalise_creation_purity() * seconds_per_tick, updating_health = FALSE, required_bodytype = affected_bodytype)
-	var/ooo_youaregettingsleepy = 3.5
-	switch(round(affected_mob.get_stamina_loss()))
-		if(10 to 40)
-			ooo_youaregettingsleepy = 3
-		if(41 to 60)
-			ooo_youaregettingsleepy = 2.5
-		if(61 to 200) //you really can only go to 120
-			ooo_youaregettingsleepy = 2
-	need_mob_update += affected_mob.adjust_stamina_loss(1 * ooo_youaregettingsleepy * metabolization_ratio * seconds_per_tick, updating_stamina = FALSE)
-	if(need_mob_update)
+	if(affected_mob.adjust_brute_loss(-3 * metabolization_ratio * normalise_creation_purity() * seconds_per_tick, updating_health = FALSE, required_bodytype = affected_bodytype))
 		return UPDATE_MOB_HEALTH
 
 /datum/reagent/medicine/c2/probital/overdose_process(mob/living/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	var/need_mob_update
-	need_mob_update = affected_mob.adjust_stamina_loss(3 * metabolization_ratio * seconds_per_tick, updating_stamina = FALSE)
-	if(affected_mob.get_stamina_loss() >= 80)
-		affected_mob.adjust_drowsiness(2 SECONDS * metabolization_ratio * seconds_per_tick)
-	if(affected_mob.get_stamina_loss() >= 100)
-		to_chat(affected_mob,span_warning("You feel more tired than you usually do, perhaps if you rest your eyes for a bit..."))
-		need_mob_update += affected_mob.adjust_stamina_loss(-100, updating_stamina = FALSE) // Don't add the biotype parameter here as it results in infinite sleep and chat spam.
-		affected_mob.Sleeping(10 SECONDS)
+	var/dose = metabolization_ratio * seconds_per_tick
+	var/need_mob_update = affected_mob.adjust_stamina_loss(3 * dose, updating_stamina = FALSE)
+	need_mob_update += affected_mob.adjust_oxy_loss(dose, updating_health = FALSE, required_biotype = affected_biotype, required_respiration_type = affected_respiration_type)
 	if(need_mob_update)
 		return UPDATE_MOB_HEALTH
 
@@ -174,8 +168,7 @@
 	description = "Used to treat burns. Applies stomach damage when it leaves your system."
 	color = "#6171FF"
 	ph = 4.7
-	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
-	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	chemical_flags = REAGENT_NO_RANDOM_RECIPE
 	inverse_chem_val = 0.4
 	inverse_chem = /datum/reagent/inverse/lentslurri
 
@@ -196,6 +189,8 @@
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 	inverse_chem_val = 0.35
 	inverse_chem = /datum/reagent/inverse/aiuri
+	overdose_threshold = 12
+	fixed_overdose_threshold = TRUE
 
 /datum/reagent/medicine/c2/aiuri/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
@@ -205,11 +200,18 @@
 	if(need_mob_update)
 		return UPDATE_MOB_HEALTH
 
+/datum/reagent/medicine/c2/aiuri/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = metabolization_ratio * seconds_per_tick
+	affected_mob.adjust_organ_loss(ORGAN_SLOT_EYES, 0.6 * dose, required_organ_flag = affected_organ_flags)
+	affected_mob.adjust_eye_blur(3 SECONDS * dose)
+
 /datum/reagent/medicine/c2/hercuri
 	name = "Hercuri"
 	description = "Not to be confused with element Mercury, this medicine excels in reverting effects of dangerous high-temperature environments. Prolonged exposure can cause hypothermia."
 	color = "#F7FFA5"
-	overdose_threshold = 25
+	overdose_threshold = 12
+	fixed_overdose_threshold = TRUE
 	reagent_weight = 0.6
 	ph = 8.9
 	inverse_chem = /datum/reagent/inverse/hercuri
@@ -259,7 +261,8 @@
 	name = "Convermol"
 	description = "Restores oxygen deprivation while producing a lesser amount of toxic byproducts. Both scale with exposure to the drug and current amount of oxygen deprivation. Overdose causes toxic byproducts regardless of oxygen deprivation."
 	color = "#FF6464"
-	overdose_threshold = 35 // at least 2 full syringes +some, this stuff is nasty if left in for long
+	overdose_threshold = 12
+	fixed_overdose_threshold = TRUE
 	ph = 5.6
 	inverse_chem_val = 0.5
 	inverse_chem = /datum/reagent/inverse/healing/convermol
@@ -288,87 +291,61 @@
 
 /datum/reagent/medicine/c2/tirimol
 	name = "Tirimol"
-	description = "An oxygen deprivation medication that causes fatigue. Prolonged exposure causes the patient to fall asleep once the medicine metabolizes."
+	description = "A strong treatment for oxygen deprivation. Excessive doses cause fatigue and drowsiness."
 	color = "#FF6464"
 	ph = 5.6
 	inverse_chem = /datum/reagent/inverse/healing/tirimol
 	inverse_chem_val = 0.25
+	overdose_threshold = 12
+	fixed_overdose_threshold = TRUE
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 
-	/// A cooldown for spacing bursts of stamina damage
-	COOLDOWN_DECLARE(drowsycd)
-
 /datum/reagent/medicine/c2/tirimol/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	var/need_mob_update
-	need_mob_update = affected_mob.adjust_oxy_loss(-4.5 * metabolization_ratio * seconds_per_tick * normalise_creation_purity(), updating_health = FALSE, required_biotype = affected_biotype, required_respiration_type = affected_respiration_type)
-	need_mob_update += affected_mob.adjust_stamina_loss(2 * metabolization_ratio * seconds_per_tick, updating_stamina = FALSE, required_biotype = affected_biotype)
-	if(drowsycd && COOLDOWN_FINISHED(src, drowsycd))
-		affected_mob.adjust_drowsiness(20 SECONDS)
-		COOLDOWN_START(src, drowsycd, 45 SECONDS)
-	else if(!drowsycd)
-		COOLDOWN_START(src, drowsycd, 15 SECONDS)
-	if(need_mob_update)
+	if(affected_mob.adjust_oxy_loss(-7 * metabolization_ratio * seconds_per_tick * normalise_creation_purity(), updating_health = FALSE, required_biotype = affected_biotype, required_respiration_type = affected_respiration_type))
 		return UPDATE_MOB_HEALTH
 
-/datum/reagent/medicine/c2/tirimol/on_mob_end_metabolize(mob/living/affected_mob)
+/datum/reagent/medicine/c2/tirimol/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	if(current_cycle > 21)
+	var/dose = metabolization_ratio * seconds_per_tick
+	affected_mob.adjust_drowsiness(4 SECONDS * dose)
+	var/need_mob_update = affected_mob.adjust_stamina_loss(4 * dose, updating_stamina = FALSE, required_biotype = affected_biotype)
+	if(affected_mob.get_stamina_loss() >= 100)
 		affected_mob.Sleeping(10 SECONDS)
+	if(need_mob_update)
+		return UPDATE_MOB_HEALTH
 
 /******TOXIN******/
 /*Suffix: -iver*/
 
-/datum/reagent/medicine/c2/seiver //a bit of a gray joke
+/datum/reagent/medicine/c2/seiver
 	name = "Seiver"
-	description = "A medicine that shifts functionality based on temperature. Hotter temperatures will heal more toxicity, while colder temperatures will heal larger amounts of toxicity but only while the patient is irradiated. Damages the heart." //CHEM HOLDER TEMPS, NOT AIR TEMPS
-	inverse_chem_val = 0.3
+	description = "Treats toxin damage at the cost of strain on the heart."
 	ph = 3.7
 	inverse_chem = /datum/reagent/inverse/technetium
 	inverse_chem_val = 0.45
+	overdose_threshold = 12
+	fixed_overdose_threshold = TRUE
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
-	/// Temperatures below this number give radiation healing.
-	var/rads_heal_threshold = 100
-
-/datum/reagent/medicine/c2/seiver/on_mob_metabolize(mob/living/carbon/affected_mob)
-	. = ..()
-	rads_heal_threshold = rand(rads_heal_threshold - 50, rads_heal_threshold + 50) // Basically this means 50K and below will always give the radiation heal, and upto 150K could. Calculated once.
 
 /datum/reagent/medicine/c2/seiver/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	var/chemtemp = min(holder.chem_temp, 1000)
-	chemtemp = chemtemp ? chemtemp : T0C //why do you have null sweaty
-	var/healypoints = 0 //5 healypoints = 1 heart damage; 5 rads = 1 tox damage healed for the purpose of healypoints
-
-	//you're hot
-	var/toxcalc = min(1 * round(5 + ((chemtemp-1000)/175), 0.1), 5) * metabolization_ratio * seconds_per_tick * normalise_creation_purity() //max 2.5 tox healing per second
-	var/need_mob_update
-	if(toxcalc > 0)
-		need_mob_update = affected_mob.adjust_tox_loss(-toxcalc, updating_health = FALSE, required_biotype = affected_biotype)
-		healypoints += toxcalc
-
-	//and you're cold
-	var/radcalc = 1 * round((T0C-chemtemp) / 6, 0.1) * metabolization_ratio * seconds_per_tick //max ~45 rad loss unless you've hit below 0K. if so, wow.
-	if(radcalc > 0 && HAS_TRAIT(affected_mob, TRAIT_IRRADIATED))
-		radcalc *= normalise_creation_purity()
-		// extra rad healing if you are SUPER cold
-		if(chemtemp < rads_heal_threshold*0.1)
-			need_mob_update += affected_mob.adjust_tox_loss(-radcalc * 0.9, updating_health = FALSE, required_biotype = affected_biotype)
-		else if(chemtemp < rads_heal_threshold)
-			need_mob_update += affected_mob.adjust_tox_loss(-radcalc * 0.75, updating_health = FALSE, required_biotype = affected_biotype)
-		healypoints += (radcalc / 5)
-
-	//you're yes and... oh no!
-	healypoints = round(healypoints, 0.1)
-	affected_mob.adjust_organ_loss(ORGAN_SLOT_HEART, healypoints / 5, required_organ_flag = affected_organ_flags)
-	if(need_mob_update)
+	var/dose = metabolization_ratio * seconds_per_tick
+	affected_mob.adjust_organ_loss(ORGAN_SLOT_HEART, 0.25 * dose, required_organ_flag = affected_organ_flags)
+	if(affected_mob.adjust_tox_loss(-2 * dose * normalise_creation_purity(), updating_health = FALSE, required_biotype = affected_biotype))
 		return UPDATE_MOB_HEALTH
 
+/datum/reagent/medicine/c2/seiver/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	affected_mob.adjust_organ_loss(ORGAN_SLOT_HEART, 0.75 * metabolization_ratio * seconds_per_tick, required_organ_flag = affected_organ_flags)
+
 /datum/reagent/medicine/c2/multiver //enhanced with MULTIple medicines
-	name = "Multiver"
-	description = "A chem-purger that becomes more effective the more unique medicines present. Slightly heals toxicity but causes lung damage (mitigatable by unique medicines)."
+	name = "Мультиверитар"
+	overdose_threshold = 12
+	fixed_overdose_threshold = TRUE
+	description = "Purges a broad range of reagents. Multiple medicines can make the purge selective. An overdose damages the lungs."
 	inverse_chem = /datum/reagent/inverse/healing/monover
 	inverse_chem_val = 0.35
 	ph = 9.2
@@ -386,16 +363,21 @@
 		medibonus += 1
 	var/need_mob_update
 	need_mob_update = affected_mob.adjust_tox_loss(-0.5 * min(medibonus, 6 * normalise_creation_purity()) * metabolization_ratio * seconds_per_tick, updating_health = FALSE, required_biotype = affected_biotype) //not great at healing but if you have nothing else it will work
-	need_mob_update += affected_mob.adjust_organ_loss(ORGAN_SLOT_LUNGS, 0.5 * metabolization_ratio * seconds_per_tick, required_organ_flag = affected_organ_flags) //kills at 40u
 	if(!holder.has_reagent(/datum/reagent/toxin/anacea))
+		var/clearance = holder.cp13_clearance_factor() * metabolization_ratio * seconds_per_tick
 		for(var/datum/reagent/second_reagent as anything in affected_mob.reagents.reagent_list)
 			if(second_reagent == src)
 				continue
-			if(medibonus >= 3 && istype(second_reagent, /datum/reagent/medicine)) //3 unique meds (2+multiver) | (1 + pure multiver) will make it not purge medicines
+			if(!overdosed && medibonus >= 3 && istype(second_reagent, /datum/reagent/medicine)) //3 unique meds (2+multiver) | (1 + pure multiver) will make it not purge medicines
 				continue
-			affected_mob.reagents.remove_reagent(second_reagent.type, 3 * second_reagent.purge_multiplier * metabolization_ratio * seconds_per_tick)
+			affected_mob.reagents.remove_reagent(second_reagent.type, 3 * second_reagent.purge_multiplier * clearance)
 	if(need_mob_update)
 		return UPDATE_MOB_HEALTH
+
+
+/datum/reagent/medicine/c2/multiver/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	affected_mob.adjust_organ_loss(ORGAN_SLOT_LUNGS, 0.75 * metabolization_ratio * seconds_per_tick, required_organ_flag = affected_organ_flags)
 
 // Antitoxin binds plants pretty well. So the tox goes significantly down
 /datum/reagent/medicine/c2/multiver/on_hydroponics_apply(obj/machinery/hydroponics/mytray, mob/user)
@@ -403,94 +385,141 @@
 
 #define issyrinormusc(A) (istype(A,/datum/reagent/medicine/c2/syriniver) || istype(A,/datum/reagent/medicine/c2/musiver)) //musc is metab of syrin so let's make sure we're not purging either
 
-/datum/reagent/medicine/c2/syriniver //Inject >> SYRINge
+/datum/reagent/medicine/c2/syriniver
 	name = "Syriniver"
-	description = "A potent antidote for intravenous use with a narrow therapeutic index, it is considered an active prodrug of musiver."
-	color = "#8CDF24" // heavy saturation to make the color blend better
+	description = "An intravenous antidote. The liver converts part of the dose into musiver. Both forms share an overdose limit."
+	color = "#8CDF24"
 	metabolization_rate = 0.75 * REAGENTS_METABOLISM
-	overdose_threshold = 6
 	ph = 8.6
+	inverse_chem = /datum/reagent/inverse/healing/syriniver
+	inverse_chem_val = 0.3
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
-	var/conversion_amount
 
 /datum/reagent/medicine/c2/syriniver/expose_mob(mob/living/carbon/exposed_mob, methods, trans_volume, show_message, touch_protection)
 	. = ..()
-	if(!(methods & INJECT) || !iscarbon(exposed_mob))
+	if(!iscarbon(exposed_mob))
 		return
-
-	if(trans_volume >= 0.4) //prevents cheesing with ultralow doses.
-		exposed_mob.adjust_tox_loss((-1.5 * min(2, trans_volume)) * normalise_creation_purity(), required_biotype = affected_biotype) //This is to promote iv pole use for that chemotherapy feel.
-	var/obj/item/organ/liver/L = exposed_mob.organs_slot[ORGAN_SLOT_LIVER]
-	if(!L || L.organ_flags & ORGAN_FAILING)
+	if(methods & INGEST)
+		var/obj/item/organ/stomach/stomach = exposed_mob.get_organ_slot(ORGAN_SLOT_STOMACH)
+		if(holder && holder == stomach?.reagents)
+			holder.remove_reagent(type, trans_volume)
 		return
-	conversion_amount = (trans_volume * (min(100 -exposed_mob.get_organ_loss(ORGAN_SLOT_LIVER), 80) / 100)*normalise_creation_purity()) //the more damaged the liver the worse we metabolize.
-
-	var/datum/reagents/mob_reagents = exposed_mob.reagents
-	mob_reagents.remove_reagent(/datum/reagent/medicine/c2/syriniver, conversion_amount)
-	mob_reagents.add_reagent(/datum/reagent/medicine/c2/musiver, conversion_amount)
+	if(!(methods & INJECT))
+		return
+	if(trans_volume >= 0.4)
+		exposed_mob.adjust_tox_loss(-1.5 * min(2, trans_volume) * normalise_creation_purity(), required_biotype = affected_biotype)
+	var/datum/reagents/bloodstream = exposed_mob.reagents
+	var/liver_efficiency = clamp(exposed_mob.get_organ_efficiency(ORGAN_SLOT_LIVER), 0, 1)
+	var/conversion = trans_volume * 0.8 * liver_efficiency * min(normalise_creation_purity(), 1)
+	conversion = min(conversion, trans_volume, bloodstream.get_reagent_amount(type))
+	if(conversion <= 0)
+		return
+	var/metabolite_purity = creation_purity
+	bloodstream.remove_reagent(type, conversion)
+	bloodstream.add_reagent(/datum/reagent/medicine/c2/musiver, conversion, added_purity = metabolite_purity)
 
 /datum/reagent/medicine/c2/syriniver/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	var/need_mob_update
-	need_mob_update = affected_mob.adjust_organ_loss(ORGAN_SLOT_LIVER, 0.54 * metabolization_ratio * seconds_per_tick, required_organ_flag = affected_organ_flags)
-	need_mob_update += affected_mob.adjust_tox_loss(-1.34 * metabolization_ratio * seconds_per_tick, updating_health = FALSE, required_biotype = affected_biotype)
-	for(var/datum/reagent/R in affected_mob.reagents.reagent_list)
-		if(issyrinormusc(R))
-			continue
-		R.volume -= 0.27 * metabolization_ratio * seconds_per_tick
-	affected_mob.reagents.update_total()
-
+	var/dose = metabolization_ratio * seconds_per_tick
+	var/need_mob_update = affected_mob.adjust_tox_loss(-1.34 * dose, updating_health = FALSE, required_biotype = affected_biotype)
+	need_mob_update += apply_syriniver_course(affected_mob, dose)
 	if(need_mob_update)
 		return UPDATE_MOB_HEALTH
 
-/datum/reagent/medicine/c2/syriniver/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
-	. = ..()
-	if(affected_mob.adjust_organ_loss(ORGAN_SLOT_LIVER, 1 * metabolization_ratio * seconds_per_tick, required_organ_flag = affected_organ_flags))
-		. = UPDATE_MOB_HEALTH
-	affected_mob.adjust_disgust(2 * metabolization_ratio * seconds_per_tick)
-	affected_mob.reagents.add_reagent(/datum/reagent/medicine/c2/musiver, 0.15 * metabolization_ratio * seconds_per_tick)
-
-/datum/reagent/medicine/c2/musiver //MUScles
+/datum/reagent/medicine/c2/musiver
 	name = "Musiver"
-	description = "The active metabolite of syriniver. Causes muscle weakness on overdose"
+	description = "The active metabolite of syriniver. Both forms share an overdose limit."
 	color = "#DFD54E"
 	metabolization_rate = 0.25 * REAGENTS_METABOLISM
-	overdose_threshold = 25
 	ph = 9.1
-	var/datum/brain_trauma/mild/muscle_weakness/trauma
-	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED|REAGENT_NO_RANDOM_RECIPE
-	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED | REAGENT_NO_RANDOM_RECIPE
 
 /datum/reagent/medicine/c2/musiver/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	var/need_mob_update
-	need_mob_update = affected_mob.adjust_organ_loss(ORGAN_SLOT_LIVER, 0.2 * metabolization_ratio * seconds_per_tick, required_organ_flag = affected_organ_flags)
-	need_mob_update += affected_mob.adjust_tox_loss(-3 * normalise_creation_purity() * metabolization_ratio * seconds_per_tick, updating_health = FALSE, required_biotype = affected_biotype)
-	for(var/datum/reagent/reagent as anything in affected_mob.reagents.reagent_list)
-		if(issyrinormusc(reagent))
-			continue
-		affected_mob.reagents.remove_reagent(reagent.type, 0.4 * reagent.purge_multiplier * metabolization_ratio * seconds_per_tick)
+	var/dose = metabolization_ratio * seconds_per_tick
+	var/need_mob_update = affected_mob.adjust_tox_loss(-3 * normalise_creation_purity() * dose, updating_health = FALSE, required_biotype = affected_biotype)
+	if(!holder.has_reagent(/datum/reagent/medicine/c2/syriniver, needs_metabolizing = TRUE))
+		need_mob_update += apply_syriniver_course(affected_mob, dose)
 	if(need_mob_update)
 		return UPDATE_MOB_HEALTH
 
-/datum/reagent/medicine/c2/musiver/overdose_start(mob/living/carbon/affected_mob, metabolization_ratio)
-	. = ..()
-	trauma = new()
-	affected_mob.gain_trauma(trauma, TRAUMA_RESILIENCE_ABSOLUTE)
-
-/datum/reagent/medicine/c2/musiver/on_mob_delete(mob/living/affected_mob)
-	. = ..()
-	if(trauma)
-		QDEL_NULL(trauma)
-
-/datum/reagent/medicine/c2/musiver/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
-	. = ..()
-	if(affected_mob.adjust_organ_loss(ORGAN_SLOT_LIVER, 3 * metabolization_ratio * seconds_per_tick, required_organ_flag = affected_organ_flags))
-		. = UPDATE_MOB_HEALTH
-	affected_mob.adjust_disgust(6 * metabolization_ratio * seconds_per_tick)
+/// Clear other reagents and apply any shared overdose strain once per metabolism cycle.
+/proc/apply_syriniver_course(mob/living/carbon/patient, dose)
+	var/datum/reagents/bloodstream = patient.reagents
+	for(var/datum/reagent/reagent as anything in bloodstream.reagent_list.Copy())
+		if(issyrinormusc(reagent))
+			continue
+		bloodstream.remove_reagent(reagent.type, 0.25 * reagent.purge_multiplier * dose)
+	var/total_course = bloodstream.get_reagent_amount(/datum/reagent/medicine/c2/syriniver) + bloodstream.get_reagent_amount(/datum/reagent/medicine/c2/musiver)
+	if(total_course < 10)
+		return FALSE
+	patient.adjust_organ_loss(ORGAN_SLOT_LIVER, 1.5 * dose)
+	return patient.adjust_stamina_loss(3 * dose, updating_stamina = FALSE)
 
 #undef issyrinormusc
+
+/datum/reagent/medicine/c2/phytoiver
+	name = "Фитоивер"
+	description = "A botanical treatment for toxin damage that gradually tires the patient."
+	color = "#95BC66"
+	ph = 6.8
+	overdose_threshold = 12
+	fixed_overdose_threshold = TRUE
+	inverse_chem = /datum/reagent/inverse/cp13_phytoiver
+	inverse_chem_val = 0.3
+	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
+
+/datum/reagent/medicine/c2/phytoiver/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	var/need_mob_update = affected_mob.adjust_tox_loss(-2.25 * dose * normalise_creation_purity(), updating_health = FALSE, required_biotype = affected_biotype)
+	need_mob_update += affected_mob.adjust_stamina_loss(dose, updating_stamina = FALSE)
+	if(need_mob_update)
+		return UPDATE_MOB_HEALTH
+
+/datum/reagent/medicine/c2/phytoiver/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	affected_mob.adjust_drowsiness(3 SECONDS * dose)
+	if(affected_mob.adjust_stamina_loss(4 * dose, updating_stamina = FALSE))
+		return UPDATE_MOB_HEALTH
+
+/datum/reagent/medicine/c2/phytoitar
+	name = "Фитоитар"
+	description = "Slowly clears other reagents. Large doses cause nausea, vomiting and weakness."
+	color = "#83C7A6"
+	ph = 6.4
+	overdose_threshold = 12
+	fixed_overdose_threshold = TRUE
+	inverse_chem = /datum/reagent/inverse/cp13_phytoitar
+	inverse_chem_val = 0.3
+	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
+
+/datum/reagent/medicine/c2/phytoitar/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	var/clearance = holder.cp13_clearance_factor() * dose
+	for(var/datum/reagent/reagent as anything in holder.reagent_list.Copy())
+		if(reagent != src)
+			holder.remove_reagent(reagent.type, 0.25 * reagent.purge_multiplier * clearance)
+	affected_mob.adjust_disgust(0.4 * dose)
+
+/datum/reagent/medicine/c2/phytoitar/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	if(SPT_PROB(8, seconds_per_tick))
+		affected_mob.vomit(VOMIT_CATEGORY_KNOCKDOWN)
+	if(affected_mob.adjust_stamina_loss(3 * dose, updating_stamina = FALSE))
+		return UPDATE_MOB_HEALTH
+
+/datum/reagents/proc/cp13_clearance_factor()
+	var/datum/reagent/antagonist = has_reagent(/datum/reagent/inverse/cp13_anticalomitar, needs_metabolizing = TRUE)
+	if(antagonist && antagonist.overdosed)
+		return 0.25
+	if(antagonist || has_reagent(/datum/reagent/inverse/cp13_phytoitar, needs_metabolizing = TRUE) || has_reagent(/datum/reagent/inverse/healing/monover, needs_metabolizing = TRUE))
+		return 0.5
+	return 1
 /******COMBOS******/
 /*Suffix: Combo of healing, prob gonna get wack REAL fast*/
 /datum/reagent/medicine/c2/synthflesh
@@ -500,8 +529,12 @@
 	ph = 7.2
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
+	inverse_chem = /datum/reagent/inverse/cp13_medicine/disflesh
+	inverse_chem_val = 0.3
 
 /datum/reagent/medicine/c2/synthflesh/expose_mob(mob/living/exposed_mob, methods=TOUCH, reac_volume, show_message = TRUE, touch_protection = 0)
+	if(expose_cp13_medicine_inverse(exposed_mob, methods, reac_volume, show_message, touch_protection))
+		return
 	. = ..()
 	if(!iscarbon(exposed_mob))
 		return
@@ -581,9 +614,10 @@
 	name = "Penthrite"
 	description = "An expensive medicine that aids with pumping blood around the body even without a heart, and prevents the heart from slowing down. Mixing it with epinephrine or atropine will cause an explosion."
 	color = "#F5F5F5"
-	overdose_threshold = 50
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
 	ph = 12.7
-	inverse_chem = /datum/reagent/inverse/penthrite
+	inverse_chem = /datum/reagent/inverse/cp13_penthrite
 	inverse_chem_val = 0.25
 	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
@@ -609,8 +643,7 @@
 
 /datum/reagent/medicine/c2/penthrite/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	var/need_mob_update
-	need_mob_update = affected_mob.adjust_organ_loss(ORGAN_SLOT_STOMACH, 0.25 * metabolization_ratio * seconds_per_tick, required_organ_flag = affected_organ_flags)
+	var/need_mob_update = FALSE
 	if(affected_mob.health <= HEALTH_THRESHOLD_CRIT && affected_mob.health > (affected_mob.crit_threshold + HEALTH_THRESHOLD_FULLCRIT * (2 * normalise_creation_purity()))) //we cannot save someone below our lowered crit threshold.
 
 		need_mob_update += affected_mob.adjust_tox_loss(-2 * metabolization_ratio * seconds_per_tick, updating_health = FALSE, required_biotype = affected_biotype)
@@ -619,8 +652,6 @@
 		need_mob_update += affected_mob.adjust_oxy_loss(-6 * metabolization_ratio * seconds_per_tick, updating_health = FALSE, required_biotype = affected_biotype, required_respiration_type = affected_respiration_type)
 
 		affected_mob.losebreath = 0
-
-		need_mob_update += affected_mob.adjust_organ_loss(ORGAN_SLOT_HEART, 1 * max(volume/10, 1) * metabolization_ratio * seconds_per_tick, required_organ_flag = affected_organ_flags) // your heart is barely keeping up!
 
 		affected_mob.set_jitter_if_lower(1 * rand(0 SECONDS, 4 SECONDS) * metabolization_ratio * seconds_per_tick)
 		affected_mob.set_dizzy_if_lower(1 * rand(0 SECONDS, 4 SECONDS) * metabolization_ratio * seconds_per_tick)

@@ -6,7 +6,7 @@
  * Then we check how many products we got from the harvest. For most plants, this should be 10 products, as we have a yield of 10.
  * Alternatively, if the plant has a trait that halves the products on harvest, it should result in 5 products.
  *
- * After we harvest our seed, we check for the plant's nutriments and vitamins.
+ * After we harvest our seed, we check for the plant's nutriments and vitamins, including the CP13 food quality multiplier.
  * Most plants have nutriments, so most plants should result in a number of nutriments.
  * Some plants have vitamins and some don't, so we then check the number of vitamins.
  * Additionally, the plant may have traits that double the amount of chemicals it can hold. We check the max volume in that case and adjust accordingly.
@@ -15,14 +15,11 @@
  * Chemicals may react inside of the plant on harvest, which we don't check.
  *
  * After we check the harvest and the chemicals in the harvest, we go ahead and clean up the harvested products and remove the seed if it has perennial growth.
- *
- * This test checks both /obj/item/food/grown items and /obj/item/grown items since, despite both being used in hydroponics,
- * they aren't the same type so everything that works with one isn't guaranteed to work with the other.
  */
 /datum/unit_test/hydroponics_harvest/Run()
 	var/obj/machinery/hydroponics/soil/testing_soil = allocate(/obj/machinery/hydroponics/soil)
 	var/obj/item/seeds/planted_food_seed = allocate(/obj/item/seeds/apple) //grown food
-	var/obj/item/seeds/planted_not_food_seed = allocate(/obj/item/seeds/sunflower) //grown inedible
+	var/obj/item/seeds/planted_flower_seed = allocate(/obj/item/seeds/sunflower)
 	var/obj/item/seeds/planted_densified_seed = allocate(/obj/item/seeds/redbeet) //grown + densified chemicals
 
 	var/mob/living/carbon/human/human = allocate(/mob/living/carbon/human/consistent)
@@ -34,13 +31,13 @@
 
 	var/seeds_loc = locate((run_loc_floor_bottom_left.x + 1), (run_loc_floor_bottom_left.y + 1), run_loc_floor_bottom_left.z)
 	planted_food_seed.forceMove(seeds_loc)
-	planted_not_food_seed.forceMove(seeds_loc)
+	planted_flower_seed.forceMove(seeds_loc)
 	planted_densified_seed.forceMove(seeds_loc)
 
 	// Apples should harvest 10 apples with 10u nutrients and 4u vitamins.
 	test_seed(testing_soil, planted_food_seed, human)
 	// Sunflowers should harvest 10 sunflowers with 4u nutriment and 0u vitamins. It should also have 8u oil.
-	test_seed(testing_soil, planted_not_food_seed, human)
+	test_seed(testing_soil, planted_flower_seed, human)
 	// Redbeets should harvest 5 beets (10 / 2) with 10u nutriments (5 x 2) and 10u vitamins (5 x 2) thanks to densified chemicals.
 	test_seed(testing_soil, planted_densified_seed, human)
 
@@ -87,16 +84,17 @@
 	TEST_ASSERT(all_harvested_items[1].reagents, "Hydroponics harvest from [saved_name] had no reagent container.")
 	TEST_ASSERT_EQUAL(all_harvested_items[1].reagents.maximum_volume, max_volume, "Hydroponics harvest from [saved_name] [double_chemicals ? "did not have its reagent capacity doubled to [max_volume] properly." : "did not have its reagents capped at [max_volume] properly."]")
 
-	var/expected_nutriments = seed.reagents_add[/datum/reagent/consumable/nutriment]
-	var/expected_vitamins = seed.reagents_add[/datum/reagent/consumable/nutriment/vitamin]
-
-	var/found_nutriments = all_harvested_items[1].reagents.get_reagent_amount(/datum/reagent/consumable/nutriment)
-	var/found_vitamins = all_harvested_items[1].reagents.get_reagent_amount(/datum/reagent/consumable/nutriment/vitamin)
+	var/obj/item/food/sample = all_harvested_items[1]
+	TEST_ASSERT(istype(sample), "Hydroponics harvest from [saved_name] did not produce a food item.")
+	var/expected_nutriments = seed.reagents_add[/datum/reagent/consumable/nutriment] * max_volume * sample.cyberpunk_quality_effect_multiplier
+	var/expected_vitamins = seed.reagents_add[/datum/reagent/consumable/nutriment/vitamin] * max_volume * sample.cyberpunk_quality_effect_multiplier
+	var/found_nutriments = sample.reagents.get_reagent_amount(/datum/reagent/consumable/nutriment)
+	var/found_vitamins = sample.reagents.get_reagent_amount(/datum/reagent/consumable/nutriment/vitamin)
 
 	QDEL_LIST(all_harvested_items) //We got everything we needed from our harvest, we can clean it up.
 
-	TEST_ASSERT_EQUAL(found_nutriments, expected_nutriments * max_volume, "Hydroponics harvest from [saved_name] has a [expected_nutriments] nutriment gene (expecting [expected_nutriments * max_volume]) but only had [found_nutriments] units of nutriment inside.")
-	TEST_ASSERT_EQUAL(found_vitamins, expected_vitamins * max_volume, "Hydroponics harvest from [saved_name] has a [expected_vitamins] vitamin gene (expecting [expected_vitamins * max_volume]) but only had [found_vitamins] units of vitamins inside.")
+	TEST_ASSERT(abs(found_nutriments - expected_nutriments) <= CHEMICAL_QUANTISATION_LEVEL, "Hydroponics harvest from [saved_name] had [found_nutriments] units of nutriment, expected [expected_nutriments] after applying quality.")
+	TEST_ASSERT(abs(found_vitamins - expected_vitamins) <= CHEMICAL_QUANTISATION_LEVEL, "Hydroponics harvest from [saved_name] had [found_vitamins] units of vitamins, expected [expected_vitamins] after applying quality.")
 
 	if(tray.myseed)
 		tray.age = 0

@@ -35,7 +35,7 @@
 		new spawn_type(src)
 
 /obj/item/storage/pill_bottle/multiver
-	name = "bottle of multiver pills"
+	name = "флакон каломитара"
 	desc = "Contains pills used to counter toxins."
 	spawn_count = 7
 	spawn_type = /obj/item/reagent_containers/applicator/pill/multiver

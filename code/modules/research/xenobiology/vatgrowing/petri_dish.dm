@@ -20,6 +20,8 @@
 /obj/item/petri_dish/examine(mob/user)
 	. = ..()
 	if(!sample)
+		if(cyberpunk_genetics_map())
+			. += span_notice("Внесите генотип картриджем биогеники. Вторым картриджем можно скрестить культуру.")
 		return
 	. += span_notice("You can see the following micro-organisms:")
 	for(var/i in sample.micro_organisms)
@@ -28,8 +30,34 @@
 
 /obj/item/petri_dish/wash(clean_types)
 	. = ..()
-	sample = null
+	QDEL_NULL(sample)
 	update_appearance()
+
+/obj/item/petri_dish/item_interaction(mob/living/user, obj/item/tool, list/modifiers)
+	if(!istype(tool, /obj/item/biogenic_sample))
+		return ..()
+	var/obj/item/biogenic_sample/cartridge = tool
+	if(!cartridge.biogenic_genome)
+		balloon_alert(user, "картридж пуст")
+		return ITEM_INTERACT_FAILURE
+	var/datum/micro_organism/cell_line/biogenic/culture = sample?.get_biogenic_culture()
+	if(sample && (!culture || culture.crossed))
+		balloon_alert(user, "чашка уже занята")
+		return ITEM_INTERACT_FAILURE
+	if(culture)
+		culture.crossed = TRUE
+		culture.set_genome(culture.genome.cross_with(cartridge.biogenic_genome, culture.genome.donor_type))
+		to_chat(user, span_notice("Гибридная культура готова к росту в чане. Генотип [culture.genome.describe()]."))
+	else
+		culture = new
+		culture.set_genome(cartridge.biogenic_genome.copy_genome())
+		var/datum/biological_sample/new_sample = new
+		new_sample.micro_organisms += culture
+		deposit_sample(user, new_sample)
+		to_chat(user, span_notice("Добавьте вторую пробу для скрещивания или перенесите эту культуру в чан."))
+	cartridge.biogenic_genome = null
+	cartridge.name = initial(cartridge.name)
+	return ITEM_INTERACT_SUCCESS
 
 /obj/item/petri_dish/update_overlays()
 	. = ..()

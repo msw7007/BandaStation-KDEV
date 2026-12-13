@@ -22,6 +22,126 @@
 
 // END SUBTYPES
 
+/datum/reagent/inverse/cp13_phytoiver
+	name = "Фитоксивер"
+	description = "Causes intoxication and fatigue."
+	color = "#787C42"
+	tox_damage = 2
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
+
+/datum/reagent/inverse/cp13_phytoiver/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	if(affected_mob.adjust_stamina_loss((overdosed ? 4 : 1) * seconds_per_tick * metabolization_ratio, updating_stamina = FALSE))
+		return UPDATE_MOB_HEALTH
+
+/datum/reagent/inverse/cp13_phytoiver/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	if(affected_mob.adjust_tox_loss(2 * seconds_per_tick * metabolization_ratio, updating_health = FALSE))
+		return UPDATE_MOB_HEALTH
+
+/datum/reagent/inverse/cp13_anticalomitar
+	name = "Антикаломитар"
+	description = "Interferes with the removal of toxic reagents and causes intoxication."
+	color = "#98592D"
+	tox_damage = 1.5
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
+
+/datum/reagent/inverse/cp13_anticalomitar/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	if(affected_mob.adjust_tox_loss(2 * seconds_per_tick * metabolization_ratio, updating_health = FALSE))
+		return UPDATE_MOB_HEALTH
+
+/datum/reagent/inverse/cp13_phytoitar
+	name = "Антифитоитар"
+	description = "Interferes with chemical clearance and causes nausea and weakness."
+	color = "#72935E"
+	tox_damage = 0
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
+
+/datum/reagent/inverse/cp13_phytoitar/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	affected_mob.adjust_disgust(2 * seconds_per_tick * metabolization_ratio)
+
+/datum/reagent/inverse/cp13_phytoitar/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	if(SPT_PROB(12, seconds_per_tick))
+		affected_mob.vomit(VOMIT_CATEGORY_KNOCKDOWN)
+	if(affected_mob.adjust_stamina_loss(3 * seconds_per_tick * metabolization_ratio, updating_stamina = FALSE))
+		return UPDATE_MOB_HEALTH
+
+/datum/reagent/inverse/cp13_hallucidol
+	name = "Галлюцидол"
+	description = "Causes agitation and hallucinations."
+	color = "#9E6769"
+	tox_damage = 0
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
+
+/datum/reagent/inverse/cp13_hallucidol/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	affected_mob.adjust_hallucinations(4 SECONDS * dose)
+	affected_mob.adjust_jitter(2 SECONDS * dose)
+
+/datum/reagent/inverse/cp13_hallucidol/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	affected_mob.adjust_confusion(4 SECONDS * seconds_per_tick * metabolization_ratio)
+	if(affected_mob.adjust_organ_loss(ORGAN_SLOT_BRAIN, seconds_per_tick * metabolization_ratio))
+		return UPDATE_MOB_HEALTH
+
+/datum/reagent/inverse/cp13_cannabidol
+	name = "Дисфоридол"
+	description = "Worsens mood and psychological stability."
+	color = "#897C53"
+	tox_damage = 0
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
+
+/datum/reagent/inverse/cp13_cannabidol/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	affected_mob.mob_mood?.adjust_sanity(-3 * seconds_per_tick * metabolization_ratio)
+
+/datum/reagent/inverse/cp13_cannabidol/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	affected_mob.adjust_confusion(3 SECONDS * dose)
+	affected_mob.adjust_jitter(3 SECONDS * dose)
+
+/datum/reagent/inverse/cp13_immunosuppressant
+	name = "Дестабилизатор гуманоидности"
+	description = "Temporarily lowers humanoidity and chromity tolerance. Excessive doses heat up implanted hardware."
+	color = "#8C7979"
+	tox_damage = 0
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
+
+/datum/reagent/inverse/cp13_immunosuppressant/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	if(affected_mob.get_chromity_overheat_floor())
+		affected_mob.adjust_chromity_overheat(2 * seconds_per_tick * metabolization_ratio)
+
+/datum/reagent/inverse/cp13_penthrite
+	name = "Пентритин"
+	description = "Suppresses circulation and damages the heart."
+	color = "#BF876D"
+	tox_damage = 0
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
+
+/datum/reagent/inverse/cp13_penthrite/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	affected_mob.adjust_organ_loss(ORGAN_SLOT_HEART, 0.4 * seconds_per_tick * metabolization_ratio)
+
+/datum/reagent/inverse/cp13_penthrite/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	affected_mob.adjust_organ_loss(ORGAN_SLOT_HEART, dose)
+	if(affected_mob.adjust_oxy_loss(2 * dose, updating_health = FALSE))
+		return UPDATE_MOB_HEALTH
+
 ////////////////////MEDICINES///////////////////////////
 
 //Catch all failed reaction for medicines - supposed to be non punishing
@@ -111,7 +231,7 @@ Basically, we fill the time between now and 2s from now with hands based off the
 		hands++
 	for(var/id in timer_ids) // So that we can be certain that all timers are deleted at the end.
 		deltimer(id)
-	timer_ids.Cut()
+	timer_ids?.Cut()
 
 /datum/reagent/inverse/helgrasp/heretic
 	name = "Grasp of the Mansus"
@@ -124,49 +244,19 @@ Basically, we fill the time between now and 2s from now with hands based off the
 //Simply reduces your alcohol tolerance, kinda simular to prohol
 /datum/reagent/inverse/libitoil
 	name = "Libitoil"
-	description = "Temporarily interferes with a patient's ability to process alcohol."
+	description = "Damages the lungs and interferes with breathing."
 	chemical_flags = NONE
 	ph = 13.5
-	addiction_types = list(/datum/addiction/medicine = 300)
 	tox_damage = 0
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
 
 /datum/reagent/inverse/libitoil/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	affected_mob.adjust_organ_loss(ORGAN_SLOT_LIVER, 0.05 * metabolization_ratio * seconds_per_tick)
-
-/datum/reagent/inverse/libitoil/on_mob_add(mob/living/affected_mob, amount)
-	. = ..()
-	var/mob/living/carbon/consumer = affected_mob
-	if(!consumer)
-		return
-	RegisterSignal(consumer, COMSIG_CARBON_GAIN_ORGAN, PROC_REF(on_gained_organ))
-	RegisterSignal(consumer, COMSIG_CARBON_LOSE_ORGAN, PROC_REF(on_removed_organ))
-	var/obj/item/organ/liver/this_liver = consumer.get_organ_slot(ORGAN_SLOT_LIVER)
-	this_liver.alcohol_tolerance *= 2
-
-/datum/reagent/inverse/libitoil/proc/on_gained_organ(mob/prev_owner, obj/item/organ/organ)
-	SIGNAL_HANDLER
-	if(!istype(organ, /obj/item/organ/liver))
-		return
-	var/obj/item/organ/liver/this_liver = organ
-	this_liver.alcohol_tolerance *= 2
-
-/datum/reagent/inverse/libitoil/proc/on_removed_organ(mob/prev_owner, obj/item/organ/organ)
-	SIGNAL_HANDLER
-	if(!istype(organ, /obj/item/organ/liver))
-		return
-	var/obj/item/organ/liver/this_liver = organ
-	this_liver.alcohol_tolerance /= 2
-
-/datum/reagent/inverse/libitoil/on_mob_delete(mob/living/affected_mob)
-	. = ..()
-	var/mob/living/carbon/consumer = affected_mob
-	UnregisterSignal(consumer, COMSIG_CARBON_LOSE_ORGAN)
-	UnregisterSignal(consumer, COMSIG_CARBON_GAIN_ORGAN)
-	var/obj/item/organ/liver/this_liver = consumer.get_organ_slot(ORGAN_SLOT_LIVER)
-	if(!this_liver)
-		return
-	this_liver.alcohol_tolerance /= 2
+	var/dose = metabolization_ratio * seconds_per_tick
+	affected_mob.adjust_organ_loss(ORGAN_SLOT_LUNGS, (overdosed ? 1.2 : 0.5) * dose)
+	if(affected_mob.adjust_oxy_loss((overdosed ? 2 : 0.5) * dose, updating_health = FALSE))
+		return UPDATE_MOB_HEALTH
 
 
 //probital
@@ -217,34 +307,38 @@ Basically, we fill the time between now and 2s from now with hands based off the
 //inverse
 /datum/reagent/inverse/aiuri
 	name = "Aivime"
-	description = "This reagent is known to interfere with the eyesight of a patient."
+	description = "Irritates the eyes and causes acid burns."
 	ph = 3.1
-	addiction_types = list(/datum/addiction/medicine = 800)
-	///The amount of blur applied per second. Given the average on_life interval is 2 seconds, that'd be 2.5s.
-	var/amount_of_blur_applied = 1.25 SECONDS
 	tox_damage = 0
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
 
-/datum/reagent/inverse/aiuri/on_mob_life(mob/living/carbon/owner, seconds_per_tick, metabolization_ratio)
-	owner.adjust_organ_loss(ORGAN_SLOT_EYES, 0.05 * metabolization_ratio * seconds_per_tick)
-	owner.adjust_eye_blur(amount_of_blur_applied * seconds_per_tick)
+/datum/reagent/inverse/aiuri/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	return TRUE
+	var/dose = metabolization_ratio * seconds_per_tick
+	affected_mob.adjust_organ_loss(ORGAN_SLOT_EYES, (overdosed ? 0.45 : 0.15) * dose)
+	affected_mob.adjust_eye_blur((overdosed ? 3 SECONDS : 1 SECONDS) * dose)
+	if(affected_mob.adjust_fire_loss((overdosed ? 2 : 0.75) * dose, updating_health = FALSE, burn_type = BODYPART_DAMAGE_ACID))
+		return UPDATE_MOB_HEALTH
 
 //Hercuri
 //inverse
 /datum/reagent/inverse/hercuri
 	name = "Herignis"
-	description = "This reagent causes a dramatic raise in the patient's body temperature. Overdosing makes the effect even stronger and causes severe liver damage."
+	description = "Raises body temperature and causes thermal burns. An overdose worsens both effects."
 	ph = 0.8
 	tox_damage = 0
 	color = "#ff1818"
-	overdose_threshold = 25
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
 	reagent_weight = 0.6
 	taste_description = "heat! Ouch!"
 	addiction_types = list(/datum/addiction/medicine = 480)
 
 /datum/reagent/inverse/hercuri/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
+	if(affected_mob.adjust_fire_loss(0.75 * metabolization_ratio * seconds_per_tick, updating_health = FALSE, burn_type = BODYPART_DAMAGE_HEAT))
+		. = UPDATE_MOB_HEALTH
 	var/heating = 0.5 * rand(5, 25) * creation_purity * metabolization_ratio * seconds_per_tick
 	var/datum/reagents/mob_reagents = affected_mob.reagents
 	if(mob_reagents)
@@ -265,7 +359,7 @@ Basically, we fill the time between now and 2s from now with hands based off the
 
 /datum/reagent/inverse/hercuri/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	if(affected_mob.adjust_organ_loss(ORGAN_SLOT_LIVER, 1 * metabolization_ratio * seconds_per_tick, required_organ_flag = affected_organ_flags)) //Makes it so you can't abuse it with pyroxadone very easily (liver dies from 25u unless it's fully upgraded)
+	if(affected_mob.adjust_fire_loss(2 * metabolization_ratio * seconds_per_tick, updating_health = FALSE, burn_type = BODYPART_DAMAGE_HEAT))
 		. = UPDATE_MOB_HEALTH
 	var/heating = 5 * creation_purity * metabolization_ratio * seconds_per_tick * TEMPERATURE_DAMAGE_COEFFICIENT
 	affected_mob.adjust_bodytemperature(heating) //hot hot
@@ -274,122 +368,39 @@ Basically, we fill the time between now and 2s from now with hands based off the
 		human.adjust_coretemperature(heating)
 
 /datum/reagent/inverse/healing/tirimol
-	name = "Super Melatonin"//It's melatonin, but super!
-	description = "This will send the patient to sleep, adding a bonus to the efficacy of all reagents administered."
-	ph = 12.5 //sleeping is a basic need of all lifeformsa
-	self_consuming = TRUE //No pesky liver shenanigans
-	chemical_flags = REAGENT_DEAD_PROCESS
-	var/cached_reagent_list = list()
-	addiction_types = list(/datum/addiction/medicine = 240)
+	name = "Super Melatonin"
+	description = "Causes severe drowsiness. An overdose can put the patient to sleep."
+	ph = 12.5
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
 
-//Makes patients fall asleep, then boosts the purirty of their medicine reagents if they're asleep
 /datum/reagent/inverse/healing/tirimol/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	switch(current_cycle)
-		if(2 to 11)//same delay as chloral hydrate
-			if(prob(50))
-				affected_mob.emote("yawn")
-		if(11 to INFINITY)
-			affected_mob.Sleeping(40)
-			. = 1
-			if(affected_mob.IsSleeping())
-				for(var/datum/reagent/reagent as anything in affected_mob.reagents.reagent_list)
-					if(reagent in cached_reagent_list)
-						continue
-					if(!istype(reagent, /datum/reagent/medicine))
-						continue
-					reagent.creation_purity *= 1.25
-					cached_reagent_list += reagent
+	affected_mob.adjust_drowsiness(6 SECONDS * metabolization_ratio * seconds_per_tick)
 
-			else if(!affected_mob.IsSleeping() && length(cached_reagent_list))
-				for(var/datum/reagent/reagent as anything in cached_reagent_list)
-					if(!reagent)
-						continue
-					reagent.creation_purity *= 0.8
-				cached_reagent_list = list()
-
-/datum/reagent/inverse/healing/tirimol/on_mob_delete(mob/living/affected_mob)
+/datum/reagent/inverse/healing/tirimol/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	if(affected_mob.IsSleeping())
-		affected_mob.visible_message(span_notice("[icon2html(affected_mob, viewers(DEFAULT_MESSAGE_RANGE, src))] [affected_mob] lets out a hearty snore!"))//small way of letting people know the supersnooze is ended
-	for(var/datum/reagent/reagent as anything in cached_reagent_list)
-		if(!reagent)
-			continue
-		reagent.creation_purity *= 0.8
-	cached_reagent_list = list()
+	affected_mob.Sleeping(4 SECONDS)
+	if(affected_mob.adjust_stamina_loss(3 * metabolization_ratio * seconds_per_tick, updating_stamina = FALSE))
+		return UPDATE_MOB_HEALTH
 
 //convermol
 //inverse
 /datum/reagent/inverse/healing/convermol
 	name = "Coveroli"
-	description = "This reagent is known to coat the inside of a patient's lungs, providing greater protection against hot or cold air."
+	description = "Causes toxin buildup and oxygen deprivation."
 	ph = 3.82
 	tox_damage = 0
-	addiction_types = list(/datum/addiction/medicine = 520)
-	//The heat damage levels of lungs when added (i.e. heat_level_1_threshold on lungs)
-	var/cached_heat_level_1
-	var/cached_heat_level_2
-	var/cached_heat_level_3
-	//The cold damage levels of lungs when added (i.e. cold_level_1_threshold on lungs)
-	var/cached_cold_level_1
-	var/cached_cold_level_2
-	var/cached_cold_level_3
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
 
-/datum/reagent/inverse/healing/convermol/on_mob_add(mob/living/affected_mob, amount)
+/datum/reagent/inverse/healing/convermol/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	RegisterSignal(affected_mob, COMSIG_CARBON_GAIN_ORGAN, PROC_REF(on_gained_organ))
-	RegisterSignal(affected_mob, COMSIG_CARBON_LOSE_ORGAN, PROC_REF(on_removed_organ))
-	var/obj/item/organ/lungs/lungs = affected_mob.get_organ_slot(ORGAN_SLOT_LUNGS)
-	if(!lungs)
-		return
-	apply_lung_levels(lungs)
-
-/datum/reagent/inverse/healing/convermol/proc/on_gained_organ(mob/prev_owner, obj/item/organ/organ)
-	SIGNAL_HANDLER
-	if(!istype(organ, /obj/item/organ/lungs))
-		return
-	var/obj/item/organ/lungs/lungs = organ
-	apply_lung_levels(lungs)
-
-/datum/reagent/inverse/healing/convermol/proc/apply_lung_levels(obj/item/organ/lungs/lungs)
-	cached_heat_level_1 = lungs.heat_level_1_threshold
-	cached_heat_level_2 = lungs.heat_level_2_threshold
-	cached_heat_level_3 = lungs.heat_level_3_threshold
-	cached_cold_level_1 = lungs.cold_level_1_threshold
-	cached_cold_level_2 = lungs.cold_level_2_threshold
-	cached_cold_level_3 = lungs.cold_level_3_threshold
-	//Heat threshold is increased
-	lungs.heat_level_1_threshold *= creation_purity * 1.5
-	lungs.heat_level_2_threshold *= creation_purity * 1.5
-	lungs.heat_level_3_threshold *= creation_purity * 1.5
-	//Cold threshold is decreased
-	lungs.cold_level_1_threshold *= creation_purity * 0.5
-	lungs.cold_level_2_threshold *= creation_purity * 0.5
-	lungs.cold_level_3_threshold *= creation_purity * 0.5
-
-/datum/reagent/inverse/healing/convermol/proc/on_removed_organ(mob/prev_owner, obj/item/organ/organ)
-	SIGNAL_HANDLER
-	if(!istype(organ, /obj/item/organ/lungs))
-		return
-	var/obj/item/organ/lungs/lungs = organ
-	restore_lung_levels(lungs)
-
-/datum/reagent/inverse/healing/convermol/proc/restore_lung_levels(obj/item/organ/lungs/lungs)
-	lungs.heat_level_1_threshold = cached_heat_level_1
-	lungs.heat_level_2_threshold = cached_heat_level_2
-	lungs.heat_level_3_threshold = cached_heat_level_3
-	lungs.cold_level_1_threshold = cached_cold_level_1
-	lungs.cold_level_2_threshold = cached_cold_level_2
-	lungs.cold_level_3_threshold = cached_cold_level_3
-
-/datum/reagent/inverse/healing/convermol/on_mob_delete(mob/living/affected_mob)
-	. = ..()
-	UnregisterSignal(affected_mob, COMSIG_CARBON_LOSE_ORGAN)
-	UnregisterSignal(affected_mob, COMSIG_CARBON_GAIN_ORGAN)
-	var/obj/item/organ/lungs/lungs = affected_mob.get_organ_slot(ORGAN_SLOT_LUNGS)
-	if(!lungs)
-		return
-	restore_lung_levels(lungs)
+	var/dose = (overdosed ? 2 : 1) * metabolization_ratio * seconds_per_tick
+	var/need_mob_update = affected_mob.adjust_tox_loss(dose, updating_health = FALSE)
+	need_mob_update += affected_mob.adjust_oxy_loss(dose, updating_health = FALSE)
+	if(need_mob_update)
+		return UPDATE_MOB_HEALTH
 
 //seiver
 //Inverse
@@ -400,6 +411,8 @@ Basically, we fill the time between now and 2s from now with hands based off the
 	metabolization_rate = 0.75 * REAGENTS_METABOLISM
 	chemical_flags = NONE //Do show this on scanner
 	tox_damage = 0
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
 	var/time_until_next_poison = 0
 	var/poison_interval = (9 SECONDS)
 
@@ -408,62 +421,47 @@ Basically, we fill the time between now and 2s from now with hands based off the
 	time_until_next_poison -= seconds_per_tick * (1 SECONDS)
 	if (time_until_next_poison <= 0)
 		time_until_next_poison = poison_interval
+		if(!HAS_TRAIT(affected_mob, TRAIT_IRRADIATED) && CAN_IRRADIATE(affected_mob))
+			affected_mob.AddComponent(/datum/component/irradiated)
 		if(affected_mob.adjust_tox_loss(1.34 * creation_purity * metabolization_ratio * seconds_per_tick, updating_health = FALSE, required_biotype = affected_biotype))
 			return UPDATE_MOB_HEALTH
+
+/datum/reagent/inverse/technetium/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	time_until_next_poison -= seconds_per_tick * (1 SECONDS)
+	if(affected_mob.adjust_tox_loss(1.5 * metabolization_ratio * seconds_per_tick, updating_health = FALSE, required_biotype = affected_biotype))
+		return UPDATE_MOB_HEALTH
 
 //Kind of a healing effect, Presumably you're using syrinver to purge so this helps that
 /datum/reagent/inverse/healing/syriniver
 	name = "Syrinifergus"
-	description = "This reagent reduces the impurity of all non medicines within the patient, reducing their negative effects."
-	self_consuming = TRUE //No pesky liver shenanigans
-	chemical_flags = REAGENT_DEAD_PROCESS
-	///The list of reagents we've affected
-	var/cached_reagent_list = list()
-	addiction_types = list(/datum/addiction/medicine = 685)
+	description = "Damages the liver and increases toxicity."
+	ph = 5.8
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
 
-/datum/reagent/inverse/healing/syriniver/on_mob_add(mob/living/affected_mob, amount)
-	if(!(iscarbon(affected_mob)))
-		return ..()
-	var/mob/living/carbon/affected_carbon = affected_mob
-	for(var/datum/reagent/reagent as anything in affected_carbon.reagents.reagent_list)
-		if(reagent in cached_reagent_list)
-			continue
-		if(istype(reagent, /datum/reagent/medicine))
-			continue
-		reagent.creation_purity *= 0.8
-		cached_reagent_list += reagent
-	..()
-
-/datum/reagent/inverse/healing/syriniver/on_mob_delete(mob/living/affected_mob)
+/datum/reagent/inverse/healing/syriniver/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	if(!(iscarbon(affected_mob)))
-		return
-	if(!cached_reagent_list)
-		return
-	for(var/datum/reagent/reagent as anything in cached_reagent_list)
-		if(!reagent)
-			continue
-		reagent.creation_purity *= 1.25
-	cached_reagent_list = null
+	var/dose = (overdosed ? 2.5 : 1) * metabolization_ratio * seconds_per_tick
+	affected_mob.adjust_organ_loss(ORGAN_SLOT_LIVER, 0.7 * dose)
+	if(affected_mob.adjust_tox_loss(1.5 * dose, updating_health = FALSE))
+		return UPDATE_MOB_HEALTH
 
 //Multiver
 //Inverse
 //Reaction product when between 0.2 and 0.35 purity.
 /datum/reagent/inverse/healing/monover
 	name = "Monover"
-	description = "A toxin treating reagent, that only is effective if it's the only reagent present in the patient."
+	description = "Damages the lungs and slows chemical clearance."
 	ph = 0.5
-	addiction_types = list(/datum/addiction/medicine = 350)
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
 
-//Heals toxins if it's the only thing present - kinda the oposite of multiver! Maybe that's why it's inverse!
 /datum/reagent/inverse/healing/monover/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	var/need_mob_update
-	if(length(affected_mob.reagents.reagent_list) > 1)
-		need_mob_update = affected_mob.adjust_organ_loss(ORGAN_SLOT_LUNGS, 0.5 * seconds_per_tick, required_organ_flag = affected_organ_flags) //Hey! It's everyone's favourite drawback from multiver!
-	else
-		need_mob_update = affected_mob.adjust_tox_loss(-1 * metabolization_ratio * creation_purity * seconds_per_tick, updating_health = FALSE, required_biotype = affected_biotype)
-	if(need_mob_update)
+	var/dose = metabolization_ratio * seconds_per_tick
+	affected_mob.adjust_organ_loss(ORGAN_SLOT_LUNGS, (overdosed ? 1 : 0.5) * dose)
+	if(overdosed && affected_mob.adjust_oxy_loss(1.5 * dose, updating_health = FALSE))
 		return UPDATE_MOB_HEALTH
 
 ///Can bring a corpse back to life temporarily (if heart is intact)
@@ -799,6 +797,14 @@ Basically, we fill the time between now and 2s from now with hands based off the
 	color = "#e6c843"
 	ph = 3.4
 	tox_damage = 0
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
+
+/datum/reagent/inverse/sal_acid/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = (overdosed ? 2 : 0.6) * metabolization_ratio * seconds_per_tick
+	if(affected_mob.adjust_brute_loss(dose, updating_health = FALSE))
+		return UPDATE_MOB_HEALTH
 
 /datum/reagent/inverse/sal_acid/on_hydroponics_apply(obj/machinery/hydroponics/mytray, mob/user)
 	mytray.adjust_plant_health(round(volume * 0.5))
@@ -808,38 +814,35 @@ Basically, we fill the time between now and 2s from now with hands based off the
 
 /datum/reagent/inverse/oxandrolone
 	name = "Oxymetholone"
-	description = "Anabolic steroid that promotes the growth of muscle during and after exercise."
+	description = "Damages burned tissue."
 	color = "#520c23"
-	taste_description = "sweat"
-	overdose_threshold = 25
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
 	ph = 12.2
 	tox_damage = 0
 
 /datum/reagent/inverse/oxandrolone/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
-	var/high_message = pick("You feel unstoppable.", "Giving it EVERYTHING!!", "You feel ready for anything.", "You feel like doing a thousand jumping jacks!")
-	if(SPT_PROB(2, seconds_per_tick))
-		to_chat(affected_mob, span_notice("[high_message]"))
-
-/datum/reagent/inverse/oxandrolone/overdose_process(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
-	. = ..()
-	if(SPT_PROB(25, seconds_per_tick))
-		affected_mob.adjust_bodytemperature(15 * TEMPERATURE_DAMAGE_COEFFICIENT * metabolization_ratio)
-		affected_mob.set_jitter_if_lower(3 SECONDS)
-		affected_mob.adjust_stamina_loss(2.5 * metabolization_ratio)
-	else if(SPT_PROB(5, seconds_per_tick))
-		affected_mob.vomit(VOMIT_CATEGORY_BLOOD, lost_nutrition = 0, distance = 3)
-		affected_mob.Paralyze(3 SECONDS)
+	var/dose = (overdosed ? 2.5 : 1) * metabolization_ratio * seconds_per_tick
+	if(affected_mob.adjust_fire_loss(dose, updating_health = FALSE))
+		return UPDATE_MOB_HEALTH
 
 /datum/reagent/inverse/salbutamol
 	name = "Bamethan"
-	description = "Blood thinner that drastically increases the chance of receiving bleeding wounds."
+	description = "Depresses breathing and causes oxygen deprivation."
 	color = "#ecd4d6"
-	taste_description = "paint thinner"
 	ph = 4.5
 	metabolization_rate = 0.2 * REAGENTS_METABOLISM
 	tox_damage = 0
-	metabolized_traits = list(TRAIT_EASYBLEED)
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
+
+/datum/reagent/inverse/salbutamol/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = (overdosed ? 2 : 1) * metabolization_ratio * seconds_per_tick
+	affected_mob.losebreath = min(affected_mob.losebreath + dose, 10)
+	if(affected_mob.adjust_oxy_loss(dose, updating_health = FALSE))
+		return UPDATE_MOB_HEALTH
 
 /datum/reagent/inverse/pen_acid
 	name = "Pendetide"
@@ -1339,3 +1342,588 @@ Basically, we fill the time between now and 2s from now with hands based off the
 	affected_mob.AddElement(/datum/element/squish, 120 SECONDS)
 	for(var/obj/item/bodypart/leg/leg in affected_mob.get_bodyparts())
 		affected_mob.cause_wound_of_type_and_severity(WOUND_SLASH, leg, WOUND_SEVERITY_SEVERE)
+
+// Specialized drug inversions use the same purity and overdose rules.
+/datum/reagent/inverse/cp13_medicine
+	abstract_type = /datum/reagent/inverse/cp13_medicine
+	name = "Specialized Medicine Inverse"
+	chemical_flags = NONE
+	tox_damage = 0
+	overdose_threshold = 10
+	fixed_overdose_threshold = TRUE
+
+/datum/reagent/inverse/cp13_medicine/proc/medical_damage(mob/living/carbon/patient, amount, damage_type, burn_type = BODYPART_DAMAGE_HEAT)
+	switch(damage_type)
+		if(BRUTE)
+			return patient.adjust_brute_loss(amount, updating_health = FALSE) ? UPDATE_MOB_HEALTH : 0
+		if(BURN)
+			return patient.adjust_fire_loss(amount, updating_health = FALSE, burn_type = burn_type) ? UPDATE_MOB_HEALTH : 0
+		if(OXY)
+			return patient.adjust_oxy_loss(amount, updating_health = FALSE) ? UPDATE_MOB_HEALTH : 0
+		if(TOX)
+			return patient.adjust_tox_loss(amount, updating_health = FALSE) ? UPDATE_MOB_HEALTH : 0
+	return 0
+
+/datum/reagent/inverse/cp13_medicine/proc/change_temperature(mob/living/carbon/patient, amount)
+	patient.adjust_bodytemperature(amount)
+	if(ishuman(patient))
+		var/mob/living/carbon/human/human_patient = patient
+		human_patient.adjust_coretemperature(amount)
+
+/datum/reagent/inverse/cp13_medicine/proc/amplify_pain(mob/living/carbon/patient, amount)
+	for(var/obj/item/bodypart/part as anything in patient.get_bodyparts(include_stumps = TRUE))
+		if(part.pain > 0)
+			part.add_bodypart_pain(amount)
+
+/datum/reagent/inverse/cp13_medicine/granitox
+	name = "Гранитокс"
+	description = "Amplifies pain from existing wounds."
+
+/datum/reagent/inverse/cp13_medicine/granitox/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	for(var/datum/wound/injury as anything in patient.all_wounds)
+		injury.limb?.add_bodypart_pain(0.6 * dose)
+	if(overdosed)
+		. |= medical_damage(patient, 0.6 * dose, BRUTE)
+		. |= medical_damage(patient, 0.4 * dose, BURN)
+
+/datum/reagent/inverse/cp13_medicine/disflesh
+	name = "Дисфлеш"
+	description = "Damages tissue on contact and aggravates open wounds."
+
+/datum/reagent/inverse/cp13_medicine/degenerative_jelly
+	name = "Дегенеративное желе"
+	description = "Blocks recovery in the two most damaged health categories."
+	var/list/tracked_damage
+
+/datum/reagent/inverse/cp13_medicine/cryogelidia
+	name = "Криогелидия"
+	description = "Cools the body and aggravates cold injury."
+
+/datum/reagent/inverse/cp13_medicine/cryogelidia/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	change_temperature(patient, -2 * dose)
+	if(patient.bodytemperature >= BODYTEMP_COLD_DAMAGE_LIMIT)
+		return
+	. |= medical_damage(patient, dose, BURN, BODYPART_DAMAGE_COLD)
+	if(overdosed)
+		patient.apply_status_effect(/datum/status_effect/cp13_chemical_slow)
+
+/datum/reagent/inverse/cp13_medicine/thermolysadone
+	name = "Термолизадон"
+	description = "Aggravates heat injury when the body is overheated."
+
+/datum/reagent/inverse/cp13_medicine/thermolysadone/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	if(patient.bodytemperature <= BODYTEMP_HEAT_DAMAGE_LIMIT)
+		return
+	var/dose = seconds_per_tick * metabolization_ratio
+	. |= medical_damage(patient, 1.5 * dose, BURN, BODYPART_DAMAGE_HEAT)
+	if(overdosed)
+		change_temperature(patient, 3 * dose)
+
+/datum/reagent/inverse/cp13_medicine/bronchostazine
+	name = "Бронхостазин"
+	description = "Restricts breathing and triggers bronchospasm in large inhaled doses."
+	var/inhaled = FALSE
+
+/datum/reagent/inverse/cp13_medicine/bronchostazine/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	if(!overdosed || !inhaled)
+		return
+	patient.losebreath = max(patient.losebreath, 2)
+
+/datum/reagent/inverse/cp13_medicine/neuroheater
+	name = "Нейроперегреватель"
+	description = "Raises implant heat and aggravates overheating."
+
+/datum/reagent/inverse/cp13_medicine/neuroheater/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	if(!patient.has_neural_implant() && patient.get_chromity_overheat_floor() <= 0)
+		return
+	var/dose = seconds_per_tick * metabolization_ratio
+	patient.adjust_chromity_overheat((overdosed ? 3 : 1.5) * dose)
+	if(overdosed && SPT_PROB(15, seconds_per_tick))
+		patient.apply_chromity_overheat_damage(dose)
+
+/datum/reagent/inverse/cp13_medicine/tramalgin
+	name = "Трамалгин"
+	description = "Aggravates existing pain."
+
+/datum/reagent/inverse/cp13_medicine/tramalgin/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	amplify_pain(patient, dose)
+	if(overdosed && patient.get_total_pain() >= 25)
+		patient.adjust_jitter_up_to(3 SECONDS, 15 SECONDS)
+		if(SPT_PROB(12, seconds_per_tick))
+			patient.Immobilize(2 SECONDS)
+
+/datum/reagent/inverse/cp13_medicine/sansofentox
+	name = "Сансофентокс"
+	description = "Causes drowsiness and respiratory depression."
+
+/datum/reagent/inverse/cp13_medicine/sansofentox/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	patient.adjust_drowsiness(3 SECONDS * dose)
+	patient.losebreath = min(patient.losebreath + dose, 10)
+	if(overdosed)
+		. |= medical_damage(patient, 2 * dose, OXY)
+		if(SPT_PROB(15, seconds_per_tick))
+			patient.Unconscious(3 SECONDS)
+
+/datum/reagent/inverse/cp13_medicine/inaprodelin
+	name = "Инапроделин"
+	description = "Depresses breathing and worsens fatigue in excess."
+
+/datum/reagent/inverse/cp13_medicine/inaprodelin/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	patient.losebreath = min(patient.losebreath + 0.5 * dose, 10)
+	if(overdosed)
+		. |= medical_damage(patient, dose, OXY)
+		if(patient.adjust_stamina_loss(2 * dose, updating_stamina = FALSE))
+			. = UPDATE_MOB_HEALTH
+
+/datum/reagent/inverse/cp13_medicine/dismutadone
+	name = "Дисмутадон"
+	description = "Adds a temporary genetic defect, plus another during overdose."
+
+/datum/reagent/inverse/cp13_medicine/antiradium
+	name = "Антирадий"
+	description = "Aggravates the symptoms of irradiation."
+
+/datum/reagent/inverse/cp13_medicine/antiradium/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	if(!HAS_TRAIT(patient, TRAIT_IRRADIATED))
+		return
+	var/dose = seconds_per_tick * metabolization_ratio
+	patient.adjust_dizzy_up_to(3 SECONDS * dose, 25 SECONDS)
+	if(overdosed)
+		patient.adjust_disgust(4 * dose)
+		. |= medical_damage(patient, 1.5 * dose, TOX)
+
+/datum/reagent/inverse/cp13_medicine/hemodysbalance
+	name = "Гемодисбаланс"
+	description = "Reduces the effective circulating blood volume."
+
+/datum/reagent/inverse/cp13_medicine/hemodysbalance/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	if(overdosed && patient.get_blood_volume() < BLOOD_VOLUME_SAFE && CAN_HAVE_BLOOD(patient))
+		. |= medical_damage(patient, seconds_per_tick * metabolization_ratio, OXY)
+
+/datum/reagent/inverse/cp13_medicine/histamider
+	name = "Гистамидер"
+	description = "Raises histamine and worsens allergic respiratory symptoms."
+
+/datum/reagent/inverse/cp13_medicine/histamider/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	var/allergy_active = holder.has_reagent(/datum/reagent/toxin/histamine)
+	holder.add_reagent(/datum/reagent/toxin/histamine, 0.3 * dose, no_react = TRUE)
+	if(overdosed && allergy_active)
+		patient.losebreath = min(patient.losebreath + dose, 10)
+
+/datum/reagent/inverse/cp13_medicine/adrenolysin
+	name = "Адренолизин"
+	description = "Worsens critical circulation and drains stamina."
+
+/datum/reagent/inverse/cp13_medicine/adrenolysin/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	if(patient.adjust_stamina_loss(1.5 * dose, updating_stamina = FALSE))
+		. = UPDATE_MOB_HEALTH
+	if(overdosed && patient.oxygenation < 70)
+		patient.adjust_organ_loss(ORGAN_SLOT_HEART, 0.8 * dose)
+
+/datum/reagent/inverse/cp13_medicine/glucostazine
+	name = "Глюкостазин"
+	description = "Inhibits the removal of sugar from the blood."
+
+/datum/reagent/inverse/cp13_medicine/glucostazine/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	if(!overdosed || holder.get_reagent_amount(/datum/reagent/consumable/sugar) < 10)
+		return
+	var/dose = seconds_per_tick * metabolization_ratio
+	if(patient.adjust_stamina_loss(2 * dose, updating_stamina = FALSE))
+		. = UPDATE_MOB_HEALTH
+	. |= medical_damage(patient, dose, TOX)
+
+/datum/reagent/inverse/cp13_medicine/inert_reagent
+	name = "Инертный реагент"
+	description = "Damages dead tissue and interferes with resuscitation."
+	chemical_flags = REAGENT_DEAD_PROCESS
+
+/datum/reagent/inverse/cp13_medicine/dissynaptizine
+	name = "Диссинаптизин"
+	description = "Causes tremors and impairs coordination."
+
+/datum/reagent/inverse/cp13_medicine/dissynaptizine/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	patient.adjust_confusion_up_to(3 SECONDS * dose, 20 SECONDS)
+	patient.adjust_jitter_up_to(2 SECONDS * dose, 20 SECONDS)
+	if(overdosed && SPT_PROB(15, seconds_per_tick))
+		patient.dropItemToGround(patient.get_active_held_item())
+
+/datum/reagent/inverse/cp13_medicine/irritant_salve
+	name = "Раздражающая мазь"
+	description = "Irritates treated tissue and burns it on heavy exposure."
+
+/datum/reagent/inverse/cp13_medicine/somnifin
+	name = "Сомнифин"
+	description = "Causes drowsiness and coordination problems."
+
+/datum/reagent/inverse/cp13_medicine/somnifin/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	patient.adjust_drowsiness(3 SECONDS * dose)
+	patient.adjust_confusion_up_to(2 SECONDS * dose, 20 SECONDS)
+	var/datum/status_effect/drowsiness/drowsy = patient.has_status_effect(/datum/status_effect/drowsiness)
+	if(overdosed && drowsy && drowsy.duration - world.time >= 8 SECONDS)
+		patient.Sleeping(4 SECONDS)
+
+/datum/reagent/inverse/cp13_medicine/morphalgin
+	name = "Морфалгин"
+	description = "Aggravates pain and makes movement difficult."
+
+/datum/reagent/inverse/cp13_medicine/morphalgin/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	amplify_pain(patient, seconds_per_tick * metabolization_ratio)
+	if(patient.get_total_pain() >= 25)
+		patient.apply_status_effect(/datum/status_effect/cp13_chemical_slow)
+		if(overdosed && SPT_PROB(12, seconds_per_tick))
+			patient.Immobilize(2 SECONDS)
+
+/datum/reagent/inverse/cp13_medicine/thermodestabilizer
+	name = "Термодестабилизин"
+	description = "Pushes body temperature away from its normal value."
+
+/datum/reagent/inverse/cp13_medicine/thermodestabilizer/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/offset = patient.bodytemperature - patient.get_body_temp_normal()
+	if(!offset)
+		return
+	var/dose = seconds_per_tick * metabolization_ratio
+	var/amount = clamp(offset * 0.08, -4, 4) * dose
+	change_temperature(patient, overdosed ? 2 * amount : amount)
+
+/datum/reagent/inverse/cp13_medicine/higatox
+	name = "Гигатокс"
+	description = "Temporarily reduces liver efficiency."
+
+/datum/reagent/inverse/cp13_medicine/higatox/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	if(overdosed)
+		patient.adjust_organ_loss(ORGAN_SLOT_LIVER, seconds_per_tick * metabolization_ratio)
+
+/datum/reagent/inverse/cp13_medicine/dyspsicodol
+	name = "Диспсикидол"
+	description = "Causes anxiety, tremor and disorientation."
+
+/datum/reagent/inverse/cp13_medicine/dyspsicodol/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	patient.adjust_confusion_up_to(3 SECONDS * dose, 20 SECONDS)
+	patient.adjust_jitter_up_to((overdosed ? 4 SECONDS : 1 SECONDS) * dose, 25 SECONDS)
+	patient.mob_mood?.adjust_sanity(-dose)
+	if(overdosed)
+		patient.adjust_hallucinations(3 SECONDS * dose)
+
+/datum/reagent/inverse/cp13_medicine/discharged_jelly
+	name = "Разряженное желе"
+	description = "Drains slime reserves and causes fatigue."
+
+/datum/reagent/inverse/cp13_medicine/discharged_jelly/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	if(isjellyperson(patient))
+		if(is_species(patient, /datum/species/jelly/luminescent))
+			var/datum/species/jelly/luminescent/species = patient.dna?.species
+			if(species)
+				species.extract_cooldown += 2 SECONDS * dose
+		if(overdosed)
+			patient.apply_status_effect(/datum/status_effect/cp13_chemical_slow)
+		else if(patient.adjust_stamina_loss(dose, updating_stamina = FALSE))
+			. = UPDATE_MOB_HEALTH
+	else if(patient.adjust_stamina_loss((overdosed ? 4 : 1.5) * dose, updating_stamina = FALSE))
+		. = UPDATE_MOB_HEALTH
+
+/datum/reagent/inverse/cp13_medicine/antisagrin
+	name = "Антисагрин"
+	description = "Increases bleeding from open wounds without reopening healed wounds."
+
+/datum/reagent/inverse/cp13_medicine/antisagrin/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	for(var/datum/wound/injury as anything in patient.all_wounds)
+		if(injury.blood_flow > 0)
+			injury.adjust_blood_flow((overdosed ? 0.35 : 0.15) * dose)
+
+/datum/reagent/inverse/cp13_medicine/emetron
+	name = "Эметрон"
+	description = "Aggravates nausea and vomiting."
+
+/datum/reagent/inverse/cp13_medicine/emetron/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	patient.adjust_disgust((overdosed ? 9 : 5) * dose)
+	if(patient.disgust >= DISGUST_LEVEL_DISGUSTED && SPT_PROB(overdosed ? 25 : 12, seconds_per_tick))
+		patient.vomit(VOMIT_CATEGORY_KNOCKDOWN)
+	if(overdosed && patient.adjust_stamina_loss(2 * dose, updating_stamina = FALSE))
+		. = UPDATE_MOB_HEALTH
+
+/datum/reagent/inverse/cp13_medicine/opiostazine
+	name = "Опиостазин"
+	description = "Potentiates opioid-induced drowsiness and respiratory depression."
+
+/datum/reagent/inverse/cp13_medicine/opiostazine/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/has_opioid = FALSE
+	for(var/datum/reagent/reagent as anything in holder.reagent_list)
+		if(reagent.addiction_types?[/datum/addiction/opioids] || istype(reagent, /datum/reagent/medicine/sansufentanyl) || istype(reagent, /datum/reagent/medicine/tramadol))
+			has_opioid = TRUE
+			break
+	if(!has_opioid)
+		return
+	var/dose = seconds_per_tick * metabolization_ratio
+	patient.adjust_drowsiness(3 SECONDS * dose)
+	patient.losebreath = min(patient.losebreath + dose, 10)
+	if(overdosed)
+		. |= medical_damage(patient, 1.5 * dose, OXY)
+
+/datum/reagent/inverse/cp13_medicine/silibio_tox
+	name = "Силибиотокс"
+	description = "Damages the liver and aggravates toxicity in liver failure."
+
+/datum/reagent/inverse/cp13_medicine/silibio_tox/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	patient.adjust_organ_loss(ORGAN_SLOT_LIVER, 0.8 * dose)
+	if(overdosed && patient.get_organ_efficiency(ORGAN_SLOT_LIVER) < 0.75)
+		. |= medical_damage(patient, 1.75 * dose, TOX)
+
+/datum/reagent/inverse/cp13_medicine/polypyrox
+	name = "Полипирокс"
+	description = "Damages the lungs and worsens breathing."
+
+/datum/reagent/inverse/cp13_medicine/polypyrox/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/dose = seconds_per_tick * metabolization_ratio
+	patient.adjust_organ_loss(ORGAN_SLOT_LUNGS, 0.8 * dose)
+	if(overdosed && patient.get_organ_efficiency(ORGAN_SLOT_LUNGS) < 0.75)
+		patient.losebreath = min(patient.losebreath + dose, 10)
+		. |= medical_damage(patient, 1.75 * dose, OXY)
+
+/datum/reagent/inverse/cp13_medicine/septozine
+	name = "Септозин"
+	description = "Irritates treated tissue and aggravates wound infection."
+	chemical_flags = REAGENT_AFFECTS_WOUNDS
+
+/datum/status_effect/cp13_chemical_slow
+	id = "cp13_chemical_slow"
+	alert_type = null
+	duration = 3 SECONDS
+	status_type = STATUS_EFFECT_REFRESH
+	remove_on_fullheal = TRUE
+
+/datum/status_effect/cp13_chemical_slow/on_apply()
+	owner.add_movespeed_modifier(/datum/movespeed_modifier/reagent/cp13_chemical_slow)
+	return TRUE
+
+/datum/status_effect/cp13_chemical_slow/on_remove()
+	owner.remove_movespeed_modifier(/datum/movespeed_modifier/reagent/cp13_chemical_slow)
+
+/datum/movespeed_modifier/reagent/cp13_chemical_slow
+	multiplicative_slowdown = 1
+
+/datum/reagent/inverse/cp13_medicine/bronchostazine/expose_mob(mob/living/patient, methods, reac_volume, show_message, touch_protection)
+	. = ..()
+	if(!(methods & INHALE) || !iscarbon(patient) || holder != patient.reagents)
+		return
+	inhaled = TRUE
+	if(volume >= overdose_threshold)
+		var/mob/living/carbon/breather = patient
+		breather.losebreath = max(breather.losebreath, 3)
+		var/datum/quirk/item_quirk/asthma/asthma = patient.get_quirk(/datum/quirk/item_quirk/asthma)
+		if(asthma)
+			asthma.adjust_inflammation(15)
+
+/datum/reagent/inverse/cp13_medicine/hemodysbalance/on_mob_metabolize(mob/living/patient)
+	. = ..()
+	patient.set_blood_volume_modifier(type, 0.85)
+
+/datum/reagent/inverse/cp13_medicine/hemodysbalance/on_mob_end_metabolize(mob/living/patient)
+	patient.remove_blood_volume_modifier(type)
+	return ..()
+
+/datum/reagent/inverse/cp13_medicine/dismutadone/on_mob_metabolize(mob/living/patient)
+	. = ..()
+	apply_temporary_defect(patient, "[REF(src)]-defect")
+
+/datum/reagent/inverse/cp13_medicine/dismutadone/overdose_start(mob/living/patient, metabolization_ratio)
+	. = ..()
+	apply_temporary_defect(patient, "[REF(src)]-overdose")
+
+/datum/reagent/inverse/cp13_medicine/dismutadone/proc/apply_temporary_defect(mob/living/patient, source)
+	if(!ishuman(patient))
+		return
+	var/mob/living/carbon/human/subject = patient
+	var/datum/dna/genome = subject.dna
+	if(!genome || !subject.can_mutate())
+		return
+	var/list/candidates = list(/datum/mutation/cough, /datum/mutation/clumsy, /datum/mutation/mute, /datum/mutation/epilepsy)
+	for(var/mutation_type in candidates.Copy())
+		if(genome.get_mutation(mutation_type))
+			candidates -= mutation_type
+	if(!length(candidates))
+		return
+	var/mutation_type = pick(candidates)
+	var/list/sources = list(source)
+	genome.add_mutation(mutation_type, sources)
+	var/datum/mutation/added_mutation = genome.get_mutation(mutation_type)
+	if(added_mutation && (source in added_mutation.sources))
+		addtimer(CALLBACK(genome, TYPE_PROC_REF(/datum/dna, remove_mutation), mutation_type, sources), 90 SECONDS)
+
+/datum/reagent/inverse/cp13_medicine/discharged_jelly/expose_mob(mob/living/patient, methods, reac_volume, show_message, touch_protection)
+	. = ..()
+	var/mob/living/basic/slime/slime = patient
+	if(!istype(slime) || !((methods & (TOUCH | VAPOR | PATCH | INJECT | INGEST)) && touch_protection < 1))
+		return
+	var/contact = reac_volume * (1 - touch_protection)
+	slime.powerlevel = max(SLIME_MIN_POWER, slime.powerlevel - ceil(0.5 * contact))
+	if(contact >= initial(overdose_threshold))
+		slime.apply_status_effect(/datum/status_effect/cp13_chemical_slow)
+
+/// Dispatches an inverse for medicines with immediate effects from direct contact.
+/datum/reagent/proc/expose_cp13_medicine_inverse(mob/living/patient, methods, amount, show_message, touch_protection = 0)
+	if(!inverse_chem || purity >= inverse_chem_val)
+		return FALSE
+	var/datum/reagent/inverse/cp13_medicine/reaction = GLOB.chemical_reagents_list[inverse_chem]
+	if(!istype(reaction))
+		return FALSE
+	reaction.expose_mob(patient, methods, amount, show_message, touch_protection)
+	return TRUE
+
+/datum/reagent/inverse/cp13_medicine/proc/treated_limb(mob/living/carbon/patient)
+	if(isliving(usr))
+		var/mob/living/operator = usr
+		var/obj/item/bodypart/selected = patient.get_bodypart(check_zone(operator.zone_selected))
+		if(selected)
+			return selected
+	for(var/datum/wound/injury as anything in patient.all_wounds)
+		if(injury.limb)
+			return injury.limb
+	return patient.get_bodypart(BODY_ZONE_CHEST)
+
+/datum/reagent/inverse/cp13_medicine/disflesh/expose_mob(mob/living/patient, methods, reac_volume, show_message, touch_protection)
+	. = ..()
+	if(!iscarbon(patient) || !(methods & (TOUCH | VAPOR | PATCH)) || touch_protection >= 1)
+		return
+	var/mob/living/carbon/subject = patient
+	var/obj/item/bodypart/limb = treated_limb(subject)
+	if(!limb)
+		return
+	var/contact = reac_volume * (1 - touch_protection)
+	limb.receive_damage(brute = 0.65 * contact, burn = 0.35 * contact)
+	if(contact >= initial(overdose_threshold) || volume >= overdose_threshold)
+		for(var/datum/wound/injury as anything in limb.wounds)
+			if(injury.blood_flow > 0)
+				injury.adjust_blood_flow(0.4)
+
+/datum/reagent/inverse/cp13_medicine/irritant_salve/expose_mob(mob/living/patient, methods, reac_volume, show_message, touch_protection)
+	. = ..()
+	if(!iscarbon(patient) || !(methods & (TOUCH | VAPOR | PATCH)) || touch_protection >= 1)
+		return
+	var/mob/living/carbon/subject = patient
+	var/obj/item/bodypart/limb = treated_limb(subject)
+	if(!limb)
+		return
+	var/contact = reac_volume * (1 - touch_protection)
+	limb.add_bodypart_pain(2 * contact)
+	if(contact >= initial(overdose_threshold) || volume >= overdose_threshold)
+		limb.receive_damage(burn = 0.7 * contact)
+	else
+		limb.receive_damage(burn = 0.15 * contact, wound_bonus = CANT_WOUND)
+
+/datum/reagent/inverse/cp13_medicine/septozine/expose_mob(mob/living/patient, methods, reac_volume, show_message, touch_protection)
+	if(holder)
+		. = ..()
+	else if(methods & VAPOR)
+		var/absorbed = reac_volume * clamp(1 - touch_protection, 0, 1)
+		if(absorbed >= 0.5)
+			patient.reagents?.add_reagent(type, absorbed)
+	if(!iscarbon(patient) || !(methods & (TOUCH | VAPOR | PATCH)) || touch_protection >= 1)
+		return
+	var/mob/living/carbon/subject = patient
+	var/obj/item/bodypart/limb = treated_limb(subject)
+	if(!limb)
+		return
+	var/contact = reac_volume * (1 - touch_protection)
+	limb.add_bodypart_pain(contact)
+	if(length(limb.wounds))
+		limb.infection = min(100, limb.infection + 1.5 * contact)
+		limb.report_infection_stage()
+	if(contact >= initial(overdose_threshold) || volume >= overdose_threshold)
+		limb.receive_damage(burn = 1.5 * contact)
+
+/datum/reagent/inverse/cp13_medicine/septozine/on_burn_wound_processing(datum/wound/burn/flesh/injury)
+	injury.sanitization = max(0, injury.sanitization - 0.75)
+	injury.infection += overdosed ? 1.4 : 0.7
+
+/datum/reagent/inverse/cp13_medicine/inert_reagent/expose_mob(mob/living/patient, methods, reac_volume, show_message, touch_protection)
+	. = ..()
+	if(patient.stat != DEAD || !(patient.mob_biotypes & MOB_ORGANIC))
+		return
+	var/contact = reac_volume * (1 - touch_protection)
+	patient.adjust_brute_loss(0.75 * contact)
+	if(contact >= initial(overdose_threshold))
+		patient.adjust_fire_loss(0.6 * contact)
+	if(iscarbon(patient) && holder != patient.reagents)
+		patient.reagents?.add_reagent(type, contact, no_react = TRUE)
+
+/datum/reagent/inverse/cp13_medicine/inert_reagent/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	if(patient.stat != DEAD)
+		return
+	if(overdosed)
+		. |= medical_damage(patient, seconds_per_tick * metabolization_ratio, BURN)
+
+/datum/reagent/inverse/cp13_medicine/degenerative_jelly/expose_mob(mob/living/patient, methods, reac_volume, show_message, touch_protection)
+	. = ..()
+	if(!ishuman(patient) || reac_volume < 0.5)
+		return
+	var/mob/living/carbon/human/subject = patient
+	subject.set_facial_haircolor("#CC23FF", update = FALSE)
+	subject.set_haircolor("#CC23FF", update = TRUE)
+
+/datum/reagent/inverse/cp13_medicine/degenerative_jelly/on_mob_life(mob/living/carbon/patient, seconds_per_tick, metabolization_ratio)
+	. = ..()
+	var/list/damage = list(BRUTE = patient.get_brute_loss(), BURN = patient.get_fire_loss(), TOX = patient.get_tox_loss(), OXY = patient.get_oxy_loss())
+	var/list/selected = list()
+	for(var/channel in tracked_damage)
+		var/recovered = tracked_damage[channel] - damage[channel]
+		if(recovered > 0)
+			. |= medical_damage(patient, recovered, channel)
+			damage[channel] = tracked_damage[channel]
+	for(var/repeat in 1 to 2)
+		var/most_damaged
+		for(var/channel in damage)
+			if(!most_damaged || damage[channel] > damage[most_damaged])
+				most_damaged = channel
+		selected[most_damaged] = damage[most_damaged]
+		damage -= most_damaged
+	if(overdosed)
+		var/amount = seconds_per_tick * metabolization_ratio
+		for(var/channel in selected)
+			. |= medical_damage(patient, amount, channel)
+			selected[channel] += amount
+	tracked_damage = selected
+
+/datum/reagent/consumable/sugar/get_metabolization_amount(mob/living/carbon/patient, seconds_per_tick)
+	. = ..()
+	if(holder == patient.reagents && holder.has_reagent(/datum/reagent/inverse/cp13_medicine/glucostazine, needs_metabolizing = TRUE))
+		. *= 0.5

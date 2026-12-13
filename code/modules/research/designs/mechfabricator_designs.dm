@@ -2769,3 +2769,61 @@
 	category = list(
 		RND_CATEGORY_MODSUIT_MODULES + RND_SUBCATEGORY_MODSUIT_MODULES_SERVICE
 	)
+
+// Synthetic fabrication uses the same Exofab as borg bodyparts.
+/datum/design/cp13_ipc_chassis
+	name = "Шасси КПБ"
+	desc = "Пустой синтетический торс. Нужны голова, конечности, микробатарея и активный позитронный блок."
+	id = "cp13_ipc_chassis"
+	build_type = MECHFAB
+	build_path = /mob/living/carbon/human/species/ipc_chassis
+	materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT * 20, /datum/material/titanium = SHEET_MATERIAL_AMOUNT * 3.5)
+	construction_time = 40 SECONDS
+	category = list(RND_CATEGORY_MECHFAB_CYBORG + RND_SUBCATEGORY_MECHFAB_CYBORG_CHASSIS)
+	research_icon = 'icons/mob/augmentation/augments.dmi'
+	research_icon_state = "robo_suit"
+
+/datum/design/borg_head/morpheus/cp13_ipc
+	name = "Голова КПБ"
+	desc = "Роботизированная голова с голосовым модулем. Оптика и слуховые датчики ставятся отдельно."
+	id = "cp13_ipc_head"
+	build_path = /obj/item/bodypart/head/robot/ipc
+	materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT * 8, /datum/material/glass = SHEET_MATERIAL_AMOUNT * 2.75)
+	research_icon = 'modular_bandastation/species/icons/ipc/morpheus.dmi'
+	research_icon_state = "ipc_head"
+
+/datum/design/borg_head/morpheus/cp13_ipc/create_result(atom/drop_loc, list/custom_materials, amount)
+	var/obj/item/bodypart/head/robot/ipc/head = ..()
+	var/obj/item/organ/tongue/robot/voicebox = new(head)
+	voicebox.bodypart_insert(head)
+	return head
+
+/datum/design/borg_l_arm/cp13_ipc
+	name = "Левая рука КПБ"
+	id = "cp13_ipc_l_arm"
+	build_path = /obj/item/bodypart/arm/left/robot/ipc
+
+/datum/design/borg_r_arm/cp13_ipc
+	name = "Правая рука КПБ"
+	id = "cp13_ipc_r_arm"
+	build_path = /obj/item/bodypart/arm/right/robot/ipc
+
+/datum/design/borg_l_leg/cp13_ipc
+	name = "Левая нога КПБ"
+	id = "cp13_ipc_l_leg"
+	build_path = /obj/item/bodypart/leg/left/robot/ipc
+
+/datum/design/borg_r_leg/cp13_ipc
+	name = "Правая нога КПБ"
+	id = "cp13_ipc_r_leg"
+	build_path = /obj/item/bodypart/leg/right/robot/ipc
+
+/datum/design/cp13_ipc_battery
+	name = "Микробатарея КПБ"
+	desc = "Внутренний контроллер питания для напечатанного шасси КПБ."
+	id = "cp13_ipc_battery"
+	build_type = MECHFAB
+	build_path = /obj/item/organ/heart/cp13_ipc_battery
+	materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT, /datum/material/glass = SHEET_MATERIAL_AMOUNT * 0.375)
+	construction_time = 20 SECONDS
+	category = list(RND_CATEGORY_MECHFAB_CYBORG + RND_SUBCATEGORY_MECHFAB_CYBORG_COMPONENTS)
