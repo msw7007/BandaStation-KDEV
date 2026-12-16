@@ -34,7 +34,7 @@
  * Args:
  * * potential_host - the ModPC that is attempting to store this file.
  */
-/datum/computer_file/proc/can_store_file(obj/item/modular_computer/potential_host)
+/datum/computer_file/proc/can_store_file(obj/item/modular_computer/potential_host, mob/user)
 	return TRUE
 
 // Returns independent copy of this file.

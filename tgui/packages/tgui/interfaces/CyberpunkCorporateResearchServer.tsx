@@ -9,6 +9,7 @@ import {
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { CutButton } from './common/CyberpunkControls';
 
 type Technology = {
   id: string;
@@ -31,6 +32,7 @@ type Data = {
   manufacturer: string;
   status: string;
   working: boolean;
+  canReset: boolean;
   corporation?: {
     id: string;
     name: string;
@@ -51,8 +53,22 @@ export const CyberpunkCorporateResearchServer = () => {
 
   return (
     <Window title="Corporate research archive" width={760} height={620}>
-      <Window.Content scrollable className="CyberpunkPanel">
-        <Section title={data.serverName || 'Research server'}>
+      <Window.Content scrollable className="CyberpunkPanel StyleGuide">
+        <Section
+          title={data.serverName || 'Сервер исследований'}
+          buttons={
+            !!data.canReset && (
+              <CutButton
+                icon="shield-halved"
+                tone="red-dark"
+                confirmContent="Подтвердить смену ключа"
+                onClick={() => act('reset_ice')}
+              >
+                Сменить криптоключ и перезапустить ЛЁД
+              </CutButton>
+            )
+          }
+        >
           <LabeledList>
             <LabeledList.Item label="Manufacturer">
               {data.manufacturer || 'independent'}
@@ -62,7 +78,9 @@ export const CyberpunkCorporateResearchServer = () => {
               {corporation?.name || 'No corporate archive'}
             </LabeledList.Item>
             <LabeledList.Item label="Data disk">
-              {disk ? `${disk.name} (${technologyKeys.length} tech keys)` : 'not inserted'}
+              {disk
+                ? `${disk.name} (${technologyKeys.length} tech keys)`
+                : 'not inserted'}
             </LabeledList.Item>
           </LabeledList>
         </Section>
@@ -158,9 +176,7 @@ export const CyberpunkCorporateResearchServer = () => {
                   <Table.Cell>{key.technologyName}</Table.Cell>
                   <Table.Cell>{key.sourceCorporationName}</Table.Cell>
                   <Table.Cell>
-                    <Box className="CyberpunkPanel__Mono">
-                      {key.keyCode}
-                    </Box>
+                    <Box className="CyberpunkPanel__Mono">{key.keyCode}</Box>
                   </Table.Cell>
                   <Table.Cell>
                     <Button

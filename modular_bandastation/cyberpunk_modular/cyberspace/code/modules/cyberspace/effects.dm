@@ -32,6 +32,8 @@
 
 /obj/effect/cyberspace_node_shell/Click(location, control, params)
 	var/list/modifiers = params2list(params)
+	if(LAZYACCESS(modifiers, MIDDLE_CLICK))
+		return ..()
 	if(LAZYACCESS(modifiers, RIGHT_CLICK))
 		attack_hand_secondary(usr, modifiers)
 	else
@@ -42,7 +44,8 @@
 	if(!cyberspace_node_requires_adjacent(user, src))
 		return TRUE
 	var/mob/living/body = get_cyberspace_user_body(user)
-	if(!body || !node)
+	if(!body || !node?.valid_projection(src))
+		to_chat(body || user, span_warning("Проекция потеряла связь с устройством."))
 		return TRUE
 	if(body.combat_mode)
 		node.start_cyberspace_attack(body, src)
@@ -54,7 +57,8 @@
 	if(!cyberspace_node_requires_adjacent(user, src))
 		return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
 	var/mob/living/body = get_cyberspace_user_body(user)
-	if(!body || !node)
+	if(!body || !node?.valid_projection(src))
+		to_chat(body || user, span_warning("Проекция потеряла связь с устройством."))
 		return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
 	if(!body.cyberspace_session?.is_connected_to_node(node))
 		node.start_cyberspace_connection(body, src)
@@ -81,7 +85,7 @@
 		ui.open()
 
 /obj/effect/cyberspace_node_shell/ui_data(mob/user)
-	return cyberspace_node_ui_data(user, node, name)
+	return cyberspace_node_ui_data(user, node, name, src)
 
 /obj/effect/cyberspace_node_shell/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	. = ..()
@@ -116,6 +120,10 @@
 	return get_dist(actor_turf, target_turf) <= max_distance
 
 /proc/cyberspace_node_requires_adjacent(mob/user, atom/target)
+	var/mob/eye/cyberspace_avatar/avatar = cyberspace_node_interaction_actor(user)
+	if(istype(avatar) && avatar.cyberdemon_stunned_until > world.time)
+		to_chat(get_cyberspace_user_body(user) || user, span_warning("Аватар оглушён. Дождитесь восстановления связи."))
+		return FALSE
 	if(cyberspace_node_is_adjacent(user, target))
 		return TRUE
 	var/mob/living/body = get_cyberspace_user_body(user)
@@ -124,46 +132,30 @@
 		to_chat(message_target, span_warning("Подойдите вплотную к [target] в киберпространстве."))
 	return FALSE
 
-/proc/cyberspace_node_ui_data(mob/user, datum/cyberspace_node/node, node_name)
+/proc/cyberspace_node_ui_data(mob/user, datum/cyberspace_node/node, node_name, atom/visual_anchor)
 	var/list/data = list()
 	var/mob/living/body = get_cyberspace_user_body(user)
 	if(!body || !node)
 		return data
 	var/datum/cyber_ice/ice = node.get_ice()
-	var/has_access = node.has_access(body)
-	var/connected = body.cyberspace_session?.is_connected_to_node(node)
+	var/is_trace = istype(visual_anchor, /obj/effect/cyberspace_object_trace)
+	var/atom/movable/only_target = node.get_visual_anchor_object(visual_anchor)
+	if(is_trace)
+		if(!node.has_object(only_target))
+			return data
+		ice = node.get_object_ice(only_target)
+		if(!ice)
+			return data
+	data["is_trace"] = is_trace
 	data["node_name"] = node_name
-	data["area"] = node.physical_area?.name || "Unknown"
-	data["objects_count"] = node.get_object_count()
-	data["net_data"] = node.net_data
-	data["extracted"] = node.extracted
-	data["has_access"] = has_access
-	data["connected"] = connected
-	data["can_ice"] = node.can_open_ice_hack()
+	data["area"] = node.physical_area?.name || "—"
+	data["net_data"] = is_trace ? node.object_net_data_by_ref[node.get_object_ref_key(only_target)] : node.net_data
+	data["extracted"] = is_trace ? !!node.extracted_object_refs[node.get_object_ref_key(only_target)] : node.extracted
+	data["has_access"] = node.has_object_access(body, only_target)
+	data["connected"] = body.cyberspace_session?.is_connected_to_node(node)
+	data["can_ice"] = !is_trace && !ice.is_breached() && node.can_open_ice_hack()
 	data["combat_mode"] = body.combat_mode
-	data["protection_integrity"] = node.get_protection_integrity_percent()
-	data["permissions"] = list(
-		"open_ui" = node.can_use_control_function(body, "open_ui"),
-		"emag_activate" = node.can_use_control_function(body, "emag_activate"),
-		"emp_activate" = node.can_use_control_function(body, "emp_activate"),
-		"shutdown" = node.can_use_control_function(body, "shutdown"),
-		"settings" = node.can_use_control_function(body, "settings"),
-		"door_toggle" = node.can_use_control_function(body, "door_toggle"),
-		"bolt_toggle" = node.can_use_control_function(body, "bolt_toggle"),
-		"electrify_toggle" = node.can_use_control_function(body, "electrify_toggle"),
-		"camera_inspect" = node.can_use_control_function(body, "camera_inspect"),
-		"camera_rotate" = node.can_use_control_function(body, "camera_rotate"),
-		"panel_toggle" = node.can_use_control_function(body, "panel_toggle"),
-		"power_toggle" = node.can_use_control_function(body, "power_toggle"),
-		"contraband_toggle" = node.can_use_control_function(body, "contraband_toggle"),
-		"apc_breaker_toggle" = node.can_use_control_function(body, "apc_breaker_toggle"),
-		"apc_nightshift_toggle" = node.can_use_control_function(body, "apc_nightshift_toggle"),
-		"turret_power_toggle" = node.can_use_control_function(body, "turret_power_toggle"),
-		"turret_lethal_toggle" = node.can_use_control_function(body, "turret_lethal_toggle"),
-		"turret_silicon_toggle" = node.can_use_control_function(body, "turret_silicon_toggle"),
-		"light_toggle" = node.can_use_control_function(body, "light_toggle"),
-		"device_toggle" = node.can_use_control_function(body, "device_toggle"),
-	)
+	data["protection_integrity"] = is_trace ? node.get_object_protection_integrity_percent(only_target) : node.get_protection_integrity_percent()
 	data["protection"] = list(
 		"model" = ice.model,
 		"model_name" = ice.model_name,
@@ -175,7 +167,8 @@
 		"manufacturer_diversity_bonus" = round(node.get_manufacturer_diversity_bonus() * 100),
 	)
 
-	var/list/live_objects = node.get_live_objects()
+	var/list/live_objects = is_trace ? list(only_target) : node.get_live_objects()
+	data["objects_count"] = length(live_objects)
 	var/list/objects = list()
 	var/object_index = 1
 	for(var/atom/movable/live_object as anything in live_objects)
@@ -186,34 +179,15 @@
 
 /proc/cyberspace_node_ui_act(action, list/params, datum/tgui/ui, mob/user, datum/cyberspace_node/node, atom/visual_anchor, node_name)
 	var/mob/living/body = get_cyberspace_user_body(user)
-	if(!body || !node)
+	if(!body?.cyberspace_session?.active || QDELETED(body.cyberspace_session.avatar) || QDELETED(node) || !node.valid_projection(visual_anchor))
+		to_chat(body || user, span_warning("Связь с узлом потеряна. Откройте проекцию заново."))
 		return FALSE
-	if(action != "refresh" && !cyberspace_node_requires_adjacent(user, visual_anchor))
+	if(!cyberspace_node_requires_adjacent(body, visual_anchor))
 		return FALSE
-	var/static/list/target_commands = list(
-		"open_ui" = TRUE,
-		"emag_activate" = TRUE,
-		"emp_activate" = TRUE,
-		"shutdown" = TRUE,
-		"settings" = TRUE,
-		"door_toggle" = TRUE,
-		"bolt_toggle" = TRUE,
-		"electrify_toggle" = TRUE,
-		"camera_inspect" = TRUE,
-		"camera_rotate" = TRUE,
-		"panel_toggle" = TRUE,
-		"power_toggle" = TRUE,
-		"contraband_toggle" = TRUE,
-		"apc_breaker_toggle" = TRUE,
-		"apc_nightshift_toggle" = TRUE,
-		"turret_power_toggle" = TRUE,
-		"turret_lethal_toggle" = TRUE,
-		"turret_silicon_toggle" = TRUE,
-		"light_toggle" = TRUE,
-		"device_toggle" = TRUE,
-	)
-	if(target_commands[action])
-		to_chat(body, span_notice("Cyberspace node receives command: [action]."))
+	var/is_trace = istype(visual_anchor, /obj/effect/cyberspace_object_trace)
+	if(is_trace && (action == "attack" || action == "ice"))
+		to_chat(body, span_warning("Через след доступно только связанное устройство. Выберите его в списке."))
+		return FALSE
 	switch(action)
 		if("connect")
 			return node.start_cyberspace_connection(body, visual_anchor)
@@ -222,60 +196,20 @@
 		if("attack")
 			return node.start_cyberspace_attack(body, visual_anchor)
 		if("ice")
-			return !!node.start_ice_hack(body)
+			return !!node.start_ice_hack(body, visual_anchor)
 		if("refresh")
+			to_chat(body, span_notice("Сведения о [node_name] обновлены."))
 			return TRUE
 	var/atom/movable/target = cyberspace_node_ui_target(node, params)
-	if(!target)
-		to_chat(body, span_warning("[node_name] has no matching linked object."))
+	if(!target || (is_trace && node.get_visual_anchor_object(visual_anchor) != target))
+		to_chat(body, span_warning("Устройство больше недоступно через [node_name]."))
 		return FALSE
 	switch(action)
 		if("attack_object")
 			return node.start_cyberspace_attack(body, visual_anchor, target)
 		if("ice_object")
-			return node.start_object_ice_hack(body, target)
-		if("open_ui")
-			return node.run_control_mode(body, target, "open_ui", visual_anchor)
-		if("emag_activate")
-			return node.run_control_mode(body, target, "emag_activate", visual_anchor)
-		if("emp_activate")
-			return node.run_control_mode(body, target, "emp_activate", visual_anchor)
-		if("shutdown")
-			return node.run_control_mode(body, target, "shutdown", visual_anchor)
-		if("settings")
-			return node.run_control_mode(body, target, "settings", visual_anchor)
-		if("door_toggle")
-			return node.run_control_mode(body, target, "door_toggle", visual_anchor)
-		if("bolt_toggle")
-			return node.run_control_mode(body, target, "bolt_toggle", visual_anchor)
-		if("electrify_toggle")
-			return node.run_control_mode(body, target, "electrify_toggle", visual_anchor)
-		if("camera_inspect")
-			return node.run_control_mode(body, target, "camera_inspect", visual_anchor)
-		if("camera_rotate")
-			return node.run_control_mode(body, target, "camera_rotate", visual_anchor)
-		if("panel_toggle")
-			return node.run_control_mode(body, target, "panel_toggle", visual_anchor)
-		if("power_toggle")
-			return node.run_control_mode(body, target, "power_toggle", visual_anchor)
-		if("contraband_toggle")
-			return node.run_control_mode(body, target, "contraband_toggle", visual_anchor)
-		if("apc_breaker_toggle")
-			return node.run_control_mode(body, target, "apc_breaker_toggle", visual_anchor)
-		if("apc_nightshift_toggle")
-			return node.run_control_mode(body, target, "apc_nightshift_toggle", visual_anchor)
-		if("turret_power_toggle")
-			return node.run_control_mode(body, target, "turret_power_toggle", visual_anchor)
-		if("turret_lethal_toggle")
-			return node.run_control_mode(body, target, "turret_lethal_toggle", visual_anchor)
-		if("turret_silicon_toggle")
-			return node.run_control_mode(body, target, "turret_silicon_toggle", visual_anchor)
-		if("light_toggle")
-			return node.run_control_mode(body, target, "light_toggle", visual_anchor)
-		if("device_toggle")
-			return node.run_control_mode(body, target, "device_toggle", visual_anchor)
-		else
-			return FALSE
+			return node.start_object_ice_hack(body, target, visual_anchor = visual_anchor)
+	return node.run_control_mode(body, target, action, visual_anchor)
 
 /proc/cyberspace_node_ui_target(datum/cyberspace_node/node, list/params)
 	if(!node || !params)
@@ -288,7 +222,11 @@
 			return linked_object
 	return null
 
-/proc/cyberspace_node_object_ui_data(atom/movable/target, object_index, datum/cyberspace_node/node = null, mob/living/user = null)
+/proc/cyberspace_target_functions(atom/movable/target)
+	if(QDELETED(target))
+		return list()
+	if(iscarbon(target))
+		return list("interface")
 	var/list/functions = list()
 	if(cyberspace_target_can_open_ui(target))
 		functions += "interface"
@@ -298,8 +236,6 @@
 		functions += "emp_activate"
 	if(cyberspace_target_can_shutdown(target))
 		functions += "shutdown"
-	if(cyberspace_target_can_settings(target))
-		functions += "settings"
 	if(cyberspace_target_can_toggle_door(target))
 		functions += "door_toggle"
 	if(cyberspace_target_can_toggle_bolts(target))
@@ -330,6 +266,14 @@
 		functions += "light_toggle"
 	if(cyberspace_target_can_toggle_device(target))
 		functions += "device_toggle"
+	return functions
+
+/proc/cyberspace_node_object_ui_data(atom/movable/target, object_index, datum/cyberspace_node/node = null, mob/living/user = null)
+	var/list/functions = cyberspace_target_functions(target)
+	// A local-only TGUI would close at once when requested by a distant avatar.
+	if(("interface" in functions) && !iscarbon(target) && (!user?.client || target.ui_status(user, target.ui_state(user)) < UI_INTERACTIVE))
+		functions -= "interface"
+	var/list/permissions = node?.control_permissions(user, target, functions)
 	var/datum/cyber_ice/object_ice = node?.get_object_ice(target)
 	var/ref_key = node?.get_object_ref_key(target)
 	return list(
@@ -339,12 +283,11 @@
 		"type" = "[target.type]",
 		"category" = cyberspace_node_object_category(target),
 		"status" = cyberspace_node_object_status(target),
-		"has_ui" = cyberspace_target_can_open_ui(target),
+		"can_attack" = node && object_ice && !iscarbon(target) && !object_ice.is_breached() && !node.get_ice().is_breached(),
 		"critical_ice" = is_cyberspace_ice_hack_target(target),
 		"access" = node?.has_object_access(user, target),
-		"can_breach_ice" = is_cyberspace_ice_hack_target(target) && node && !node.has_object_access(user, target, "use"),
-		"can_open_ui" = node?.can_use_control_function(user, "open_ui", target),
-		"can_settings" = node?.can_use_control_function(user, "settings", target),
+		"can_breach_ice" = is_cyberspace_ice_hack_target(target) && node && object_ice && !object_ice.is_breached() && (iscarbon(target) || !node.get_ice().is_breached()),
+		"permissions" = permissions,
 		"extracted" = ref_key ? !!node?.extracted_object_refs[ref_key] : FALSE,
 		"reserve" = object_ice?.current_reserve || 0,
 		"max_reserve" = object_ice?.get_max_reserve() || 0,
@@ -429,6 +372,8 @@
 
 /obj/effect/cyberspace_object_trace/Click(location, control, params)
 	var/list/modifiers = params2list(params)
+	if(LAZYACCESS(modifiers, MIDDLE_CLICK))
+		return ..()
 	if(LAZYACCESS(modifiers, RIGHT_CLICK))
 		attack_hand_secondary(usr, modifiers)
 	else
@@ -439,7 +384,8 @@
 	if(!cyberspace_node_requires_adjacent(user, src))
 		return TRUE
 	var/mob/living/body = get_cyberspace_user_body(user)
-	if(!body || !node)
+	if(!body || !node?.valid_projection(src))
+		to_chat(body || user, span_warning("Проекция потеряла связь с устройством."))
 		return TRUE
 	if(body.combat_mode)
 		node.start_cyberspace_attack(body, src)
@@ -451,7 +397,8 @@
 	if(!cyberspace_node_requires_adjacent(user, src))
 		return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
 	var/mob/living/body = get_cyberspace_user_body(user)
-	if(!body || !node)
+	if(!body || !node?.valid_projection(src))
+		to_chat(body || user, span_warning("Проекция потеряла связь с устройством."))
 		return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
 	if(!body.cyberspace_session?.is_connected_to_node(node))
 		node.start_cyberspace_connection(body, src)
@@ -472,7 +419,7 @@
 		ui.open()
 
 /obj/effect/cyberspace_object_trace/ui_data(mob/user)
-	return cyberspace_node_ui_data(user, node, name)
+	return cyberspace_node_ui_data(user, node, name, src)
 
 /obj/effect/cyberspace_object_trace/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	. = ..()
@@ -515,35 +462,11 @@
 	return TRUE
 
 /obj/effect/cyberspace_imprint_shell/attack_hand(mob/user, list/modifiers)
-	var/mob/living/body = get_cyberspace_user_body(user)
-	var/mob/living/target_body = body_ref?.resolve()
-	if(!body || !target_body)
-		return TRUE
-	var/obj/item/organ/cyberimp/brain/neural_interface/interface = target_body.get_neural_interface()
-	if(!interface)
-		to_chat(body, span_warning("The imprint collapses: no neural interface answers."))
-		return TRUE
-	if(interface.get_ice()?.is_breached())
-		if(body.combat_mode)
-			disrupt_target_implant(body, target_body)
-		else
-			start_sensory_tap(body, target_body)
-		return TRUE
-	interface.start_ice_hack(body)
+	cp13_open_neural_target(get_cyberspace_user_body(user), body_ref?.resolve(), src)
 	return TRUE
 
 /obj/effect/cyberspace_imprint_shell/attack_hand_secondary(mob/user, list/modifiers)
-	var/mob/living/body = get_cyberspace_user_body(user)
-	var/mob/living/target_body = body_ref?.resolve()
-	if(!body || !target_body)
-		return TRUE
-	var/obj/item/organ/cyberimp/brain/neural_interface/interface = target_body.get_neural_interface()
-	if(!interface)
-		return TRUE
-	if(!interface.get_ice()?.is_breached())
-		interface.start_ice_hack(body)
-		return TRUE
-	return disrupt_target_implant(body, target_body)
+	return attack_hand(user, modifiers)
 
 /obj/effect/cyberspace_imprint_shell/uplink
 	desc = "Сетевой маяк шасси с ИИ-аплинком. Энграмма может занять свободный корпус, подойдя к маяку."
@@ -567,37 +490,6 @@
 
 /obj/effect/cyberspace_imprint_shell/uplink/attack_hand_secondary(mob/user, list/modifiers)
 	return attack_hand(user, modifiers)
-
-/obj/effect/cyberspace_imprint_shell/proc/start_sensory_tap(mob/living/body, mob/living/target_body)
-	var/datum/cyberspace_session/session = body.cyberspace_session
-	if(!body.client || !session?.active || !target_body)
-		return FALSE
-	body.reset_perspective(target_body)
-	body.update_sight()
-	to_chat(body, span_notice("You tap [target_body]'s neural imprint and ride their senses for [DisplayTimeText(CYBERSPACE_IMPRINT_SENSOR_TAP_DURATION)]."))
-	addtimer(CALLBACK(session, TYPE_PROC_REF(/datum/cyberspace_session, end_sensory_tap), WEAKREF(target_body)), CYBERSPACE_IMPRINT_SENSOR_TAP_DURATION)
-	return TRUE
-
-/obj/effect/cyberspace_imprint_shell/proc/disrupt_target_implant(mob/living/body, mob/living/target_body)
-	var/obj/item/organ/cyberimp/target_implant
-	if(iscarbon(target_body))
-		var/mob/living/carbon/carbon_target = target_body
-		var/list/implants = list()
-		for(var/obj/item/organ/cyberimp/implant as anything in carbon_target.organs)
-			if(!istype(implant, /obj/item/organ/cyberimp/brain/neural_interface))
-				implants += implant
-		if(length(implants))
-			target_implant = pick(implants)
-	if(target_implant)
-		target_implant.emp_act(EMP_LIGHT)
-		target_implant.apply_organ_damage(5)
-		to_chat(body, span_notice("You force a malfunction through [target_body]'s [target_implant]."))
-		to_chat(target_body, span_userdanger("Your [target_implant] stutters under hostile network pressure."))
-	else
-		target_body.adjust_chromity_overheat(10)
-		to_chat(body, span_notice("You force a fault through [target_body]'s neural imprint."))
-		to_chat(target_body, span_userdanger("Your neural interface spikes with hostile network heat."))
-	return TRUE
 
 /obj/effect/cyberspace_storage_node
 	name = "network storage node"
@@ -787,6 +679,8 @@
 	var/list/terminal_log = list()
 	var/datum/cyberspace_node/connected_node
 	var/atom/movable/selected_object
+	/// A T-address stays scoped even if its device is removed mid-command.
+	var/datum/weakref/trace_ref
 	var/datum/weakref/operator_ref
 	var/crack_active = FALSE
 	var/next_crack_at = 0
@@ -800,6 +694,7 @@
 	terminal_log = null
 	connected_node = null
 	selected_object = null
+	trace_ref = null
 	operator_ref = null
 	return ..()
 
@@ -833,7 +728,7 @@
 	data["selectedDns"] = selected_object ? app_cracker_dns(selected_object, "O") : ""
 	data["cracking"] = crack_active
 	data["nextCrack"] = crack_active ? max(0, round((next_crack_at - world.time) / 10)) : 0
-	data["integrity"] = connected_node ? connected_node.get_protection_integrity_percent() : 0
+	data["integrity"] = connection_integrity()
 	return data
 
 /datum/computer_file/program/app_cracker/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
@@ -865,6 +760,7 @@
 		return FALSE
 	var/raw_command = trim("[command]", 120)
 	if(!length(raw_command))
+		to_chat(user, span_warning("Введите команду терминала."))
 		return FALSE
 	append_log("> [raw_command]")
 	var/list/parts = app_cracker_command_parts(raw_command)
@@ -885,24 +781,38 @@
 		if("ping")
 			run_ping(arg)
 		if("connect")
-			run_connect(arg)
+			if(run_connect(arg))
+				to_chat(user, span_notice("Подключение установлено — [selected_object || connected_node.anchor]."))
+			else
+				to_chat(user, span_warning("Узел или след недоступен."))
 		if("disconnect")
 			connected_node = null
 			selected_object = null
+			trace_ref = null
 			stop_crack("Disconnected.")
+			to_chat(user, span_notice("Терминал отключён от узла."))
 		if("select")
-			run_select(arg)
+			if(run_select(arg))
+				to_chat(user, span_notice("Выбрано устройство — [selected_object]."))
+			else
+				to_chat(user, span_warning("Устройство недоступно через это подключение."))
 		if("crack")
 			run_crack(user, arg)
 		if("stop")
-			stop_crack("Crack stopped.")
+			if(crack_active)
+				stop_crack("Crack stopped.")
+				to_chat(user, span_notice("Взлом остановлен."))
+			else
+				append_log("No active crack.")
+				to_chat(user, span_warning("Активного взлома нет."))
 		if("key")
-			run_key()
+			run_key(user)
 		else
 			if(findtext(verb, "proc/") == 1)
 				run_proc_command(user, verb)
 			else
 				append_log("ERR: unknown command. Type help.")
+				to_chat(user, span_warning("Команда не распознана. Введите help для справки."))
 	return TRUE
 
 /datum/computer_file/program/app_cracker/proc/app_cracker_command_parts(raw_command)
@@ -916,8 +826,9 @@
 /datum/computer_file/program/app_cracker/proc/print_help()
 	append_log("Core: help, status, ls -node, ls -trace, ls -objs, ping <id>, connect <id>, select <id>, crack id, stop, key, disconnect.")
 	append_log("Use ls -objs to find an object, then select <id> and enter one of its listed proc/ commands, for example proc/light_toggle.")
-	append_log("Examples: proc/interface opens the selected device's interface, proc/settings opens its settings, and proc/emp activates EMP.")
+	append_log("Examples: proc/interface opens the selected device's interface, and proc/emp activates EMP.")
 	append_log("Crack repeats every 10 seconds. Hacking skill improves ICE damage and lowers detection chance.")
+	append_log("Key copies breached device keys to your neural memory. Select an object to limit the transfer.")
 	if(connected_node)
 		append_log("Connected node functions depend on selected object type.")
 
@@ -926,7 +837,10 @@
 	if(!connected_node)
 		append_log("No active node connection.")
 		return
-	append_log("Node [app_cracker_dns(connected_node, "N")] [app_cracker_node_name(connected_node)] integrity [connected_node.get_protection_integrity_percent()]%, access [connected_node.has_access(user) ? "open" : "locked"].")
+	if(trace_ref)
+		append_log(connection_valid() ? "TRACE [selected_object.name] integrity [connection_integrity()]%." : "ERR: trace lost.")
+		return
+	append_log("Node [app_cracker_dns(connected_node, "N")] [app_cracker_node_name(connected_node)] integrity [connected_node.get_protection_integrity_percent()]%, access [connected_node.get_ice().is_breached() ? "open" : (connected_node.has_access(user) ? "partial" : "locked")].")
 	if(selected_object)
 		append_log("Selected [app_cracker_dns(selected_object, "O")] [selected_object.name].")
 
@@ -953,6 +867,8 @@
 				return
 			var/index = 1
 			for(var/atom/movable/object as anything in connected_node.get_live_objects())
+				if(trace_ref && trace_ref.resolve() != object)
+					continue
 				var/list/object_data = cyberspace_node_object_ui_data(object, index, connected_node, operator_ref?.resolve())
 				append_log("[app_cracker_dns(object, "O")] [object.name] ice:[object_data["reserve"]]/[object_data["max_reserve"]] access:[object_data["access"] ? "open" : "locked"] commands:[format_proc_commands(object_data["functions"])]")
 				index++
@@ -965,7 +881,7 @@
 	if(!length(arg))
 		append_log("Usage: ping <dns>")
 		return
-	var/datum/cyberspace_node/node = find_node_by_dns(arg)
+	var/datum/cyberspace_node/node = findtext(arg, "T-") == 1 ? null : find_node_by_dns(arg)
 	if(node)
 		append_log("PING [app_cracker_dns(node, "N")]: [app_cracker_node_name(node)] integrity [node.get_protection_integrity_percent()]%, objects [node.get_object_count()], net-data [node.net_data].")
 		return
@@ -977,64 +893,85 @@
 		return
 	append_log("ERR: no node, trace, or object matches [arg].")
 
+/datum/computer_file/program/app_cracker/proc/connection_valid()
+	if(QDELETED(connected_node))
+		return FALSE
+	return !trace_ref || (trace_ref.resolve() == selected_object && connected_node.has_object(selected_object))
+
+/datum/computer_file/program/app_cracker/proc/connection_integrity()
+	if(!connection_valid())
+		return 0
+	return trace_ref ? connected_node.get_object_protection_integrity_percent(selected_object) : connected_node.get_protection_integrity_percent()
+
 /datum/computer_file/program/app_cracker/proc/run_connect(arg)
 	var/datum/cyberspace_node/node = find_node_by_dns(arg)
 	if(!node)
 		append_log("ERR: node not found. Use ls -node or connect by trace dns.")
-		return
+		return FALSE
+	var/atom/movable/trace
+	if(findtext(arg, "T-") == 1)
+		for(var/atom/movable/device as anything in node.get_live_objects())
+			if(app_cracker_dns(device, "T") == uppertext(arg))
+				trace = device
+				break
+		if(!trace)
+			append_log("ERR: trace lost.")
+			return FALSE
+	stop_crack(null)
 	connected_node = node
-	selected_object = null
-	append_log("Connected to [app_cracker_dns(node, "N")] [app_cracker_node_name(node)]. Integrity [node.get_protection_integrity_percent()]%.")
+	selected_object = trace
+	trace_ref = trace ? WEAKREF(trace) : null
+	append_log("Connected to [uppertext(arg)] [trace ? trace.name : app_cracker_node_name(node)]. Integrity [connection_integrity()]%.")
+	return TRUE
 
 /datum/computer_file/program/app_cracker/proc/run_select(arg)
 	if(!connected_node)
 		append_log("ERR: connect to a node first.")
 		return
 	var/atom/movable/object = find_connected_object_by_dns(arg)
-	if(!object)
+	if(!object || (trace_ref && object != trace_ref.resolve()))
 		append_log("ERR: object not found in connected node. Use ls -objs.")
 		return
 	selected_object = object
 	var/list/object_data = cyberspace_node_object_ui_data(object, 1, connected_node, operator_ref?.resolve())
 	append_log("Selected [app_cracker_dns(object, "O")] [object.name]. ICE [object_data["reserve"]]/[object_data["max_reserve"]]. Commands: [format_proc_commands(object_data["functions"])].")
+	return TRUE
 
 /datum/computer_file/program/app_cracker/proc/run_crack(mob/living/user, arg)
-	if(length(arg))
-		var/datum/cyberspace_node/node = find_node_by_dns(arg)
-		if(node)
-			connected_node = node
-		else
-			append_log("ERR: crack target not found.")
-			return
-	if(!connected_node)
-		append_log("ERR: connect to a node or pass node dns.")
+	if(length(arg) && !run_connect(arg))
+		to_chat(user, span_warning("Адрес недоступен."))
 		return
-	if(connected_node.has_access(user))
-		append_log("Node already open.")
+	if(!connection_valid() || (trace_ref && iscarbon(selected_object)))
+		append_log("ERR: connect to a live node or device first.")
+		to_chat(user, span_warning("Выберите доступный узел или след устройства."))
 		return
 	crack_active = TRUE
 	crack_ticks = 0
 	next_crack_at = world.time
-	append_log("Crack started against [app_cracker_dns(connected_node, "N")].")
+	append_log("Crack started.")
 	run_crack_tick(user)
 
 /datum/computer_file/program/app_cracker/proc/run_crack_tick(mob/living/user)
-	if(!connected_node || !user)
+	if(!connection_valid() || !user || (trace_ref && iscarbon(selected_object)))
 		stop_crack("Crack stopped: endpoint lost.")
+		if(user)
+			to_chat(user, span_warning("Связь с целью потеряна. Взлом остановлен."))
 		return FALSE
-	if(connected_node.has_access(user))
-		stop_crack("Crack complete: node access is open.")
-		return TRUE
-	var/damage = connected_node.get_cyber_attack_damage(user)
-	connected_node.get_ice().apply_reserve_damage(damage)
-	crack_ticks++
-	var/alarmed = connected_node.roll_connection_alarm(user, computer, TRUE)
-	if(alarmed)
-		ping_laptop("TRACE DETECTED: node pinged this terminal endpoint.")
-	if(connected_node.get_ice().is_breached())
+	var/atom/movable/device = trace_ref?.resolve()
+	var/datum/cyber_ice/defense = device ? connected_node.get_object_ice(device) : connected_node.get_ice()
+	if(!connected_node.get_ice().is_breached() && !defense.is_breached())
+		var/damage = connected_node.get_cyber_attack_damage(user)
+		defense.apply_reserve_damage(damage)
+		crack_ticks++
+		if(connected_node.roll_connection_alarm(user, null, TRUE, device))
+			ping_laptop("TRACE DETECTED: node pinged this terminal endpoint.")
+		append_log("Crack tick [crack_ticks]: -[damage] reserve, [defense.current_reserve] left, integrity [connection_integrity()]%.")
+	if(connected_node.get_ice().is_breached() || defense.is_breached())
 		stop_crack("Crack complete: ICE reserve broken.")
+		to_chat(user, span_notice("ЛЁД [device || connected_node.anchor] снят."))
 		return TRUE
-	append_log("Crack tick [crack_ticks]: -[damage] reserve, [connected_node.get_ice().current_reserve] left, integrity [connected_node.get_protection_integrity_percent()]%.")
+	if(crack_ticks == 1)
+		to_chat(user, span_notice("Взлом запущен. Остаток защиты — [connection_integrity()]%."))
 	next_crack_at = world.time + APP_CRACKER_CRACK_INTERVAL
 	return TRUE
 
@@ -1050,18 +987,19 @@
 	if(computer)
 		computer.visible_message(span_warning("[computer] emits a sharp intrusion warning ping."))
 
-/datum/computer_file/program/app_cracker/proc/run_key()
-	if(!connected_node)
+/datum/computer_file/program/app_cracker/proc/run_key(mob/living/user)
+	if(!connection_valid())
 		append_log("ERR: connect to a node first.")
+		to_chat(user, span_warning("Нет активного подключения к цели."))
 		return
-	if(!connected_node.has_access(operator_ref?.resolve()))
-		append_log("ERR: node keys are encrypted. Break protection first.")
+	// The terminal log can outlive the operator. Keep the codes in their neural memory.
+	var/key_count = connected_node.copy_breached_keys(user, selected_object)
+	if(!key_count)
+		to_chat(user, span_warning("Нет доступных ключей. Проверьте нейроинтерфейс и защиту цели."))
+		append_log("ERR: no keys available. Check the neural link and breach the target ICE.")
 		return
-	if(!length(connected_node.cryptokeys))
-		append_log("No cryptokeys cached.")
-		return
-	for(var/datum/cyberspace_cryptokey/cryptokey as anything in connected_node.cryptokeys)
-		append_log("KEY [cryptokey.key] rights:[english_list(cryptokey.rights || list(), "none")]")
+	to_chat(user, span_notice("Криптоключи загружены в память ([key_count])."))
+	append_log("OK: [key_count] key(s) transferred to neural memory.")
 
 /// List full terminal commands without changing the function IDs used by the node UI.
 /datum/computer_file/program/app_cracker/proc/format_proc_commands(list/functions)
@@ -1073,22 +1011,30 @@
 	return commands.Join(", ")
 
 /datum/computer_file/program/app_cracker/proc/run_proc_command(mob/living/user, command)
-	if(!connected_node)
+	if(!connection_valid())
+		to_chat(user, span_warning("Сначала подключитесь к узлу или следу."))
 		append_log("ERR: connect to a node first.")
 		return
 	var/function_id = proc_command_to_function(command)
 	if(!function_id)
+		to_chat(user, span_warning("Неизвестная команда."))
 		append_log("ERR: unknown proc command.")
 		return
+	if(function_id == "key")
+		return run_key(user)
 	if(function_id == "extract")
-		var/extracted = connected_node.extract_net_data(user)
+		var/extracted = connected_node.extract_net_data(user, selected_object)
+		to_chat(user, extracted ? span_notice("Получено данных — [extracted].") : span_warning("Нет доступных сетевых данных."))
 		append_log(extracted > 0 ? "Extracted [extracted] net-data." : "No net-data extracted.")
 		return
-	if(!selected_object)
+	if(!connected_node.has_object(selected_object))
+		selected_object = null
+		to_chat(user, span_warning("Выберите подключённое устройство."))
 		append_log("ERR: select an object first with select <id>. Use ls -objs to find its ID.")
 		return
 	var/list/object_data = cyberspace_node_object_ui_data(selected_object, 1, connected_node, user)
 	if(!(function_id in object_data["functions"]))
+		to_chat(user, span_warning("Устройство не поддерживает эту команду."))
 		append_log("ERR: [selected_object.name] has no [function_id] endpoint.")
 		return
 	var/control_mode = function_id == "interface" ? "open_ui" : function_id
@@ -1104,8 +1050,10 @@
 		if("proc/hack", "proc/open_ui")
 			return "interface"
 		if("proc/setting", "proc/settings")
-			return "settings"
-		if("proc/key", "proc/extract")
+			return "interface"
+		if("proc/key")
+			return "key"
+		if("proc/extract")
 			return "extract"
 	var/function_id = copytext(command, 6)
 	if(length(function_id))

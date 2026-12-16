@@ -114,16 +114,18 @@ export const CyberpunkNpcDialog = () => {
                           {service.description}
                         </Box>
                         {!!service.items?.length && (
-                          <LabeledList mt={1}>
-                            {service.items.map((item) => (
-                              <LabeledList.Item
-                                key={`${item.name}-${item.integrity}`}
-                                label={item.name}
-                              >
-                                {item.integrity}/{item.maxIntegrity}
-                              </LabeledList.Item>
-                            ))}
-                          </LabeledList>
+                          <Box mt={1}>
+                            <LabeledList>
+                              {service.items.map((item) => (
+                                <LabeledList.Item
+                                  key={`${item.name}-${item.integrity}`}
+                                  label={item.name}
+                                >
+                                  {item.integrity}/{item.maxIntegrity}
+                                </LabeledList.Item>
+                              ))}
+                            </LabeledList>
+                          </Box>
                         )}
                       </Stack.Item>
                       <Stack.Item>

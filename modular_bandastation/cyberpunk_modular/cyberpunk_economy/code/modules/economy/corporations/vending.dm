@@ -1343,7 +1343,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	preloaded_module_type = /datum/cyberpunk_machine_module/corporate_vending_bus/field_medical
 	icon_state = "med"
 	payment_department = NO_FREEBIES
-	products = list(/obj/item/reagent_containers/hypospray/medipen/salbutamol/benn = 4)
+	products = list(/obj/item/reagent_containers/hypospray/medipen/salbutamol/benn = 4, /obj/item/cp13_ice_reset = 4)
 
 /obj/machinery/vending/cyberpunk_corporate/ho_shi
 	name = "Автомат · Ho Shi"

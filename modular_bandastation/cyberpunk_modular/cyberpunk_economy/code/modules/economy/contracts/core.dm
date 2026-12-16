@@ -77,14 +77,14 @@
 	if(fine > 0 && !civil_breach)
 		var/datum/crime/citation/new_citation = new(name = incident_name, details = details, author = "Contract Registry", fine = fine)
 		record.citations += new_citation
-		SSblackbox.ReportCitation(REF(new_citation), "contract_registry", "Contract Registry", record.name, incident_name, details, fine)
+		INVOKE_ASYNC(SSblackbox, TYPE_PROC_REF(/datum/controller/subsystem/blackbox, ReportCitation), REF(new_citation), "contract_registry", "Contract Registry", record.name, incident_name, details, fine)
 	else
 		var/datum/crime/new_crime = new(name = incident_name, details = details, author = "Contract Registry")
 		record.crimes += new_crime
 		if(!civil_breach)
 			record.wanted_status = WANTED_SUSPECT
 			update_matching_security_huds(record.name)
-		SSblackbox.ReportCitation(REF(new_crime), "contract_registry", "Contract Registry", record.name, incident_name, details)
+		INVOKE_ASYNC(SSblackbox, TYPE_PROC_REF(/datum/controller/subsystem/blackbox, ReportCitation), REF(new_crime), "contract_registry", "Contract Registry", record.name, incident_name, details)
 	add_history("security incident filed for [record.name]: [incident_name]")
 	return TRUE
 

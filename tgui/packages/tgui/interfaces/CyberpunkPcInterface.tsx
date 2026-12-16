@@ -196,13 +196,13 @@ export const CyberpunkPcInterface = () => {
                 disabled={!data.canWriteCryptoKey}
                 title={
                   data.cryptoKeyTarget
-                    ? `Записать ключи на ${data.cryptoKeyTarget}`
+                    ? `Записать ключ на ${data.cryptoKeyTarget}`
                     : 'Нужна нейропамять и вставленная ID/диск'
                 }
                 onClick={() => act('write_crypto_key')}
               >
                 <Icon name="key" />
-                <span>Записать ключи</span>
+                <span>Записать ключ</span>
               </button>
             </div>
           </div>

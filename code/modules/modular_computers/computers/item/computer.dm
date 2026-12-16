@@ -1089,14 +1089,15 @@
 #define ALERT_RELEVANCY_SAFE 0 /// * 0: User is not in immediate danger and not needed for some station-critical task.
 #define ALERT_RELEVANCY_WARN 1 /// * 1: Danger is around, but the user is not directly needed to handle it.
 #define ALERT_RELEVANCY_PERTINENT 2/// * 2: Danger is around and the user is responsible for handling it.
-/obj/item/modular_computer/proc/get_security_level_relevancy()
+/obj/item/modular_computer/proc/get_security_level_relevancy(mob/user)
 	switch(SSsecurity_level.get_current_level_as_number())
 		if(SEC_LEVEL_DELTA)
 			return ALERT_RELEVANCY_PERTINENT
 		if(SEC_LEVEL_RED) // all-hands-on-deck situations, everyone is responsible for combatting a threat
 			return ALERT_RELEVANCY_PERTINENT
 		if(SEC_LEVEL_BLUE) // suspected threat. security needs to be alert and possibly preparing for it, no further concerns
-			if(stored_id?.has_cyberpunk_crypto_access(ACCESS_SECURITY))
+			var/mob/living/operator = user
+			if((istype(operator) && operator.has_cyberpunk_crypto_access(ACCESS_SECURITY)) || stored_id?.has_cyberpunk_crypto_access(ACCESS_SECURITY))
 				return ALERT_RELEVANCY_PERTINENT
 			else
 				return ALERT_RELEVANCY_WARN

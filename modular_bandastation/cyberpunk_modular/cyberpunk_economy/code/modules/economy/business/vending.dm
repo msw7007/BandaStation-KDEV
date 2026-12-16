@@ -18,7 +18,7 @@
 /obj/machinery/vending/tool/cyberpunk_business/Initialize(mapload)
 	. = ..()
 	var/datum/cyberpunk_machine_module/business_vending_bus/bus = new
-	if(!install_cyberpunk_module(bus, null))
+	if(!apply_cyberpunk_module(bus, null))
 		qdel(bus)
 	for(var/datum/data/vending_product/product as anything in product_records)
 		product.amount = 0
@@ -46,6 +46,12 @@
 	var/datum/weakref/cyberpunk_refill_in_progress
 	cyberpunk_public_access = TRUE
 
+/// One starter bus per unequipped machine. Removing it returns the physical module.
+/obj/machinery/vending/var/business_bus_issued = FALSE
+
+/obj/machinery/vending/proc/can_receive_business_bus()
+	return !istype(src, /obj/machinery/vending/cyberpunk_corporate) && !cyberpunk_corporate_vendor_id && !has_business_vending_module() && length(cyberpunk_machine_modules) < cyberpunk_machine_module_slots
+
 /obj/machinery/vending/proc/has_business_vending_module()
 	for(var/datum/cyberpunk_machine_module/module as anything in cyberpunk_machine_modules)
 		if(istype(module, /datum/cyberpunk_machine_module/business_vending_bus))
@@ -64,7 +70,17 @@
 		return FALSE
 	return business.record_income(business_share, "Business vendor sale at [name]: [product_label]")
 
-/obj/machinery/vending/proc/get_cyberpunk_business_vending_price(base_price, item_label)
+/// A physical lot may contain a named drink in a generic glass. Keep the
+/// factory record intact so the next lot can expose its own label and price.
+/obj/machinery/vending/proc/business_product_name(datum/data/vending_product/product)
+	if(cyberpunk_business_id && length(product.cyberpunk_warehouse_items) && !length(product.returned_products))
+		var/list/lot = product.cyberpunk_warehouse_items[1]
+		var/obj/item/product_type = product.product_path
+		if(lot["name"] && lot["name"] != initial(product_type.name))
+			return lot["name"]
+	return product.name
+
+/obj/machinery/vending/proc/get_cyberpunk_business_vending_price(base_price, item_label, datum/data/vending_product/product)
 	base_price = max(0, round(base_price))
 	if(!cyberpunk_business_id)
 		if(!cyberpunk_corporate_markup_percent || !has_corporate_vending_module())
@@ -73,11 +89,18 @@
 	var/datum/cyberpunk_business/business = SScyberpunk_property.get_cyberpunk_business(cyberpunk_business_id)
 	if(!business)
 		return base_price
-	var/configured_price = business.warehouse_prices[lowertext("[item_label]")]
-	if(isnum(configured_price))
-		return configured_price
-	var/markup = clamp(round(cyberpunk_business_markup_percent), -100, 500)
-	return max(0, round(base_price * (100 + markup) / 100))
+	// Warehouse labels use item names, whereas vending records are localised.
+	if(!product)
+		for(var/datum/data/vending_product/candidate as anything in product_records)
+			if(candidate.name == item_label)
+				product = candidate
+				break
+	if(product)
+		var/obj/item/product_type = product.product_path
+		item_label = business_product_name(product)
+		if(item_label == product.name && !isnum(business.warehouse_prices[lowertext(item_label)]))
+			item_label = initial(product_type.name)
+	return business.get_stock_price(item_label, default_price = base_price)
 
 /obj/machinery/vending/proc/cyberpunk_business_restock_from_warehouse(list/shortages)
 	var/datum/cyberpunk_business/business = SScyberpunk_property.get_cyberpunk_business(cyberpunk_business_id)
@@ -107,6 +130,7 @@
 			continue
 		var/taken = 0
 		var/list/physical_lots = list()
+		var/list/reservations = list()
 		// Match by type so renamed items retain their individual properties.
 		for(var/stock_key in business.warehouse_stock.Copy())
 			if(!length(business.warehouse_items[stock_key]))
@@ -114,16 +138,25 @@
 			var/list/packet = business.take_stock(stock_key, needed - taken, record.product_path, allow_abstract = FALSE)
 			if(!packet)
 				continue
+			reservations[stock_key] = packet
 			physical_lots += packet["items"]
 			taken += packet["amount"]
 			if(taken >= needed)
 				break
+		// The catalog uses the initial name, while vending labels can be translated.
 		if(taken < needed)
-			taken += business.consume_fungible_stock(record.name, needed - taken, record.product_path)
+			for(var/stock_key in business.warehouse_stock.Copy())
+				if(business.warehouse_item_types[stock_key] != "[record.product_path]")
+					continue
+				taken += business.consume_fungible_stock(stock_key, needed - taken, record.product_path, reservations)
+				if(taken >= needed)
+					break
+		if(taken < needed)
+			taken += business.consume_fungible_stock(record.name, needed - taken, record.product_path, reservations)
 		if(taken < needed && record.name != "[record.product_path]")
-			taken += business.consume_fungible_stock("[record.product_path]", needed - taken, record.product_path)
+			taken += business.consume_fungible_stock("[record.product_path]", needed - taken, record.product_path, reservations)
 		if(taken < needed)
-			taken += business.consume_fungible_stock("goods", needed - taken, record.product_path)
+			taken += business.consume_fungible_stock("goods", needed - taken, record.product_path, reservations)
 		if(shortages && taken < needed && record.product_path)
 			shortages[record.product_path] = (shortages[record.product_path] || 0) + needed - taken
 		if(!taken)
@@ -139,7 +172,7 @@
 		refill.source_label = business.name
 		refill.destination_label = name
 		refill.created_at = world.time
-		refill.stock_packet = list("amount" = taken, "items" = physical_lots, "legacy_type" = "[record.product_path]")
+		refill.stock_packet = list("amount" = taken, "items" = physical_lots, "legacy_type" = "[record.product_path]", "reservations" = reservations)
 		refill.vending_product_ref = WEAKREF(record)
 		SScyberpunk_property.cyberpunk_business_deliveries["[refill.id]"] = refill
 		business.deliveries += refill
@@ -156,6 +189,8 @@
 	if(LAZYLEN(packet["items"]))
 		product.cyberpunk_warehouse_items = (product.cyberpunk_warehouse_items || list()) + packet["items"]
 	product.amount += packet["amount"]
+	product.cyberpunk_sale_available = product.amount > 0
+	update_static_data_for_all_viewers()
 	update_appearance()
 	return TRUE
 

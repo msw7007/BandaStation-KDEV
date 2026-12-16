@@ -46,7 +46,7 @@
 
 /datum/skill_perk/physical/charisma/theft/perk_4
 	name = "Эксперт"
-	desc = "Скорость снятия вещи увеличена на {value}%."
+	desc = "Скорость снятия вещи и переподключения зажигания увеличена на {value}%."
 	effectiveness_values = list(50, 75, 100)
 
 /datum/skill_perk/physical/charisma/theft/perk_5

@@ -57,7 +57,9 @@ type SpecialData = {
   provider_id?: string;
   reserve_kj?: number;
   reserve_limit_kj?: number;
-  customer_account_id?: string | null;
+  customer_account_id?: number | null;
+  available_business?: string | null;
+  payer_business?: string | null;
   supplier_account_id?: string | null;
   purchase_price_per_kj?: number;
   can_clear_supplier?: BooleanLike;
@@ -159,7 +161,11 @@ export const CyberpunkPowerSource = (props) => {
                 <Button
                   icon={active ? 'power-off' : 'power-off'}
                   selected={active}
-                  disabled={!anchored}
+                  disabled={
+                    !anchored ||
+                    (special.kind === 'corporate_collector' &&
+                      !special.can_manage_account)
+                  }
                   onClick={() => act('toggle')}
                 >
                   {active ? 'Online' : 'Offline'}
@@ -285,8 +291,10 @@ const SpecialPanel = ({
       );
     case 'corporate_collector':
       return (
-        <Section title="Corporate Collector">
-          {special.subscription_enabled || special.subscription_remaining ? (
+        <Section title="Коллектор энергии">
+          {special.subscription_enabled ||
+          special.subscription_remaining ||
+          (special.customer_account_id && !special.can_manage_account) ? (
             <Box>{special.provider}</Box>
           ) : (
             <CorporationSelector
@@ -299,8 +307,10 @@ const SpecialPanel = ({
             <LabeledList.Item label="Reserve">
               {special.reserve_kj}/{special.reserve_limit_kj} kJ
             </LabeledList.Item>
-            <LabeledList.Item label="Customer">
-              {special.customer_account_id || 'not linked'}
+            <LabeledList.Item label="Плательщик">
+              {special.payer_business ||
+                (special.customer_account_id ? 'Личный счёт' : 'Не выбран')}
+              {!!special.customer_account_id && ` №${special.customer_account_id}`}
             </LabeledList.Item>
             {!!special.subscription_enabled ? (
               <LabeledList.Item label="До продления">
@@ -312,6 +322,26 @@ const SpecialPanel = ({
               </LabeledList.Item>
             )}
           </LabeledList>
+          <Box my={1}>
+            <Button
+              icon="user"
+              selected={!!special.customer_account_id && !special.payer_business}
+              disabled={!!special.customer_account_id && !special.can_manage_account}
+              onClick={() => act('link_personal')}
+            >
+              Личный счёт
+            </Button>
+            {!!special.available_business && (
+              <Button
+                icon="building"
+                selected={!!special.payer_business}
+                disabled={!!special.customer_account_id && !special.can_manage_account}
+                onClick={() => act('link_business')}
+              >
+                {special.available_business}
+              </Button>
+            )}
+          </Box>
           <Button
             icon="repeat"
             selected={!!special.subscription_enabled}
@@ -325,10 +355,7 @@ const SpecialPanel = ({
           <Button
             icon="unlink"
             color="bad"
-            disabled={
-              !special.customer_account_id ||
-              (!!special.subscription_enabled && !special.can_manage_account)
-            }
+            disabled={!special.can_manage_account}
             onClick={() => act('clear_account')}
           >
             Отвязать счёт

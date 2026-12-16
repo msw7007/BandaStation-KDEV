@@ -137,22 +137,20 @@ MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/newscaster, 30)
 	var/list/data = list()
 	var/list/message_list = list()
 
-	//Code displaying name and Job Information, taken from the player mob's ID card if one exists.
-	var/obj/item/card/id/card
+	var/mob/living/living_user = user
+	var/datum/bank_account/viewer_account = istype(living_user) ? living_user.get_bank_account() : null
 	if(issilicon(user))
 		newscaster_username = user.name
-	else if(isliving(user))
-		var/mob/living/living_user = user
-		card = living_user.get_idcard(hand_first = TRUE)
-		newscaster_username = card?.registered_account.account_holder
+	else if(istype(living_user))
+		newscaster_username = viewer_account?.account_holder
 
-	if(card)
-		current_user = card.registered_account
+	if(viewer_account)
+		current_user = viewer_account
 		data["user"] = list()
-		data["user"]["name"] = card.registered_account.account_holder
-		if(card?.registered_account.account_job)
-			data["user"]["job"] = card.registered_account.account_job.title
-			data["user"]["department"] = card.registered_account.account_job.paycheck_department
+		data["user"]["name"] = viewer_account.account_holder
+		if(viewer_account.account_job)
+			data["user"]["job"] = viewer_account.account_job.title
+			data["user"]["department"] = viewer_account.account_job.paycheck_department
 		else
 			data["user"]["job"] = "No Job"
 			data["user"]["department"] = DEPARTMENT_UNASSIGNED
@@ -168,8 +166,8 @@ MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/newscaster, 30)
 		data["user"]["job"] = "N/A"
 		data["user"]["department"] = "N/A"
 
-	data["admin_mode"] = card?.has_cyberpunk_crypto_access(admin_access)
-	data["security_mode"] = card?.has_cyberpunk_crypto_access(security_access)
+	data["admin_mode"] = istype(living_user) && living_user.has_cyberpunk_crypto_access(admin_access)
+	data["security_mode"] = istype(living_user) && living_user.has_cyberpunk_crypto_access(security_access)
 	data["photo_data"] = !isnull(current_image)
 	data["creating_channel"] = creating_channel
 	data["awaiting_approval"] = awaiting_approval
@@ -345,11 +343,8 @@ MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/newscaster, 30)
 			return TRUE
 
 		if("storyCensor")
-			var/obj/item/card/id/id_card
-			if(isliving(user))
-				var/mob/living/living_user = user
-				id_card = living_user.get_idcard(hand_first = TRUE)
-			if(!id_card?.has_cyberpunk_crypto_access(admin_access))
+			var/mob/living/living_user = user
+			if(!istype(living_user) || !living_user.has_cyberpunk_crypto_access(admin_access))
 				say("Clearance not found.")
 				return TRUE
 			var/questionable_message = params["messageID"]
@@ -359,11 +354,8 @@ MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/newscaster, 30)
 					break
 
 		if("authorCensor")
-			var/obj/item/card/id/id_card
-			if(isliving(user))
-				var/mob/living/living_user = user
-				id_card = living_user.get_idcard(hand_first = TRUE)
-			if(!id_card?.has_cyberpunk_crypto_access(admin_access))
+			var/mob/living/living_user = user
+			if(!istype(living_user) || !living_user.has_cyberpunk_crypto_access(admin_access))
 				say("Clearance not found.")
 				return TRUE
 			var/questionable_message = params["messageID"]
@@ -373,11 +365,8 @@ MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/newscaster, 30)
 					break
 
 		if("channelDNotice")
-			var/obj/item/card/id/id_card
-			if(isliving(user))
-				var/mob/living/living_user = user
-				id_card = living_user.get_idcard(hand_first = TRUE)
-			if(!id_card?.has_cyberpunk_crypto_access(admin_access))
+			var/mob/living/living_user = user
+			if(!istype(living_user) || !living_user.has_cyberpunk_crypto_access(admin_access))
 				say("Clearance not found.")
 				return TRUE
 			var/selected_channel_id = (params["channel"])
@@ -811,11 +800,8 @@ MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/newscaster, 30)
 		balloon_alert(user, "no photo identified.")
 
 /obj/machinery/newscaster/proc/clear_wanted_issue(mob/user)
-	var/obj/item/card/id/id_card
-	if(isliving(user))
-		var/mob/living/living_user = user
-		id_card = living_user.get_idcard(hand_first = TRUE)
-	if(!id_card?.has_cyberpunk_crypto_access(security_access))
+	var/mob/living/living_user = user
+	if(!istype(living_user) || !living_user.has_cyberpunk_crypto_access(security_access))
 		say("Clearance not found.")
 		return TRUE
 	GLOB.news_network.wanted_issue.active = FALSE

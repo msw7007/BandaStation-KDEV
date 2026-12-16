@@ -57,6 +57,9 @@
 			LAZYREMOVE(lobby_candidates, signee)
 
 	var/datum/job/our_job = SSjob.get_job_type(job_to_add)
+	if(!our_job)
+		lobby_candidates = null
+		return
 	our_job.total_positions = position_amount
 	our_job.spawn_positions = position_amount
 	while(length(lobby_candidates) && position_amount > 0)
@@ -69,7 +72,7 @@
 
 /datum/station_trait/job/can_display_lobby_button(client/player)
 	var/datum/job/our_job = SSjob.get_job_type(job_to_add)
-	return our_job.player_old_enough(player) && ..()
+	return our_job?.player_old_enough(player) && ..()
 
 /// Adds a gorilla to the cargo department, replacing the sloth and the mech
 /datum/station_trait/job/cargorilla
@@ -203,6 +206,10 @@
 /datum/station_trait/job/human_ai/proc/remove_ai_job(datum/source)
 	SIGNAL_HANDLER
 	var/datum/job_department/department = SSjob.joinable_departments_by_type[/datum/job_department/silicon]
+	// Some job rosters have no silicon department and thus no AI to replace.
+	if(!department)
+		revert()
+		return
 	department.remove_job(/datum/job/ai)
 	if(GLOB.triple_ai_controller)
 		position_amount = 3

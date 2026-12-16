@@ -1,22 +1,23 @@
 import { useState } from 'react';
 
-import { Button, Section, Stack } from 'tgui-core/components';
+import { Icon } from 'tgui-core/components';
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { NetworkHeader, NetworkMeter } from './common/CyberNetwork';
+import { CutButton } from './common/CyberpunkControls';
+import { CyberPanel, CyberSectionHeader } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
 
 type CyberNodeObject = {
   ref: string;
   name: string;
-  type: string;
   category: string;
   status: string;
-  has_ui: boolean;
   critical_ice: boolean;
   access: boolean;
   can_breach_ice: boolean;
-  can_open_ui: boolean;
-  can_settings: boolean;
+  can_attack: boolean;
+  permissions: Record<string, boolean>;
   extracted: boolean;
   reserve: number;
   max_reserve: number;
@@ -34,28 +35,8 @@ type CyberNodeData = {
   connected: boolean;
   combat_mode: boolean;
   protection_integrity: number;
-  permissions: {
-    open_ui: boolean;
-    emag_activate: boolean;
-    emp_activate: boolean;
-    shutdown: boolean;
-    settings: boolean;
-    door_toggle: boolean;
-    bolt_toggle: boolean;
-    electrify_toggle: boolean;
-    camera_inspect: boolean;
-    camera_rotate: boolean;
-    panel_toggle: boolean;
-    power_toggle: boolean;
-    contraband_toggle: boolean;
-    apc_breaker_toggle: boolean;
-    apc_nightshift_toggle: boolean;
-    turret_power_toggle: boolean;
-    turret_lethal_toggle: boolean;
-    turret_silicon_toggle: boolean;
-    light_toggle: boolean;
-    device_toggle: boolean;
-  };
+  is_trace: boolean;
+  can_ice: boolean;
   protection: {
     reserve: number;
     max_reserve: number;
@@ -65,616 +46,266 @@ type CyberNodeData = {
   objects: CyberNodeObject[];
 };
 
-const cy = {
-  bg: '#05080d',
-  panel: '#0b141a',
-  panelSoft: '#101b22',
-  red: '#ff334a',
-  redDark: '#4a0b13',
-  cyan: '#18d8ff',
-  cyanSoft: '#0b5f73',
-  text: '#d7e7ee',
-  muted: '#78909a',
-  green: '#49e37b',
+const deviceStatus: Record<string, string> = {
+  broken: 'Сломано',
+  'no power': 'Нет питания',
+  emp: 'ЭМИ',
+  online: 'В сети',
+  active: 'Активно',
 };
 
-const cyberButtonStyle = (danger = false, disabled = false) => ({
-  width: '100%',
-  marginBottom: '6px',
-  padding: '7px 9px',
-  border: `1px solid ${
-    disabled ? 'rgba(120, 144, 154, 0.22)' : danger ? cy.red : cy.cyan
-  }`,
-  background: disabled
-    ? 'rgba(16, 27, 34, 0.45)'
-    : danger
-      ? 'rgba(74, 11, 19, 0.55)'
-      : 'rgba(11, 95, 115, 0.22)',
-  color: disabled ? cy.muted : danger ? cy.red : cy.cyan,
-  cursor: disabled ? 'default' : 'pointer',
-  fontWeight: 700,
-  textAlign: 'left' as const,
-});
+  const actionDefinitions = [
+    {
+      functionId: 'interface',
+      action: 'open_ui',
+      label: 'Открыть интерфейс',
+    },
+    {
+      functionId: 'shutdown',
+      action: 'shutdown',
+      label: 'Отключить · ≤10%',
+      danger: true,
+    },
+    {
+      functionId: 'emp_activate',
+      action: 'emp_activate',
+      label: 'ЭМИ · ≤40%',
+      danger: true,
+    },
+    {
+      functionId: 'emag_activate',
+      action: 'emag_activate',
+      label: 'ЭМАГ · ≤70%',
+      danger: true,
+    },
+    {
+      functionId: 'door_toggle',
+      action: 'door_toggle',
+      label: 'Открыть / закрыть дверь',
+    },
+    {
+      functionId: 'bolt_toggle',
+      action: 'bolt_toggle',
+      label: 'Засовы · ключ или ≤40%',
+      danger: true,
+    },
+    {
+      functionId: 'electrify_toggle',
+      action: 'electrify_toggle',
+      label: 'Напряжение · ключ или ≤40%',
+      danger: true,
+    },
+    {
+      functionId: 'camera_inspect',
+      action: 'camera_inspect',
+      label: 'Диагностика камеры',
+    },
+    {
+      functionId: 'camera_rotate',
+      action: 'camera_rotate',
+      label: 'Повернуть камеру',
+    },
+    {
+      functionId: 'panel_toggle',
+      action: 'panel_toggle',
+      label: 'Сервисная панель',
+    },
+    {
+      functionId: 'power_toggle',
+      action: 'power_toggle',
+      label: 'Питание',
+      danger: true,
+    },
+    {
+      functionId: 'contraband_toggle',
+      action: 'contraband_toggle',
+      label: 'Скрытые товары',
+    },
+    {
+      functionId: 'apc_breaker_toggle',
+      action: 'apc_breaker_toggle',
+      label: 'Рубильник',
+      danger: true,
+    },
+    {
+      functionId: 'apc_nightshift_toggle',
+      action: 'apc_nightshift_toggle',
+      label: 'Ночной режим',
+    },
+    {
+      functionId: 'turret_power_toggle',
+      action: 'turret_power_toggle',
+      label: 'Питание турелей',
+      danger: true,
+    },
+    {
+      functionId: 'turret_lethal_toggle',
+      action: 'turret_lethal_toggle',
+      label: 'Режим турелей',
+      danger: true,
+    },
+    {
+      functionId: 'turret_silicon_toggle',
+      action: 'turret_silicon_toggle',
+      label: 'Выбор целей',
+      danger: true,
+    },
+    {
+      functionId: 'light_toggle',
+      action: 'light_toggle',
+      label: 'Переключить свет',
+    },
+    {
+      functionId: 'device_toggle',
+      action: 'device_toggle',
+      label: 'Приостановить / возобновить расчёты',
+    },
+];
+
+const categories: Record<string, string> = {
+  door: 'Дверь', computer: 'Компьютер', camera: 'Камера', vending: 'Автомат',
+  power: 'Питание', alarm: 'Сигнализация', server: 'Сервер', neural: 'Нейроинтерфейс',
+  implant: 'Имплант', machine: 'Оборудование', object: 'Объект',
+};
+
+// Only advertise missing commands from the common set or this device family.
+// The server supplies actual capabilities and access independently.
+const familyCommands: Record<string, string[]> = {
+  door: ['door_toggle', 'bolt_toggle', 'electrify_toggle'],
+  camera: ['camera_inspect', 'camera_rotate'],
+  vending: ['contraband_toggle', 'electrify_toggle'],
+  power: ['apc_breaker_toggle', 'apc_nightshift_toggle'],
+};
+
+function DeviceCommands({ device }: { device: CyberNodeObject }) {
+  const { act } = useBackend<CyberNodeData>();
+  const commands = actionDefinitions.filter(({ functionId }) =>
+    device.functions?.includes(functionId) ||
+    functionId === 'interface' ||
+    (device.category !== 'neural' && (
+      ['shutdown', 'emp_activate', 'emag_activate'].includes(functionId) ||
+      familyCommands[device.category]?.includes(functionId)
+    ))
+  );
+  return (
+    <div className="CyberNet__commands">
+      {commands.map(({ action, functionId, label, danger }) => {
+        const supported = !!device.functions?.includes(functionId);
+        const enabled = supported && !!device.permissions?.[action];
+        const unavailable = functionId === 'interface'
+          ? 'У цели нет доступного удалённого интерфейса.'
+          : 'Устройство не поддерживает эту команду.';
+        return (
+          <div key={action} className={enabled ? '' : supported ? 'CyberNet__locked' : 'CyberNet__missing'}>
+            <CutButton
+              icon={enabled ? undefined : supported ? 'lock' : 'ban'}
+              tone={danger ? 'red-dark' : 'cyan-dark'}
+              disabled={!enabled}
+              tooltip={enabled ? undefined : supported ? 'Доступ закрыт. Проверьте права и прочность ЛЬДа.' : unavailable}
+              onClick={enabled ? () => act(action, {target_ref: device.ref}) : undefined}
+            >
+              {supported ? label : label.split(' · ')[0]}
+              {!supported && <small>Нет функции</small>}
+            </CutButton>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export const CyberNode = () => {
   const { act, data } = useBackend<CyberNodeData>();
   const [selectedRef, setSelectedRef] = useState<string>();
   const objects = data.objects || [];
-  const selectedObject = selectedRef
+  const trace = !!data.is_trace;
+  const device = selectedRef && !trace
     ? objects.find((object) => object.ref === selectedRef)
     : objects[0];
-  const targetRef = selectedObject?.ref;
-  const hasTarget = !!selectedObject;
-  const hasFunction = (functionId: string) =>
-    !!selectedObject?.functions?.includes(functionId);
-  const canShowAction = (functionId: string) =>
-    hasTarget && hasFunction(functionId);
-  const objectAccess = !!selectedObject?.access;
-  const objectIntegrity = selectedObject?.protection_integrity ?? 100;
-  const actionDefinitions = [
-    {
-      functionId: 'interface',
-      action: 'open_ui',
-      label: 'Open interface',
-      disabled: !selectedObject?.can_open_ui,
-    },
-    {
-      functionId: 'shutdown',
-      action: 'shutdown',
-      label: 'shutdown - <=10%',
-      danger: true,
-      disabled: objectIntegrity > 10,
-    },
-    {
-      functionId: 'emp_activate',
-      action: 'emp_activate',
-      label: 'EMP - <=40%',
-      danger: true,
-      disabled: objectIntegrity > 40,
-    },
-    {
-      functionId: 'emag_activate',
-      action: 'emag_activate',
-      label: 'EMAG - <=70%',
-      danger: true,
-      disabled: objectIntegrity > 70,
-    },
-    {
-      functionId: 'settings',
-      action: 'settings',
-      label: 'Settings',
-      disabled: !selectedObject?.can_settings,
-    },
-    {
-      functionId: 'door_toggle',
-      action: 'door_toggle',
-      label: 'door motor - key / 0%',
-      disabled: !objectAccess,
-    },
-    {
-      functionId: 'bolt_toggle',
-      action: 'bolt_toggle',
-      label: 'bolts - key / <=40%',
-      danger: true,
-      disabled: !objectAccess && objectIntegrity > 40,
-    },
-    {
-      functionId: 'electrify_toggle',
-      action: 'electrify_toggle',
-      label: 'electrify - key / <=40%',
-      danger: true,
-      disabled: !objectAccess && objectIntegrity > 40,
-    },
-    {
-      functionId: 'camera_inspect',
-      action: 'camera_inspect',
-      label: 'camera diagnostics',
-      disabled: !objectAccess,
-    },
-    {
-      functionId: 'camera_rotate',
-      action: 'camera_rotate',
-      label: 'rotate camera',
-      disabled: !objectAccess,
-    },
-    {
-      functionId: 'panel_toggle',
-      action: 'panel_toggle',
-      label: 'service panel',
-      disabled: !objectAccess,
-    },
-    {
-      functionId: 'power_toggle',
-      action: 'power_toggle',
-      label: 'local power',
-      danger: true,
-      disabled: !objectAccess,
-    },
-    {
-      functionId: 'contraband_toggle',
-      action: 'contraband_toggle',
-      label: 'contraband',
-      disabled: !objectAccess,
-    },
-    {
-      functionId: 'apc_breaker_toggle',
-      action: 'apc_breaker_toggle',
-      label: 'APC breaker',
-      danger: true,
-      disabled: !objectAccess,
-    },
-    {
-      functionId: 'apc_nightshift_toggle',
-      action: 'apc_nightshift_toggle',
-      label: 'night lights',
-      disabled: !objectAccess,
-    },
-    {
-      functionId: 'turret_power_toggle',
-      action: 'turret_power_toggle',
-      label: 'turret power',
-      danger: true,
-      disabled: !objectAccess,
-    },
-    {
-      functionId: 'turret_lethal_toggle',
-      action: 'turret_lethal_toggle',
-      label: 'turret lethal',
-      danger: true,
-      disabled: !objectAccess,
-    },
-    {
-      functionId: 'turret_silicon_toggle',
-      action: 'turret_silicon_toggle',
-      label: 'turret silicon',
-      danger: true,
-      disabled: !objectAccess,
-    },
-    {
-      functionId: 'light_toggle',
-      action: 'light_toggle',
-      label: 'light toggle',
-      disabled: !objectAccess,
-    },
-    {
-      functionId: 'device_toggle',
-      action: 'device_toggle',
-      label: 'device toggle',
-      disabled: !objectAccess,
-    },
-  ];
+  const ice = data.protection;
+  const name = data.node_name?.replace(/^(?:node|trace)\s*:\s*/i, '') || data.area;
+  const status = (object: CyberNodeObject) => deviceStatus[object.status] || object.status;
+  const title = trace ? 'Сетевой след' : 'Сетевой узел';
 
   return (
-    <Window title="Cyberspace node" width={860} height={600}>
-      <Window.Content
-        style={{
-          background: cy.bg,
-          color: cy.text,
-          height: '100%',
-          overflow: 'hidden',
-        }}
-      >
-        <Stack fill>
-          <Stack.Item width="45%">
-            <Section
-              fill
-              scrollable
-              title="NODE CONTENTS"
-              buttons={
-                <Button
-                  icon="rotate"
-                  color="transparent"
-                  onClick={() => act('refresh')}
-                >
-                  Refresh
-                </Button>
-              }
-              style={{
-                height: '100%',
-                background: cy.panel,
-                border: `1px solid ${cy.redDark}`,
-              }}
+    <Window title={title} width={trace ? 590 : 890} height={610}>
+      <Window.Content fitted className="CyberpunkPanel StyleGuide CyberNet">
+        <NetworkHeader
+          icon={trace ? 'fingerprint' : 'network-wired'}
+          title={name || title}
+          subtitle={(trace ? 'TRACE' : 'NODE') + (data.area && data.area !== name ? ' · ' + data.area : '')}
+        >
+          {!!ice?.alarm && <strong className="CyberNet__danger"><Icon name="bell" /> Тревога</strong>}
+          <CutButton icon="rotate" onClick={() => act('refresh')}>Обновить</CutButton>
+        </NetworkHeader>
+        <div className="CyberNet__connection">
+          <div className="CyberNet__pair">
+            <NetworkMeter
+              label={'ЛЁД · ' + (ice?.breached ? 'снят' : (data.protection_integrity || 0) + '%')}
+              value={ice?.reserve || 0}
+              max={ice?.max_reserve || 0}
+              danger={!!ice?.breached}
+            />
+            <div className="CyberNet__readout">
+              <strong><Icon name={data.has_access ? 'unlock' : 'lock'} /> {data.has_access ? 'Есть доступ' : 'Нет доступа'}</strong>
+              <span>Данные · {data.extracted ? 'получены' : data.net_data || 0}</span>
+            </div>
+          </div>
+          <div className="CyberNet__actions">
+            <CutButton icon={data.connected ? 'link' : 'plug'} disabled={data.connected} onClick={() => act('connect')}>
+              {data.connected ? 'Подключено' : 'Подключиться'}
+            </CutButton>
+            <CutButton icon="download" disabled={!data.connected} onClick={() => act('extract')}>Забрать данные</CutButton>
+            {!trace && !!ice && !ice.breached && <>
+              <CutButton icon="bolt" tone="red-dark" onClick={() => act('attack')}>Атаковать узел</CutButton>
+              {!!data.can_ice && <CutButton icon="snowflake" onClick={() => act('ice')}>Взломать ЛЁД узла</CutButton>}
+            </>}
+          </div>
+        </div>
+        <div className={'CyberNet__workspace ' + (trace ? 'CyberNet__trace' : 'CyberNet__node')}>
+          {!trace && (
+            <CyberPanel title={'Устройства · ' + objects.length} scrollable>
+              {objects.map((object) => (
+                <button key={object.ref}
+                  className="CyberNet__device"
+                  aria-pressed={object.ref === device?.ref}
+                  onClick={() => setSelectedRef(object.ref)}>
+                  <span><b>{object.name}</b>
+                    <small>{categories[object.category] || 'Устройство'} · {status(object)}</small>
+                  </span>
+                  <span><Icon name={object.access ? 'unlock' : 'lock'} /> {object.protection_integrity}%</span>
+                </button>
+              ))}
+              {!objects.length && <div className="CyberNet__hint">Устройств в узле нет.</div>}
+            </CyberPanel>
+          )}
+          {device ? (
+            <CyberPanel key={device.ref} scrollable
+              title={trace && device.name === name ? categories[device.category] || 'Устройство' : device.name}
+              subtitle={(!trace ? (categories[device.category] || 'Устройство') + ' · ' : '') + status(device)}
+              buttons={!!device.critical_ice && <><Icon name="snowflake" /> ЛЁД</>}
             >
-              <div
-                style={{
-                  marginBottom: '8px',
-                  padding: '8px',
-                  border: `1px solid ${cy.cyanSoft}`,
-                  background: 'rgba(5, 8, 13, 0.65)',
-                }}
-              >
-                <div style={{ color: cy.cyan, fontWeight: 800 }}>
-                  {data.node_name || 'node'}
+              {!trace && <div className="CyberNet__pair">
+                <NetworkMeter label={'ЛЁД · ' + device.protection_integrity + '%'} value={device.reserve} max={device.max_reserve} danger={device.protection_integrity <= 10} />
+                <div className="CyberNet__readout">
+                  <strong>{device.access ? 'Есть доступ' : 'Нет доступа'}</strong>
+                  <span>Данные · {device.extracted ? 'получены' : 'на месте'}</span>
                 </div>
-                <div style={{ color: cy.muted }}>
-                  {data.area || 'Unknown area'}
-                </div>
-              </div>
-
-              <div
-                style={{
-                  paddingRight: '4px',
-                }}
-              >
-                {objects.length ? (
-                  objects.map((object) => {
-                    const selected = object.ref === selectedObject?.ref;
-                    return (
-                      <button
-                        key={object.ref}
-                        onClick={() => setSelectedRef(object.ref)}
-                        style={{
-                          position: 'relative',
-                          width: '100%',
-                          minHeight: '58px',
-                          marginBottom: '6px',
-                          padding: '8px 62px 8px 8px',
-                          border: `1px solid ${selected ? cy.cyan : cy.redDark}`,
-                          background: selected
-                            ? 'rgba(24, 216, 255, 0.14)'
-                            : 'rgba(16, 27, 34, 0.55)',
-                          color: cy.text,
-                          cursor: 'pointer',
-                          textAlign: 'left',
-                          overflow: 'hidden',
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: 'grid',
-                            gridTemplateColumns: '52px minmax(0, 1fr)',
-                            gap: '8px',
-                            alignItems: 'center',
-                          }}
-                        >
-                          <div>
-                            <div
-                              style={{
-                                border: `1px solid ${cy.cyanSoft}`,
-                                color: cy.cyan,
-                                fontSize: '10px',
-                                fontWeight: 800,
-                                padding: '4px',
-                                textAlign: 'center',
-                                textTransform: 'uppercase',
-                              }}
-                            >
-                              {object.category}
-                            </div>
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <div
-                              style={{
-                                color: selected ? cy.cyan : cy.text,
-                                fontWeight: 800,
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {object.name}
-                            </div>
-                            <div
-                              style={{
-                                color: cy.muted,
-                                fontFamily: 'monospace',
-                                fontSize: '11px',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {object.type}
-                            </div>
-                          </div>
-                        </div>
-                        <div
-                          style={{
-                            position: 'absolute',
-                            right: '8px',
-                            top: '50%',
-                            maxWidth: '50px',
-                            transform: 'translateY(-50%)',
-                            color:
-                              object.status === 'online' ||
-                              object.status === 'active'
-                                ? cy.green
-                                : cy.red,
-                            fontSize: '10px',
-                            fontWeight: 800,
-                            textAlign: 'right',
-                            textTransform: 'uppercase',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {object.status}
-                        </div>
-                      </button>
-                    );
-                  })
-                ) : (
-                  <div style={{ color: cy.muted, padding: '12px' }}>
-                    No linked objects are currently available.
-                  </div>
-                )}
-              </div>
-            </Section>
-          </Stack.Item>
-
-          <Stack.Item grow style={{ minHeight: 0 }}>
-            <Stack vertical fill>
-              <Stack.Item>
-                <Section
-                  title="NODE ACCESS"
-                  style={{
-                    background: cy.panel,
-                    border: `1px solid ${cy.redDark}`,
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '1fr 1fr',
-                      gap: '6px',
-                      marginBottom: '10px',
-                    }}
-                  >
-                    <NodeMetric label="Objects" value={data.objects_count} />
-                    <NodeMetric
-                      label="Access"
-                      value={data.has_access ? 'granted' : 'locked'}
-                      color={data.has_access ? cy.green : cy.red}
-                    />
-                    <NodeMetric
-                      label="Protection"
-                      value={`${data.protection?.reserve || 0}/${
-                        data.protection?.max_reserve || 0
-                      }`}
-                    />
-                    <NodeMetric
-                      label="Integrity"
-                      value={`${data.protection_integrity || 0}%`}
-                      color={
-                        (data.protection_integrity || 0) <= 10
-                          ? cy.red
-                          : cy.cyan
-                      }
-                    />
-                    <NodeMetric
-                      label="Alarm"
-                      value={data.protection?.alarm ? 'triggered' : 'clear'}
-                      color={data.protection?.alarm ? cy.red : cy.cyan}
-                    />
-                    <NodeMetric
-                      label="Connection"
-                      value={data.connected ? 'linked' : 'none'}
-                      color={data.connected ? cy.green : cy.muted}
-                    />
-                    <NodeMetric
-                      label="Net-data"
-                      value={data.extracted ? 'extracted' : data.net_data}
-                      color={data.extracted ? cy.muted : cy.cyan}
-                    />
-                  </div>
-
-                  <Stack>
-                    <Stack.Item grow>
-                      <button
-                        style={cyberButtonStyle(false, data.connected)}
-                        disabled={data.connected}
-                        onClick={() => act('connect')}
-                      >
-                        RMB: connect to node
-                      </button>
-                    </Stack.Item>
-                    <Stack.Item grow>
-                      <button
-                        style={cyberButtonStyle(false, !data.connected)}
-                        disabled={!data.connected}
-                        onClick={() => act('extract')}
-                      >
-                        RMB: extract net-data
-                      </button>
-                    </Stack.Item>
-                  </Stack>
-                </Section>
-              </Stack.Item>
-
-              <Stack.Item grow style={{ minHeight: 0 }}>
-                <Section
-                  fill
-                  scrollable
-                  title="SELECTED OBJECT"
-                  style={{
-                    background: cy.panel,
-                    border: `1px solid ${cy.redDark}`,
-                  }}
-                >
-                  {selectedObject ? (
-                    <>
-                      <div
-                        style={{
-                          marginBottom: '6px',
-                          padding: '6px 8px',
-                          border: `1px solid ${cy.cyanSoft}`,
-                          background: cy.panelSoft,
-                        }}
-                      >
-                        <div style={{ color: cy.cyan, fontWeight: 800 }}>
-                          {selectedObject.name}
-                        </div>
-                        <div
-                          style={{
-                            color: cy.muted,
-                            fontFamily: 'monospace',
-                            fontSize: '10px',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {selectedObject.type}
-                        </div>
-                        <div
-                          style={{
-                            display: 'grid',
-                            gridTemplateColumns: '1fr 1fr 1fr',
-                            gap: '4px',
-                            marginTop: '6px',
-                          }}
-                        >
-                          <NodeMetric
-                            label="Object ICE"
-                            value={`${selectedObject.reserve}/${selectedObject.max_reserve}`}
-                          />
-                          <NodeMetric
-                            label="Object integrity"
-                            value={`${selectedObject.protection_integrity}%`}
-                            color={
-                              selectedObject.protection_integrity <= 10
-                                ? cy.red
-                                : cy.cyan
-                            }
-                          />
-                          <NodeMetric
-                            label="Object data"
-                            value={
-                              selectedObject.extracted ? 'extracted' : 'cached'
-                            }
-                            color={
-                              selectedObject.extracted ? cy.muted : cy.green
-                            }
-                          />
-                        </div>
-                        <div
-                          style={{
-                            marginTop: '4px',
-                            fontSize: '11px',
-                            lineHeight: 1.25,
-                          }}
-                        >
-                          <span style={{ color: cy.muted }}>Functions: </span>
-                          <span style={{ color: cy.text }}>
-                            {selectedObject.functions?.join(', ') ||
-                              'inspect only'}
-                          </span>
-                        </div>
-                        {selectedObject.has_ui &&
-                          !selectedObject.can_open_ui && (
-                            <div style={{ color: cy.red, marginTop: '5px' }}>
-                              Interface locked. Use a valid device key or breach
-                              the device protection.
-                            </div>
-                          )}
-                      </div>
-                      <Stack>
-                        <Stack.Item grow>
-                          <button
-                            style={cyberButtonStyle(true)}
-                            onClick={() =>
-                              act('attack_object', { target_ref: targetRef })
-                            }
-                          >
-                            Attack device
-                          </button>
-                        </Stack.Item>
-                        {selectedObject.critical_ice && (
-                          <Stack.Item grow>
-                            <button
-                              style={cyberButtonStyle(
-                                false,
-                                !selectedObject.can_breach_ice,
-                              )}
-                              disabled={!selectedObject.can_breach_ice}
-                              onClick={() =>
-                                act('ice_object', { target_ref: targetRef })
-                              }
-                            >
-                              Breach device ICE
-                            </button>
-                          </Stack.Item>
-                        )}
-                      </Stack>
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: '1fr 1fr',
-                          gap: '5px',
-                        }}
-                      >
-                        {actionDefinitions
-                          .filter((actionDefinition) =>
-                            canShowAction(actionDefinition.functionId),
-                          )
-                          .map((actionDefinition) => (
-                            <Button
-                              key={actionDefinition.functionId}
-                              fluid
-                              color="transparent"
-                              style={{
-                                ...cyberButtonStyle(
-                                  !!actionDefinition.danger,
-                                  !!actionDefinition.disabled,
-                                ),
-                                marginBottom: 0,
-                                padding: '5px 7px',
-                                minHeight: '28px',
-                                fontSize: '11px',
-                                lineHeight: 1.15,
-                              }}
-                              disabled={!!actionDefinition.disabled}
-                              onClick={() =>
-                                act(actionDefinition.action, {
-                                  target_ref: targetRef,
-                                })
-                              }
-                            >
-                              {actionDefinition.label}
-                            </Button>
-                          ))}
-                      </div>
-                      {selectedObject.functions?.length === 0 && (
-                        <div style={{ color: cy.muted }}>
-                          No exposed control functions.
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <div style={{ color: cy.muted }}>
-                      Select a linked object.
-                    </div>
-                  )}
-                </Section>
-              </Stack.Item>
-            </Stack>
-          </Stack.Item>
-        </Stack>
+              </div>}
+              {(!!device.can_attack || !!device.can_breach_ice) && <div className="CyberNet__actions">
+                {!!device.can_attack && <CutButton icon="bolt" tone="red-dark" onClick={() => act('attack_object', {target_ref: device.ref})}>Атаковать устройство</CutButton>}
+                {!!device.can_breach_ice && <CutButton icon="snowflake" onClick={() => act('ice_object', {target_ref: device.ref})}>Взломать ЛЁД устройства</CutButton>}
+              </div>}
+              <CyberSectionHeader>Команды</CyberSectionHeader>
+              <DeviceCommands device={device} />
+            </CyberPanel>
+          ) : (
+            <CyberPanel title="Соединение">
+              {objects.length ? 'Устройство отключилось. Выберите другое.' : 'Нет связи с устройствами.'}
+            </CyberPanel>
+          )}
+        </div>
       </Window.Content>
     </Window>
   );
 };
-
-const NodeMetric = (props: {
-  label: string;
-  value: string | number;
-  color?: string;
-}) => (
-  <div
-    style={{
-      border: `1px solid ${cy.cyanSoft}`,
-      background: 'rgba(5, 8, 13, 0.72)',
-      padding: '7px',
-    }}
-  >
-    <div
-      style={{ color: cy.muted, fontSize: '10px', textTransform: 'uppercase' }}
-    >
-      {props.label}
-    </div>
-    <div style={{ color: props.color || cy.cyan, fontWeight: 800 }}>
-      {props.value}
-    </div>
-  </div>
-);

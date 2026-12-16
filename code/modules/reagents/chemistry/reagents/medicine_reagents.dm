@@ -138,6 +138,22 @@
 	. = ..()
 	affected_mob.adjust_chromity_overheat(-5 * metabolization_ratio * seconds_per_tick, respect_floor = TRUE)
 
+/datum/reagent/medicine/cp13_alpha_blocker
+	name = "Альфа-блокатор"
+	description = "Подавляет перехват моторики энграммой, сохраняя связь с носителем."
+	color = "#76dbef"
+	metabolization_rate = 0.02
+	chemical_flags = REAGENT_CAN_BE_SYNTHESIZED
+
+/datum/reagent/medicine/cp13_alpha_blocker/on_mob_metabolize(mob/living/affected_mob)
+	. = ..()
+	affected_mob.get_neural_interface()?.engram_chip?.suppress_takeover()
+
+/obj/item/reagent_containers/applicator/pill/cp13_alpha_blocker
+	name = "таблетка альфа-блокатора"
+	desc = "Позволяет носителю энграммы сохранить контроль над телом."
+	list_reagents = list(/datum/reagent/medicine/cp13_alpha_blocker = 6)
+
 /datum/reagent/medicine/immunosuppressant
 	name = "Immunosuppressant"
 	description = "Temporarily stabilizes humanoidity and increases chromity tolerance. The effect gradually falls off as the last unit is metabolized."

@@ -498,9 +498,11 @@ Used by the AI doomsday and the self-destruct nuke.
  */
 GLOBAL_LIST_EMPTY(the_station_areas)
 
-/// Generates the global station area list, filling it with typepaths of unique areas found on the station Z.
+/// Unique station and city areas on station levels. The Starlight mine also uses city subtypes on its own levels.
 /datum/controller/subsystem/mapping/proc/generate_station_area_list()
-	for(var/area/station/station_area in GLOB.areas)
+	for(var/area/station_area as anything in GLOB.areas)
+		if(!istype(station_area, /area/station) && !istype(station_area, /area/cyberpunk/city))
+			continue
 		if (!(station_area.area_flags_mapping & UNIQUE_AREA))
 			continue
 		if (is_station_level(station_area.z))

@@ -12,6 +12,7 @@ import type { BooleanLike } from 'tgui-core/react';
 
 import { useBackend } from '../backend';
 import { NtosWindow } from '../layouts';
+import { BinarySwitch, CutButton } from './common/CyberpunkControls';
 import { CyberpunkDispatch, type StaffDispatchData } from './common/CyberpunkDispatch';
 import { CyberpunkDropdown } from './common/CyberpunkDropdown';
 import { CyberpunkPicker, type PickerRow } from './common/CyberpunkPicker';
@@ -197,6 +198,9 @@ type Corporation = {
   personnelClearance?: number;
   ownEmployeeKey?: string;
   payrollEnabled?: BooleanLike;
+  defaultWage: number;
+  maxWage: number;
+  payrollMinutes: number;
   supplyEnabled?: BooleanLike;
   supplyAutoEnabled?: BooleanLike;
   employees: {
@@ -290,6 +294,7 @@ type SupplyVendor = {
 
 export type CorporateInterfaceData = {
   accessDenied?: BooleanLike;
+  accessDeniedReason?: string;
   availableCatalogs?: { id: string; name: string; installed: BooleanLike; canInstall: BooleanLike }[];
   corporateSoftwareKey?: BooleanLike;
   programSection?: string;
@@ -374,6 +379,9 @@ export function NtosCorporationsContent(props: {
         ? [...displayTabs, ['trade', 'Внешний рынок']]
         : displayTabs;
   const supplements = [
+    ...(data.hireCandidates && visibleCorporation?.personnelClearance
+      ? [['personnel', 'Сотрудники']]
+      : []),
     ...(data.staffDispatch ? [['staff', 'Диспетчерская НПЦ']] : []),
     ...(data.miningFlight ? [['miningFlight', 'Шахтный АВИ']] : []),
     ...(data.supplyVendors ? [['supply', 'Снабжение']] : []),
@@ -393,7 +401,11 @@ export function NtosCorporationsContent(props: {
     : availableTabs[0][0];
 
   if (data.accessDenied) {
-    return <div className="StyleGuide__placeholder">Корпоративный допуск отозван или недоступен.</div>;
+    return (
+      <div className="StyleGuide__placeholder">
+        {data.accessDeniedReason || 'Корпоративный допуск отозван или недоступен.'}
+      </div>
+    );
   }
 
   return (
@@ -499,7 +511,11 @@ export function NtosCorporationsContent(props: {
                     </button>
                   </div>
                 ) : activeCorporationTab === 'personnel' ? (
-                  <EmployeesPanel corporation={visibleCorporation} candidates={data.hireCandidates || []} />
+                  <EmployeesPanel
+                    key={visibleCorporation.id}
+                    corporation={visibleCorporation}
+                    candidates={data.hireCandidates || []}
+                  />
                 ) : activeCorporationTab === 'supply' ? (
                   <SupplyPanel
                     corporation={visibleCorporation}
@@ -2309,114 +2325,228 @@ const employeeAccessLevels = [
   { value: 'management', displayText: 'Управление', clearance: 15 },
 ];
 
-function EmployeesPanel(props: { corporation: Corporation; candidates: PickerRow[] }) {
+function PayrollAmount(props: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  min?: number;
+  max: number;
+  placeholder?: string;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="CorporateInterface__staffLine">
+      <label htmlFor={props.id}>{props.label}</label>
+      <input
+        id={props.id}
+        className="StyleGuide__textInput"
+        type="number"
+        min={props.min ?? 0}
+        max={props.max}
+        placeholder={props.placeholder}
+        value={props.value}
+        disabled={props.disabled}
+        onChange={(event) => props.onChange(event.currentTarget.value)}
+      />
+      {props.children}
+    </div>
+  );
+}
+
+function EmployeesPanel(props: {
+  corporation: Corporation;
+  candidates: PickerRow[];
+}) {
   const { corporation, candidates } = props;
   const { act } = useBackend<CorporateInterfaceData>();
   const [selected, setSelected] = useState<string>();
-  const [candidate, setCandidate] = useState<PickerRow>();
-  const [bonus, setBonus] = useState(0);
-  const [confirmDismissal, setConfirmDismissal] = useState(false);
-  const employee = corporation.employees.find((person) => person.key === selected);
+  const [candidateId, setCandidateId] = useState<string>();
+  const [startingWage, setStartingWage] = useState(
+    String(corporation.defaultWage),
+  );
+  const [newWage, setNewWage] = useState('');
+  const [bonus, setBonus] = useState('');
+  const candidate = candidates.find((person) => person.id === candidateId);
+  const employee = corporation.employees.find(
+    (person) => person.key === selected,
+  );
   const canManage = !!(Number(corporation.personnelClearance) & 8);
-  const clearance = employee?.clearance || 0;
-  const accessLevel = employeeAccessLevels.find((level) => level.clearance === clearance);
-  const accessLabel = accessLevel?.displayText || 'Настроить допуск';
-  const accessReadOnly = employee?.key === corporation.ownEmployeeKey
-    || employee?.class === 'representative';
+  const canEdit =
+    employee &&
+    employee.key !== corporation.ownEmployeeKey &&
+    employee.class !== 'representative';
+  const accessLevel = employeeAccessLevels.find(
+    (level) => level.clearance === employee?.clearance,
+  );
+  const validWage = (value: string) =>
+    value !== '' &&
+    Number.isInteger(Number(value)) &&
+    Number(value) >= 0 &&
+    Number(value) <= corporation.maxWage;
   const dispatch = (action: string, params = {}) =>
     act(action, { corporation_id: corporation.id, ...params });
 
   return (
     <div className="StyleGuide__blockShell CorporateInterface__wide">
-      <div className="StyleGuide__blockTitle">Сотрудники</div>
-      <div className="StyleGuide__formGrid">
-        <div>
-          <CyberpunkPicker
-            source="hire-corporate-candidate"
-            selected={candidate?.label}
-            placeholder="Найти кандидата рядом"
-            options={candidates}
-            onSelect={setCandidate}
-          />
-          {candidate && (
-            <button type="button" className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
-              onClick={() => {
-                dispatch('hire_employee', { candidate: candidate.id });
-                setCandidate(undefined);
-              }}>
-              Нанять
-            </button>
-          )}
-        </div>
-        {canManage && (
-          <CyberpunkToggle
-            label="Автоматическая зарплата и рабочие приложения терминала"
-            checked={!!corporation.payrollEnabled}
-            onClick={() => dispatch('toggle_payroll')}
-          />
-        )}
-        <div>
-          <CyberpunkPicker
-            source="corporate-employees"
-            selected={employee?.name}
-            placeholder="Найти сотрудника"
-            options={corporation.employees.map((person) => ({
-              id: person.key, label: person.name, detail: person.role,
-            }))}
-            onSelect={(person) => {
-              setSelected(person.id);
-              setConfirmDismissal(false);
-              setBonus(0);
-            }}
-          />
-        </div>
+      <div className="StyleGuide__blockTitle">
+        <Icon name="users" /> Оклады и доступы · {corporation.employees.length}
       </div>
+      <CyberpunkPicker
+        source="corporate-employees"
+        selected={employee && `${employee.name} · ${employee.role}`}
+        placeholder="Найти сотрудника"
+        options={corporation.employees.map((person) => ({
+          id: person.key,
+          label: person.name,
+          detail: `${person.role} · ${formatCredits(person.wage)}. за ${corporation.payrollMinutes} мин.`,
+        }))}
+        onSelect={(person) => {
+          setSelected(person.id);
+          setNewWage('');
+          setBonus('');
+        }}
+      />
       {employee && (
-        <div className="StyleGuide__innerPanel">
-          <div className="StyleGuide__blockTitle">{employee.name} · {employee.role}</div>
-          {employee.wage > 0 && <div>Оклад корпорации · {formatCredits(employee.wage)}</div>}
-          {accessReadOnly ? (
-            <div>Допуск · {accessLabel}</div>
-          ) : (
-            <div className="StyleGuide__formGrid">
+        <div className="StyleGuide__innerPanel" key={employee.key}>
+          <div className="CorporateInterface__staffLine">
+            <b>
+              Оклад · {formatCredits(employee.wage)}. за{' '}
+              {corporation.payrollMinutes} мин.
+            </b>
+            <span>Допуск</span>
+            {canEdit ? (
               <CyberpunkDropdown
                 options={employeeAccessLevels}
                 selected={accessLevel?.value || ''}
-                displayText={accessLabel}
+                displayText={accessLevel?.displayText || 'Настроить допуск'}
                 onSelected={(level) => {
                   if (level !== accessLevel?.value) {
-                    dispatch('set_employee_access', { employee_key: employee.key, level });
+                    dispatch('set_employee_access', {
+                      employee_key: employee.key,
+                      level,
+                    });
                   }
                 }}
               />
-            </div>
+            ) : (
+              <span>{accessLevel?.displayText}</span>
+            )}
+          </div>
+          {canManage && canEdit && (
+            <PayrollAmount
+              id="corporate-wage"
+              label="Новый оклад, кр."
+              max={corporation.maxWage}
+              placeholder={String(employee.wage)}
+              value={newWage}
+              onChange={setNewWage}
+            >
+              <CutButton
+                icon="check"
+                disabled={!validWage(newWage) || Number(newWage) === employee.wage}
+                onClick={() => {
+                  dispatch('set_employee_wage', {
+                    employee_key: employee.key,
+                    wage: Number(newWage),
+                  });
+                  setNewWage('');
+                }}
+              >
+                Установить оклад
+              </CutButton>
+            </PayrollAmount>
           )}
           {canManage && (
-            <div className="CorporateInterface__actions">
-              <label>Премия
-                <input className="StyleGuide__textInput" type="number" min={1} max={100000}
-                  value={bonus || ''} onChange={(event) => setBonus(Number(event.currentTarget.value))} />
-              </label>
-              <button type="button" className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
-                disabled={bonus < 1 || bonus > 100000}
-                onClick={() => dispatch('employee_bonus', { employee_key: employee.key, amount: bonus })}>
+            <PayrollAmount
+              id="corporate-bonus"
+              label="Разовая премия, кр."
+              min={1}
+              max={100000}
+              value={bonus}
+              onChange={setBonus}
+            >
+              <CutButton
+                icon="coins"
+                disabled={
+                  !Number.isInteger(Number(bonus)) ||
+                  Number(bonus) < 1 ||
+                  Number(bonus) > 100000
+                }
+                onClick={() => {
+                  dispatch('employee_bonus', {
+                    employee_key: employee.key,
+                    amount: Number(bonus),
+                  });
+                  setBonus('');
+                }}
+              >
                 Выписать премию
-              </button>
-              {employee.class !== 'representative' && (
-                <button type="button" className="StyleGuide__cutButton StyleGuide__cutButton--red-dark"
-                  onClick={() => {
-                    if (confirmDismissal) {
-                      dispatch('remove_employee', { employee_key: employee.key });
-                      setSelected(undefined);
-                    }
-                    setConfirmDismissal(!confirmDismissal);
-                  }}>
-                  {confirmDismissal ? 'Подтвердить увольнение' : 'Уволить'}
-                </button>
-              )}
+              </CutButton>
+            </PayrollAmount>
+          )}
+          {canManage && canEdit && (
+            <div className="CorporateInterface__dismiss">
+              <CutButton
+                icon="user-minus"
+                tone="red-dark"
+                confirmContent="Подтвердить увольнение"
+                onClick={() => {
+                  dispatch('remove_employee', { employee_key: employee.key });
+                  setSelected(undefined);
+                }}
+              >
+                Уволить
+              </CutButton>
             </div>
           )}
         </div>
+      )}
+      <div className="StyleGuide__blockTitle">
+        <Icon name="user-plus" /> Найм
+      </div>
+      <CyberpunkPicker
+        source="hire-corporate-candidate"
+        selected={candidate?.label}
+        placeholder="Найти кандидата рядом"
+        options={candidates}
+        onSelect={(person) => setCandidateId(person.id)}
+      />
+      <PayrollAmount
+        id="corporate-starting-wage"
+        label={`Оклад за ${corporation.payrollMinutes} мин., кр.`}
+        max={corporation.maxWage}
+        disabled={!canManage}
+        value={canManage ? startingWage : String(corporation.defaultWage)}
+        onChange={setStartingWage}
+      >
+        <CutButton
+          icon="paper-plane"
+          disabled={!candidate || (canManage && !validWage(startingWage))}
+          onClick={() => {
+            if (!candidate) return;
+            dispatch('hire_employee', {
+              candidate: candidate.id,
+              wage: canManage ? Number(startingWage) : corporation.defaultWage,
+            });
+            setCandidateId(undefined);
+            setStartingWage(String(corporation.defaultWage));
+          }}
+        >
+          Предложить работу
+        </CutButton>
+      </PayrollAmount>
+      <div className="CorporateInterface__staffNote">
+        Кандидат должен принять приглашение на работу.
+        {!corporation.payrollEnabled && ' Выплаты приостановлены.'}
+      </div>
+      {canManage && (
+        <BinarySwitch
+          label="Выплата окладов и рабочие приложения терминала"
+          checked={!!corporation.payrollEnabled}
+          onClick={() => dispatch('toggle_payroll')}
+        />
       )}
     </div>
   );

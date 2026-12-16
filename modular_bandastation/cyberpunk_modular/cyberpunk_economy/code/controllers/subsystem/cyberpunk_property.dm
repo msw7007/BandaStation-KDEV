@@ -36,7 +36,9 @@ SUBSYSTEM_DEF(cyberpunk_property)
 				delivery.complete_delivery()
 	for(var/business_id in cyberpunk_businesses)
 		var/datum/cyberpunk_business/business = cyberpunk_businesses[business_id]
-		if(business)
-			business.process_payroll()
-		if(business?.warehouse_auto_restock)
+		if(!business || business.restoring || business.restore_snapshot)
+			continue
+		business.process_payroll()
+		business.process_auto_taxes()
+		if(business.warehouse_auto_restock)
 			business.auto_restock_linked_vendors()

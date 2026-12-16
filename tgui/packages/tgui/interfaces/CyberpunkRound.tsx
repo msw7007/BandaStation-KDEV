@@ -455,28 +455,30 @@ export const CyberpunkRound = () => {
               <Button fluid disabled={!canAdmin} onClick={() => act('save_storyteller_config')}>
                 Save storyteller config
               </Button>
-              <LabeledList mt={1}>
-                <LabeledList.Item label="Esc day">
-                  <NumberInput
-                    value={data.escalation_day || 1}
-                    minValue={1}
-                    maxValue={30}
-                    step={1}
-                    disabled={!canAdmin}
-                    onChange={(value) => act('set_escalation_day', { value })}
-                  />
-                </LabeledList.Item>
-                <LabeledList.Item label="Esc chaos">
-                  <NumberInput
-                    value={data.escalation_chaos_threshold || 0}
-                    minValue={0}
-                    maxValue={100}
-                    step={1}
-                    disabled={!canAdmin}
-                    onChange={(value) => act('set_escalation_threshold', { value })}
-                  />
-                </LabeledList.Item>
-              </LabeledList>
+              <Box mt={1}>
+                <LabeledList>
+                  <LabeledList.Item label="Esc day">
+                    <NumberInput
+                      value={data.escalation_day || 1}
+                      minValue={1}
+                      maxValue={30}
+                      step={1}
+                      disabled={!canAdmin}
+                      onChange={(value) => act('set_escalation_day', { value })}
+                    />
+                  </LabeledList.Item>
+                  <LabeledList.Item label="Esc chaos">
+                    <NumberInput
+                      value={data.escalation_chaos_threshold || 0}
+                      minValue={0}
+                      maxValue={100}
+                      step={1}
+                      disabled={!canAdmin}
+                      onChange={(value) => act('set_escalation_threshold', { value })}
+                    />
+                  </LabeledList.Item>
+                </LabeledList>
+              </Box>
             </Stack.Item>
           </Stack>
           {!!profiles.length && (

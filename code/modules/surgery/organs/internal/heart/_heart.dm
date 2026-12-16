@@ -262,6 +262,9 @@
 	if(!can_use_chrome_effects())
 		return
 
+	if(cp13_controller?.controls(src, "rhythm"))
+		owner.adjust_stamina_loss(3 * seconds_per_tick)
+		return
 	if(stabilization_available && owner.health <= owner.crit_threshold)
 		stabilize_heart()
 

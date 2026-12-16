@@ -2319,6 +2319,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_overmap_city_bounds)
 GLOBAL_LIST_EMPTY(cyberpunk_city_map_bounds)
 GLOBAL_VAR(cyberpunk_overmap_city_boundary_gate)
 GLOBAL_VAR(cyberpunk_overmap_city_arrival)
+GLOBAL_VAR(cyberpunk_overmap_starlight_mine)
 GLOBAL_VAR(cyberpunk_overmap_city_edge_landing)
 GLOBAL_VAR(cyberpunk_overmap_city_routes)
 GLOBAL_VAR(cyberpunk_overmap_generating)
@@ -2342,7 +2343,12 @@ GLOBAL_LIST_EMPTY(cyberpunk_overmap_journeys)
 	return ..()
 
 /proc/cyberpunk_overmap_sector_at(turf/position)
-	if(!position || !istype(get_area(position), /area/cyberpunk/overmap))
+	if(!position)
+		return null
+	var/area/local_area = get_area(position)
+	if(istype(local_area, /area/cyberpunk/city/corporate/starlight/staff_mine/foothills))
+		return GLOB.cyberpunk_overmap_starlight_mine
+	if(!istype(local_area, /area/cyberpunk/overmap))
 		return null
 	var/datum/turf_reservation/reservation = SSmapping.used_turfs[position]
 	return reservation ? GLOB.cyberpunk_overmap_sectors_by_reservation[reservation] : null
@@ -2359,8 +2365,14 @@ GLOBAL_LIST_EMPTY(cyberpunk_overmap_journeys)
 /proc/cyberpunk_overmap_location(turf/position)
 	var/datum/cyberpunk_overmap_sector/sector = cyberpunk_overmap_sector_at(position)
 	if(sector)
-		var/list/bounds = sector.reservation.calculate_turf_bounds_information(position)
-		return list("x" = bounds["offset_x"] + 1, "y" = bounds["offset_y"] + 1, "sizeX" = CYBERPUNK_OVERMAP_SIZE, "sizeY" = CYBERPUNK_OVERMAP_SIZE, "label" = "Сектор ([sector.sector_x], [sector.sector_y])")
+		var/list/bounds = sector.map_bounds
+		return list(
+			"x" = position.x - bounds[MAP_MINX] + 1,
+			"y" = position.y - bounds[MAP_MINY] + 1,
+			"sizeX" = bounds[MAP_MAXX] - bounds[MAP_MINX] + 1,
+			"sizeY" = bounds[MAP_MAXY] - bounds[MAP_MINY] + 1,
+			"label" = "Сектор ([sector.sector_x], [sector.sector_y])",
+		)
 	var/area/zone = get_area(position)
 	return list("x" = position.x, "y" = position.y, "sizeX" = world.maxx, "sizeY" = world.maxy, "label" = "[zone?.name] · Z[position.z]")
 
@@ -2547,6 +2559,36 @@ GLOBAL_LIST_EMPTY(cyberpunk_overmap_journeys)
 	GLOB.cyberpunk_overmap_city_arrival = get_turf(src)
 	return INITIALIZE_HINT_QDEL
 
+/obj/effect/landmark/cyberpunk_overmap_mine_arrival
+	name = "прибытие в предгорья шахты Старлайт"
+	var/datum/cyberpunk_overmap_sector/registered_sector
+
+/obj/effect/landmark/cyberpunk_overmap_mine_arrival/Initialize(mapload)
+	. = ..()
+	return INITIALIZE_HINT_LATELOAD
+
+/obj/effect/landmark/cyberpunk_overmap_mine_arrival/LateInitialize()
+	var/list/bounds = GLOB.cyberpunk_city_map_bounds["[z]"]
+	if(!bounds || GLOB.cyberpunk_overmap_starlight_mine)
+		return
+	var/turf/arrival = get_turf(src)
+	var/datum/cyberpunk_overmap_sector/sector = new(CYBERPUNK_OVERMAP_RADIUS, CYBERPUNK_OVERMAP_RADIUS)
+	sector.name = "Шахта Старлайт"
+	// Use the outer map boundary so a journey is never offered at the cave mouth.
+	sector.map_bounds = bounds.Copy()
+	for(var/direction in GLOB.cardinals)
+		sector.landing_turfs["[direction]"] = arrival
+	sector.ready = TRUE
+	GLOB.cyberpunk_overmap_sectors["[sector.sector_x],[sector.sector_y]"] = sector
+	GLOB.cyberpunk_overmap_starlight_mine = sector
+	registered_sector = sector
+
+/obj/effect/landmark/cyberpunk_overmap_mine_arrival/Destroy()
+	if(GLOB.cyberpunk_overmap_starlight_mine == registered_sector)
+		GLOB.cyberpunk_overmap_starlight_mine = null
+	QDEL_NULL(registered_sector)
+	return ..()
+
 /datum/cyberpunk_overmap_boundary
 	var/datum/cyberpunk_overmap_sector/sector
 
@@ -2571,7 +2613,9 @@ GLOBAL_LIST_EMPTY(cyberpunk_overmap_journeys)
 			continue
 		for(var/z_level in bounds[MAP_MINZ] to bounds[MAP_MAXZ])
 			GLOB.cyberpunk_city_map_bounds["[z_level]"] = bounds
-			GLOB.cyberpunk_overmap_city_bounds["[z_level]"] = cyberpunk_overmap_playable_bounds(bounds, z_level)
+			// The mine has its own sector on the foothills and must not use the city boundary.
+			if(!endswith(map.original_path, "/StarlightMine.dmm"))
+				GLOB.cyberpunk_overmap_city_bounds["[z_level]"] = cyberpunk_overmap_playable_bounds(bounds, z_level)
 
 /proc/cyberpunk_overmap_playable_bounds(list/map_bounds, z_level)
 	var/turf/bottom_left = locate(map_bounds[MAP_MINX], map_bounds[MAP_MINY], z_level)
@@ -2759,7 +2803,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_overmap_journeys)
 				"y" = y_pos,
 				"city" = !x_pos && !y_pos,
 				"visited" = !!known?.ready,
-				"name" = cyberpunk_overmap_sector_name(x_pos, y_pos, elevation, medium),
+				"name" = known?.name || cyberpunk_overmap_sector_name(x_pos, y_pos, elevation, medium),
+				"mine" = !!(known && known == GLOB.cyberpunk_overmap_starlight_mine),
 				"marks" = marks,
 				"elevation" = elevation,
 				"medium" = medium,

@@ -38,13 +38,15 @@
 	if(!corporation)
 		return FALSE
 	var/mob/living/employee = user
-	if(action in list("hire_employee", "set_employee_access", "remove_employee", "employee_bonus", "toggle_payroll", "supply_toggle", "supply_auto_toggle", "supply_order"))
+	if(action in list("hire_employee", "set_employee_wage", "set_employee_access", "remove_employee", "employee_bonus", "toggle_payroll", "supply_toggle", "supply_auto_toggle", "supply_order"))
 		if(!istype(employee) || !personnel_origin)
 			return FALSE
 		var/success = FALSE
 		switch(action)
 			if("hire_employee")
-				success = corporation.hire_employee(employee, personnel_origin, params["candidate"])
+				success = corporation.hire_employee(employee, personnel_origin, params["candidate"], params["wage"])
+			if("set_employee_wage")
+				success = corporation.set_employee_wage(employee, personnel_origin, params["employee_key"], params["wage"])
 			if("set_employee_access")
 				success = corporation.set_employee_access_level(employee, personnel_origin, params["employee_key"], params["level"])
 			if("remove_employee")

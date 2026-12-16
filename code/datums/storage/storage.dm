@@ -773,7 +773,7 @@ GLOBAL_LIST_EMPTY(cached_storage_typecaches)
 /datum/storage/proc/wait_for_hand_insert(mob/user, obj/item/to_insert)
 	if(cyberpunk_insert_delay <= 0 || !istype(user) || !istype(to_insert) || !user.is_holding(to_insert))
 		return TRUE
-	if(!do_after(user, cyberpunk_insert_delay, target = parent))
+	if(!do_after(user, cyberpunk_insert_delay, target = parent, stamina_cost_per_second = 0))
 		return FALSE
 	return user.is_holding(to_insert)
 
@@ -942,7 +942,7 @@ GLOBAL_LIST_EMPTY(cached_storage_typecaches)
 	if(isliving(removing) && cyberpunk_remove_delay > 0)
 		if(locked || QDELETED(thing) || thing.loc != real_location || !length(removing.get_empty_held_indexes()) || !removing.can_perform_action(parent, ALLOW_RESTING | FORBID_TELEKINESIS_REACH))
 			return FALSE
-		if(!do_after(removing, cyberpunk_remove_delay, target = parent))
+		if(!do_after(removing, cyberpunk_remove_delay, target = parent, stamina_cost_per_second = 0))
 			return FALSE
 		if(QDELETED(src) || locked || QDELETED(thing) || thing.loc != real_location || !length(removing.get_empty_held_indexes()) || !removing.can_perform_action(parent, ALLOW_RESTING | FORBID_TELEKINESIS_REACH))
 			return FALSE
@@ -1099,7 +1099,7 @@ GLOBAL_LIST_EMPTY(cached_storage_typecaches)
 				return COMPONENT_CANCEL_MOUSEDROP_ONTO
 
 		var/atom/movable/screen/inventory/hand/hand = over_object
-		user.putItemFromInventoryInHandIfPossible(parent, hand.held_index)
+		INVOKE_ASYNC(user, TYPE_PROC_REF(/mob, putItemFromInventoryInHandIfPossible), parent, hand.held_index)
 		parent.add_fingerprint(user)
 		return COMPONENT_CANCEL_MOUSEDROP_ONTO
 
@@ -1166,7 +1166,7 @@ GLOBAL_LIST_EMPTY(cached_storage_typecaches)
 
 	// Storage to loc transfer requires a do_after
 	to_chat(user, span_notice("Вы начинаете вытряхивать [parent.declent_ru(NOMINATIVE)] на [dest_object.declent_ru(NOMINATIVE)]..."))
-	if(!do_after(user, 2 SECONDS, target = dest_object))
+	if(!do_after(user, 2 SECONDS, target = dest_object, stamina_cost_per_second = 0))
 		return
 
 	remove_all(dump_loc)

@@ -1,239 +1,165 @@
 import { useState } from 'react';
-import {
-  Box,
-  Button,
-  Dropdown,
-  Icon,
-  NoticeBox,
-  RestrictedInput,
-  Section,
-  Stack,
-  Table,
-  TextArea,
-  Tooltip,
-} from 'tgui-core/components';
+import { Box, Icon, Section } from 'tgui-core/components';
+import type { BooleanLike } from 'tgui-core/react';
 import { decodeHtmlEntities } from 'tgui-core/string';
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { BinarySwitch, CutButton } from './common/CyberpunkControls';
+import { CyberpunkDropdown } from './common/CyberpunkDropdown';
+import { RevenueSplit } from './common/RevenueSplit';
 
-type HoloPayData = {
+type Register = {
+  merchant?: string;
+  tips: BooleanLike;
+  canEdit: BooleanLike;
+  limit: number;
+  share: number;
   available_logos: string[];
-  balance: number;
-  description: string;
   force_fee: number;
   max_fee: number;
   name: string;
   owner: string;
   shop_logo: string;
-  user: { name: string; balance: number };
+  user?: { name: string; balance: number };
 };
 
-export const HoloPay = (props) => {
-  const { data } = useBackend<HoloPayData>();
-  const { owner } = data;
-  const [setupMode, setSetupMode] = useState(false);
-  // User clicked the "Setup" or "Done" button.
-  const onClick = () => {
-    setSetupMode(!setupMode);
-  };
-
+export function HoloPay() {
+  const { data, act } = useBackend<Register>();
+  const [editing, edit] = useState(false);
+  const { merchant, owner, user, force_fee, shop_logo } = data;
   return (
-    <Window height={300} width={250} title="Holo Pay">
-      <Window.Content>
-        {!owner ? (
-          <NoticeBox>Error! Swipe an ID first.</NoticeBox>
+    <Window width={390} height={editing ? 490 : 360} title="HoloPay">
+      <Window.Content scrollable>
+        {editing && data.canEdit ? (
+          <Setup close={() => edit(false)} />
         ) : (
-          <Stack fill vertical>
-            <Stack.Item>
-              <AccountDisplay onClick={onClick} />
-            </Stack.Item>
-            <Stack.Item grow>
-              {!setupMode ? (
-                <TerminalDisplay onClick={onClick} />
-              ) : (
-                <SetupDisplay onClick={onClick} />
+          <Section
+            title={merchant || owner}
+            buttons={
+              !!data.canEdit && (
+                <CutButton icon="cog" onClick={() => edit(true)}>
+                  Настроить
+                </CutButton>
+              )
+            }
+          >
+            <Box textAlign="center" my={2}>
+              <Icon name={shop_logo} size={3} color="cyan" />
+              <Box bold fontSize="18px" mt={1}>
+                {decodeHtmlEntities(data.name)}
+              </Box>
+              {!!merchant && <Box color="label">Кассир · {owner}</Box>}
+              <Box my={1} fontSize="20px" color="cyan">
+                {force_fee ? `${force_fee} кр.` : 'Свободная сумма'}
+              </Box>
+              {user
+                ? `${user.name} · ${user.balance} кр.`
+                : 'Приложите карту или чип'}
+              {!data.canEdit && (
+                <Box mt={1}>
+                  <CutButton
+                    icon="coins"
+                    disabled={!user || user.balance < force_fee}
+                    confirmContent={
+                      force_fee ? 'Подтвердить оплату' : undefined
+                    }
+                    onClick={() => act('pay', { fee: force_fee })}
+                  >
+                    Оплатить
+                  </CutButton>
+                  {!!data.tips && (
+                    <CutButton
+                      icon="heart"
+                      disabled={!user}
+                      onClick={() => act('tip', { fee: force_fee })}
+                    >
+                      Чаевые кассиру
+                    </CutButton>
+                  )}
+                </Box>
               )}
-            </Stack.Item>
-          </Stack>
+            </Box>
+          </Section>
         )}
       </Window.Content>
     </Window>
   );
-};
+}
 
-/**
- * Displays the current user's bank information (if any)
- */
-const AccountDisplay = (props) => {
-  const { data } = useBackend<HoloPayData>();
-  const { user } = data;
-  if (!user) {
-    return <NoticeBox>Error! No account detected.</NoticeBox>;
-  }
-
+function Setup({ close }: { close: () => void }) {
+  const { data, act } = useBackend<Register>();
+  const [name, rename] = useState(decodeHtmlEntities(data.name));
+  const [logo, setLogo] = useState(data.shop_logo);
+  const [fee, setFee] = useState(data.force_fee);
+  const [tips, setTips] = useState(!!data.tips);
+  const [share, setShare] = useState(data.share || 0);
   return (
-    <Section>
-      <Table>
-        <Table.Row>
-          <Table.Cell>
-            <Box color="label">
-              <Icon name="money-check" color="label" mr={1} />
-              {user?.name}
-            </Box>
-          </Table.Cell>
-          <Table.Cell collapsing>
-            <Box color="good">
-              {user?.balance} cr <Icon color="gold" name="coins" />
-            </Box>
-          </Table.Cell>
-        </Table.Row>
-      </Table>
-    </Section>
-  );
-};
-
-/**
- * Displays the payment processor. This is the main display.
- * Shows icon, name, payment button.
- */
-const TerminalDisplay = (props) => {
-  const { act, data } = useBackend<HoloPayData>();
-  const { description, force_fee, name, owner, user, shop_logo } = data;
-  const { onClick } = props;
-  const is_owner = owner === user?.name;
-  const cannot_pay =
-    is_owner || !user || user?.balance < 1 || user?.balance < force_fee;
-
-  return (
-    <Section
-      buttons={
-        is_owner && (
-          <Button icon="edit" onClick={onClick}>
-            Setup
-          </Button>
-        )
-      }
-      fill
-      title="Terminal"
-    >
-      <Stack fill vertical>
-        <Stack.Item align="center" mt={3}>
-          <Icon color="good" name={shop_logo} size={5} />
-        </Stack.Item>
-        <Stack.Item grow textAlign="center">
-          <Tooltip content={description} position="bottom">
-            <Box color="label" fontSize="17px" overflow="hidden">
-              {decodeHtmlEntities(name)}
-            </Box>
-          </Tooltip>
-        </Stack.Item>
-        <Stack.Item>
-          {force_fee ? (
-            <Button.Confirm
-              content={
-                <>
-                  <Icon name="coins" />
-                  Pay {`${force_fee} cr`}
-                </>
-              }
-              disabled={cannot_pay}
-              fluid
-              height="2rem"
-              onClick={() => act('pay')}
-              pt={0.2}
-              textAlign="center"
-            />
-          ) : (
-            <Button
-              content={
-                <>
-                  <Icon name="coins" />
-                  Pay
-                </>
-              }
-              disabled={cannot_pay}
-              fluid
-              height="2rem"
-              onClick={() => act('pay')}
-              pt={0.2}
-              textAlign="center"
-            />
-          )}
-        </Stack.Item>
-      </Stack>
-    </Section>
-  );
-};
-
-/**
- * User has clicked "setup" button. Changes vars on the holopay.
- */
-const SetupDisplay = (props) => {
-  const { act, data } = useBackend<HoloPayData>();
-  const { available_logos = [], force_fee, max_fee, name, shop_logo } = data;
-  const { onClick } = props;
-
-  const [isValid, setIsValid] = useState(true);
-
-  return (
-    <Section
-      buttons={
-        <Button
+    <Section title={data.merchant || data.owner}>
+      <Box mb={0.5}>Вывеска</Box>
+      <input
+        className="StyleGuide__textInput"
+        aria-label="Вывеска"
+        maxLength={42}
+        value={name}
+        onChange={(e) => rename(e.currentTarget.value)}
+      />
+      <Box my={1}>
+        <Icon name={logo} /> Значок
+      </Box>
+      <CyberpunkDropdown
+        options={data.available_logos.map((value) => ({
+          value,
+          displayText: value,
+        }))}
+        selected={logo}
+        displayText={logo}
+        onSelected={setLogo}
+      />
+      <Box my={1}>Цена, кр. · 0 для свободной суммы</Box>
+      <input
+        className="StyleGuide__textInput"
+        aria-label="Цена"
+        type="number"
+        min={0}
+        max={data.max_fee}
+        value={fee}
+        onChange={(e) => setFee(Number(e.currentTarget.value))}
+      />
+      {!!data.merchant && (
+        <>
+          <RevenueSplit limit={data.limit} share={share} onChange={setShare} />
+          <Box color="label" mb={1}>
+            Ваша доля от продаж до {data.limit}%
+          </Box>
+          <BinarySwitch
+            label="Принимать личные чаевые"
+            checked={tips}
+            onClick={() => setTips(!tips)}
+          />
+        </>
+      )}
+      <Box mt={2}>
+        <CutButton
           icon="check"
+          disabled={
+            name.trim().length < 3 ||
+            !Number.isInteger(fee) ||
+            fee < 0 ||
+            fee > data.max_fee ||
+            share > data.limit
+          }
           onClick={() => {
-            act('done');
-            onClick();
+            act('configure', { name, logo, fee, share, tips: tips ? 1 : 0 });
+            close();
           }}
         >
-          Done
-        </Button>
-      }
-      fill
-      scrollable
-      title="Settings"
-    >
-      <Stack fill vertical>
-        <Stack.Item>
-          <Box bold color="label">
-            Shop Logo
-          </Box>
-          <Dropdown
-            onSelected={(value) => act('logo', { logo: value })}
-            options={available_logos}
-            selected={shop_logo}
-            width="100%"
-          />
-        </Stack.Item>
-        <Stack.Item>
-          <Box bold color="label">
-            Name (3 - 42 chars)
-          </Box>
-          <TextArea
-            fluid
-            height="3rem"
-            maxLength={42}
-            onBlur={(value) => {
-              value?.length > 3 && act('rename', { name: value });
-            }}
-            placeholder={decodeHtmlEntities(name)}
-          />
-        </Stack.Item>
-        <Stack.Item>
-          <Tooltip content="Set a forced fee rather than pay what you want.">
-            <Box bold color="label">
-              Forced Fee
-            </Box>
-            <RestrictedInput
-              fluid
-              maxValue={max_fee}
-              onEnter={(value) => isValid && act('fee', { amount: value })}
-              onValidationChange={setIsValid}
-              value={force_fee}
-            />
-          </Tooltip>
-        </Stack.Item>
-      </Stack>
+          Сохранить
+        </CutButton>
+        <CutButton tone="red-dark" onClick={close}>
+          Отмена
+        </CutButton>
+      </Box>
     </Section>
   );
-};
+}

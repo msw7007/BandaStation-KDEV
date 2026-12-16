@@ -29,7 +29,6 @@ type CryptoHackData = {
   hackingSkill: number;
   intelligence: number;
   columns: CryptoColumn[];
-  aligned: BooleanLike;
   revealTimer: number;
   revealDelay: number;
   revealedCount: number;
@@ -47,7 +46,6 @@ export const CyberpunkCryptoHack = () => {
     hackingSkill,
     intelligence,
     columns = [],
-    aligned,
     revealTimer,
     revealDelay,
     revealedCount,
@@ -100,12 +98,7 @@ export const CyberpunkCryptoHack = () => {
             <div className="StyleGuide__blockTitle">Решатель колонок</div>
             <button
               type="button"
-              className={[
-                'StyleGuide__cutButton',
-                aligned
-                  ? 'StyleGuide__cutButton--cyan-light'
-                  : 'StyleGuide__cutButton--cyan-dark',
-              ].join(' ')}
+              className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
               onClick={() => act('attempt_alignment')}
             >
               <Icon name="key" />
@@ -151,12 +144,14 @@ export const CyberpunkCryptoHack = () => {
             <input
               className="StyleGuide__textInput StyleGuide__textInput--cyan"
               value={code}
+              maxLength={20}
               placeholder="20-символьный криптоключ"
               onChange={(event) => setCode(event.currentTarget.value)}
             />
             <button
               type="button"
               className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
+              disabled={code.length !== 20}
               onClick={() => act('submit_code', { code })}
             >
               <Icon name="bolt" />

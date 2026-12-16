@@ -20,6 +20,8 @@
 
 	///When a refinery machine is working on this boulder, we'll set this. Re reset when the process is finished, but the boulder may still be refined/operated on further.
 	var/obj/machinery/processed_by = null
+	var/datum/weakref/mine_export_store
+	var/mine_reserved_slots = 0
 	/// How many steps of refinement this boulder has gone through. Starts at 5-8, goes down one each machine process.
 	var/durability = 5
 	/// What was the size of the boulder when it was spawned? This is used for inheiriting the icon_state.
@@ -38,6 +40,7 @@
 
 /obj/item/boulder/Destroy(force)
 	SSore_generation.available_boulders -= src
+	release_mine_export()
 	processed_by = null
 	return ..()
 
@@ -225,3 +228,10 @@
 	qdel(src)
 
 #undef PLATFORM_WARNING_MODIFIER
+
+/obj/item/boulder/proc/release_mine_export()
+	var/obj/machinery/cyberpunk_mine_store/store = mine_export_store?.resolve()
+	if(store)
+		store.reserved_slots = max(0, store.reserved_slots - mine_reserved_slots)
+	mine_export_store = null
+	mine_reserved_slots = 0

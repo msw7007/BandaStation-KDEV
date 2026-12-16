@@ -9,14 +9,10 @@
 	size = 10
 	tgui_id = "NtosCargo"
 	program_icon = FA_ICON_CART_FLATBED
-	///Are you actually placing orders with it?
-	var/requestonly = TRUE
 	///Can the tablet see or buy illegal stuff?
 	var/contraband = FALSE
 	///Is it being bought from a personal account, or is it being done via a budget/cargo?
 	var/self_paid = FALSE
-	///Can this console approve purchase requests?
-	var/can_approve_requests = FALSE
 	///What do we say when the shuttle moves with living beings on it.
 	var/safety_warning = "For safety and ethical reasons, the automated supply shuttle cannot transport live organisms, \
 		human remains, classified nuclear weaponry, mail, undelivered departmental order crates, syndicate bombs, \
@@ -46,7 +42,11 @@
 	if(isAdminGhostAI(user))
 		return TRUE
 
-	//Aquire access from the inserted ID card.
+	var/mob/living/operator = user
+	if(istype(operator) && operator.has_cyberpunk_crypto_access(paccess_to_check))
+		return TRUE
+
+	// An inserted badge can supply access as well.
 	if(!length(access))
 		access = computer?.GetAccess()
 		if(!length(access))
@@ -57,34 +57,29 @@
 
 	return FALSE
 
+/datum/computer_file/program/budgetorders/proc/can_use_budget(mob/user)
+	var/mob/living/operator = user
+	return (istype(operator) && operator.has_cyberpunk_crypto_access(ACCESS_BUDGET)) || computer?.stored_id?.has_cyberpunk_crypto_access(ACCESS_BUDGET)
+
 /datum/computer_file/program/budgetorders/ui_data(mob/user)
 	var/list/data = list()
 	data["location"] = SSshuttle.supply.getStatusText()
 	data["department"] = "Cargo"
 
 	var/datum/bank_account/buyer = SSeconomy.get_dep_account(cargo_account)
-	var/obj/item/card/id/id_card = computer.stored_id?.GetID()
-	if(id_card?.registered_account?.account_job?.paycheck_department)
-		buyer = SSeconomy.get_dep_account(id_card?.registered_account.account_job.paycheck_department)
-		if(id_card.has_cyberpunk_crypto_access(ACCESS_BUDGET))
-			requestonly = FALSE
-			can_approve_requests = TRUE
-			// If buyer is a departmental budget, replaces "Cargo" with that budget - we're not using the cargo budget here
-			data["department"] = "[buyer.account_holder] Requisitions"
-		else
-			requestonly = TRUE
-			can_approve_requests = FALSE
-	else
-		requestonly = TRUE
+	var/mob/living/operator = user
+	var/datum/bank_account/viewer_account = computer.stored_id?.registered_account || (istype(operator) ? operator.get_bank_account() : null)
+	var/department = viewer_account?.account_job?.paycheck_department
+	if(department)
+		buyer = SSeconomy.get_dep_account(department) || buyer
+	var/can_approve_requests = can_use_budget(user)
+	if(can_approve_requests && buyer)
+		data["department"] = "[buyer.account_holder] Requisitions"
 	if(buyer)
 		data["points"] = buyer.account_balance
-	// To recap above because it's kind of a mess, here's all the options:
-		//Head of staff ID card: Can approve, buy, and make purchases using their own departmental budgets.
-		//ID card, not a head of staff: can request items from cargo using departmental budget.
-		//No ID card, can request items from cargo using the cargo budget.
 
 	//Otherwise static data, that is being applied in ui_data as the crates visible and buyable are not static, and are determined by inserted ID.
-	data["requestonly"] = requestonly
+	data["requestonly"] = !can_approve_requests
 	data["supplies"] = list()
 	for(var/pack in SSshuttle.supply_packs)
 		var/datum/supply_pack/P = SSshuttle.supply_packs[pack]
@@ -235,35 +230,30 @@
 
 			// Our account that we want to end up paying with.
 			var/datum/bank_account/account
-			// Our ID card that we want to pull from for identification. Modifies either name, account, or neither depending on function.
+			var/mob/living/operator = user
 			var/obj/item/card/id/id_card_customer = computer.stored_id?.GetID()
-			if(!id_card_customer)
-				id_card_customer = hwoman?.get_idcard(TRUE) //Grab from hands/mob if there's no id_card slot to prioritize.
-			name = id_card_customer?.registered_account.account_holder
+			var/datum/bank_account/ordering_account = id_card_customer?.registered_account || (istype(operator) ? operator.get_bank_account() : null)
+			name = ordering_account?.account_holder || user.real_name
 
 			if(self_paid)
-				if(!istype(id_card_customer))
-					computer.say("No ID card detected.")
-					return
-				if(IS_DEPARTMENTAL_CARD(id_card_customer))
+				if(id_card_customer && IS_DEPARTMENTAL_CARD(id_card_customer))
 					computer.say("[id_card_customer] cannot be used to make purchases.")
 					return
-				account = id_card_customer.registered_account
-				name = id_card_customer.registered_account.account_holder
+				account = ordering_account
 				if(!istype(account))
 					computer.say("Invalid bank account.")
 					return
 
 			var/reason = ""
 			var/datum/bank_account/personal_department
-			if((requestonly && !self_paid) || !(computer.stored_id?.GetID()))
+			if(!self_paid && !can_use_budget(user))
 				reason = tgui_input_text(user, "Reason", name, max_length = MAX_MESSAGE_LEN)
 				if(isnull(reason) || ..())
 					return
 
-			if(id_card_customer?.registered_account?.account_job && !self_paid) //Find a budget to pull from
-				personal_department = SSeconomy.get_dep_account(id_card_customer.registered_account.account_job.paycheck_department)
-				if(!(personal_department.account_holder == "Cargo Budget"))
+			if(ordering_account?.account_job?.paycheck_department && !self_paid) //Find a budget to pull from
+				personal_department = SSeconomy.get_dep_account(ordering_account.account_job.paycheck_department)
+				if(personal_department && personal_department.account_holder != "Cargo Budget")
 					var/dept_choice = tgui_alert(user, "Which department are you requesting this for?", "Choose request department", list("Cargo Budget", "[personal_department.account_holder]"))
 					if(!dept_choice)
 						return
@@ -294,7 +284,7 @@
 						computer.say("Only 1 paper has left, refill please!")
 			else
 				computer.say("Requisition cannot be printed, paper storage is empty. Please insert more paper!")
-			if((requestonly && !self_paid) || !(computer.stored_id?.GetID()))
+			if(!self_paid && !can_use_budget(user))
 				SSshuttle.request_list += SO
 			else
 				SSshuttle.shopping_list += SO
@@ -316,17 +306,23 @@
 				SSshuttle.shopping_list -= cancelled_order
 			. = TRUE
 		if("approve")
+			if(!can_use_budget(user))
+				return FALSE
 			var/id = text2num(params["id"])
 			for(var/datum/supply_order/SO in SSshuttle.request_list)
 				if(SO.id == id)
-					var/obj/item/card/id/id_card = computer.stored_id?.GetID()
-					if(id_card && id_card?.registered_account)
-						SO.paying_account = SSeconomy.get_dep_account(id_card?.registered_account?.account_job.paycheck_department)
+					var/mob/living/operator = user
+					var/datum/bank_account/approver_account = computer.stored_id?.registered_account || (istype(operator) ? operator.get_bank_account() : null)
+					var/department = approver_account?.account_job?.paycheck_department
+					if(department)
+						SO.paying_account = SSeconomy.get_dep_account(department)
 					SSshuttle.request_list -= SO
 					SSshuttle.shopping_list += SO
 					. = TRUE
 					break
 		if("deny")
+			if(!can_use_budget(user))
+				return FALSE
 			var/id = text2num(params["id"])
 			for(var/datum/supply_order/SO in SSshuttle.request_list)
 				if(SO.id == id)

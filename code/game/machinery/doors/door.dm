@@ -352,10 +352,9 @@
 
 	// note: if the ID wire is cut no ID cards are checked at all! (This is intentional!)
 	if(access_bypass || (requiresID() && user_can_activate_door(user)))
-		if(density)
-			open()
-		else
-			close()
+		var/activated = density ? open() : close()
+		if(activated && !access_bypass && cyberpunk_crypto_bypass_until && isliving(user))
+			consume_cyberpunk_crypto_bypass(user)
 		return TRUE
 
 	else if(!operating && density)

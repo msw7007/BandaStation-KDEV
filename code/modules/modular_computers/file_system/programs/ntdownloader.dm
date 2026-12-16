@@ -48,7 +48,7 @@
 		return FALSE
 	if(!(program.program_flags & PROGRAM_ON_NTNET_STORE) && !(computer.obj_flags & EMAGGED))
 		return FALSE
-	return program.can_run(user, downloading = TRUE, access = computer.GetAccess()) && computer.can_store_file(program)
+	return program.can_run(user, downloading = TRUE, access = computer.GetAccess()) && computer.can_store_file(program, user)
 
 /datum/computer_file/program/ntnetdownload/proc/begin_file_download(filename, mob/user)
 	if(!can_begin_file_download(filename, user))

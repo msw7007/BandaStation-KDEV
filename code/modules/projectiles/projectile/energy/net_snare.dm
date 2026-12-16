@@ -67,7 +67,7 @@
 	inhand_icon_state = "beacon"
 	lefthand_file = 'icons/mob/inhands/items/devices_lefthand.dmi'
 	righthand_file = 'icons/mob/inhands/items/devices_righthand.dmi'
-	///Has a security ID been used to lock this in place?
+	/// Has an officer locked this in place?
 	var/locked = FALSE
 
 /obj/item/dragnet_beacon/item_interaction(mob/living/user, obj/item/tool, list/modifiers)
@@ -77,20 +77,26 @@
 		return
 
 	if(isidcard(tool))
-		if(!anchored)
-			balloon_alert(user, "wrench the beacon first!")
-			return
+		toggle_access_lock(user, tool)
 
-		if(obj_flags & EMAGGED)
-			balloon_alert(user, "the access control is fried!")
-			return
+/obj/item/dragnet_beacon/click_alt(mob/user)
+	if(!isliving(user) || !user.can_perform_action(src, NEED_DEXTERITY|NEED_HANDS))
+		return NONE
+	toggle_access_lock(user)
+	return CLICK_ACTION_SUCCESS
 
-		var/obj/item/card/id/id_card = tool
-		if(id_card.has_cyberpunk_crypto_access(ACCESS_SECURITY))
-			locked = !locked
-			balloon_alert(user, "beacon [locked ? "locked" : "unlocked"]")
-		else
-			balloon_alert(user, "no access!")
+/obj/item/dragnet_beacon/proc/toggle_access_lock(mob/living/user, obj/item/card/id/card)
+	if(!anchored)
+		balloon_alert(user, "wrench the beacon first!")
+		return
+	if(obj_flags & EMAGGED)
+		balloon_alert(user, "the access control is fried!")
+		return
+	if(!user.has_cyberpunk_crypto_access(ACCESS_SECURITY) && !card?.has_cyberpunk_crypto_access(ACCESS_SECURITY))
+		balloon_alert(user, "no access!")
+		return
+	locked = !locked
+	balloon_alert(user, "beacon [locked ? "locked" : "unlocked"]")
 
 /obj/item/dragnet_beacon/wrench_act(mob/living/user, obj/item/tool)
 	if(user.is_holding(src))

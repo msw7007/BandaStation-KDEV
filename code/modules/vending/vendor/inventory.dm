@@ -206,7 +206,7 @@
 		speak("Sold out of [item_record.name].")
 		flick(icon_deny, src)
 		return
-	var/price_to_use = get_cyberpunk_business_vending_price(item_record.price, item_record.name)
+	var/price_to_use = get_cyberpunk_business_vending_price(item_record.price, item_record.name, item_record)
 	if(item_record in hidden_records)
 		if(!extended_inventory)
 			return
@@ -257,9 +257,12 @@
 		flick(icon_vend, src)
 
 	// Always give out free returned stuff first, e.g. to avoid walling a traitor objective in a bag behind paid items
+	var/sold_name = business_product_name(item_record)
 	var/obj/item/vended_item = dispense(item_record, get_turf(src), dispense_returned = LAZYLEN(item_record.returned_products))
 	if(!vended_item)
 		return
+	if(cyberpunk_business_id && sold_name != business_product_name(item_record))
+		update_static_data_for_all_viewers()
 
 	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_supply_corporation()
 	if(iscarbon(user) && (corporation?.id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)))
@@ -272,7 +275,7 @@
 		SSblackbox.record_feedback("nested tally", "vending_machine_usage", 1, list("[type]", "[item_record.product_path]"))
 		return
 	if(IsReachableBy(user) && user.put_in_hands(vended_item))
-		to_chat(user, span_notice("You take [item_record.name] out of the slot."))
+		to_chat(user, span_notice("You take [sold_name] out of the slot."))
 		vended_item.do_pickup_animation(user, src)
 	else
 		to_chat(user, span_warning("[capitalize(format_text(item_record.name))] falls onto the floor!"))
@@ -349,9 +352,15 @@
 
 	//account to use. optional cause we handle cash on hand transfers as well
 	var/datum/bank_account/account = paying_id_card.registered_account
+	if(cyberpunk_business_id)
+		var/datum/cyberpunk_business/business = SScyberpunk_property.get_cyberpunk_business(cyberpunk_business_id)
+		if(!business?.get_account() || !has_business_vending_module() || !SSeconomy.is_cyberpunk_bank_online())
+			return FALSE
+		if(HAS_SILICON_ACCESS(mob_paying) || isdrone(mob_paying))
+			return TRUE
 
 	//deduct money from person
-	if(!discountless && account.account_job?.paycheck_department == payment_department)
+	if(!discountless && account?.account_job?.paycheck_department == payment_department)
 		price_to_use = max(round(price_to_use * DEPARTMENT_DISCOUNT), 1) //No longer free, but signifigantly cheaper.
 	if(attempt_charge(src, mob_paying, price_to_use) & COMPONENT_OBJ_CANCEL_CHARGE)
 		speak("You do not possess the funds to purchase [product_to_vend.name].")
@@ -360,10 +369,10 @@
 
 	//transfer money to machine
 	SSblackbox.record_feedback("amount", "vending_spent", price_to_use)
-	log_econ("[price_to_use][MONEY_NAME] were inserted into [src] by [account.account_holder] to buy [product_to_vend].")
+	log_econ("[price_to_use][MONEY_NAME] were inserted into [src] by [account?.account_holder || mob_paying.name] to buy [product_to_vend].")
 	credits_contained += round(price_to_use * VENDING_CREDITS_COLLECTION_AMOUNT)
 	//CYBERPUNK BUILD - rebuild and delete before release
-	cyberpunk_business_record_sale(price_to_use, product_to_vend.name)
+	cyberpunk_business_record_sale(price_to_use, business_product_name(product_to_vend))
 	cyberpunk_corporate_record_sale(price_to_use, product_to_vend.name)
 	SScyberpunk_corporations.record_cyberpunk_corporate_activity("starlight", "market", 1, max(0, round(price_to_use * 0.02)), "vending purchase: [product_to_vend.name]")
 	var/vendor_corporation_id = SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(get_cyberspace_manufacturer(src))

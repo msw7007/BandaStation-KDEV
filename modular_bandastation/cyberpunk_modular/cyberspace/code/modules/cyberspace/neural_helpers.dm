@@ -85,11 +85,14 @@
 	if(!stop_cyberspace_session())
 		to_chat(src, span_warning("You are not projected into cyberspace."))
 
+#ifdef TESTING
 /mob/living/verb/test_random_ice_hack()
 	set name = "Test Random ICE Hack"
-	set category = "IC"
+	set category = "Debug"
 	set desc = "Open a random test ICE breach against your neural interface."
 
+	if(!client || !check_rights_for(client, R_DEBUG))
+		return
 	if(stat > CONSCIOUS)
 		return
 	var/obj/item/organ/cyberimp/brain/neural_interface/neural_interface = get_neural_interface()
@@ -103,9 +106,11 @@
 
 /mob/living/verb/test_local_cybernode_hack()
 	set name = "Test Local Cybernode Hack"
-	set category = "IC"
+	set category = "Debug"
 	set desc = "Build a local cyberspace node from this area and attack its ICE."
 
+	if(!client || !check_rights_for(client, R_DEBUG))
+		return
 	if(stat > CONSCIOUS)
 		return
 	if(!has_neural_implant())
@@ -122,9 +127,11 @@
 
 /mob/living/verb/test_demon_compiler()
 	set name = "Test Demon Compiler"
-	set category = "IC"
+	set category = "Debug"
 	set desc = "Open temporary demon development UI without requiring a cyberdeck."
 
+	if(!client || !check_rights_for(client, R_DEBUG))
+		return
 	if(stat > CONSCIOUS)
 		return
 	if(!cyberdemon_debug_compiler)
@@ -133,27 +140,33 @@
 
 /mob/living/verb/create_test_demon_disk()
 	set name = "Create Test Demon Disk"
-	set category = "IC"
+	set category = "Debug"
 	set desc = "Create a temporary disk with prebuilt demons for development testing."
 
+	if(!client || !check_rights_for(client, R_DEBUG))
+		return
 	if(stat > CONSCIOUS)
 		return
 	create_debug_cyberdemon_disk(src)
 
 /mob/living/verb/create_test_cyberdeck()
 	set name = "Create Test Cyberdeck"
-	set category = "IC"
+	set category = "Debug"
 	set desc = "Create a temporary cyberdeck for development testing."
 
+	if(!client || !check_rights_for(client, R_DEBUG))
+		return
 	if(stat > CONSCIOUS)
 		return
 	create_debug_cyberdeck(src)
 
 /mob/living/verb/create_test_engram_chip()
 	set name = "Create Test Engram Chip"
-	set category = "IC"
+	set category = "Debug"
 	set desc = "Create a temporary engram chip bound to your body for development testing."
 
+	if(!client || !check_rights_for(client, R_DEBUG))
+		return
 	if(stat > CONSCIOUS)
 		return
 	var/obj/item/cyberspace_engram_chip/chip = new(get_turf(src))
@@ -165,14 +178,17 @@
 
 /mob/living/verb/create_test_engrammator()
 	set name = "Create Test Engrammator"
-	set category = "IC"
+	set category = "Debug"
 	set desc = "Create a temporary engrammator for development testing."
 
+	if(!client || !check_rights_for(client, R_DEBUG))
+		return
 	if(stat > CONSCIOUS)
 		return
 	var/obj/machinery/engrammator/engrammator = new(get_turf(src))
 	engrammator.bind_body(src, src)
 	to_chat(src, span_notice("You create [engrammator]."))
+#endif
 
 /proc/cyberpunk_uses_city_comms()
 	var/map_name = SSmapping?.current_map?.map_name
@@ -399,11 +415,14 @@
 	var/datum/mind/account = subscriber.mind
 	var/datum/mind/peer = account.get_citylink_ringing_peer()
 	switch(action)
-		if("call", "locate")
+		if("call", "locate", "invoice")
 			var/entered_key = params["key"]
 			var/mob/living/carbon/contact = find_citylink_contact(istext(entered_key) ? uppertext(trim(entered_key)) : null)
 			if(!contact || contact == subscriber)
 				to_chat(subscriber, span_warning("Ситилинк: абонент недоступен."))
+				return TRUE
+			if(action == "invoice")
+				subscriber.compose_holopay_invoice(contact, contact.mind.citylink_key)
 				return TRUE
 			if(action == "locate")
 				var/turf/position = get_turf(contact)
@@ -491,3 +510,59 @@
 	if(user.mind?.citylink_active_search?.resolve() == src)
 		user.mind.citylink_active_search = null
 	qdel(src)
+
+/obj/item/cyberpunk_alarm_trigger
+	name = "триггер тревоги"
+	desc = "Инженерный модуль оповещения о сработавшей тревоге доступа. Активируйте модуль в руке, чтобы записать свой номер Ситилинка, затем установите под сервисную панель."
+	icon = 'icons/obj/devices/circuitry_n_data.dmi'
+	icon_state = "skillchip"
+	w_class = WEIGHT_CLASS_SMALL
+	var/citylink_number
+	COOLDOWN_DECLARE(notification_cooldown)
+
+/obj/item/cyberpunk_alarm_trigger/attack_self(mob/user, modifiers)
+	var/mob/living/carbon/operator = user
+	if(!istype(operator) || !operator.get_citylink_interface())
+		to_chat(user, span_warning("Для записи номера нужен исправный нейроинтерфейс с Ситилинком."))
+		return
+	citylink_number = operator.mind.get_citylink_key()
+	to_chat(operator, span_notice("Номер Ситилинка записан в триггер тревоги."))
+
+/obj/item/cyberpunk_alarm_trigger/interact_with_atom(atom/interacting_with, mob/living/user, list/modifiers)
+	var/obj/machinery/machine = interacting_with
+	if(!istype(machine))
+		return ..()
+	if(!citylink_number || !machine.panel_open || !machine.has_cyberpunk_crypto_access(user, "settings"))
+		to_chat(user, span_warning("Для установки нужны записанный номер Ситилинка, открытая панель и доступ к настройкам."))
+		return ITEM_INTERACT_BLOCKING
+	if(locate(/obj/item/cyberpunk_alarm_trigger) in machine)
+		to_chat(user, span_warning("В механизме уже установлен триггер тревоги."))
+		return ITEM_INTERACT_BLOCKING
+	if(!user.transferItemToLoc(src, machine))
+		return ITEM_INTERACT_BLOCKING
+	to_chat(user, span_notice("Триггер тревоги установлен."))
+	return ITEM_INTERACT_SUCCESS
+
+/proc/cyberpunk_notify_installed_alarm(atom/endpoint, mob/living/source, network = FALSE)
+	if(!network)
+		start_cyberspace_intrusion_trace(source, null, endpoint)
+	var/obj/machinery/machine = endpoint
+	if(!istype(machine) || QDELETED(machine) || !machine.is_operational)
+		return
+	var/obj/item/cyberpunk_alarm_trigger/module = locate() in machine
+	if(!module?.citylink_number || !COOLDOWN_FINISHED(module, notification_cooldown))
+		return
+	COOLDOWN_START(module, notification_cooldown, 5 SECONDS)
+	var/identity = "неизвестен"
+	if(source && network)
+		identity = source.cyberspace_session?.avatar?.name
+		if(!identity)
+			identity = source.client?.prefs.read_preference(/datum/preference/name/hacker_alias) || "профиль не распознан"
+	else if(source)
+		identity = source.real_name || source.name
+	var/channel = network ? "Сетевой профиль" : "Мультитул, оператор"
+	for(var/client/connection as anything in GLOB.clients)
+		var/mob/living/carbon/recipient = connection.mob
+		if(istype(recipient) && recipient.mind?.citylink_key == module.citylink_number && recipient.get_citylink_interface())
+			to_chat(recipient, span_danger("Ситилинк · Тревога доступа. [html_encode(machine.name)] · [html_encode(get_area_name(machine))]. [channel]: [html_encode(identity)]."))
+			return

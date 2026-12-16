@@ -91,16 +91,17 @@
 
 /obj/item/modular_computer/proc/can_write_cyberpunk_crypto_memory(mob/user)
 	var/mob/living/living_user = isliving(user) ? user : null
-	return !!(living_user?.has_neural_implant() && length(living_user.cyberpunk_crypto_memory) && get_cyberpunk_crypto_write_target())
+	return !!(length(living_user?.get_cyberpunk_crypto_memory()) && get_cyberpunk_crypto_write_target())
 
 /obj/item/modular_computer/proc/write_cyberpunk_crypto_memory_to_inserted_storage(mob/user)
 	var/mob/living/living_user = isliving(user) ? user : null
 	if(!living_user)
 		return FALSE
 	var/obj/item/target = get_cyberpunk_crypto_write_target()
-	var/result = living_user.write_cyberpunk_crypto_memory_to_item(target)
-	to_chat(living_user, span_notice(result))
-	return !!(target && living_user.has_neural_implant() && length(living_user.cyberpunk_crypto_memory))
+	var/result = living_user.write_cyberpunk_crypto_memory_to_item(target, src)
+	if(result)
+		to_chat(living_user, span_notice(result))
+	return !!result
 
 /obj/item/modular_computer/ui_data(mob/user)
 	var/list/data = get_header_data()
@@ -152,7 +153,7 @@
 			"name" = inserted_disk.name,
 			"used" = inserted_disk.used_capacity,
 			"capacity" = inserted_disk.max_capacity,
-			"files" = desktop_file_entries(inserted_disk.stored_files, from_disk = TRUE),
+			"files" = desktop_file_entries(inserted_disk.stored_files, from_disk = TRUE, user = user),
 		) : null
 		if(user in desktop_store_viewers)
 			var/datum/computer_file/program/ntnetdownload/store = find_file_by_name("ntsoftwarehub")
@@ -160,13 +161,13 @@
 				data["desktop_store"] = store.ui_data(user)
 			data["desktop_corporate_store"] = desktop_corporate_store(user)
 
-	data["alert_style"] = get_security_level_relevancy()
+	data["alert_style"] = get_security_level_relevancy(user)
 	data["alert_color"] = SSsecurity_level?.current_security_level?.announcement_color
 	data["alert_name"] = SSsecurity_level?.current_security_level?.name_shortform
 
 	return data
 
-/obj/item/modular_computer/proc/desktop_file_entries(list/datum/computer_file/files, from_disk = FALSE)
+/obj/item/modular_computer/proc/desktop_file_entries(list/datum/computer_file/files, from_disk = FALSE, mob/user)
 	var/list/entries = list()
 	for(var/datum/computer_file/file as anything in files)
 		var/datum/computer_file/program/program = file
@@ -178,7 +179,7 @@
 			"type" = file.filetype,
 			"size" = file.size,
 			"locked" = file.undeletable,
-			"copyable" = from_disk ? can_store_file(file) : inserted_disk && !find_file_by_name(file.filename, inserted_disk) && file.size + inserted_disk.used_capacity <= inserted_disk.max_capacity,
+			"copyable" = from_disk ? can_store_file(file, user) : inserted_disk && !find_file_by_name(file.filename, inserted_disk) && file.size + inserted_disk.used_capacity <= inserted_disk.max_capacity,
 		))
 	return entries
 
@@ -203,7 +204,7 @@
 				return TRUE
 			qdel(copy)
 		if("PC_disk_copy_in")
-			if(!can_store_file(file))
+			if(!can_store_file(file, user))
 				return FALSE
 			var/datum/computer_file/copy = file.clone()
 			if(store_file(copy, user))

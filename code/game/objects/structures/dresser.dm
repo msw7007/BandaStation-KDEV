@@ -18,7 +18,40 @@
 		return ..()
 
 /obj/structure/dresser/atom_deconstruct(disassembled = TRUE)
+	var/obj/item/storage/cyberpunk_property_compartment/compartment = locate() in contents
+	compartment?.atom_storage?.remove_all(drop_location())
 	spawn_cyberpunk_salvage_stack(/obj/item/stack/sheet/mineral/wood, drop_location(), 10)
+
+/obj/structure/dresser/can_use_cyberpunk_wardrobe(mob/living/user)
+	if(!..())
+		return FALSE
+	var/datum/cyberpunk_apartment/apartment = cyberpunk_service_apartment(src)
+	return !!apartment?.owner_character_key && apartment.can_view(user) && (!apartment.owner_ckey || apartment.owner_ckey == user.ckey)
+
+/obj/structure/dresser/IsContainedAtomAccessible(atom/contained, atom/movable/user)
+	if(istype(contained, /obj/item/storage/cyberpunk_property_compartment))
+		return can_use_cyberpunk_wardrobe(user)
+	return ..()
+
+/obj/structure/dresser/attack_hand_secondary(mob/user, list/modifiers)
+	if(cyberpunk_wardrobe_menu(user))
+		return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
+	return ..()
+
+/obj/structure/dresser/attackby_secondary(obj/item/weapon, mob/user, list/modifiers, list/attack_modifiers)
+	if(cyberpunk_wardrobe_menu(user))
+		return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
+	return ..()
+
+/obj/structure/dresser/click_alt(mob/user)
+	if(cyberpunk_open_property_storage(user))
+		return CLICK_ACTION_SUCCESS
+	return ..()
+
+/obj/structure/dresser/click_alt_secondary(mob/user)
+	if(cyberpunk_open_property_wardrobe(user, deposit = TRUE))
+		return CLICK_ACTION_SUCCESS
+	return ..()
 
 /obj/structure/dresser/attack_hand(mob/user, list/modifiers)
 	. = ..()

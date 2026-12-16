@@ -1,12 +1,22 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { Button, Dropdown, Section, Stack } from 'tgui-core/components';
+import { Dropdown, Icon } from 'tgui-core/components';
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { NetworkHeader, NetworkMeter } from './common/CyberNetwork';
+import { BinarySwitch, CutButton } from './common/CyberpunkControls';
+import { CyberpunkDropdown } from './common/CyberpunkDropdown';
+import { CyberPanel, CyberSectionHeader } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
+
+type Plane = 'network' | 'physical';
+type Mode = Plane | 'both';
+const modeNames = { network: 'Сеть', physical: 'ИРЛ', both: 'Оба режима' } as const;
 
 type Demon = {
+  mode: Mode;
+  physical_profile?: Demon;
   index: number;
   name: string;
   description: string;
@@ -21,6 +31,9 @@ type Demon = {
   stamina_cost: number;
   target_attribute: string;
   target_skill: string;
+  affects_attribute: boolean;
+  blocking_keys: string[];
+  missing_keys: number;
   specials: string[];
   memory: number;
   manufacturer: string;
@@ -35,7 +48,26 @@ type Choice = {
   name: string;
 };
 
+type Special = Choice & {
+  memory: number;
+  percent: number;
+};
+
+type Effect = Choice & {
+  physical?: Effect;
+  contact?: boolean;
+  dash?: boolean;
+  base_memory: number;
+  base_data: number;
+  network_only: boolean;
+  power_mode: 'stat' | 'signed' | 'positive' | 'none';
+  time_mode: 'required' | 'periodic' | 'none';
+  allowed: string[];
+  cooldown: number;
+};
+
 type Storage = {
+  protected_library?: boolean;
   present: boolean;
   name: string;
   used_memory: number;
@@ -44,14 +76,15 @@ type Storage = {
   cooldown?: number;
   net_data?: number;
   cryptokeys?: number;
+  memory_writer?: boolean;
   demons: Demon[];
 };
 
 type CyberDemonCompilerData = {
   net_data: number;
-  compile_requirement_multiplier?: number;
-  effects: Choice[];
-  specials: Choice[];
+  compile_discount?: number;
+  effects: Effect[];
+  specials: Special[];
   manufacturers: string[];
   attributes: Choice[];
   skills: Choice[];
@@ -66,49 +99,140 @@ type CyberDemonCompilerData = {
   };
 };
 
-const cy = {
-  bg: '#05080d',
-  panel: '#0b141a',
-  panelSoft: '#101b22',
-  red: '#ff334a',
-  redDark: '#4a0b13',
-  cyan: '#18d8ff',
-  cyanSoft: '#0b5f73',
-  text: '#d7e7ee',
-  muted: '#78909a',
-  green: '#42d77d',
+const specialHints: Record<string, string> = {
+  mass: 'До четырёх соседних целей в одной клетке от основной.',
+  jump: 'Два перехода между целями в пределах трёх клеток.',
+  spread: 'Один переход к случайной цели в пределах трёх клеток.',
+  repeat: 'Ещё два применения по исходной цели.',
+  stealth: 'Скрывает подготовку и уменьшает урон мозгу на единицу.',
+  emp_light: 'Слабый импульс в радиусе двух клеток. Задевает всех в зоне.',
+  emp_heavy: 'Сильный импульс в центре, слабый до трёх клеток. Задевает всех в зоне.',
 };
 
-const fieldStyle = {
-  width: '100%',
-  minHeight: '22px',
-  background: cy.panelSoft,
-  border: `1px solid ${cy.cyanSoft}`,
-  color: cy.text,
-  padding: '3px 6px',
+const conflictingSpecial: Record<string, string> = {
+  jump: 'spread',
+  spread: 'jump',
+  emp_light: 'emp_heavy',
+  emp_heavy: 'emp_light',
 };
 
-const labelStyle = {
-  color: cy.cyan,
-  fontSize: '11px',
-  fontWeight: 700,
-  marginBottom: '3px',
-  textTransform: 'uppercase' as const,
+const attributeLabels: Record<string, string> = {
+  strength: 'Сила',
+  dexterity: 'Ловкость',
+  perception: 'Восприятие',
+  intelligence: 'Интеллект',
+  spirit: 'Дух',
+  charisma: 'Харизма',
 };
 
-const cardStyle = {
-  background: 'rgba(5, 8, 13, 0.72)',
-  border: `1px solid ${cy.redDark}`,
-  marginBottom: '6px',
-  padding: '7px',
+// One program identity, with the name of the effect that will actually fire.
+const effectNames: Record<string, [string, string]> = {
+  damage: ['Пробой', 'Нейроудар'],
+  burn: ['Перегрев', 'Жар'],
+  stamina: ['Перерасход', 'Истощение'],
+  stim: ['Экономия', 'Стимуляция'],
+  blind: ['Помехи', 'Ослепление'],
+  deaf: ['Белый шум', 'Глухота'],
+  silence: ['Радиомолчание', 'Немота'],
+  block_demons: ['Блокировка демонов', 'Блокировка имплантов'],
+  engram_stun: ['Душелов', 'Подавление энграммы'],
+  wall: ['Стена', 'Засов'],
+  movement: ['Скачок', 'Рывок'],
+  vanish: ['Исчезновение', 'Сокрытие'],
+  protection: ['Ремонт ЛЬДА', 'Личная защита'],
+  move_speed: ['Скорость аватара', 'Скорость тела'],
+  interaction_speed: ['Подготовка демонов', 'Ловкость рук'],
+  scan: ['Сканирование', 'Диагностика'],
 };
 
-const specialButtonStyle = {
-  minHeight: '18px',
-  padding: '1px 4px',
-  fontSize: '11px',
-  lineHeight: '14px',
+function effectName(choice: Choice, mode: Mode) {
+  const names = effectNames[choice.id];
+  if (!names) return choice.name;
+  return mode === 'both' ? names.join(' / ') : names[mode === 'physical' ? 1 : 0];
+}
+
+const effectHints: Record<string, [string, string]> = {
+  damage: ['Разрушает стены и истощает ЛЁД.', 'Наносит нейроудар по мозгу.'],
+  burn: ['Перегревает импланты. На узле истощает ЛЁД.', 'Жар вызывает ожоги.'],
+  stamina: ['Увеличивает затраты выносливости на запуск демонов.', 'Отнимает выносливость.'],
+  stim: ['Снижает расход выносливости на запуск демонов.', 'Восстанавливает выносливость.'],
+  overheat_delta: ['Охлаждает импланты и снижает новый перегрев на 5 секунд.', 'Охлаждает импланты.'],
+  blind: ['Сужает обзор аватара.', 'Временно ослепляет.'],
+  deaf: ['Заглушает входящую речь в Сети.', 'Временно подавляет слух.'],
+  silence: ['Блокирует исходящую речь в Сети.', 'Временно лишает голоса.'],
+  block_demons: ['Запрещает запуск демонов.', 'Блокирует активные импланты и встроенную деку.'],
+  emp: ['Отключает оборудование на 10 секунд.', 'Сильный ЭМИ по цели.'],
+  engram_stun: ['Обездвиживает энграмму.', 'Подавляет энграмму в чипе и возвращает тело носителю.'],
+  wall: ['Возводит сетевую стену. При 100% проход закрыт.', 'Закрывает электронную дверь и опускает засовы.'],
+  movement: ['Переносит аватар в свободную точку.', 'Рывок до 4 клеток. Препятствия остановят вас.'],
+  vanish: ['Скрывает проекцию. Тело остаётся видимым.', 'Делает тело полупрозрачным и создаёт помехи на камерах.'],
+  protection: ['Восстанавливает резерв ЛЬДА узла или устройства.', 'Восстанавливает личный ЛЁД. Пробитый ЛЁД нужно перезапустить.'],
+  attribute: ['Временно меняет характеристику сознания.', 'Временно меняет характеристику через нейроинтерфейс.'],
+  skill: ['Временно меняет навык сознания.', 'Временно меняет навык через нейроинтерфейс.'],
+  move_speed: ['Меняет скорость перемещения аватара.', 'Меняет скорость движения тела.'],
+  interaction_speed: ['Меняет скорость подготовки демонов.', 'Меняет скорость работы с предметами.'],
+  buff: ['Усиливает показатель и охлаждает импланты.', 'Усиливает показатель и восстанавливает выносливость.'],
+  debuff: ['Ослабляет показатель и нагревает импланты.', 'Ослабляет показатель и расходует выносливость.'],
+  scan: ['Сканирует профиль и ЛЁД за 3 секунды.', 'Диагностика имплантов и перегрева за 3 секунды.'],
+  cryptokey: ['Копирует ключи пробитого узла или устройства.', 'Копирует ключ при контакте с устройством с пробитым ЛЬДОМ.'],
+  plant_memory: ['Одна ложная запись через пробитый ЛЁД.', 'До 30 секунд на запись. Оставайтесь рядом. ЛЁД должен быть пробит.'],
+  erase_memory: ['Удаление одной записи через пробитый ЛЁД.', 'До 30 секунд на удаление. Оставайтесь рядом. ЛЁД должен быть пробит.'],
 };
+
+function ruleFor(effect: Effect, plane: Plane): Effect {
+  return plane === 'physical' && effect.physical
+    ? { ...effect, ...effect.physical }
+    : effect;
+}
+
+function initialProfile(rule: Effect, attribute: string, skill: string, source?: Demon) {
+  const magnitude = rule.id === 'wall' ? 100 : ['attribute', 'skill'].includes(rule.id) ? 1 : 10;
+  return {
+    magnitude: Math.abs(source?.power ?? 0) || magnitude,
+    negative: (source?.power ?? 0) < 0,
+    useAttribute: !!source?.affects_attribute,
+    staminaCost: source?.stamina_cost ?? 10,
+    seconds: source?.duration || (rule.time_mode === 'required' ? 5 : 0),
+    rate: source?.frequency || 1,
+    activationDelay: source?.activation_delay ?? 0,
+    castTime: source?.cast_time ?? 2,
+    physicalRange: source?.physical_range || 6,
+    networkRange: source?.network_range || 12,
+    targetAttribute: source?.target_attribute || attribute,
+    targetSkill: source?.target_skill || skill,
+  };
+}
+
+type Profile = ReturnType<typeof initialProfile>;
+
+function prepareProfile(rule: Effect, settings: Profile, modifiers: Special[]) {
+  const signed = ['stat', 'signed'].includes(rule.power_mode);
+  const power = rule.power_mode === 'none' ? 0
+    : (signed && settings.negative ? -1 : 1) * settings.magnitude;
+  const duration = rule.time_mode === 'none' ? 0 : settings.seconds;
+  const periodic = rule.time_mode === 'periodic';
+  const frequency = periodic && duration > 0 ? settings.rate : 1;
+  const count = periodic ? Math.min(120, Math.max(1, duration * frequency)) : 1;
+  const nearRange = rule.dash ? 4 : rule.network_only ? 1 : settings.physicalRange;
+  const farRange = rule.dash || rule.contact ? nearRange : Math.max(nearRange, settings.networkRange);
+  const quote = quoteDesign(rule, modifiers, Math.abs(power), duration, count,
+    nearRange, farRange, settings.castTime + settings.activationDelay, settings.staminaCost);
+  return {
+    count, quote,
+    params: {
+      power, duration, frequency,
+      physical_range: nearRange,
+      network_range: farRange,
+      activation_delay: settings.activationDelay,
+      cast_time: settings.castTime,
+      stamina_cost: settings.staminaCost,
+      target_attribute: settings.targetAttribute,
+      target_skill: settings.targetSkill,
+      affects_attribute: rule.id === 'attribute' ||
+        (['buff', 'debuff'].includes(rule.id) && settings.useAttribute),
+    },
+  };
+}
 
 const clampNumber = (value: string, min: number, max: number, fallback: number) => {
   const parsed = Number.parseFloat(value);
@@ -121,78 +245,146 @@ const clampNumber = (value: string, min: number, max: number, fallback: number) 
 const choiceNameById = (choices: Choice[] | undefined, id: string) =>
   choices?.find((choice) => choice.id === id)?.name || choices?.[0]?.name || '';
 
-const choiceIdByName = (choices: Choice[] | undefined, name: string) =>
-  choices?.find((choice) => choice.name === name)?.id || choices?.[0]?.id || '';
-
-const calcMemory = (
-  power: number,
-  castTime: number,
+// Mirror /datum/cyberspace_demon/custom/calculate_price using the server's tariffs.
+// The server calculates the actual debit independently from the normalized design.
+function quoteDesign(
+  rule: Effect,
+  modifiers: Special[],
+  strength: number,
   duration: number,
-  activationDelay: number,
-  frequency: number,
-  specials: string[],
-  effect: string,
-) => {
-  let memory = 1 + Math.round(Math.abs(power) / 10);
-  memory += Math.round(duration);
-  memory += Math.round(Math.max(0, frequency - 1) * 0.2);
-  memory -= Math.round(activationDelay);
-  memory -= Math.round(castTime);
-  if (
-    ['attribute', 'skill', 'move_speed', 'interaction_speed', 'blind', 'deaf', 'silence', 'block_implants', 'block_demons', 'cloak', 'vanish', 'engram_stun'].includes(
-      effect,
-    )
-  ) {
-    memory += 1;
-  }
-  for (const special of specials) {
-    if (special === 'stealth') {
-      memory += 1;
-    } else if (special === 'emp_heavy') {
-      memory += 3;
-    } else {
-      memory += 2;
+  pulses: number,
+  physicalRange: number,
+  networkRange: number,
+  seconds: number,
+  stamina: number,
+) {
+  let memory = rule.base_memory;
+  let cost = rule.base_data;
+  let points = 0;
+  switch (rule.id) {
+    case 'attribute':
+    case 'skill':
+      points = strength;
+      break;
+    case 'buff':
+    case 'debuff':
+      points = Math.max(1, Math.floor(strength / 10));
+      cost += Math.floor((strength - 1) / 20);
+      break;
+    case 'move_speed':
+    case 'interaction_speed':
+      points = Math.ceil(strength / 10);
+      break;
+    case 'wall': {
+      const sections = Math.floor(Math.max(0, strength - 1) / 25);
+      memory += sections;
+      cost += sections;
+      break;
+    }
+    default: {
+      if (strength) {
+        const total = strength * pulses;
+        memory += Math.floor((strength - 1) / 20) + Math.ceil((total - strength) / 100);
+        cost += Math.ceil(Math.max(0, total - 10) / 20) + Math.floor(total / 500);
+      }
     }
   }
-  return Math.max(1, Math.min(99, memory));
-};
+  if (points) {
+    memory += Math.floor(points / 2);
+    cost += Math.floor(((points * points - 1) * 2) / 5);
+  }
+  if (rule.time_mode === 'required') {
+    const extraTime = Math.max(0, duration - 5);
+    memory += Math.ceil(extraTime / 30);
+    cost += Math.ceil(extraTime / 3);
+  }
+  const extraRange = Math.max(0, physicalRange - 6) + Math.max(0, networkRange - 12);
+  memory += Math.ceil(extraRange / 10);
+  cost += Math.ceil(extraRange / 3);
+  let multiplier = 1;
+  for (const modifier of modifiers) {
+    memory += modifier.memory;
+    multiplier *= modifier.percent;
+  }
+  cost = Math.ceil((cost * multiplier) / 100 ** modifiers.length);
+  const staminaFee = 5 * Math.max(0, 10 - stamina);
+  cost = Math.ceil((cost * (100 + staminaFee)) / 100);
+  const timeFee = seconds < 2 ? (2 - seconds) * 10 : Math.max(-40, (2 - seconds) * 5);
+  const basePrice = Math.ceil((cost * (100 + timeFee)) / 100);
+  return { memory, basePrice, staminaFee, timeFee };
+}
 
 export const CyberDemonCompiler = () => {
   const { act, data } = useBackend<CyberDemonCompilerData>();
   const firstEffect = data.effects?.[0]?.id || 'burn';
   const firstAttribute = data.attributes?.[0]?.id || 'strength';
   const firstSkill = data.skills?.[0]?.id || '/datum/skill/physical/intelligence/hacking';
-  const [name, setName] = useState('Custom demon');
+  const [name, setName] = useState('Новый демон');
   const [effect, setEffect] = useState(firstEffect);
-  const [power, setPower] = useState(10);
-  const [staminaCost, setStaminaCost] = useState(10);
-  const [duration, setDuration] = useState(0);
-  const [frequency, setFrequency] = useState(1);
-  const [activationDelay, setActivationDelay] = useState(0);
-  const [castTime, setCastTime] = useState(2);
-  const [physicalRange, setPhysicalRange] = useState(6);
-  const [networkRange, setNetworkRange] = useState(12);
+  const [mode, setMode] = useState<Mode>('network');
+  const [plane, setPlane] = useState<Plane>('network');
+  const makeProfiles = (base: Effect, source?: Demon) => ({
+    network: initialProfile(base, firstAttribute, firstSkill, source?.mode === 'physical' ? undefined : source),
+    physical: initialProfile(ruleFor(base, 'physical'), firstAttribute, firstSkill,
+      source?.physical_profile || (source?.mode === 'network' ? undefined : source)),
+  });
+  const [profiles, setProfiles] = useState(() => makeProfiles(data.effects?.[0] || ({ id: firstEffect } as Effect)));
+  const current = profiles[plane];
+  const edit = (values: Partial<Profile>) =>
+    setProfiles((prev) => ({ ...prev, [plane]: { ...prev[plane], ...values } }));
+  const { magnitude, negative, useAttribute, staminaCost, activationDelay, castTime, targetAttribute, targetSkill } = current;
   const [blockingKeys, setBlockingKeys] = useState<string[]>([]);
   const [manufacturer, setManufacturer] = useState('Independent');
-  const [targetAttribute, setTargetAttribute] = useState(firstAttribute);
-  const [targetSkill, setTargetSkill] = useState(firstSkill);
+  const [showKeys, setShowKeys] = useState(false);
   const [specials, setSpecials] = useState<string[]>([]);
 
   const maxSpecials = data.limits?.max_specials || 2;
   const manufacturerOptions = data.manufacturers?.length ? data.manufacturers : ['Independent'];
-  const effectOptions = data.effects?.map((choice) => choice.name) || [];
-  const attributeOptions = data.attributes?.map((choice) => choice.name) || [];
-  const skillOptions = data.skills?.map((choice) => choice.name) || [];
-  const memory = calcMemory(power, castTime, duration, activationDelay, frequency, specials, effect);
-  const netDataCost = Math.max(0, Math.round(Math.max(1, memory + specials.length) * (data.compile_requirement_multiplier ?? 1)));
-  const overCustomLimit = memory > (data.limits?.max_custom_memory || 8);
+  const effects = (data.effects || []).map((choice) => ({
+    id: choice.id,
+    name: effectName(choice, mode),
+  }));
+  const base = data.effects?.find((item) => item.id === effect);
+  if (!base) return null;
+  const physical = plane === 'physical';
+  const rule = ruleFor(base, plane);
+  const stat = rule?.power_mode === 'stat';
+  const combined = effect === 'buff' || effect === 'debuff';
+  const attribute = effect === 'attribute' || (combined && useAttribute);
+  const skill = effect === 'skill' || (combined && !useAttribute);
+  const signed = stat || rule?.power_mode === 'signed';
+  const hasPower = rule?.power_mode !== 'none';
+  const periodic = rule.time_mode === 'periodic';
+  const selectEffect = (id: string) => {
+    const next = data.effects.find((option) => option.id === id);
+    if (!next) return;
+    setEffect(id);
+    setProfiles(makeProfiles(next));
+    setSpecials((previous) => previous.filter((item) => next.allowed.includes(item)));
+  };
+  const maxMemory = data.limits?.max_custom_memory || 12;
+  const discount = data.compile_discount || 0;
+  const modifiers = data.specials.filter((entry) => specials.includes(entry.id));
+  const network = prepareProfile(base, profiles.network, modifiers);
+  const local = prepareProfile(ruleFor(base, 'physical'), profiles.physical, modifiers);
+  const active = physical ? local : network;
+  const { power, duration, frequency, physical_range: nearRange, network_range: farRange } = active.params;
+  const { count, quote: { timeFee, staminaFee } } = active;
+  const dual = mode === 'both';
+  const memory = dual ? Math.max(network.quote.memory, local.quote.memory) + 1 : active.quote.memory;
+  const price = dual ? Math.ceil(Math.max(network.quote.basePrice, local.quote.basePrice) * 1.25) : active.quote.basePrice;
+  const netDataCost = Math.max(1, Math.floor((price * (100 - discount)) / 100));
+  const overCustomLimit = memory > maxMemory;
+  const insufficientData = netDataCost > (data.net_data || 0);
+  const blocked = overCustomLimit || insufficientData;
   const deckBusy = !!data.deck?.cooldown;
   const terminalBusy = !!data.terminal?.cooldown;
   const hasCompiler = !!data.deck?.present || !!data.terminal?.present;
-  const deckTargetBlocked = overCustomLimit || netDataCost > (data.net_data || 0) || deckBusy || terminalBusy;
-  const diskTargetBlocked = !hasCompiler || netDataCost > (data.net_data || 0) || (data.terminal?.present ? terminalBusy : deckBusy);
+  const deckTargetBlocked = blocked || deckBusy || terminalBusy;
+  const diskTargetBlocked = blocked || !hasCompiler || (data.terminal?.present ? terminalBusy : deckBusy);
 
   const toggleSpecial = (id: string) => {
+    if (!rule?.allowed.includes(id) || specials.includes(conflictingSpecial[id])) return;
     if (specials.includes(id)) {
       setSpecials(specials.filter((special) => special !== id));
       return;
@@ -202,23 +394,20 @@ export const CyberDemonCompiler = () => {
     }
   };
 
+  const canEdit = (demon: Demon) =>
+    !demon.missing_keys && data.effects.some((item) => item.id === demon.effect);
+
   const loadTemplate = (demon: Demon) => {
-    const templateEffect = data.effects?.some((choice) => choice.id === demon.effect) ? demon.effect : firstEffect;
-    setName(`${demon.name} copy`);
-    setEffect(templateEffect);
-    setPower(demon.power);
-    setStaminaCost(demon.stamina_cost || 10);
-    setDuration(demon.duration || 0);
-    setFrequency(demon.frequency || 1);
-    setActivationDelay(demon.activation_delay || 0);
-    setCastTime(demon.cast_time || 1);
-    setPhysicalRange(demon.physical_range || 6);
-    setNetworkRange(demon.network_range || 12);
-    setBlockingKeys([]);
+    if (!canEdit(demon)) return;
+    const template = data.effects.find((item) => item.id === demon.effect)!;
+    setName((demon.name + ' · копия').slice(0, 32));
+    setEffect(demon.effect);
+    setMode(demon.mode || 'both');
+    setPlane(demon.mode === 'physical' ? 'physical' : 'network');
+    setProfiles(makeProfiles(template, demon));
+    setBlockingKeys(demon.blocking_keys || []);
     setManufacturer(demon.manufacturer || 'Independent');
-    setTargetAttribute(demon.target_attribute || firstAttribute);
-    setTargetSkill(demon.target_skill || firstSkill);
-    setSpecials(demon.specials || []);
+    setSpecials(demon.specials.filter((item) => template.allowed.includes(item)));
   };
 
   const compileCustom = (target: 'deck' | 'disk' | 'terminal') =>
@@ -226,282 +415,200 @@ export const CyberDemonCompiler = () => {
       target,
       name,
       effect,
-      power,
-      stamina_cost: staminaCost,
-      duration,
-      frequency,
-      activation_delay: activationDelay,
-      cast_time: castTime,
-      physical_range: physicalRange,
-      network_range: networkRange,
+      mode,
+      ...(mode === 'physical' ? local.params : network.params),
+      physical_profile: dual ? local.params : undefined,
       blocking_keys: blockingKeys,
       manufacturer,
-      target_attribute: targetAttribute,
-      target_skill: targetSkill,
       specials,
     });
 
+  const availableSpecials = data.specials.filter((item) => rule.allowed.includes(item.id));
+  const keys = data.blocking_key_choices || [];
+  const compiler = data.terminal?.present ? data.terminal : data.deck;
   return (
-    <Window title="Demon Compiler" width={1180} height={740}>
-      <Window.Content style={{ background: cy.bg, color: cy.text }}>
-        <Stack fill>
-          <Stack.Item width="34%">
-            <Section title="ASSEMBLE DEMON" style={{ background: cy.panel, border: `1px solid ${cy.redDark}` }}>
-              <Stack vertical>
-                <Stack.Item>
-                  <div style={labelStyle}>Name</div>
-                  <input value={name} onChange={(event) => setName(event.currentTarget.value)} style={fieldStyle} />
-                </Stack.Item>
-                <Stack.Item>
-                  <div style={labelStyle}>Effect</div>
-                  <Dropdown
-                    options={effectOptions}
-                    selected={choiceNameById(data.effects, effect)}
-                    onSelected={(value) => setEffect(choiceIdByName(data.effects, value))}
-                    width="100%"
-                  />
-                </Stack.Item>
-                {effect === 'attribute' && (
-                  <Stack.Item>
-                    <div style={labelStyle}>Target attribute</div>
-                    <Dropdown
-                      options={attributeOptions}
-                      selected={choiceNameById(data.attributes, targetAttribute)}
-                      onSelected={(value) => setTargetAttribute(choiceIdByName(data.attributes, value))}
-                      width="100%"
-                    />
-                  </Stack.Item>
-                )}
-                {effect === 'skill' && (
-                  <Stack.Item>
-                    <div style={labelStyle}>Target skill</div>
-                    <Dropdown
-                      options={skillOptions}
-                      selected={choiceNameById(data.skills, targetSkill)}
-                      onSelected={(value) => setTargetSkill(choiceIdByName(data.skills, value))}
-                      width="100%"
-                    />
-                  </Stack.Item>
-                )}
-                <Stack.Item>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
-                    <NumberField label="Power" value={power} min={-100} max={100} onChange={setPower} />
-                    <NumberField label="Stamina cost" value={staminaCost} min={0} max={100} onChange={setStaminaCost} />
-                    <NumberField label="Duration, sec" value={duration} min={0} max={300} onChange={setDuration} />
-                    <NumberField label="Frequency, /sec" value={frequency} min={1} max={10} onChange={setFrequency} />
-                    <NumberField label="Activation, sec" value={activationDelay} min={0} max={120} onChange={setActivationDelay} />
-                    <NumberField label="Cast, sec" value={castTime} min={0} max={60} onChange={setCastTime} />
-                    <NumberField label="Physical range" value={physicalRange} min={1} max={20} onChange={setPhysicalRange} />
-                    <NumberField label="Network range" value={networkRange} min={1} max={30} onChange={setNetworkRange} />
-                  </div>
-                </Stack.Item>
-                <Stack.Item>
-                  <div style={labelStyle}>Manufacturer</div>
-                  <Dropdown options={manufacturerOptions} selected={manufacturer} onSelected={setManufacturer} searchInput width="100%" />
-                </Stack.Item>
-                <Stack.Item>
-                  <div style={labelStyle}>Special effects {specials.length}/{maxSpecials}</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px' }}>
-                    {data.specials?.map((choice) => {
-                      const selected = specials.includes(choice.id);
-                      return (
-                        <Button
-                          key={choice.id}
-                          fluid
-                          style={specialButtonStyle}
-                          selected={selected}
-                          disabled={!selected && specials.length >= maxSpecials}
-                          onClick={() => toggleSpecial(choice.id)}
-                        >
-                          {choice.name}
-                        </Button>
-                      );
-                    })}
-                  </div>
-                </Stack.Item>
-                <Stack.Item>
-                  <div style={{ ...cardStyle, borderColor: overCustomLimit ? cy.red : cy.cyanSoft }}>
-                    {!!data.blocking_key_choices?.length && (
-                      <label>
-                        <div style={labelStyle}>Blocking keys</div>
-                        <select
-                          multiple
-                          size={3}
-                          value={blockingKeys}
-                          onChange={(event) =>
-                            setBlockingKeys(Array.from(event.currentTarget.selectedOptions, (option) => option.value).slice(0, 3))
-                          }
-                          style={fieldStyle}
-                        >
-                          {data.blocking_key_choices.map((item) => (
-                            <option key={item.id} value={item.id}>{item.name}</option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                    <b style={{ color: cy.cyan }}>Preview</b>
-                    <div>Memory: {memory}/{data.limits?.max_custom_memory || 8} deck limit</div>
-                    <div>Net-data: {netDataCost}</div>
-                    <div>Psychic damage: {2 + Math.round(memory / 3)}</div>
-                    <div>Physical world: -10% effect power</div>
-                    {overCustomLimit && <div style={{ color: cy.red }}>Too large for deck use. Disk storage is still possible.</div>}
-                    {netDataCost > (data.net_data || 0) && <div style={{ color: cy.red }}>Not enough net-data.</div>}
-                  </div>
-                </Stack.Item>
-                <Stack.Item>
-                  <Stack>
-                    <Stack.Item grow>
-                      <Button
-                        fluid
-                        color="green"
-                        icon="download"
-                        disabled={!data.deck?.present || deckTargetBlocked || memory > (data.deck?.free_memory || 0)}
-                        onClick={() => compileCustom('deck')}
-                      >
-                        Save to deck
-                      </Button>
-                    </Stack.Item>
-                    <Stack.Item grow>
-                      <Button
-                        fluid
-                        color="green"
-                        icon="save"
-                        disabled={!data.disk?.present || diskTargetBlocked || memory > (data.disk?.free_memory || 0)}
-                        onClick={() => compileCustom('disk')}
-                      >
-                        Write to disk
-                      </Button>
-                    </Stack.Item>
-                    {!!data.terminal?.memory_capacity && (
-                      <Stack.Item grow>
-                        <Button
-                          fluid
-                          color="green"
-                          icon="save"
-                          disabled={terminalBusy || memory > data.terminal.free_memory || netDataCost > (data.net_data || 0)}
-                          onClick={() => compileCustom('terminal')}
-                        >
-                          Save to terminal
-                        </Button>
-                      </Stack.Item>
-                    )}
-                  </Stack>
-                </Stack.Item>
-              </Stack>
-            </Section>
-          </Stack.Item>
-
-          <Stack.Item grow>
-            <Section title="STORAGE / DISK" style={{ background: cy.panel, border: `1px solid ${cy.redDark}` }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginBottom: '8px' }}>
-                <div style={{ ...cardStyle, borderColor: cy.cyanSoft, marginBottom: 0 }}>
-                  <div style={labelStyle}>Net-data</div>
-                  <b>{data.net_data || 0}</b>
-                </div>
-                {data.terminal?.present && (
-                  <div style={{ ...cardStyle, borderColor: data.terminal.cooldown ? cy.red : cy.cyanSoft, marginBottom: 0 }}>
-                    <div style={labelStyle}>Compiler</div>
-                    {data.terminal.name} {data.terminal.cooldown ? `(${data.terminal.cooldown}s cooldown)` : '(ready)'}
-                  </div>
-                )}
+    <Window title="Компилятор демонов" width={1180} height={740}>
+      <Window.Content fitted className="CyberpunkPanel StyleGuide CyberNet">
+        <NetworkHeader icon="microchip" title="Сборка демона" subtitle={compiler?.name || 'Компилятор'}>
+          {!!compiler?.cooldown && <strong className="CyberNet__danger">Перезарядка · {compiler.cooldown} с</strong>}
+          <strong><Icon name="database" /> Сетевые данные · {data.net_data || 0}</strong>
+        </NetworkHeader>
+        <div className="CyberNet__workspace CyberNet__compiler">
+          <CyberPanel title="Программа" scrollable>
+            <div className="CyberNet__fields">
+              <label className="StyleGuide__fieldSample">
+                <span>Имя программы</span>
+                <input className="StyleGuide__textInput StyleGuide__textInput--cyan" maxLength={32}
+                  value={name} onChange={(event) => setName(event.currentTarget.value)} />
+              </label>
+              <div className="StyleGuide__fieldSample">
+                <span>Производитель</span>
+                <Dropdown options={manufacturerOptions} selected={manufacturer} onSelected={setManufacturer} searchInput width="100%" />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                <div>
-                  <StorageHeader storage={data.disk} emptyText="No demon disk inserted." />
-                  {data.disk?.present && (
-                    <div style={{ color: cy.muted, fontSize: '11px', marginBottom: '5px' }}>
-                      Net-data: {data.disk.net_data || 0} | Cryptokeys: {data.disk.cryptokeys || 0}
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
-                        <Button icon="download" disabled={(data.net_data || 0) <= 0} onClick={() => act('download_net_data')}>
-                          Write data
-                        </Button>
-                        <Button icon="upload" disabled={(data.disk.net_data || 0) <= 0} onClick={() => act('upload_net_data')}>
-                          Load data
-                        </Button>
-                        <Button icon="key" onClick={() => act('download_cryptokeys')}>
-                          Write keys
-                        </Button>
-                        <Button icon="unlock" disabled={(data.disk.cryptokeys || 0) <= 0} onClick={() => act('upload_cryptokeys')}>
-                          Load keys
-                        </Button>
-                        <Button.Confirm icon="trash" color="red" disabled={!data.disk.cryptokeys} onClick={() => act('delete_disk_keys')}>
-                          Erase keys
-                        </Button.Confirm>
+              <div className="StyleGuide__topTabSwitch">
+                {(['network', 'physical', 'both'] as const).map((id) => (
+                  <button key={id} className={mode === id ? 'active' : ''} aria-pressed={mode === id}
+                    onClick={() => {setMode(id); if(id !== 'both') setPlane(id);}}>
+                    {modeNames[id]}
+                  </button>
+                ))}
+              </div>
+              <ChoiceField label="Эффект" choices={effects} value={effect} onChange={selectEffect} />
+              {dual && <>
+                <div className="StyleGuide__topTabs">
+                  {([network, local] as const).map(({ quote }, index) => {
+                    const id = index === 0 ? 'network' : 'physical';
+                    return (
+                      <button key={id} className={plane === id ? 'active' : ''} aria-pressed={plane === id}
+                        onClick={() => setPlane(id)}>
+                        <span>{modeNames[id]} · {effectName(base, id)}
+                          <small>{quote.memory} пам. · {quote.basePrice} дан.</small>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="CyberNet__hint">У режимов общая перезарядка.</div>
+              </>}
+              {effectHints[effect] && <div className="CyberNet__note">{effectHints[effect][physical ? 1 : 0]}</div>}
+              {combined && <div className="StyleGuide__topTabSwitch">
+                <button className={attribute ? 'active' : ''} onClick={() => edit({useAttribute: true})}>Характеристика</button>
+                <button className={skill ? 'active' : ''} onClick={() => edit({useAttribute: false})}>Навык</button>
+              </div>}
+              {(attribute || skill) && <ChoiceField
+                label={combined ? undefined : attribute ? 'Характеристика' : 'Навык'}
+                choices={attribute ? data.attributes.map((item) => ({...item, name: attributeLabels[item.id] || item.name})) : data.skills}
+                value={attribute ? targetAttribute : targetSkill}
+                onChange={(id) => edit(attribute ? {targetAttribute:id} : {targetSkill:id})}
+              />}
+              {signed && <div className="CyberNet__actions">
+                <CutButton icon="plus" tone={!negative ? 'cyan-light' : 'cyan-dark'} onClick={() => edit({negative: false})}>
+                  {stat ? 'Усилить' : effect === 'stamina' ? 'Утомить' : effect === 'protection' ? 'Укрепить' : 'Нагреть'}
+                </CutButton>
+                <CutButton icon="minus" tone={negative ? 'red-light' : 'red-dark'} onClick={() => edit({negative:true})}>
+                  {stat ? 'Ослабить' : effect === 'stamina' ? 'Восстановить' : effect === 'protection' ? 'Ослабить' : 'Охладить'}
+                </CutButton>
+              </div>}
+              <div className="CyberNet__numbers">
+                                    {hasPower && <NumberField label={effect === 'wall' ? 'Готовность, %' : effect.endsWith('_speed') ? 'Скорость, %' : 'Сила'} value={magnitude} min={1} max={100} onChange={(magnitude) => edit({ magnitude })} />}
+                    {rule?.time_mode !== 'none' && <NumberField label="Действие, с" value={duration} min={periodic ? 0 : 1} max={300} onChange={(seconds) => edit({ seconds })} />}
+                    {periodic && duration > 0 && <NumberField label="Импульсов/с" value={frequency} min={1} max={10} onChange={(rate) => edit({ rate })} />}
+                    <NumberField label="Выносливость" value={staminaCost} min={0} max={100} onChange={(staminaCost) => edit({ staminaCost })} />
+                    <NumberField label="Задержка, с" value={activationDelay} min={0} max={120} onChange={(activationDelay) => edit({ activationDelay })} />
+                    <NumberField label="Подготовка, с" value={castTime} min={0} max={60} onChange={(castTime) => edit({ castTime })} />
+                    {!!rule.dash && <div>Рывок до 4 клеток по свободному пути</div>}
+                    {!rule.dash && !rule.network_only && (
+                      <NumberField label="Без задержки" value={nearRange} min={1} max={20} onChange={(physicalRange) => edit({ physicalRange })} />
+                    )}
+                    {!rule.dash && !rule.contact && <NumberField label="Дальность" value={farRange} min={nearRange} max={30} onChange={(networkRange) => edit({ networkRange })} />}
+              </div>
+              <div className="CyberNet__hint">
+                                    {stat && <div>{power > 0 ? 'Усиление' : 'Ослабление'} {power > 0 ? '+' : ''}{power}{effect.endsWith('_speed') && '%'} на {duration} с</div>}
+                    {combined && (
+                      <div>
+                        {attribute
+                          ? attributeLabels[targetAttribute] || choiceNameById(data.attributes, targetAttribute)
+                          : choiceNameById(data.skills, targetSkill)}{' '}
+                        {effect === 'buff' ? '+' : '−'}{Math.max(1, Math.floor(magnitude / 10))} на {duration} с
+                        {physical ? ' · Выносливость ' : ' · Перегрев '}{(effect === 'buff') === physical ? '+' : '−'}{magnitude * 2}
                       </div>
-                    </div>
-                  )}
-                  <div style={{ maxHeight: '610px', overflowY: 'auto', paddingRight: '4px' }}>
-                    {data.disk?.present && !data.disk.demons?.length && <div style={{ color: cy.muted, fontStyle: 'italic' }}>Disk is empty.</div>}
-                    {data.disk?.present &&
-                      data.disk.demons?.map((demon) => (
-                        <DemonCard key={demon.index} demon={demon}>
-                          <Button icon="copy" onClick={() => loadTemplate(demon)}>
-                            Develop copy
-                          </Button>
-                          <Button
-                            icon="download"
-                            disabled={!data.deck?.present || demon.memory > (data.deck?.free_memory || 0)}
-                            onClick={() => act('load_from_disk', { index: demon.index })}
-                          >
-                            Deck
-                          </Button>
-                          <Button.Confirm icon="trash" color="red" onClick={() => act('delete_disk', { index: demon.index })} />
-                        </DemonCard>
-                      ))}
-                  </div>
-                </div>
-                {!!data.terminal?.memory_capacity && (
-                  <StoragePanel
-                    title="Terminal memory"
-                    storage={data.terminal}
-                    emptyText="No terminal available."
-                    renderActions={(demon) => (
-                      <>
-                        <Button icon="copy" onClick={() => loadTemplate(demon)}>Develop copy</Button>
-                        <Button
-                          icon="save"
-                          disabled={!data.disk?.present || demon.memory > data.disk.free_memory}
-                          onClick={() => act('copy_terminal_disk', { index: demon.index })}
-                        >
-                          Disk
-                        </Button>
-                        <Button
-                          icon="download"
-                          disabled={!data.deck?.present || demon.memory > data.deck.free_memory}
-                          onClick={() => act('load_from_terminal', { index: demon.index })}
-                        >
-                          Deck
-                        </Button>
-                        <Button.Confirm icon="trash" color="red" onClick={() => act('delete_terminal', { index: demon.index })} />
-                      </>
                     )}
-                  />
-                )}
-                <StoragePanel
-                  title="Cyberdeck"
-                  storage={data.deck}
-                  emptyText="No cyberdeck found."
-                  renderActions={(demon) => (
-                    <>
-                      <Button
-                        icon="save"
-                        disabled={!data.disk?.present || demon.memory > (data.disk?.free_memory || 0)}
-                        onClick={() => act('copy_to_disk', { index: demon.index })}
-                      >
-                        Disk
-                      </Button>
-                      <Button icon="trash" color="red" disabled={demon.prebuilt} onClick={() => act('delete_deck', { index: demon.index })} />
-                    </>
-                  )}
-                />
+                    {!!rule?.cooldown && <div>Перезарядка — {rule.cooldown} с</div>}
+                    {periodic && <div>Импульсов за применение — {count}{duration * frequency > 120 && ' (предел)'}</div>}
               </div>
-            </Section>
-          </Stack.Item>
-        </Stack>
+            </div>
+          </CyberPanel>
+          <div className="CyberNet__build">
+            <CyberPanel title="Модификации" scrollable>
+              <div className="StyleGuide__topTabs">
+                <button className={!showKeys ? 'active' : ''} onClick={() => setShowKeys(false)}>
+                  Моды · {specials.length}/{Math.min(maxSpecials, availableSpecials.length)}
+                </button>
+                <button className={showKeys ? 'active' : ''} onClick={() => setShowKeys(true)}>
+                  Исключения · {blockingKeys.length}/3
+                </button>
+              </div>
+              {showKeys ? (
+                <div className="CyberNet__fields">
+                  <div className="CyberNet__hint">
+                    {keys.length ? 'Демон пропустит владельцев выбранных ключей.' : 'В памяти нет доступных криптоключей.'}
+                  </div>
+                  {keys.map((item) => {
+                    const selected = blockingKeys.includes(item.id);
+                    return <BinarySwitch key={item.id} label={item.name} checked={selected} disabled={!selected && blockingKeys.length >= 3}
+                      onClick={() => setBlockingKeys(selected ? blockingKeys.filter((id) => id !== item.id) : [...blockingKeys,item.id])} />;
+                  })}
+                </div>
+              ) : (
+                <div className="CyberNet__fields">
+                  {!availableSpecials.length && <div className="CyberNet__hint">Для этого эффекта нет модификаторов.</div>}
+                  {availableSpecials.map((choice) => {
+                    const selected = specials.includes(choice.id);
+                    const conflict = specials.includes(conflictingSpecial[choice.id]);
+                    return (
+                      <div key={choice.id} className="CyberNet__mod">
+                        <BinarySwitch label={choice.name} checked={selected}
+                          disabled={!selected && (specials.length >= maxSpecials || conflict)}
+                          tooltip={specialHints[choice.id] || choice.name}
+                          onClick={() => toggleSpecial(choice.id)} />
+                        <small>+{choice.memory} пам. · ×{choice.percent / 100}</small>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CyberPanel>
+            <CyberPanel title="Компиляция" className="CyberNet__quote" scrollable>
+              <NetworkMeter label="Память" value={memory} max={maxMemory} danger={overCustomLimit}/>
+              <div className="CyberNet__price">
+                <span>Сетевые данные</span>
+                <strong className={insufficientData ? 'CyberNet__danger' : ''}>{netDataCost}</strong>
+              </div>
+              <div className="CyberNet__hint">
+                                      {dual ? 'Более дорогой режим +25% · Память +1' : 'Базовая цена ' + rule.base_data}
+                      {timeFee !== 0 && ' · Время ' + (timeFee > 0 ? '+' : '') + timeFee + '%'}
+                      {staminaFee > 0 && ' · Экономия сил +' + staminaFee + '%'}
+                      {discount > 0 && ' · Ботаник −' + discount + '%'}
+              </div>
+              <div>Урон мозгу при запуске · {2 + Math.floor(memory / 3) - Number(specials.includes('stealth'))}</div>
+              {overCustomLimit ? (
+                <div className="CyberNet__danger">Программа превышает лимит памяти.</div>
+              ) : data.deck?.present && memory > data.deck.free_memory ? (
+                <div className="CyberNet__danger">{memory > data.deck.memory_capacity ? 'Нужна дека большей ёмкости.' : 'Освободите память на деке.'}</div>
+              ) : null}
+              {insufficientData && <div className="CyberNet__danger">Не хватает данных · {netDataCost - (data.net_data || 0)}</div>}
+              <CyberSectionHeader>Собрать и записать</CyberSectionHeader>
+              <div className="CyberNet__actions">
+                                    <CutButton icon="save" disabled={!data.deck?.present || deckTargetBlocked || memory > (data.deck?.free_memory || 0)} onClick={() => compileCustom('deck')}>На деку</CutButton>
+                    <CutButton icon="save" disabled={!data.disk?.present || diskTargetBlocked || memory > (data.disk?.free_memory || 0)} onClick={() => compileCustom('disk')}>На щепку</CutButton>
+                    {!!data.terminal?.memory_capacity && (
+                      <CutButton icon="save" disabled={blocked || terminalBusy || memory > data.terminal.free_memory} onClick={() => compileCustom('terminal')}>В терминал</CutButton>
+                    )}
+              </div>
+            </CyberPanel>
+          </div>
+          <Library canEdit={canEdit} loadTemplate={loadTemplate} maxMemory={maxMemory} />
+        </div>
       </Window.Content>
     </Window>
   );
 };
+
+function ChoiceField(props: {
+  label?: string;
+  choices: Choice[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <div className="StyleGuide__fieldSample">
+      {props.label && <span>{props.label}</span>}
+      <CyberpunkDropdown inlineMenu options={props.choices.map(({id,name}) => ({value:id, displayText:name}))}
+        selected={props.value} displayText={choiceNameById(props.choices, props.value)}
+        onSelected={props.onChange}/>
+    </div>
+  );
+}
 
 const NumberField = (props: {
   label: string;
@@ -512,68 +619,125 @@ const NumberField = (props: {
 }) => {
   const { label, value, min, max, onChange } = props;
   return (
-    <div>
-      <div style={labelStyle}>{label}</div>
-      <input
-        type="number"
-        min={min}
-        max={max}
-        value={value}
-        onChange={(event) => onChange(clampNumber(event.currentTarget.value, min, max, value))}
-        style={fieldStyle}
-      />
+    <div className="StyleGuide__fieldSample">
+      <span>{label}</span>
+      <div className="StyleGuide__stepperField">
+        <button aria-label={'Уменьшить · ' + label} disabled={value <= min} onClick={() => onChange(value - 1)}>−</button>
+        <input className="StyleGuide__textInput" aria-label={label}
+          type="number" min={min} max={max} value={value}
+          onChange={(event) => onChange(Math.floor(clampNumber(event.currentTarget.value, min, max, value)))}
+        />
+        <button aria-label={'Увеличить · ' + label} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button>
+      </div>
     </div>
   );
 };
+
+type StorageId = 'deck' | 'disk' | 'terminal';
+const storageNames = {deck:'Дека',disk:'Щепка',terminal:'Терминал'} as const;
+
+function Library({canEdit, loadTemplate, maxMemory}: {
+  canEdit:(demon:Demon) => boolean;
+  loadTemplate:(demon:Demon) => void;
+  maxMemory:number;
+}) {
+  const {act,data} = useBackend<CyberDemonCompilerData>();
+  const {disk,deck,terminal} = data;
+  const [selected, setSelected] = useState<StorageId>(() =>
+    disk?.present ? 'disk' : deck?.present ? 'deck' : terminal?.memory_capacity ? 'terminal' : 'disk'
+  );
+  const source = selected === 'terminal' && !terminal?.memory_capacity ? 'deck' : selected;
+  const storage = data[source];
+  return (
+    <CyberPanel title="Библиотека" scrollable>
+      <div className="StyleGuide__topTabs">
+        {(['deck', 'disk', 'terminal'] as const).map((id) =>
+          (id !== 'terminal' || !!terminal?.memory_capacity) && (
+            <button key={id} className={source === id ? 'active' : ''} aria-pressed={source === id} onClick={() => setSelected(id)}>
+              {storageNames[id]}
+            </button>
+          )
+        )}
+      </div>
+      {!storage?.present ? (
+        <div className="CyberNet__hint">{source === 'disk' ? 'Щепка не вставлена.' : source === 'deck' ? 'Дека не подключена.' : 'Терминал недоступен.'}</div>
+      ) : (
+        <div key={source}>
+          <NetworkMeter label={storage.name || storageNames[source]} value={storage.used_memory} max={storage.memory_capacity}/>
+          {source === 'disk' && <>
+            <CyberSectionHeader>Данные · {disk.net_data || 0}</CyberSectionHeader>
+            <div className="CyberNet__actions">
+              <CutButton icon="download" disabled={!data.net_data} onClick={() => act('download_net_data')}>На щепку</CutButton>
+              <CutButton icon="upload" disabled={!disk.net_data} onClick={() => act('upload_net_data')}>В память</CutButton>
+              {!!disk.memory_writer && <CutButton icon="save" onClick={() => act('open_memory_writer')}>Записать данные</CutButton>}
+            </div>
+            <CyberSectionHeader>Криптоключи · {disk.cryptokeys || 0}</CyberSectionHeader>
+            <div className="CyberNet__actions">
+              <CutButton icon="unlock" disabled={!disk.cryptokeys} onClick={() => act('upload_cryptokeys')}>Принять ключи</CutButton>
+              <CutButton confirmContent="Подтвердить" icon="trash" tone="red-dark" disabled={!disk.cryptokeys} onClick={() => act('delete_disk_keys')}>Стереть ключи</CutButton>
+            </div>
+          </>}
+          <CyberSectionHeader>Программы · {storage.demons?.length || 0}</CyberSectionHeader>
+          {!storage.demons?.length && <div className="CyberNet__hint">Нет записанных демонов.</div>}
+          {storage.demons?.map((demon) => (
+            <DemonCard key={demon.index + ':' + demon.name} demon={demon}>
+              {source !== 'deck' && <CutButton icon="copy" disabled={!canEdit(demon)}
+                tooltip={demon.missing_keys ? 'Для копии нужны все ключи исключения' : undefined}
+                onClick={() => loadTemplate(demon)}>Доработать</CutButton>}
+              {source !== 'disk' && <CutButton icon="save"
+                disabled={!disk?.present || demon.memory > disk.free_memory}
+                onClick={() => act(source === 'deck' ? 'copy_to_disk' : 'copy_terminal_disk', {index:demon.index})}>На щепку</CutButton>}
+              {source !== 'deck' && <CutButton icon="download"
+                disabled={!deck?.present || (!demon.prebuilt && demon.memory > maxMemory) || demon.memory > deck.free_memory}
+                onClick={() => act(source === 'disk' ? 'load_from_disk' : 'load_from_terminal', {index:demon.index})}>На деку</CutButton>}
+              <CutButton confirmContent={source === 'deck' ? 'Выгрузить?' : 'Подтвердить'} icon="trash"
+                tone="red-dark" disabled={source === 'disk' && demon.prebuilt && disk.protected_library}
+                onClick={() => act('delete_' + source, {index:demon.index})}>Убрать</CutButton>
+            </DemonCard>
+          ))}
+        </div>
+      )}
+    </CyberPanel>
+  );
+}
 
 const DemonCard = (props: { demon: Demon; children?: ReactNode }) => {
   const { demon, children } = props;
+  const { data } = useBackend<CyberDemonCompilerData>();
+  const rule = data.effects?.find((item) => item.id === demon.effect);
+  const summary = (profile: Demon, plane: Plane) => {
+    if (!rule) return profile.description;
+    const active = ruleFor(rule, plane);
+    const parts = [effectName(rule, plane)];
+    if (['attribute', 'skill', 'buff', 'debuff'].includes(profile.effect)) {
+      parts.push(profile.effect === 'attribute' || profile.affects_attribute
+        ? attributeLabels[profile.target_attribute] || choiceNameById(data.attributes, profile.target_attribute)
+        : choiceNameById(data.skills, profile.target_skill));
+    }
+    if (active.power_mode !== 'none') {
+      parts.push('сила ' + (active.power_mode === 'positive' ? Math.abs(profile.power) : profile.power));
+    }
+    if (profile.duration) parts.push(profile.duration + ' с');
+    return parts.join(' · ');
+  };
   return (
-    <div style={cardStyle}>
-      <div style={{ color: cy.cyan, fontWeight: 800, lineHeight: 1.2 }}>
-        {demon.name} {demon.prebuilt ? <span style={{ color: cy.red }}>[prebuilt]</span> : ''}
+    <article className="CyberNet__card">
+      <strong>{demon.name} {!!demon.prebuilt && <small>Прошивка</small>}</strong>
+      <div className="CyberNet__hint">
+        {demon.prebuilt || !rule ? demon.description : demon.physical_profile ? (
+          <>
+            <div>Сеть · {summary(demon, 'network')}</div>
+            <div>ИРЛ · {summary(demon.physical_profile, 'physical')}</div>
+          </>
+        ) : summary(demon, demon.mode === 'physical' ? 'physical' : 'network')}
+        {!!demon.cooldown && ' · перезарядка ' + demon.cooldown + ' с'}
       </div>
-      <div style={{ color: cy.muted, fontSize: '11px', lineHeight: 1.25, marginTop: '2px' }}>{demon.description}</div>
-      <div style={{ color: cy.text, fontSize: '11px', lineHeight: 1.25, marginTop: '3px' }}>
-        {demon.effect} | power {demon.power} | {demon.memory} memory | {demon.net_data_cost} data
+      <div className="CyberNet__meta">
+        {modeNames[demon.mode || 'both']} · Память {demon.memory} · Копирование бесплатно
+        {demon.specials?.map((id) => ' · ' + choiceNameById(data.specials, id))}
       </div>
-      {children && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '6px' }}>
-          {children}
-        </div>
-      )}
-    </div>
+      <div className="CyberNet__actions">{children}</div>
+    </article>
   );
 };
 
-const StorageHeader = (props: { storage: Storage; emptyText: string }) => {
-  const { storage, emptyText } = props;
-  return (
-    <div style={labelStyle}>
-      {storage?.present ? `${storage.name}: ${storage.used_memory}/${storage.memory_capacity} memory` : emptyText}
-    </div>
-  );
-};
-
-const StoragePanel = (props: {
-  title: string;
-  storage: Storage;
-  emptyText: string;
-  renderActions: (demon: Demon) => ReactNode;
-}) => {
-  const { title, storage, emptyText, renderActions } = props;
-  return (
-    <div style={{ marginTop: '8px' }}>
-      <div style={labelStyle}>
-        {title}: {storage?.present ? `${storage.used_memory}/${storage.memory_capacity}` : emptyText}
-      </div>
-      {storage?.present && !storage.demons?.length && <div style={{ color: cy.muted, fontStyle: 'italic' }}>Empty.</div>}
-      {storage?.present &&
-        storage.demons?.map((demon) => (
-          <DemonCard key={demon.index} demon={demon}>
-            {renderActions(demon)}
-          </DemonCard>
-        ))}
-    </div>
-  );
-};

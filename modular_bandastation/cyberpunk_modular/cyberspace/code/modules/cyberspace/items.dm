@@ -355,39 +355,56 @@
 	toggle_cyberspace_access(user)
 	return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
 
+/proc/get_cyberspace_engram_host(datum/weakref/mind_ref, datum/weakref/original_body_ref)
+	var/datum/mind/identity = mind_ref?.resolve()
+	if(!identity)
+		return null
+	var/mob/living/original_body = original_body_ref?.resolve()
+	var/datum/cyberspace_session/session = original_body?.cyberspace_session
+	if(session?.active && session.engram_mind_ref?.resolve() == identity)
+		return original_body
+	return identity.current
+
 /obj/item/cyberspace_engram_chip
-	name = "engram chip"
-	desc = "A portable anchor for a digitized engram."
+	name = "чип энграммы"
+	desc = "Носитель цифрового сознания. Активируйте в руке, чтобы установить в нейроинтерфейс. Альфа-блокатор подавляет захват тела."
 	icon = 'icons/obj/devices/circuitry_n_data.dmi'
 	icon_state = "datadisk1"
 	w_class = WEIGHT_CLASS_SMALL
 	var/datum/weakref/bound_body_ref
+	var/datum/weakref/bound_mind_ref
 	var/transition_blocked_until = 0
 
 /obj/item/cyberspace_engram_chip/proc/get_bound_body()
-	return bound_body_ref?.resolve()
+	return get_cyberspace_engram_host(bound_mind_ref, bound_body_ref)
 
 /obj/item/cyberspace_engram_chip/Destroy(force)
+	disconnect_host()
 	var/mob/living/bound_body = get_bound_body()
 	bound_body?.cyberspace_session?.on_engram_anchor_destroyed(src)
 	bound_body_ref = null
+	bound_mind_ref = null
 	return ..()
 
 /obj/item/cyberspace_engram_chip/emp_act(severity)
 	. = ..()
 	if(. & EMP_PROTECT_SELF)
 		return
+	disconnect_host()
 	var/mob/living/bound_body = get_bound_body()
 	bound_body?.cyberspace_session?.on_engram_anchor_destroyed(src, power_loss = TRUE)
 
 /obj/item/cyberspace_engram_chip/proc/bind_body(mob/living/target, mob/user)
-	if(!istype(target))
+	if(host || !istype(target) || !target.mind || target.engram_link)
 		return FALSE
 	bound_body_ref = WEAKREF(target)
+	bound_mind_ref = WEAKREF(target.mind)
 	to_chat(user || target, span_notice("[src] binds to [target]'s engram signature."))
 	return TRUE
 
 /obj/item/cyberspace_engram_chip/proc/eject_bound_engram(mob/living/user)
+	if(host)
+		return FALSE
 	var/mob/living/bound_body = get_bound_body()
 	if(!bound_body)
 		to_chat(user, span_warning("[src] has no bound engram."))
@@ -404,6 +421,8 @@
 	return TRUE
 
 /obj/item/cyberspace_engram_chip/proc/receive_engram(mob/living/user)
+	if(host)
+		return FALSE
 	var/mob/living/bound_body = get_bound_body()
 	if(!bound_body || !bound_body.cyberspace_session || bound_body.cyberspace_session.mode != CYBERSPACE_MODE_ENGRAM)
 		to_chat(user, span_warning("[src] has no active engram to receive."))
@@ -421,9 +440,19 @@
 	return TRUE
 
 /obj/item/cyberspace_engram_chip/attack_self(mob/living/user, modifiers)
-	if(!istype(user))
+	if(!istype(user) || host)
 		return ..()
 	var/mob/living/bound_body = get_bound_body()
+	if(bound_body && bound_body != user && user.has_neural_implant())
+		var/choice = tgui_alert(user, "В чипе [bound_body.real_name]. Без альфа-блокатора энграмма со временем сможет перехватить управление телом.", "Нейроинтерфейс", list("Установить", "Передача", "Отмена"))
+		if(QDELETED(src) || !user.is_holding(src) || user.incapacitated || get_bound_body() != bound_body)
+			return TRUE
+		if(choice == "Установить")
+			if(!connect_host(user))
+				to_chat(user, span_warning("Подключение невозможно. Проверьте нейроинтерфейс и связь энграммы с чипом."))
+			return TRUE
+		if(choice != "Передача")
+			return TRUE
 	if(bound_body && bound_body.cyberspace_session && bound_body.cyberspace_session.mode == CYBERSPACE_MODE_ENGRAM)
 		receive_engram(user)
 	else
@@ -439,22 +468,25 @@
 	density = TRUE
 	anchored = TRUE
 	var/datum/weakref/bound_body_ref
+	var/datum/weakref/bound_mind_ref
 	var/obj/item/cyberspace_engram_chip/inserted_chip
 
 /obj/machinery/engrammator/Destroy(force)
 	var/mob/living/bound_body = get_bound_body()
 	bound_body?.cyberspace_session?.on_engram_anchor_destroyed(src)
 	bound_body_ref = null
+	bound_mind_ref = null
 	QDEL_NULL(inserted_chip)
 	return ..()
 
 /obj/machinery/engrammator/proc/get_bound_body()
-	return bound_body_ref?.resolve()
+	return get_cyberspace_engram_host(bound_mind_ref, bound_body_ref)
 
 /obj/machinery/engrammator/proc/bind_body(mob/living/target, mob/user)
-	if(!istype(target))
+	if(!istype(target) || !target.mind)
 		return FALSE
 	bound_body_ref = WEAKREF(target)
+	bound_mind_ref = WEAKREF(target.mind)
 	to_chat(user || target, span_notice("[src] binds to [target]'s engram signature."))
 	return TRUE
 
@@ -528,6 +560,7 @@
 	bound_body.cyberspace_transition_blocked_until = max(bound_body.cyberspace_transition_blocked_until, world.time + CYBERSPACE_ENGRAM_TRANSFER_BLOCK)
 	inserted_chip.transition_blocked_until = max(inserted_chip.transition_blocked_until, world.time + CYBERSPACE_ENGRAM_TRANSFER_BLOCK)
 	bound_body_ref = null
+	bound_mind_ref = null
 	to_chat(user, span_notice("You write [bound_body]'s active engram from [src] to [inserted_chip]."))
 	return TRUE
 
@@ -566,6 +599,7 @@
 	return ..()
 
 /datum/cyberspace_demon
+	var/memory_archive_id
 	var/demon_name = "blank demon"
 	var/description = "An unfinished network ability."
 	var/effect = CYBER_DEMON_EFFECT_BURN
@@ -588,14 +622,33 @@
 	var/effect_frequency = CYBER_DEMON_DEFAULT_FREQUENCY
 	var/target_attribute = ATTRIBUTE_STRENGTH
 	var/target_skill = SKILL_HACKING
+	/// Combined buffs can route their temporary bonus to either stat family.
+	var/affects_attribute = FALSE
 	var/cooldown = 0
 	var/tmp/next_use = 0
+	/// Single-mode builds carry one profile. Dual builds store their physical profile alongside the network one.
+	var/deployment_mode = "both"
+	var/datum/cyberspace_demon/physical_profile
+	var/datum/weakref/parent_program
 	var/tmp/integrity = 100
 
 /datum/cyberspace_demon/New()
 	. = ..()
 	if(!islist(special_effects))
 		special_effects = list()
+
+/datum/cyberspace_demon/Destroy(force)
+	QDEL_NULL(physical_profile)
+	parent_program = null
+	return ..()
+
+/datum/cyberspace_demon/proc/profile_for(physical_world)
+	if(deployment_mode != "both" && deployment_mode != (physical_world ? "physical" : "network"))
+		return null
+	return (physical_world && physical_profile) ? physical_profile : src
+
+/datum/cyberspace_demon/proc/get_memory_archive_id()
+	return memory_archive_id || "demon:[REF(src)]"
 
 /datum/cyberspace_demon/proc/copy(development_copy = FALSE)
 	var/datum/cyberspace_demon/new_demon = new type
@@ -619,7 +672,12 @@
 	new_demon.effect_frequency = effect_frequency
 	new_demon.target_attribute = target_attribute
 	new_demon.target_skill = target_skill
+	new_demon.affects_attribute = affects_attribute
 	new_demon.cooldown = cooldown
+	new_demon.deployment_mode = deployment_mode
+	if(physical_profile)
+		new_demon.physical_profile = physical_profile.copy()
+		new_demon.physical_profile.parent_program = WEAKREF(new_demon)
 	return new_demon
 
 /datum/cyberspace_demon/proc/get_effective_power(mob/living/caster, physical_world = FALSE)
@@ -629,7 +687,7 @@
 	var/power_bonus = caster?.mind?.get_character_perk_effectiveness(SKILL_ENHANCED_CODE, 1) || 0
 	if(power_bonus > 0)
 		power *= 1 + (power_bonus / 100)
-	power *= caster?.cyberdemon_consume_next_power_multiplier() || 1
+	power *= caster ? caster.cyberdemon_next_power_multiplier : 1
 	var/synergy = caster?.get_corporate_synergy_multiplier(manufacturer) || 1
 	power *= synergy
 	if(is_hostile_negative_effect(power))
@@ -641,21 +699,18 @@
 	var/master_multiplier = caster?.mind?.get_character_perk_effectiveness(SKILL_ENHANCED_CODE, 6, "value_2") || 0
 	if(master_chance > 0 && master_multiplier > 0 && prob(master_chance))
 		power *= master_multiplier
-	return round(power)
+	return power ? sign(power) * max(1, round(abs(power), 1)) : 0
 
 /datum/cyberspace_demon/proc/get_effective_cast_time(mob/living/caster)
-	var/effective_cast_time = cast_time
+	var/effective_cast_time = cast_time * (caster?.cyberspace_session?.demon_multiplier(CYBER_DEMON_EFFECT_INTERACTION_SPEED) || 1)
 	if(caster?.cyberdemon_has_botanist())
 		effective_cast_time *= 0.75
 	var/prepare_bonus = caster?.mind?.get_character_perk_effectiveness(SKILL_FAST_CODE, 1) || 0
 	if(prepare_bonus > 0)
 		effective_cast_time *= max(0, 1 - (prepare_bonus / 100))
-	effective_cast_time *= caster?.cyberdemon_consume_next_prepare_multiplier() || 1
+	effective_cast_time *= caster ? caster.cyberdemon_next_prepare_multiplier : 1
 	if(effect == CYBER_DEMON_EFFECT_MOVEMENT && SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(manufacturer) == CYBERPUNK_CORP_STARLIGHT)
 		effective_cast_time /= cyberpunk_property_edict_multiplier(caster, CYBERPUNK_CORP_STARLIGHT, "starlight_phase_tuning")
-	var/instant_chance = caster?.mind?.get_character_perk_effectiveness(SKILL_ENHANCED_CODE, 5) || 0
-	if(instant_chance > 0 && prob(instant_chance))
-		return 0
 	return max(0, round(effective_cast_time))
 
 /datum/cyberspace_demon/proc/get_effective_cooldown(mob/living/caster)
@@ -677,26 +732,26 @@
 	var/activation_bonus = caster?.mind?.get_character_perk_effectiveness(SKILL_ENHANCED_CODE, 2) || 0
 	if(activation_bonus > 0)
 		effective_delay *= max(0, 1 - (activation_bonus / 100))
-	var/instant_next_chance = caster?.mind?.get_character_perk_effectiveness(SKILL_FAST_CODE, 6) || 0
-	if(instant_next_chance > 0 && prob(instant_next_chance))
+	var/instant_chance = caster?.mind?.get_character_perk_effectiveness(SKILL_ENHANCED_CODE, 5) || 0
+	if(instant_chance > 0 && prob(instant_chance))
 		return 0
 	return max(0, round(effective_delay))
 
 /datum/cyberspace_demon/proc/get_effective_stamina_cost(mob/living/caster)
-	var/effective_cost = stamina_cost
+	var/effective_cost = stamina_cost * (caster?.cyberspace_session?.demon_multiplier(CYBER_DEMON_EFFECT_STAMINA) || 1)
 	var/stamina_modifier = caster?.mind?.get_character_perk_effectiveness(SKILL_FAST_CODE, 2) || 0
 	if(stamina_modifier)
 		effective_cost *= 1 + (stamina_modifier / 100)
 	return max(0, round(effective_cost))
 
-/datum/cyberspace_demon/proc/get_compile_requirement_multiplier(mob/living/user)
-	return cyberdemon_compile_requirement_multiplier(user)
-
-/proc/cyberdemon_compile_requirement_multiplier(mob/living/user)
+/// Whole percentages keep the compiler preview and the actual charge in sync.
+/proc/cyberdemon_compile_discount(mob/living/user)
 	if(!user?.cyberdemon_has_botanist())
-		return 1
-	var/hacking_level = user.mind?.get_character_skill_level(SKILL_HACKING) || 0
-	return max(0, 1 - (hacking_level * 0.1))
+		return 0
+	return 10 * (user.mind?.get_effective_character_skill_level(SKILL_HACKING) || 0)
+
+/datum/cyberspace_demon/proc/compile_price(mob/living/user)
+	return max(1, round(get_net_data_cost() * (100 - cyberdemon_compile_discount(user)) / 100))
 
 /datum/cyberspace_demon/proc/get_net_data_cost()
 	if(net_data_cost)
@@ -722,12 +777,14 @@
 	if(length(special_effects) > CYBER_DEMON_MAX_SPECIAL_EFFECTS)
 		to_chat(user, span_warning("[demon_name] has too many special effects."))
 		return FALSE
-	if(deck && !deck.can_store_demon(src, user))
+	if(!prebuilt && memory_cost > CYBER_DEMON_MAX_COMPILED_MEMORY)
+		to_chat(user, span_warning("Для [demon_name] нужно [memory_cost] ед. памяти. Даже лучшая дека вмещает только [CYBER_DEMON_MAX_COMPILED_MEMORY]."))
+		return FALSE
+	if(deck && (!deck.can_compile(user) || !deck.can_store_demon(src, user)))
 		return FALSE
 	if(terminal && !terminal.can_compile(user))
 		return FALSE
-	var/cost = get_net_data_cost()
-	cost = round(cost * get_compile_requirement_multiplier(user))
+	var/cost = compile_price(user)
 	if(cost > (user?.mind?.cyber_net_data || 0))
 		to_chat(user, span_warning("[demon_name] requires [cost] net-data."))
 		return FALSE
@@ -736,15 +793,14 @@
 /datum/cyberspace_demon/proc/compile_to_deck(mob/living/user, obj/item/clothing/gloves/cyberdeck/deck, obj/machinery/cyberdemon_terminal/terminal)
 	if(!user?.mind || !deck)
 		return FALSE
-	if(!prebuilt && memory_cost > CYBER_DEMON_MAX_COMPILED_MEMORY)
-		to_chat(user, span_warning("[demon_name] requires [memory_cost] memory and cannot be saved to a cyberdeck for use."))
-		return FALSE
 	if(!can_compile(user, deck, terminal))
 		return FALSE
-	var/cost = get_net_data_cost()
-	cost = round(cost * get_compile_requirement_multiplier(user))
+	var/cost = compile_price(user)
+	var/datum/cyberspace_demon/compiled = copy()
+	if(!deck.store_demon(compiled, user))
+		qdel(compiled)
+		return FALSE
 	user.mind.cyber_net_data -= cost
-	deck.store_demon(copy(), user)
 	deck.start_compile_cooldown()
 	terminal?.start_compile_cooldown()
 	to_chat(user, span_notice("You compile [demon_name] into [deck]. Net-data left: [user.mind.cyber_net_data]."))
@@ -753,20 +809,14 @@
 /datum/cyberspace_demon/proc/compile_to_disk(mob/living/user, obj/item/cyberdemon_disk/disk, obj/machinery/cyberdemon_terminal/terminal)
 	if(!user?.mind || !disk)
 		return FALSE
-	if(length(special_effects) > CYBER_DEMON_MAX_SPECIAL_EFFECTS)
-		to_chat(user, span_warning("[demon_name] has too many special effects."))
+	if(!can_compile(user, null, terminal) || !disk.can_store_demon(src, user))
 		return FALSE
-	if(terminal && !terminal.can_compile(user))
-		return FALSE
-	if(!disk.can_store_demon(src, user))
-		return FALSE
-	var/cost = get_net_data_cost()
-	cost = round(cost * get_compile_requirement_multiplier(user))
-	if(cost > user.mind.cyber_net_data)
-		to_chat(user, span_warning("[demon_name] requires [cost] net-data."))
+	var/cost = compile_price(user)
+	var/datum/cyberspace_demon/compiled = copy()
+	if(!disk.store_demon(compiled, user))
+		qdel(compiled)
 		return FALSE
 	user.mind.cyber_net_data -= cost
-	disk.store_demon(copy(), user)
 	terminal?.start_compile_cooldown()
 	to_chat(user, span_notice("You compile [demon_name] into [disk]. Net-data left: [user.mind.cyber_net_data]."))
 	return TRUE
@@ -799,15 +849,13 @@
 	if(!context["witnesses"])
 		return
 	to_chat(caster, span_warning("Nearby sensors detect [demon_name]'s open signal."))
-	start_cyberspace_intrusion_trace(caster, beam_source, target, context["signal"])
+	var/atom/endpoint = get_target_node_object(target) || target_node?.anchor || local_node?.anchor || cp13_alarm_physical_endpoint(target)
+	start_cyberspace_intrusion_trace(caster, physical_world ? null : target, endpoint, context["signal"])
 
 /datum/cyberspace_demon/proc/is_blocked_by_key(atom/target)
 	if(!length(blocking_keys))
 		return FALSE
-	var/mob/living/living_target = target
-	var/mob/eye/cyberspace_avatar/avatar_target = target
-	if(istype(avatar_target))
-		living_target = avatar_target.body_ref?.resolve()
+	var/mob/living/living_target = get_cyberspace_body_target(target)
 	if(!istype(living_target))
 		return FALSE
 	for(var/datum/cyberpunk_crypto_key/blocking_key as anything in blocking_keys)
@@ -818,16 +866,23 @@
 /datum/cyberspace_demon/proc/apply(mob/living/caster, atom/target, obj/item/clothing/gloves/cyberdeck/deck)
 	if(!caster || !target || !deck)
 		return FALSE
+	var/datum/cyberspace_demon/profile = profile_for(!caster.is_projected_into_cyberspace())
+	if(!profile)
+		return FALSE
+	if(profile != src)
+		return profile.apply(caster, target, deck)
 	if(!deck.can_run_demons(caster))
 		return FALSE
 	if(world.time < next_use)
 		to_chat(caster, span_warning("[demon_name] is cooling down for [DisplayTimeText(next_use - world.time)]."))
 		return FALSE
 	var/physical_world = !caster.is_projected_into_cyberspace()
+	var/datum/weakref/original_session = physical_world ? null : WEAKREF(caster.cyberspace_session)
 	if(get_deployment_distance(caster, target, physical_world) > network_range)
 		to_chat(caster, span_warning("The target is beyond [demon_name]'s network range."))
 		return FALSE
 	announce_open_preparation(caster, target, physical_world)
+	var/list/bonuses = caster.cyberdemon_pending_bonuses()
 	var/current_power = get_effective_power(caster, physical_world)
 	var/effective_cast_time = get_effective_cast_time(caster)
 	if(CYBER_DEMON_SPECIAL_STEALTH in special_effects)
@@ -836,34 +891,70 @@
 	if(effective_cast_time > 0 && !do_after(caster, effective_cast_time, target = target, timed_action_flags = IGNORE_USER_LOC_CHANGE|IGNORE_TARGET_LOC_CHANGE|IGNORE_HELD_ITEM, hidden = TRUE))
 		to_chat(caster, span_warning("[demon_name] fizzles before activation."))
 		return FALSE
-	return release_prepared(caster, target, deck, current_power, physical_world)
-
-/datum/cyberspace_demon/proc/release_prepared(mob/living/caster, atom/target, obj/item/clothing/gloves/cyberdeck/deck, current_power, physical_world, activation_delay_multiplier = 1)
-	if(!caster || !target || !deck)
+	if(!same_deployment_world(caster, physical_world, original_session))
 		return FALSE
+	return release_prepared(caster, target, deck, current_power, physical_world, bonuses = bonuses)
+
+/datum/cyberspace_demon/proc/same_deployment_world(mob/living/caster, physical_world, datum/weakref/original_session)
+	if(QDELETED(caster))
+		return FALSE
+	if(physical_world)
+		return !caster.is_projected_into_cyberspace()
+	return caster.is_projected_into_cyberspace() && original_session?.resolve() == caster.cyberspace_session && !QDELETED(caster.cyberspace_session.avatar)
+
+
+/datum/cyberspace_demon/proc/release_prepared(mob/living/caster, atom/target, obj/item/clothing/gloves/cyberdeck/deck, current_power, physical_world, activation_delay_multiplier = 1, list/bonuses)
+	if(!caster || !target || !deck || world.time < next_use || physical_world == caster.is_projected_into_cyberspace())
+		return FALSE
+	var/datum/cyberspace_demon/profile = profile_for(physical_world)
+	if(!profile)
+		return FALSE
+	if(profile != src)
+		return profile.release_prepared(caster, target, deck, current_power, physical_world, activation_delay_multiplier, bonuses)
 	if(!deck.can_run_demons(caster))
 		return FALSE
-	if(effect == CYBER_DEMON_EFFECT_SCAN && (physical_world || !get_neural_scan_target(target)))
+	if(is_memory_editor())
+		var/mob/living/carbon/patient = physical_world ? target : get_neural_scan_target(target)
+		var/atom/projection = istype(target, /obj/effect/cyberspace_avatar_shell) ? get_cyberspace_avatar_target(target) : target
+		var/datum/cyber_ice/defense = physical_world ? cp13_contact_memory_ice(caster, patient) : cp13_neural_target_ice(caster, patient, projection)
+		if(!istype(patient) || !patient.mind || !defense?.is_breached())
+			to_chat(caster, span_warning("Нужен пробитый ЛЁД и контакт с целью или её проекцией."))
+			return FALSE
+	if(effect == CYBER_DEMON_EFFECT_SCAN && !physical_world && !get_neural_scan_target(target))
 		to_chat(caster, span_warning("Для сканирования выбери слепок или аватар в Киберсети."))
 		return FALSE
 	var/distance = get_deployment_distance(caster, target, physical_world)
 	if(distance > network_range)
 		to_chat(caster, span_warning("The target is beyond [demon_name]'s network range."))
 		return FALSE
+	if(!can_target(caster, target, current_power, physical_world))
+		to_chat(caster, span_warning("Цель недоступна для [demon_name]. Проверь тип цели, ключи и ЛЁД."))
+		return FALSE
+	if(bonuses)
+		if((bonuses["power"] != 1 && bonuses["power"] != caster.cyberdemon_next_power_multiplier) || (bonuses["prepare"] != 1 && bonuses["prepare"] != caster.cyberdemon_next_prepare_multiplier))
+			to_chat(caster, span_warning("Усиление изменилось. Подготовьте демона заново."))
+			return FALSE
 	if(!deck.pay_cp13_deployment_energy(caster))
 		return FALSE
+	if(bonuses)
+		if(bonuses["power"] != 1)
+			caster.cyberdemon_next_power_multiplier = 1
+		if(bonuses["prepare"] != 1)
+			caster.cyberdemon_next_prepare_multiplier = 1
 	announce_open_preparation(caster, target, physical_world)
-	var/mob/living/original_target = istype(target, /mob/living) ? target : null
+	var/mob/living/original_target = is_hostile_negative_effect(current_power) ? get_cyberspace_body_target(target) : null
 	if(original_target?.cyberdemon_should_reflect_directed_demon(caster, src))
 		to_chat(original_target, span_notice("You reflect [demon_name] back through the connection."))
 		to_chat(caster, span_warning("[demon_name] reflects back through [original_target]'s neural defense."))
-		target = caster
+		target = physical_world ? caster : caster.cyberspace_session.avatar
 	var/effective_activation_delay = round(get_effective_activation_delay(caster) * max(0, activation_delay_multiplier))
+	if(physical_world && prebuilt && effect == CYBER_DEMON_EFFECT_WALL)
+		effective_activation_delay = 0
 	if(physical_world && distance > physical_range)
 		effective_activation_delay = max(2 SECONDS, effective_activation_delay * 2)
 	var/effective_stamina_cost = get_effective_stamina_cost(caster)
 	if(caster.cyberdemon_has_botanist())
-		var/free_chance = (caster.mind?.get_character_skill_level(SKILL_FAST_CODE) || 0) * 15
+		var/free_chance = (caster.mind?.get_effective_character_skill_level(SKILL_FAST_CODE) || 0) * 15
 		if(free_chance > 0 && prob(free_chance))
 			effective_stamina_cost = 0
 	if(effective_stamina_cost > 0)
@@ -875,38 +966,46 @@
 			next_use = 0
 		else
 			next_use = world.time + effective_cooldown
+		var/datum/cyberspace_demon/root = parent_program?.resolve() || src
+		root.next_use = next_use
+		if(root.physical_profile)
+			root.physical_profile.next_use = next_use
+	var/datum/weakref/original_session = physical_world ? null : WEAKREF(caster.cyberspace_session)
 	if(effective_activation_delay > 0)
 		to_chat(caster, span_notice("[demon_name] is unpacking and will activate in [DisplayTimeText(effective_activation_delay)]."))
-		addtimer(CALLBACK(src, PROC_REF(activate_deployment), WEAKREF(caster), WEAKREF(target), current_power, physical_world), effective_activation_delay)
+		addtimer(CALLBACK(src, PROC_REF(activate_deployment), WEAKREF(caster), WEAKREF(target), current_power, physical_world, original_session), effective_activation_delay)
 		return TRUE
-	return activate_deployment(WEAKREF(caster), WEAKREF(target), current_power, physical_world)
+	return activate_deployment(WEAKREF(caster), WEAKREF(target), current_power, physical_world, original_session)
 
-/datum/cyberspace_demon/proc/activate_deployment(datum/weakref/caster_ref, datum/weakref/target_ref, current_power, physical_world)
+/datum/cyberspace_demon/proc/activate_deployment(datum/weakref/caster_ref, datum/weakref/target_ref, current_power, physical_world, datum/weakref/original_session)
 	var/mob/living/caster = caster_ref?.resolve()
 	var/atom/target = target_ref?.resolve()
 	if(!target || QDELETED(target))
 		if(caster)
 			to_chat(caster, span_warning("[demon_name] loses its target before activation."))
 		return FALSE
-	if(!caster || get_deployment_distance(caster, target, physical_world) > network_range)
+	if(!same_deployment_world(caster, physical_world, original_session))
+		return FALSE
+	if(get_deployment_distance(caster, target, physical_world) > network_range)
 		to_chat(caster, span_warning("[demon_name] loses its target outside the network range."))
 		return FALSE
 	to_chat(caster, span_notice("[demon_name] activates."))
 	if(effect == CYBER_DEMON_EFFECT_SCAN)
 		to_chat(caster, span_notice("Сканирование началось и займёт [DisplayTimeText(CYBER_DEMON_SCAN_DURATION)]."))
-		addtimer(CALLBACK(src, PROC_REF(finish_neural_scan), caster_ref, target_ref, current_power), CYBER_DEMON_SCAN_DURATION, TIMER_DELETE_ME)
+		addtimer(CALLBACK(src, PROC_REF(finish_neural_scan), caster_ref, target_ref, current_power, original_session), CYBER_DEMON_SCAN_DURATION, TIMER_DELETE_ME)
 		return TRUE
 	return apply_activated_deployment(caster, target, current_power, physical_world)
 
-/datum/cyberspace_demon/proc/finish_neural_scan(datum/weakref/caster_ref, datum/weakref/target_ref, current_power)
+/datum/cyberspace_demon/proc/finish_neural_scan(datum/weakref/caster_ref, datum/weakref/target_ref, current_power, datum/weakref/original_session)
 	var/mob/living/caster = caster_ref?.resolve()
 	if(!caster)
 		return FALSE
 	var/atom/target = target_ref?.resolve()
-	if(!caster.is_projected_into_cyberspace() || !target || get_deployment_distance(caster, target, FALSE) > network_range)
+	var/physical_world = isnull(original_session)
+	if(!same_deployment_world(caster, physical_world, original_session) || !target || get_deployment_distance(caster, target, physical_world) > network_range)
 		to_chat(caster, span_warning("Связь с целью потеряна. Сканирование прервано."))
 		return FALSE
-	return apply_activated_deployment(caster, target, current_power, FALSE)
+	return apply_activated_deployment(caster, target, current_power, physical_world)
 
 /datum/cyberspace_demon/proc/apply_activated_deployment(mob/living/caster, atom/target, current_power, physical_world)
 	var/success = apply_effect(caster, target, current_power, physical_world)
@@ -930,7 +1029,7 @@
 		caster.cyberdemon_next_instant_activation = TRUE
 	if(!caster.cyberdemon_has_botanist())
 		return
-	var/repeat_chance = (caster.mind?.get_character_skill_level(SKILL_ENHANCED_CODE) || 0) * 15
+	var/repeat_chance = (caster.mind?.get_effective_character_skill_level(SKILL_ENHANCED_CODE) || 0) * 15
 	if(repeat_chance > 0 && prob(repeat_chance))
 		to_chat(caster, span_notice("[demon_name] self-activates again on the same target."))
 		apply_effect(caster, target, current_power, physical_world)
@@ -985,44 +1084,71 @@
 /mob/living/proc/cyberdemon_should_reflect_directed_demon(mob/living/caster, datum/cyberspace_demon/demon)
 	if(!cyberdemon_is_hostile_target(caster) || !cyberdemon_has_botanist())
 		return FALSE
-	var/reflect_chance = (mind?.get_character_skill_level(SKILL_NEUTRALIZATION) || 0) * 15
+	var/reflect_chance = (mind?.get_effective_character_skill_level(SKILL_NEUTRALIZATION) || 0) * 15
 	return reflect_chance > 0 && prob(reflect_chance)
 
-/mob/living/proc/cyberdemon_consume_next_power_multiplier()
-	var/multiplier = max(0, cyberdemon_next_power_multiplier || 1)
-	cyberdemon_next_power_multiplier = 1
-	return multiplier
-
-/mob/living/proc/cyberdemon_consume_next_prepare_multiplier()
-	var/multiplier = max(0, cyberdemon_next_prepare_multiplier || 1)
-	cyberdemon_next_prepare_multiplier = 1
-	return multiplier
+/// A cancelled or rejected preparation keeps its one-shot perks. Two decks cannot spend the same boost.
+/mob/living/proc/cyberdemon_pending_bonuses()
+	if(cyberdemon_next_power_multiplier == 1 && cyberdemon_next_prepare_multiplier == 1)
+		return null
+	return list("power" = cyberdemon_next_power_multiplier, "prepare" = cyberdemon_next_prepare_multiplier)
 
 /mob/living/proc/cyberdemon_consume_next_instant_activation()
 	var/instant = cyberdemon_next_instant_activation
 	cyberdemon_next_instant_activation = FALSE
 	return instant
 
-/proc/cyberdemon_remove_movespeed_modifier(datum/weakref/living_ref)
-	var/mob/living/living_target = living_ref?.resolve()
-	if(!living_target)
-		return
-	living_target.remove_movespeed_modifier(/datum/movespeed_modifier/cyberdemon)
+/mob/living/var/tmp/cyberdemon_movement_timer
+/mob/living/var/tmp/cyberdemon_action_timer
+/mob/living/var/tmp/datum/cyberdemon_concealment/cyberdemon_concealment
+/mob/eye/cyberspace_avatar/var/tmp/datum/cyberdemon_concealment/cyberdemon_concealment
 
-/proc/cyberdemon_remove_actionspeed_modifier(datum/weakref/living_ref)
-	var/mob/living/living_target = living_ref?.resolve()
-	if(!living_target)
+/mob/living/proc/cyberdemon_change_speed(slowdown, lifetime, interaction = FALSE)
+	if(interaction)
+		if(cyberdemon_action_timer)
+			deltimer(cyberdemon_action_timer)
+		add_or_update_variable_actionspeed_modifier(/datum/actionspeed_modifier/cyberdemon, multiplicative_slowdown = slowdown)
+		cyberdemon_action_timer = addtimer(CALLBACK(src, PROC_REF(cyberdemon_clear_speed), TRUE), lifetime, TIMER_STOPPABLE)
 		return
-	living_target.remove_actionspeed_modifier(/datum/actionspeed_modifier/cyberdemon)
+	if(cyberdemon_movement_timer)
+		deltimer(cyberdemon_movement_timer)
+	add_or_update_variable_movespeed_modifier(/datum/movespeed_modifier/cyberdemon, multiplicative_slowdown = slowdown)
+	cyberdemon_movement_timer = addtimer(CALLBACK(src, PROC_REF(cyberdemon_clear_speed), FALSE), lifetime, TIMER_STOPPABLE)
 
-/proc/cyberdemon_restore_alpha(datum/weakref/target_ref, old_alpha, applied_alpha)
-	var/atom/movable/target = target_ref?.resolve()
+/mob/living/proc/cyberdemon_clear_speed(interaction)
+	if(interaction)
+		cyberdemon_action_timer = null
+		remove_actionspeed_modifier(/datum/actionspeed_modifier/cyberdemon)
+	else
+		cyberdemon_movement_timer = null
+		remove_movespeed_modifier(/datum/movespeed_modifier/cyberdemon)
+
+/// Keep the original alpha until the last overlapping cloak or vanish expires.
+/datum/cyberdemon_concealment
+	var/initial_alpha
+	var/applied_alpha
+	var/cloak_until = 0
+	var/vanish_until = 0
+
+/datum/cyberdemon_concealment/proc/refresh(datum/weakref/recipient)
+	var/mob/target = recipient.resolve()
 	if(!target)
 		return
-	if(target.alpha == applied_alpha)
-		target.alpha = old_alpha
+	if(isnull(applied_alpha) || target.alpha != applied_alpha)
+		initial_alpha = target.alpha
+	var/active = world.time < max(cloak_until, vanish_until)
+	applied_alpha = active ? min(initial_alpha, world.time < vanish_until ? CYBER_DEMON_VANISH_ALPHA : CYBER_DEMON_CLOAK_ALPHA) : initial_alpha
+	target.alpha = applied_alpha
+	if(!active)
+		applied_alpha = null
+	var/mob/eye/cyberspace_avatar/avatar = target
+	if(istype(avatar))
+		avatar.update_avatar_shell()
 
 /datum/cyberspace_demon/proc/get_cyberspace_avatar_target(atom/target)
+	var/obj/effect/cyberspace_avatar_shell/shell = target
+	if(istype(shell))
+		return shell.avatar_ref?.resolve()
 	var/mob/eye/cyberspace_avatar/avatar_target = target
 	if(istype(avatar_target))
 		return avatar_target
@@ -1038,14 +1164,30 @@
 	var/mob/eye/cyberspace_avatar/avatar_target = target
 	if(istype(avatar_target))
 		return avatar_target.body_ref?.resolve()
-	return null
+	return get_neural_scan_target(target)
 
-/datum/cyberspace_demon/proc/apply_visibility_alpha(atom/movable/target, new_alpha, visibility_duration)
+/datum/cyberspace_demon/proc/apply_visibility_alpha(mob/target, new_alpha, visibility_duration)
 	if(!target || visibility_duration <= 0)
 		return FALSE
-	var/old_alpha = target.alpha
-	target.alpha = min(target.alpha, new_alpha)
-	addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(cyberdemon_restore_alpha), WEAKREF(target), old_alpha, target.alpha), visibility_duration)
+	var/datum/cyberdemon_concealment/state
+	if(isliving(target))
+		var/mob/living/person = target
+		if(!person.cyberdemon_concealment)
+			person.cyberdemon_concealment = new
+		state = person.cyberdemon_concealment
+	else
+		var/mob/eye/cyberspace_avatar/avatar = target
+		if(!istype(avatar))
+			return FALSE
+		if(!avatar.cyberdemon_concealment)
+			avatar.cyberdemon_concealment = new
+		state = avatar.cyberdemon_concealment
+	if(new_alpha == CYBER_DEMON_VANISH_ALPHA)
+		state.vanish_until = max(state.vanish_until, world.time + visibility_duration)
+	else
+		state.cloak_until = max(state.cloak_until, world.time + visibility_duration)
+	state.refresh(WEAKREF(target))
+	addtimer(CALLBACK(state, TYPE_PROC_REF(/datum/cyberdemon_concealment, refresh), WEAKREF(target)), visibility_duration)
 	return TRUE
 
 /datum/cyberspace_demon/proc/glitch_nearby_cameras(atom/center)
@@ -1055,25 +1197,87 @@
 	for(var/obj/machinery/camera/camera in range(CYBER_DEMON_CAMERA_GLITCH_RANGE, center_turf))
 		camera.emp_act(EMP_LIGHT, CYBER_DEMON_CAMERA_GLITCH_DURATION)
 
-/datum/cyberspace_demon/proc/move_caster_projection(mob/living/caster, atom/target, announce = TRUE)
-	var/turf/target_turf = get_turf(target)
-	if(!target_turf || !caster)
+/datum/cyberspace_demon/proc/can_move_projection(mob/living/caster, turf/destination, physical_world)
+	if(!caster || !destination || caster.is_projected_into_cyberspace() == physical_world)
 		return FALSE
-	if(caster.cyberspace_session?.avatar)
-		if(!caster.cyberspace_session.can_avatar_move_to(target_turf))
-			if(announce)
-				to_chat(caster, span_warning("[demon_name] cannot stretch your avatar that far without a node connector."))
-			return FALSE
-		caster.cyberspace_session.avatar.setLoc(target_turf)
-		if(announce)
-			to_chat(caster, span_notice("[demon_name] moves your avatar through the network."))
-		return TRUE
-	caster.forceMove(target_turf)
-	if(announce)
-		to_chat(caster, span_notice("[demon_name] moves you."))
+	if(physical_world)
+		return isturf(caster.loc) && caster.z == destination.z && !caster.anchored && !caster.buckled && !caster.incapacitated && get_dist(caster, destination) > 0 && get_dist(caster, destination) <= (prebuilt ? 6 : 4) && !destination.is_blocked_turf(source_atom = caster)
+	var/datum/cyberspace_session/link = caster.cyberspace_session
+	return link?.avatar && link.avatar.z == destination.z && link.can_avatar_move_to(destination)
+
+/datum/cyberspace_demon/proc/move_caster_projection(mob/living/caster, atom/target, physical_world, announce = TRUE)
+	var/turf/destination = get_turf(target)
+	if(!can_move_projection(caster, destination, physical_world))
+		if(announce && caster)
+			to_chat(caster, span_warning("Точка для скачка недоступна."))
+		return FALSE
+	if(physical_world)
+		// Traverse every turf so collision, doors and crossing hooks apply to the dash.
+		var/turf/start = get_turf(caster)
+		for(var/step_index in 1 to get_dist(start, destination))
+			if(!caster || !isturf(caster.loc) || caster.z != start.z || caster.incapacitated || caster.buckled || caster.anchored)
+				break
+			var/direction = get_dir(caster, destination)
+			var/turf/next = get_step(caster, direction)
+			if(!next || next.is_blocked_turf(source_atom = caster) || !caster.Move(next, direction) || caster.loc != next || caster.loc == destination)
+				break
+		return get_turf(caster) != start
+	return caster.cyberspace_session.avatar.setLoc(destination)
+
+/datum/cyberspace_demon/proc/copy_contact_key(mob/living/caster, atom/movable/device, check_only)
+	if(!istype(device) || isliving(device) || !caster?.Adjacent(device) || caster.is_projected_into_cyberspace())
+		return FALSE
+	var/datum/cyberspace_layer/layer = SScyberspace?.get_layer()
+	for(var/datum/cyberspace_node/node as anything in layer?.nodes)
+		if(node.has_object(device) && node.copy_breached_keys(caster, device, check_only))
+			if(!check_only)
+				to_chat(caster, span_notice("Слепок ключа записан в память."))
+			return TRUE
+	return FALSE
+
+// Cancel our unlock if someone took the bolts off manually and locked the door again.
+/obj/machinery/door/airlock/var/tmp/demon_bolt_timer
+
+/obj/machinery/door/airlock/proc/engage_demon_lock(lifetime)
+	if(!density)
+		close()
+	if(QDELETED(src) || !density || locked || welded || !is_operational)
+		return FALSE
+	bolt()
+	if(!locked)
+		return FALSE
+	RegisterSignal(src, COMSIG_AIRLOCK_SET_BOLT, PROC_REF(cancel_demon_lock))
+	demon_bolt_timer = addtimer(CALLBACK(src, PROC_REF(end_demon_lock)), lifetime, TIMER_STOPPABLE | TIMER_DELETE_ME)
 	return TRUE
 
+/obj/machinery/door/airlock/proc/cancel_demon_lock()
+	SIGNAL_HANDLER
+	UnregisterSignal(src, COMSIG_AIRLOCK_SET_BOLT)
+	if(demon_bolt_timer)
+		deltimer(demon_bolt_timer)
+	demon_bolt_timer = null
+
+/obj/machinery/door/airlock/proc/end_demon_lock()
+	demon_bolt_timer = null
+	UnregisterSignal(src, COMSIG_AIRLOCK_SET_BOLT)
+	unbolt()
+
+/obj/machinery/proc/cp13_signal_interference(lifetime)
+	if(machine_stat & EMPED)
+		return FALSE
+	set_machine_stat(machine_stat | EMPED)
+	addtimer(CALLBACK(src, PROC_REF(cp13_end_interference)), lifetime, TIMER_DELETE_ME)
+	return TRUE
+
+/obj/machinery/proc/cp13_end_interference()
+	set_machine_stat(machine_stat & ~EMPED)
+
+/datum/cyberspace_demon/proc/is_memory_editor()
+	return effect == CYBER_DEMON_EFFECT_PLANT_MEMORY || effect == CYBER_DEMON_EFFECT_ERASE_MEMORY
+
 /datum/cyberspace_demon/proc/is_hostile_negative_effect(current_power)
+	if(is_memory_editor())
+		return TRUE
 	switch(effect)
 		if(CYBER_DEMON_EFFECT_DAMAGE, CYBER_DEMON_EFFECT_BURN, CYBER_DEMON_EFFECT_ACID, CYBER_DEMON_EFFECT_TOX, CYBER_DEMON_EFFECT_EMP)
 			return TRUE
@@ -1081,7 +1285,7 @@
 			return TRUE
 		if(CYBER_DEMON_EFFECT_OVERHEAT, CYBER_DEMON_EFFECT_OVERHEAT_DELTA, CYBER_DEMON_EFFECT_STAMINA)
 			return current_power > 0
-		if(CYBER_DEMON_EFFECT_BUFF, CYBER_DEMON_EFFECT_PROTECTION, CYBER_DEMON_EFFECT_ATTRIBUTE, CYBER_DEMON_EFFECT_SKILL, CYBER_DEMON_EFFECT_MOVE_SPEED, CYBER_DEMON_EFFECT_INTERACTION_SPEED)
+		if(CYBER_DEMON_EFFECT_PROTECTION, CYBER_DEMON_EFFECT_ATTRIBUTE, CYBER_DEMON_EFFECT_SKILL, CYBER_DEMON_EFFECT_MOVE_SPEED, CYBER_DEMON_EFFECT_INTERACTION_SPEED)
 			return current_power < 0
 	return FALSE
 
@@ -1124,36 +1328,25 @@
 	if(post_power_reduction > 0)
 		current_power = round(current_power * max(0, 1 - (post_power_reduction / 100)))
 		if(power_slow > 0 && effect_duration > 0)
-			target.add_or_update_variable_movespeed_modifier(/datum/movespeed_modifier/cyberdemon, multiplicative_slowdown = power_slow / 100)
-			addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(cyberdemon_remove_movespeed_modifier), WEAKREF(target)), effect_duration)
+			target.cyberdemon_change_speed(power_slow / 100, effect_duration)
 	var/post_duration_reduction = target.mind?.get_character_perk_effectiveness(SKILL_NEUTRALIZATION, 4, "value_1") || 0
 	var/duration_slow = target.mind?.get_character_perk_effectiveness(SKILL_NEUTRALIZATION, 4, "value_2") || 0
 	if(post_duration_reduction > 0)
 		effect_duration = round(effect_duration * max(0, 1 - (post_duration_reduction / 100)))
 		if(duration_slow > 0 && effect_duration > 0)
-			target.add_or_update_variable_movespeed_modifier(/datum/movespeed_modifier/cyberdemon, multiplicative_slowdown = duration_slow / 100)
-			addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(cyberdemon_remove_movespeed_modifier), WEAKREF(target)), effect_duration)
+			target.cyberdemon_change_speed(duration_slow / 100, effect_duration)
 	result["power"] = current_power
 	result["duration"] = effect_duration
 	return result
 
 /datum/cyberspace_demon/proc/apply_effect(mob/living/caster, atom/target, current_power, physical_world)
-	if(is_hostile_negative_effect(current_power) && !is_blocked_by_key(target))
-		var/mob/living/wearer = get_cyberspace_body_target(target)
-		if(wearer && wearer != caster)
-			var/obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice/shield = wearer.get_organ_by_type(/obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice)
-			if(shield?.absorb_intrusion())
-				to_chat(caster, span_warning("Сигнал заблокирован Self-ICE цели."))
-				return FALSE
-			var/obj/item/organ/heart/evolved/sacred/warded_heart = wearer.get_organ_slot(ORGAN_SLOT_HEART)
-			if(istype(warded_heart) && warded_heart.block_cyberdemon())
-				to_chat(caster, span_warning("Враждебный эффект заблокирован сердцем цели."))
-				return FALSE
 	var/list/application = list("power" = current_power)
 	if(!apply_primary_effect(caster, target, current_power, physical_world, application = application))
 		return FALSE
-	apply_corporate_edict_effects(caster, target, application["power"], physical_world)
-	schedule_periodic_effects(caster, target, current_power, physical_world)
+	if(is_memory_editor())
+		return TRUE
+	apply_corporate_edict_effects(caster, get_cyberspace_body_target(target) || target, application["power"], physical_world)
+	schedule_periodic_effects(caster, target, application, physical_world)
 	apply_special_effects(caster, target, current_power, physical_world)
 	return TRUE
 
@@ -1165,9 +1358,10 @@
 		return FALSE
 	var/bonus_power = max(1, round(abs(current_power) * 0.25))
 	var/datum/cyberspace_node/target_node = get_target_node(target)
+	var/atom/movable/device = get_target_node_object(target)
 	if(corporation_id == "benn" && SScyberpunk_corporations.cyberpunk_corporation_has_edict(corporation_id, "benn_chem_recycling"))
 		if(target_node)
-			var/datum/cyber_ice/benn_ice = target_node.get_ice()
+			var/datum/cyber_ice/benn_ice = device ? target_node.get_object_ice(device) : target_node.get_ice()
 			if(benn_ice)
 				benn_ice.apply_reserve_damage(bonus_power)
 				SScyberpunk_corporations.record_cyberpunk_corporate_activity(corporation_id, "bio", 1, 0, "chemical demon pressure")
@@ -1179,7 +1373,7 @@
 			return TRUE
 	if(corporation_id == "ryaznov" && SScyberpunk_corporations.cyberpunk_corporation_has_edict(corporation_id, "ryaznov_overload_loop"))
 		if(target_node)
-			var/datum/cyber_ice/ryaznov_ice = target_node.get_ice()
+			var/datum/cyber_ice/ryaznov_ice = device ? target_node.get_object_ice(device) : target_node.get_ice()
 			if(ryaznov_ice)
 				ryaznov_ice.apply_reserve_damage(bonus_power)
 				SScyberpunk_corporations.record_cyberpunk_corporate_activity(corporation_id, "engineering", 1, 0, "overload demon loop")
@@ -1191,7 +1385,7 @@
 			return TRUE
 	if(corporation_id == "starlight" && SScyberpunk_corporations.cyberpunk_corporation_has_edict(corporation_id, "starlight_suppression_loop"))
 		if(target_node)
-			var/datum/cyber_ice/starlight_ice = target_node.get_ice()
+			var/datum/cyber_ice/starlight_ice = device ? target_node.get_object_ice(device) : target_node.get_ice()
 			if(starlight_ice)
 				starlight_ice.apply_reserve_damage(bonus_power)
 				SScyberpunk_corporations.record_cyberpunk_corporate_activity(corporation_id, "market", 1, 0, "suppression demon loop")
@@ -1203,33 +1397,80 @@
 			return TRUE
 	return FALSE
 
-/datum/cyberspace_demon/proc/is_periodic_effect()
-	return effect in list(
-		CYBER_DEMON_EFFECT_BURN,
-		CYBER_DEMON_EFFECT_ACID,
-		CYBER_DEMON_EFFECT_TOX,
-		CYBER_DEMON_EFFECT_OVERHEAT,
-		CYBER_DEMON_EFFECT_OVERHEAT_DELTA,
-		CYBER_DEMON_EFFECT_STAMINA,
-		CYBER_DEMON_EFFECT_PROTECTION,
-	)
+/proc/cyberdemon_periodic(effect)
+	return effect in list(CYBER_DEMON_EFFECT_BURN, CYBER_DEMON_EFFECT_ACID, CYBER_DEMON_EFFECT_TOX, CYBER_DEMON_EFFECT_OVERHEAT, CYBER_DEMON_EFFECT_OVERHEAT_DELTA, CYBER_DEMON_EFFECT_STAMINA, CYBER_DEMON_EFFECT_STIM, CYBER_DEMON_EFFECT_PROTECTION)
 
-/datum/cyberspace_demon/proc/schedule_periodic_effects(mob/living/caster, atom/target, current_power, physical_world)
-	if(duration <= 0 || effect_frequency <= CYBER_DEMON_DEFAULT_FREQUENCY || !is_periodic_effect())
-		return
-	var/total_ticks = min(CYBER_DEMON_MAX_PERIODIC_TICKS, max(1, round((duration / 10) * effect_frequency)))
+/// Server and compiler share the same list of meaningful controls and compatible modifiers.
+/proc/cyberdemon_design_rules(effect, physical_world = FALSE)
+	var/power_mode = "positive"
+	var/time_mode = cyberdemon_periodic(effect) ? "periodic" : "none"
+	var/list/allowed = list(CYBER_DEMON_SPECIAL_STEALTH)
+	switch(effect)
+		if(CYBER_DEMON_EFFECT_ATTRIBUTE, CYBER_DEMON_EFFECT_SKILL, CYBER_DEMON_EFFECT_MOVE_SPEED, CYBER_DEMON_EFFECT_INTERACTION_SPEED)
+			power_mode = "stat"
+			time_mode = "required"
+		if(CYBER_DEMON_EFFECT_BUFF, CYBER_DEMON_EFFECT_DEBUFF)
+			time_mode = "required"
+		if(CYBER_DEMON_EFFECT_STAMINA, CYBER_DEMON_EFFECT_STIM)
+			if(!physical_world)
+				time_mode = "required"
+		if(CYBER_DEMON_EFFECT_WALL)
+			if(physical_world)
+				power_mode = "none"
+				time_mode = "required"
+		if(CYBER_DEMON_EFFECT_BLIND, CYBER_DEMON_EFFECT_DEAF, CYBER_DEMON_EFFECT_SILENCE, CYBER_DEMON_EFFECT_BLOCK_IMPLANTS, CYBER_DEMON_EFFECT_BLOCK_DEMONS, CYBER_DEMON_EFFECT_ENGRAM_STUN, CYBER_DEMON_EFFECT_CLOAK, CYBER_DEMON_EFFECT_VANISH)
+			power_mode = "none"
+			time_mode = "required"
+		if(CYBER_DEMON_EFFECT_EMP, CYBER_DEMON_EFFECT_SCAN, CYBER_DEMON_EFFECT_CRYPTOKEY, CYBER_DEMON_EFFECT_PLANT_MEMORY, CYBER_DEMON_EFFECT_ERASE_MEMORY, CYBER_DEMON_EFFECT_MOVEMENT)
+			power_mode = "none"
+	if(!(effect in list(CYBER_DEMON_EFFECT_PLANT_MEMORY, CYBER_DEMON_EFFECT_ERASE_MEMORY, CYBER_DEMON_EFFECT_MOVEMENT, CYBER_DEMON_EFFECT_WALL)))
+		allowed += list(CYBER_DEMON_SPECIAL_EMP_LIGHT, CYBER_DEMON_SPECIAL_EMP_HEAVY)
+		if(effect != CYBER_DEMON_EFFECT_SCAN)
+			allowed += list(CYBER_DEMON_SPECIAL_MASS, CYBER_DEMON_SPECIAL_SPREAD, CYBER_DEMON_SPECIAL_JUMP)
+		if(effect != CYBER_DEMON_EFFECT_CRYPTOKEY)
+			allowed += CYBER_DEMON_SPECIAL_REPEAT
+	var/cooldown = 0
+	switch(effect)
+		if(CYBER_DEMON_EFFECT_WALL)
+			cooldown = CYBER_DEMON_WALL_COOLDOWN
+		if(CYBER_DEMON_EFFECT_CLOAK)
+			cooldown = CYBER_DEMON_CLOAK_COOLDOWN
+		if(CYBER_DEMON_EFFECT_VANISH)
+			cooldown = CYBER_DEMON_VANISH_COOLDOWN
+		if(CYBER_DEMON_EFFECT_ENGRAM_STUN)
+			cooldown = CYBER_DEMON_SOULCATCHER_COOLDOWN
+	var/list/rules = cyberdemon_base_price(effect)
+	rules["power_mode"] = power_mode
+	rules["time_mode"] = time_mode
+	rules["allowed"] = allowed
+	rules["cooldown"] = cooldown / 10
+	rules["network_only"] = !physical_world || (effect in list(CYBER_DEMON_EFFECT_PLANT_MEMORY, CYBER_DEMON_EFFECT_ERASE_MEMORY, CYBER_DEMON_EFFECT_CRYPTOKEY))
+	rules["dash"] = physical_world && effect == CYBER_DEMON_EFFECT_MOVEMENT
+	rules["contact"] = physical_world && (effect in list(CYBER_DEMON_EFFECT_PLANT_MEMORY, CYBER_DEMON_EFFECT_ERASE_MEMORY, CYBER_DEMON_EFFECT_CRYPTOKEY))
+	return rules
+
+/proc/cyberdemon_conflicting_specials(list/specials)
+	return ((CYBER_DEMON_SPECIAL_EMP_LIGHT in specials) && (CYBER_DEMON_SPECIAL_EMP_HEAVY in specials)) || ((CYBER_DEMON_SPECIAL_SPREAD in specials) && (CYBER_DEMON_SPECIAL_JUMP in specials))
+
+/datum/cyberspace_demon/proc/periodic_hit_count(lifetime)
+	if(!cyberdemon_periodic(effect) || lifetime <= 0 || (deployment_mode != "physical" && (effect in list(CYBER_DEMON_EFFECT_STAMINA, CYBER_DEMON_EFFECT_STIM))))
+		return 1
+	return clamp(round(lifetime * effect_frequency / 10), 1, CYBER_DEMON_MAX_PERIODIC_TICKS)
+
+/datum/cyberspace_demon/proc/schedule_periodic_effects(mob/living/caster, atom/target, list/application, physical_world)
+	var/total_ticks = periodic_hit_count(isnull(application["duration"]) ? duration : application["duration"])
 	if(total_ticks <= 1)
 		return
-	var/tick_delay = max(1, round(10 / effect_frequency))
-	for(var/tick_number in 2 to total_ticks)
-		addtimer(CALLBACK(src, PROC_REF(apply_periodic_effect_tick), WEAKREF(caster), WEAKREF(target), current_power, physical_world), tick_delay * (tick_number - 1))
+	// Round each absolute deadline, not the interval. Defense was resolved once at impact.
+	for(var/tick_number in 1 to (total_ticks - 1))
+		var/delay = max(1, round(tick_number * 10 / effect_frequency, 1))
+		addtimer(CALLBACK(src, PROC_REF(apply_periodic_effect_tick), WEAKREF(caster), WEAKREF(target), application["power"], physical_world), delay)
 
 /datum/cyberspace_demon/proc/apply_periodic_effect_tick(datum/weakref/caster_ref, datum/weakref/target_ref, current_power, physical_world)
-	var/mob/living/caster = caster_ref?.resolve()
 	var/atom/target = target_ref?.resolve()
 	if(!target)
 		return FALSE
-	return apply_primary_effect(caster, target, current_power, physical_world, FALSE)
+	return apply_primary_effect(caster_ref?.resolve(), target, current_power, physical_world, FALSE, list("continuation" = TRUE))
 
 /datum/cyberspace_demon/proc/get_neural_scan_target(atom/target)
 	var/obj/effect/cyberspace_imprint_shell/imprint = target
@@ -1267,18 +1508,60 @@
 	var/overheat = round(target_body.chromity_overheat, 0.1)
 	var/limit = round(target_body.get_effective_chromity(), 0.1)
 	var/remaining = max(0, round(limit - overheat, 0.1))
+	if(caster.is_projected_into_cyberspace())
+		var/datum/cyber_ice/defense = target_body.get_neural_interface()?.get_ice()
+		if(defense)
+			to_chat(caster, span_notice("ЛЁД [identity] · [defense.is_breached() ? "пробит" : "[defense.current_reserve]/[defense.get_max_reserve()]"]"))
 	to_chat(caster, span_notice("<b>Сканирование профиля</b><br>Имя: [identity]<br>Импланты и чипы: [installed]<br>Перегрев: [overheat]/[limit]. Запас: [remaining]."))
+	return TRUE
+
+/datum/cyberspace_demon/proc/apply_stat_change(mob/living/recipient, amount, lifetime)
+	if(!recipient?.mind || !amount || lifetime <= 0)
+		return FALSE
+	var/stat_name
+	if(effect == CYBER_DEMON_EFFECT_ATTRIBUTE || (effect != CYBER_DEMON_EFFECT_SKILL && affects_attribute))
+		var/datum/attribute/attribute = recipient.mind.get_attribute(target_attribute)
+		if(!attribute || !recipient.mind.add_cyberdemon_attribute_modifier(target_attribute, amount, lifetime, demon_name))
+			return FALSE
+		stat_name = attribute.name
+	else
+		var/datum/skill/skill = GetSkillRef(target_skill)
+		if(!skill?.is_character_skill() || !recipient.mind.add_cyberdemon_skill_modifier(target_skill, amount, lifetime, demon_name))
+			return FALSE
+		stat_name = skill.name
+	to_chat(recipient, span_notice("Нейроинтерфейс. [stat_name] [amount > 0 ? "+" : ""][amount] на [DisplayTimeText(lifetime)]."))
 	return TRUE
 
 /datum/cyberspace_demon/proc/apply_primary_effect(mob/living/caster, atom/target, current_power, physical_world, announce = TRUE, list/application)
 	if(effect == CYBER_DEMON_EFFECT_SCAN)
-		if(physical_world || !caster?.is_projected_into_cyberspace())
+		if(physical_world)
+			return iscarbon(target) && scan_neural_profile(caster, target, announce)
+		if(!caster?.is_projected_into_cyberspace())
 			return FALSE
 		return scan_neural_profile(caster, get_neural_scan_target(target), announce)
-	if(is_blocked_by_key(target))
+	var/atom/memory_projection
+	if(is_memory_editor())
+		// Editing needs a direct, live link. No periodic applications or secondary targets.
+		if(!announce || (!physical_world && !get_neural_scan_target(target)))
+			return FALSE
+		memory_projection = istype(target, /obj/effect/cyberspace_avatar_shell) ? get_cyberspace_avatar_target(target) : target
+	if(!can_target(caster, target, current_power, physical_world))
 		if(announce && caster)
-			to_chat(caster, span_warning("[target] carries a key that blocks [demon_name]."))
+			to_chat(caster, span_warning("Связь потеряна или цель защищена от [demon_name]."))
 		return FALSE
+	var/continuation = !!application?["continuation"]
+	var/mob/living/wearer = get_cyberspace_body_target(target)
+	if(!continuation && wearer && wearer != caster && is_hostile_negative_effect(current_power))
+		var/obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice/shield = wearer.get_organ_by_type(/obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice)
+		if(shield?.absorb_intrusion())
+			if(caster)
+				to_chat(caster, span_warning("Сигнал заблокирован Self-ICE цели."))
+			return FALSE
+		var/obj/item/organ/heart/evolved/sacred/warded_heart = wearer.get_organ_slot(ORGAN_SLOT_HEART)
+		if(istype(warded_heart) && warded_heart.block_cyberdemon())
+			return FALSE
+	if(wearer && !physical_world && !(effect in list(CYBER_DEMON_EFFECT_ENGRAM_STUN, CYBER_DEMON_EFFECT_WALL, CYBER_DEMON_EFFECT_MOVEMENT, CYBER_DEMON_EFFECT_CLOAK, CYBER_DEMON_EFFECT_VANISH)))
+		target = wearer
 	var/absolute_power = abs(current_power)
 	var/effect_duration = duration
 	var/datum/cyberspace_node/target_node = get_target_node(target)
@@ -1286,7 +1569,7 @@
 	var/target_node_name = target_node?.physical_area?.name || "node"
 	if(target_node && effect == CYBER_DEMON_EFFECT_PROTECTION)
 		var/datum/cyber_ice/protection_ice = target_node_object ? target_node.get_object_ice(target_node_object) : target_node.get_ice()
-		if(!protection_ice)
+		if(!protection_ice || protection_ice.is_breached())
 			return FALSE
 		var/old_reserve = protection_ice.current_reserve
 		protection_ice.current_reserve = clamp(protection_ice.current_reserve + current_power, 0, protection_ice.get_max_reserve())
@@ -1306,25 +1589,34 @@
 		if(!network_ice)
 			return FALSE
 		var/network_delta = max(1, absolute_power * 2)
-		if(effect == CYBER_DEMON_EFFECT_DEBUFF || current_power < 0)
+		if(effect == CYBER_DEMON_EFFECT_DEBUFF)
 			network_ice.apply_reserve_damage(network_delta)
 			if(announce)
 				to_chat(caster, span_notice("[demon_name] converts a debuff into [network_delta] network damage against [target_node_name]."))
 			return TRUE
+		if(network_ice.is_breached())
+			return FALSE
 		var/restored = network_ice.restore_reserve(network_delta)
 		if(announce)
 			to_chat(caster, span_notice("[demon_name] converts a buff into [restored] restored network protection on [target_node_name]."))
 		return TRUE
 	var/mob/living/neutralized_target = istype(target, /mob/living) ? target : null
-	if(effect == CYBER_DEMON_EFFECT_ENGRAM_STUN)
+	if(effect == CYBER_DEMON_EFFECT_ENGRAM_STUN && !physical_world)
 		var/mob/eye/cyberspace_avatar/engram_target = get_cyberspace_avatar_target(target)
 		if(engram_target?.session?.mode == CYBERSPACE_MODE_ENGRAM)
 			neutralized_target = get_cyberspace_body_target(engram_target)
-	if(neutralized_target)
+	if(neutralized_target && !continuation)
 		if(requires_neural_living_target() && !neutralized_target.has_neural_implant())
 			if(announce && caster)
 				to_chat(caster, span_warning("[target] has no neural interface for [demon_name] to bind to."))
 			return FALSE
+		// Scale one dimension per application, including periodic ticks, before the victim's defenses.
+		var/obj/item/organ/cyberimp/brain/neural_interface/interface = neutralized_target.get_neural_interface()
+		if(interface?.neural_ice?.neural_exposed && interface.neural_ice.is_breached() && is_hostile_negative_effect(current_power))
+			if(effect_duration > 0 && (effect in list(CYBER_DEMON_EFFECT_BLIND, CYBER_DEMON_EFFECT_DEAF, CYBER_DEMON_EFFECT_SILENCE, CYBER_DEMON_EFFECT_BLOCK_IMPLANTS, CYBER_DEMON_EFFECT_BLOCK_DEMONS, CYBER_DEMON_EFFECT_ENGRAM_STUN)))
+				effect_duration *= 2
+			else
+				current_power *= 2
 		var/list/neutralized = apply_neutralization(caster, neutralized_target, current_power, effect_duration)
 		if(neutralized["blocked"])
 			if(announce && caster)
@@ -1335,12 +1627,29 @@
 		absolute_power = abs(current_power)
 		if(application)
 			application["power"] = current_power
+			application["duration"] = effect_duration
+		if(is_memory_editor())
+			if(!iscarbon(neutralized_target) || !neutralized_target.mind)
+				return FALSE
+			return cp13_open_neural_target(caster, neutralized_target, memory_projection, effect)
+	if(!physical_world && neutralized_target)
+		var/datum/cyberspace_session/link = neutralized_target.cyberspace_session
+		switch(effect)
+			if(CYBER_DEMON_EFFECT_STAMINA, CYBER_DEMON_EFFECT_STIM)
+				return link?.set_demon_modifier(CYBER_DEMON_EFFECT_STAMINA, effect == CYBER_DEMON_EFFECT_STIM ? -absolute_power : current_power, effect_duration)
+			if(CYBER_DEMON_EFFECT_MOVE_SPEED, CYBER_DEMON_EFFECT_INTERACTION_SPEED)
+				return link?.set_demon_modifier(effect, -current_power, effect_duration)
+			if(CYBER_DEMON_EFFECT_BLIND, CYBER_DEMON_EFFECT_DEAF, CYBER_DEMON_EFFECT_SILENCE)
+				return link?.set_demon_modifier(effect, 1, effect_duration)
 	switch(effect)
 		if(CYBER_DEMON_EFFECT_DAMAGE)
 			var/mob/living/living_target = target
 			if(istype(living_target))
-				if(!physical_world || living_target.is_projected_into_cyberspace())
-					living_target.adjust_chromity_overheat(absolute_power)
+				if(!physical_world)
+					var/datum/cyber_ice/defense = living_target.get_neural_interface()?.get_ice()
+					if(!defense || defense.is_breached())
+						return FALSE
+					defense.apply_reserve_damage(absolute_power)
 				else
 					living_target.adjust_organ_loss(ORGAN_SLOT_BRAIN, absolute_power)
 				if(announce)
@@ -1348,42 +1657,41 @@
 				return TRUE
 			var/obj/effect/cyberspace_wall_shell/wall = target
 			if(istype(wall))
-				return wall.take_wall_damage(absolute_power)
-		if(CYBER_DEMON_EFFECT_BURN, CYBER_DEMON_EFFECT_ACID)
-			var/mob/living/living_target = target
-			if(istype(living_target))
-				if(!physical_world || living_target.is_projected_into_cyberspace())
-					living_target.adjust_chromity_overheat(absolute_power)
-				else
-					var/burn_type = effect == CYBER_DEMON_EFFECT_ACID ? BODYPART_DAMAGE_ACID : BODYPART_DAMAGE_HEAT
-					living_target.apply_damage(absolute_power, BURN, burn_type = burn_type)
-				if(announce)
-					to_chat(caster, span_notice("[demon_name] applies [effect == CYBER_DEMON_EFFECT_ACID ? "ACID" : "HEAT"] pressure to [target] for [absolute_power]."))
+				if(absolute_power <= 0 || !wall.wall_data)
+					return FALSE
+				wall.take_wall_damage(absolute_power)
 				return TRUE
-		if(CYBER_DEMON_EFFECT_TOX)
+		if(CYBER_DEMON_EFFECT_BURN, CYBER_DEMON_EFFECT_ACID, CYBER_DEMON_EFFECT_TOX)
+			// Old disks with retired damage types follow the thermal profile.
 			var/mob/living/living_target = target
-			if(istype(living_target))
-				if(!physical_world || living_target.is_projected_into_cyberspace())
-					living_target.adjust_chromity_overheat(absolute_power)
-				else
-					living_target.apply_damage(absolute_power, TOX)
-				if(announce)
-					to_chat(caster, span_notice("[demon_name] disrupts [target]'s implant chemistry for [absolute_power]."))
-				return TRUE
+			if(!istype(living_target))
+				return FALSE
+			if(physical_world)
+				living_target.apply_damage(absolute_power, BURN, burn_type = BODYPART_DAMAGE_HEAT)
+			else
+				living_target.adjust_chromity_overheat(absolute_power)
+			return TRUE
 		if(CYBER_DEMON_EFFECT_OVERHEAT, CYBER_DEMON_EFFECT_OVERHEAT_DELTA)
 			var/mob/living/living_target = target
 			if(istype(living_target))
 				living_target.adjust_chromity_overheat(current_power)
+				if(!physical_world && current_power < 0 && !continuation)
+					living_target.cyberspace_session?.set_demon_modifier(CYBER_DEMON_EFFECT_OVERHEAT_DELTA, max(-75, current_power), 5 SECONDS)
 				if(announce)
 					to_chat(caster, span_notice("[demon_name] changes [target]'s implant overheat by [current_power]."))
 				return TRUE
 		if(CYBER_DEMON_EFFECT_PROTECTION)
+			if(physical_world && neutralized_target)
+				return !!neutralized_target.get_neural_interface()?.get_ice()?.restore_reserve(absolute_power)
 			if(announce)
 				to_chat(caster, span_warning("[demon_name] needs a cyberspace node or trace to change protection."))
 			return FALSE
 		if(CYBER_DEMON_EFFECT_WALL)
+			if(physical_world)
+				var/obj/machinery/door/airlock/door = target
+				return door.engage_demon_lock(effect_duration || 30 SECONDS)
 			var/turf/target_turf = get_turf(target)
-			if(!target_turf)
+			if(physical_world || !target_turf || current_power <= 0)
 				return FALSE
 			var/obj/effect/cyberspace_wall_shell/wall = locate(/obj/effect/cyberspace_wall_shell) in target_turf
 			if(!wall)
@@ -1393,57 +1701,40 @@
 				to_chat(caster, span_notice("[demon_name] raises a cyberspace wall to [wall.wall_data?.build_progress || 0]%."))
 			return TRUE
 		if(CYBER_DEMON_EFFECT_CRYPTOKEY)
-			var/datum/cyberspace_node/key_node
-			var/obj/effect/cyberspace_node_shell/node_shell = target
-			if(istype(node_shell))
-				key_node = node_shell.node
-			else
-				var/obj/effect/cyberspace_object_trace/trace = target
-				if(istype(trace))
-					key_node = trace.node
-			if(!key_node)
-				var/mob/living/memory_target = target
-				if(istype(memory_target) && caster && memory_target.memory_holder)
-					for(var/memory_key in memory_target.memory_holder)
-						caster.remember_data("stolen:[memory_target.real_name || memory_target.name]:[memory_key]", memory_target.memory_holder[memory_key])
-					if(announce)
-						to_chat(caster, span_notice("[demon_name] copies [memory_target]'s memory records."))
-					return TRUE
+			if(istype(target, /obj/effect/cyberspace_object_trace) && !target_node_object)
+				return FALSE
+			if(physical_world)
+				return copy_contact_key(caster, target, FALSE)
+			if(!target_node || !caster?.cyberspace_session?.active || !caster.cyberspace_session.is_connected_to_node(target_node))
 				if(announce && caster)
-					to_chat(caster, span_warning("[demon_name] needs a cyberspace node target."))
+					to_chat(caster, span_warning("Сначала подключитесь к узлу."))
 				return FALSE
-			if(!caster?.mind)
-				return FALSE
-			for(var/datum/cyberspace_cryptokey/cryptokey as anything in key_node.cryptokeys)
-				caster.mind?.remember_cyber_cryptokey(cryptokey)
+			var/key_count = target_node.copy_breached_keys(caster, target_node_object)
 			if(announce)
-				to_chat(caster, span_notice("[demon_name] copies node cryptokeys into memory."))
-			return TRUE
+				if(key_count)
+					to_chat(caster, span_notice("[demon_name] загружает криптоключи в память ([key_count])."))
+				else
+					to_chat(caster, span_warning("Нет доступных ключей. Снимите ЛЁД устройства или узла."))
+			return key_count > 0
 		if(CYBER_DEMON_EFFECT_EMP)
-			if(!hascall(target, "emp_act"))
-				to_chat(caster, span_warning("[demon_name] cannot find an EMP channel on [target]."))
-				return FALSE
-			call(target, "emp_act")(EMP_HEAVY)
+			var/atom/receiver = target_node_object || target_node?.anchor || target
+			if(!physical_world && ismachinery(receiver))
+				var/obj/machinery/machine = receiver
+				return machine.cp13_signal_interference(10 SECONDS)
+			receiver.emp_act(EMP_HEAVY)
 			if(announce)
 				to_chat(caster, span_notice("[demon_name] shorts [target]."))
 			return TRUE
-		if(CYBER_DEMON_EFFECT_ATTRIBUTE)
-			var/mob/living/living_target = target
-			if(istype(living_target) && living_target.mind && effect_duration > 0)
-				living_target.mind.add_cyberdemon_attribute_modifier(target_attribute, current_power, effect_duration, demon_name)
-				if(announce)
-					to_chat(caster, span_notice("[demon_name] changes [target]'s [target_attribute] by [current_power] for [DisplayTimeText(effect_duration)]."))
-				return TRUE
-		if(CYBER_DEMON_EFFECT_SKILL)
-			var/mob/living/living_target = target
-			if(istype(living_target) && living_target.mind && effect_duration > 0)
-				living_target.mind.add_cyberdemon_skill_modifier(target_skill, current_power, effect_duration, demon_name)
-				if(announce)
-					to_chat(caster, span_notice("[demon_name] changes [target]'s skill routing by [current_power] for [DisplayTimeText(effect_duration)]."))
-				return TRUE
-		if(CYBER_DEMON_EFFECT_STAMINA)
+		if(CYBER_DEMON_EFFECT_ATTRIBUTE, CYBER_DEMON_EFFECT_SKILL)
+			if(!isliving(target) || !apply_stat_change(target, current_power, effect_duration))
+				return FALSE
+			if(announce && caster != target)
+				to_chat(caster, span_notice("[demon_name] меняет показатель [target] на [current_power] на [DisplayTimeText(effect_duration)]."))
+			return TRUE
+		if(CYBER_DEMON_EFFECT_STAMINA, CYBER_DEMON_EFFECT_STIM)
 			var/mob/living/living_target = target
 			if(istype(living_target))
+				current_power = effect == CYBER_DEMON_EFFECT_STIM ? -absolute_power : current_power
 				living_target.adjust_stamina_loss(current_power)
 				if(announce)
 					to_chat(caster, span_notice("[demon_name] changes [target]'s stamina load by [current_power]."))
@@ -1451,69 +1742,65 @@
 		if(CYBER_DEMON_EFFECT_BLIND)
 			var/mob/living/living_target = target
 			if(istype(living_target))
-				living_target.set_temp_blindness_if_lower(max(1 SECONDS, effect_duration || (absolute_power SECONDS)))
+				living_target.set_temp_blindness_if_lower(max(1 SECONDS, effect_duration))
 				if(announce)
 					to_chat(caster, span_notice("[demon_name] blinds [target]."))
 				return TRUE
 		if(CYBER_DEMON_EFFECT_DEAF)
 			var/mob/living/living_target = target
 			if(istype(living_target))
-				var/trait_source = "cyberdemon_deaf_[REF(src)]"
+				var/static/deaf_id = 0
+				var/trait_source = "cyberdemon_deaf_[++deaf_id]"
 				ADD_TRAIT(living_target, TRAIT_DEAF, trait_source)
-				addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(cyberdemon_remove_trait), WEAKREF(living_target), TRAIT_DEAF, trait_source), max(1 SECONDS, effect_duration || (absolute_power SECONDS)))
+				addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(cyberdemon_remove_trait), WEAKREF(living_target), TRAIT_DEAF, trait_source), max(1 SECONDS, effect_duration))
 				if(announce)
 					to_chat(caster, span_notice("[demon_name] suppresses [target]'s hearing."))
 				return TRUE
 		if(CYBER_DEMON_EFFECT_SILENCE, CYBER_DEMON_EFFECT_BLOCK_DEMONS)
 			var/mob/living/living_target = target
 			if(istype(living_target))
-				var/block_duration = max(1 SECONDS, effect_duration || (absolute_power SECONDS))
+				var/block_duration = max(1 SECONDS, effect_duration)
 				if(effect == CYBER_DEMON_EFFECT_SILENCE)
-					var/trait_source = "cyberdemon_mute_[REF(src)]"
+					var/static/mute_id = 0
+					var/trait_source = "cyberdemon_mute_[++mute_id]"
 					ADD_TRAIT(living_target, TRAIT_MUTE, trait_source)
 					addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(cyberdemon_remove_trait), WEAKREF(living_target), TRAIT_MUTE, trait_source), block_duration)
 					if(announce)
 						to_chat(caster, span_notice("[demon_name] blocks [target]'s output channel."))
 				else
-					living_target.cyberdemon_block_demons(block_duration)
+					if(physical_world)
+						living_target.cyberdemon_block_implants(block_duration)
+					else
+						living_target.cyberdemon_block_demons(block_duration)
 					if(announce)
-						to_chat(caster, span_notice("[demon_name] blocks [target]'s demon runtime for [DisplayTimeText(block_duration)]."))
+						to_chat(caster, span_notice("[demon_name] блокирует [physical_world ? "импланты" : "запуск демонов"] у [target] на [DisplayTimeText(block_duration)]."))
 				return TRUE
 		if(CYBER_DEMON_EFFECT_MOVEMENT)
-			return move_caster_projection(caster, target, announce)
-		if(CYBER_DEMON_EFFECT_CLOAK)
-			var/applied = FALSE
-			var/mob/eye/cyberspace_avatar/avatar_target = get_cyberspace_avatar_target(target)
-			if(avatar_target)
-				applied |= apply_visibility_alpha(avatar_target, CYBER_DEMON_CLOAK_ALPHA, effect_duration)
-			var/mob/living/body_target = get_cyberspace_body_target(target)
-			if(!avatar_target && body_target)
-				applied |= apply_visibility_alpha(body_target, CYBER_DEMON_CLOAK_ALPHA, effect_duration)
-			var/atom/glitch_center = body_target ? body_target : target
-			glitch_nearby_cameras(glitch_center)
-			if(applied && announce)
-				to_chat(caster, span_notice("[demon_name] cloaks [target] and throws nearby camera feeds into static."))
-			return applied
-		if(CYBER_DEMON_EFFECT_VANISH)
-			var/applied = FALSE
-			var/mob/eye/cyberspace_avatar/avatar_target = get_cyberspace_avatar_target(target)
-			if(avatar_target)
-				applied |= apply_visibility_alpha(avatar_target, CYBER_DEMON_VANISH_ALPHA, effect_duration)
-			var/mob/living/body_target = get_cyberspace_body_target(target)
-			if(body_target)
-				applied |= apply_visibility_alpha(body_target, CYBER_DEMON_VANISH_ALPHA, effect_duration)
-			var/atom/glitch_center = body_target ? body_target : target
-			glitch_nearby_cameras(glitch_center)
-			if(applied && announce)
-				to_chat(caster, span_notice("[demon_name] vanishes [target] from sight and camera feeds."))
-			return applied
+			return move_caster_projection(caster, target, physical_world, announce)
+		if(CYBER_DEMON_EFFECT_CLOAK, CYBER_DEMON_EFFECT_VANISH)
+			if(physical_world)
+				if(!apply_visibility_alpha(target, CYBER_DEMON_CLOAK_ALPHA, prebuilt ? CYBER_DEMON_CLOAK_DURATION : effect_duration))
+					return FALSE
+				glitch_nearby_cameras(target)
+				return TRUE
+			var/mob/eye/cyberspace_avatar/projection = get_cyberspace_avatar_target(target)
+			return projection && apply_visibility_alpha(projection, CYBER_DEMON_VANISH_ALPHA, effect_duration)
 		if(CYBER_DEMON_EFFECT_ENGRAM_STUN)
+			if(physical_world)
+				var/mob/living/carbon/carrier = target
+				var/obj/item/cyberspace_engram_chip/chip = carrier.get_neural_interface()?.engram_chip
+				if(!chip)
+					return FALSE
+				chip.silenced_until = max(chip.silenced_until, world.time + effect_duration)
+				chip.suppress_takeover()
+				chip.guest?.cyberspace_session?.avatar?.stun_from_cyberdemon(effect_duration)
+				return TRUE
 			var/mob/eye/cyberspace_avatar/engram_target = get_cyberspace_avatar_target(target)
 			if(!engram_target || engram_target.session?.mode != CYBERSPACE_MODE_ENGRAM)
 				if(announce && caster)
 					to_chat(caster, span_warning("[demon_name] needs an active engram target."))
 				return FALSE
-			var/stun_duration = max(1 SECONDS, effect_duration || (absolute_power SECONDS))
+			var/stun_duration = max(1 SECONDS, effect_duration)
 			engram_target.stun_from_cyberdemon(stun_duration)
 			if(announce)
 				to_chat(caster, span_notice("[demon_name] stuns [engram_target] for [DisplayTimeText(stun_duration)]."))
@@ -1521,57 +1808,50 @@
 		if(CYBER_DEMON_EFFECT_MOVE_SPEED)
 			var/mob/living/living_target = target
 			if(istype(living_target) && effect_duration > 0)
-				living_target.add_or_update_variable_movespeed_modifier(/datum/movespeed_modifier/cyberdemon, multiplicative_slowdown = -(current_power / 100))
-				addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(cyberdemon_remove_movespeed_modifier), WEAKREF(living_target)), effect_duration)
+				living_target.cyberdemon_change_speed(-(current_power / 100), effect_duration)
 				if(announce)
 					to_chat(caster, span_notice("[demon_name] changes [target]'s movement speed by [current_power]% for [DisplayTimeText(effect_duration)]."))
 				return TRUE
 		if(CYBER_DEMON_EFFECT_INTERACTION_SPEED)
 			var/mob/living/living_target = target
 			if(istype(living_target) && effect_duration > 0)
-				living_target.add_or_update_variable_actionspeed_modifier(/datum/actionspeed_modifier/cyberdemon, multiplicative_slowdown = -(current_power / 100))
-				addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(cyberdemon_remove_actionspeed_modifier), WEAKREF(living_target)), effect_duration)
+				living_target.cyberdemon_change_speed(-(current_power / 100), effect_duration, TRUE)
 				if(announce)
 					to_chat(caster, span_notice("[demon_name] changes [target]'s interaction speed by [current_power]% for [DisplayTimeText(effect_duration)]."))
 				return TRUE
 		if(CYBER_DEMON_EFFECT_BLOCK_IMPLANTS)
 			var/mob/living/living_target = target
 			if(istype(living_target))
-				var/block_duration = max(1 SECONDS, effect_duration || (absolute_power SECONDS))
+				var/block_duration = max(1 SECONDS, effect_duration)
 				living_target.cyberdemon_block_implants(block_duration)
 				if(announce)
 					to_chat(caster, span_notice("[demon_name] blocks [target]'s active implant channels for [DisplayTimeText(block_duration)]."))
 				return TRUE
 		if(CYBER_DEMON_EFFECT_BUFF, CYBER_DEMON_EFFECT_DEBUFF)
 			var/mob/living/living_target = target
-			if(istype(living_target))
-				var/network_delta = max(1, absolute_power * 2)
-				if(effect == CYBER_DEMON_EFFECT_DEBUFF || current_power < 0)
-					living_target.adjust_chromity_overheat(network_delta)
-				else
-					living_target.adjust_chromity_overheat(-network_delta)
-				if(living_target.mind && effect_duration > 0)
-					var/skill_delta = max(1, round(absolute_power / 10))
-					living_target.mind.add_cyberdemon_skill_modifier(target_skill || SKILL_HACKING, effect == CYBER_DEMON_EFFECT_DEBUFF ? -skill_delta : skill_delta, effect_duration, demon_name)
-				if(announce)
-					to_chat(caster, span_notice("[demon_name] applies a [effect] as [network_delta] neural protection pressure on [target]."))
-				return TRUE
-			if(announce)
-				to_chat(caster, span_notice("[demon_name] applies a temporary [effect] with power [current_power] for [round(effect_duration / 10)] seconds."))
+			if(!istype(living_target) || !absolute_power)
+				return FALSE
+			var/sign = effect == CYBER_DEMON_EFFECT_DEBUFF ? -1 : 1
+			if(effect_duration > 0 && !apply_stat_change(living_target, sign * max(1, round(absolute_power / 10)), effect_duration))
+				return FALSE
+			if(physical_world)
+				living_target.adjust_stamina_loss(-sign * absolute_power * 2)
+			else
+				living_target.adjust_chromity_overheat(-sign * absolute_power * 2)
+			if(announce && caster != target)
+				to_chat(caster, span_notice("[demon_name] [sign > 0 ? "усиливает" : "ослабляет"] [target]."))
 			return TRUE
 	return FALSE
 
 /datum/cyberspace_demon/proc/apply_special_effects(mob/living/caster, atom/target, current_power, physical_world)
-	if(!length(special_effects))
+	if(!length(special_effects) || is_memory_editor() || effect == CYBER_DEMON_EFFECT_MOVEMENT || effect == CYBER_DEMON_EFFECT_WALL)
 		return
-	var/secondary_power = current_power ? max(1, round(abs(current_power) * CYBER_DEMON_SPECIAL_SECONDARY_MULTIPLIER)) : 0
-	if(current_power < 0)
-		secondary_power = -secondary_power
+	var/secondary_power = current_power ? sign(current_power) * max(1, round(abs(current_power) * CYBER_DEMON_SPECIAL_SECONDARY_MULTIPLIER, 1)) : 0
 	var/end_delay = max(1 SECONDS, duration || CYBER_DEMON_SPECIAL_SPREAD_DELAY)
 	if((CYBER_DEMON_SPECIAL_EMP in special_effects) || (CYBER_DEMON_SPECIAL_EMP_LIGHT in special_effects))
-		addtimer(CALLBACK(src, PROC_REF(apply_emp_aftershock), WEAKREF(caster), WEAKREF(target), EMP_LIGHT), end_delay)
+		addtimer(CALLBACK(src, PROC_REF(apply_emp_aftershock), WEAKREF(caster), WEAKREF(target), EMP_LIGHT, physical_world), end_delay)
 	if(CYBER_DEMON_SPECIAL_EMP_HEAVY in special_effects)
-		addtimer(CALLBACK(src, PROC_REF(apply_emp_aftershock), WEAKREF(caster), WEAKREF(target), EMP_HEAVY), end_delay)
+		addtimer(CALLBACK(src, PROC_REF(apply_emp_aftershock), WEAKREF(caster), WEAKREF(target), EMP_HEAVY, physical_world), end_delay)
 	if(CYBER_DEMON_SPECIAL_MASS in special_effects)
 		apply_mass_effect(caster, target, secondary_power, physical_world)
 	if(CYBER_DEMON_SPECIAL_JUMP in special_effects)
@@ -1582,15 +1862,23 @@
 	if(CYBER_DEMON_SPECIAL_REPEAT in special_effects)
 		addtimer(CALLBACK(src, PROC_REF(apply_repeat_effect), WEAKREF(caster), WEAKREF(target), secondary_power, physical_world, CYBER_DEMON_SPECIAL_REPEAT_LIMIT), end_delay)
 
-/datum/cyberspace_demon/proc/apply_emp_aftershock(datum/weakref/caster_ref, datum/weakref/target_ref, emp_severity)
+/datum/cyberspace_demon/proc/apply_emp_aftershock(datum/weakref/caster_ref, datum/weakref/target_ref, emp_severity, physical_world)
 	var/mob/living/caster = caster_ref?.resolve()
 	var/atom/target = target_ref?.resolve()
 	var/datum/cyberspace_node/target_node = get_target_node(target)
-	var/turf/epicenter = get_turf(get_target_node_object(target) || target_node?.anchor || target)
-	if(!epicenter)
+	var/turf/epicenter = get_turf(get_target_node_object(target) || target_node?.anchor || get_cyberspace_body_target(target) || target)
+	if(!epicenter || !target)
 		return FALSE
 	var/heavy = emp_severity == EMP_HEAVY
-	empulse(epicenter, heavy ? 2 : 0, heavy ? 3 : 2, emp_source = caster)
+	if(!physical_world)
+		var/list/affected = list()
+		for(var/obj/effect/cyberspace_object_trace/trace in range(heavy ? 3 : 2, target))
+			var/obj/machinery/machine = trace.linked_object_ref?.resolve()
+			if(istype(machine) && !(machine in affected))
+				affected += machine
+				machine.cp13_signal_interference(heavy ? 8 SECONDS : 3 SECONDS)
+		return !!length(affected)
+	empulse(epicenter, heavy ? 2 : -1, heavy ? 3 : 2, emp_source = caster)
 	if(caster)
 		to_chat(caster, span_notice("[demon_name] releases [heavy ? "a heavy" : "a weak"] EMP around [target]."))
 	return TRUE
@@ -1601,41 +1889,42 @@
 	if(!origin || jumps_left <= 0)
 		return FALSE
 	if(!excluded)
-		excluded = list(origin, caster)
-	var/atom/next_target = find_secondary_effect_target(caster, origin, excluded)
-	if(!next_target || !apply_primary_effect(caster, next_target, current_power, physical_world, FALSE))
+		excluded = list(target_identity(origin), caster)
+	var/atom/next_target = find_secondary_effect_target(caster, origin, excluded, current_power, physical_world, CYBER_DEMON_SPECIAL_JUMP_RANGE)
+	if(!next_target || !apply_secondary_hit(caster, next_target, current_power, physical_world))
 		return FALSE
-	excluded += next_target
+	excluded += target_identity(next_target)
 	if(caster)
 		to_chat(caster, span_notice("[demon_name] jumps to [next_target]."))
 	if(jumps_left > 1)
-		addtimer(CALLBACK(src, PROC_REF(apply_jump_effect_delayed), caster_ref, WEAKREF(next_target), current_power, physical_world, excluded, jumps_left - 1), max(1, duration))
+		addtimer(CALLBACK(src, PROC_REF(apply_jump_effect_delayed), caster_ref, WEAKREF(next_target), current_power, physical_world, excluded, jumps_left - 1), max(1 SECONDS, duration))
 	return TRUE
 
 /datum/cyberspace_demon/proc/apply_mass_effect(mob/living/caster, atom/origin, current_power, physical_world)
 	var/applied = 0
-	var/list/excluded = list(origin, caster)
+	var/list/excluded = list(target_identity(origin), caster)
 	for(var/atom/candidate as anything in range(CYBER_DEMON_SPECIAL_MASS_RANGE, origin))
 		if(applied >= CYBER_DEMON_SPECIAL_MASS_LIMIT)
 			break
-		if(!(candidate in excluded) && can_apply_secondary_effect(caster, origin, candidate))
-			if(apply_primary_effect(caster, candidate, current_power, physical_world, FALSE))
-				excluded += candidate
-				applied++
-	if(applied)
-		if(caster)
-			to_chat(caster, span_notice("[demon_name] hits [applied] nearby network target[applied == 1 ? "" : "s"]."))
+		if(!can_apply_secondary_effect(caster, candidate, excluded, current_power, physical_world))
+			continue
+		excluded += target_identity(candidate)
+		if(apply_secondary_hit(caster, candidate, current_power, physical_world))
+			applied++
+	if(applied && caster)
+		to_chat(caster, span_notice("[demon_name] поражает соседние цели ([applied])."))
+	return applied
 
 /datum/cyberspace_demon/proc/apply_spread_effect(datum/weakref/caster_ref, datum/weakref/origin_ref, current_power, physical_world)
 	var/mob/living/caster = caster_ref?.resolve()
 	var/atom/origin = origin_ref?.resolve()
 	if(!origin)
 		return FALSE
-	var/list/excluded = list(origin, caster)
-	var/atom/next_target = find_secondary_effect_target(caster, origin, excluded)
+	var/list/excluded = list(target_identity(origin), caster)
+	var/atom/next_target = find_secondary_effect_target(caster, origin, excluded, current_power, physical_world, CYBER_DEMON_SPECIAL_SPREAD_RANGE)
 	if(!next_target)
 		return FALSE
-	if(apply_primary_effect(caster, next_target, current_power, physical_world, FALSE))
+	if(apply_secondary_hit(caster, next_target, current_power, physical_world))
 		if(caster)
 			to_chat(caster, span_notice("[demon_name] spreads from [origin] to [next_target]."))
 		return TRUE
@@ -1646,48 +1935,122 @@
 	var/atom/origin = origin_ref?.resolve()
 	if(!origin || repeats_left <= 0)
 		return FALSE
-	var/atom/repeat_target = origin
-	if(CYBER_DEMON_SPECIAL_JUMP in special_effects)
-		repeat_target = find_secondary_effect_target(caster, origin, list(caster))
-	if(!repeat_target)
+	if(!apply_secondary_hit(caster, origin, current_power, physical_world))
 		return FALSE
-	if(apply_primary_effect(caster, repeat_target, current_power, physical_world, FALSE))
-		if(caster)
-			to_chat(caster, span_notice("[demon_name] repeats on [repeat_target]."))
-		addtimer(CALLBACK(src, PROC_REF(apply_repeat_effect), caster_ref, WEAKREF(repeat_target), current_power, physical_world, repeats_left - 1), max(1 SECONDS, duration || CYBER_DEMON_SPECIAL_SPREAD_DELAY))
-		return TRUE
-	return FALSE
+	to_chat(caster, span_notice("[demon_name] повторно действует на [origin]."))
+	if(repeats_left > 1)
+		addtimer(CALLBACK(src, PROC_REF(apply_repeat_effect), caster_ref, origin_ref, current_power, physical_world, repeats_left - 1), max(1 SECONDS, duration))
+	return TRUE
 
-/datum/cyberspace_demon/proc/find_secondary_effect_target(mob/living/caster, atom/origin, list/excluded)
+/// Resolve defenses once per hit and start its own pulse train, never another chain.
+/datum/cyberspace_demon/proc/apply_secondary_hit(mob/living/caster, atom/target, power, physical_world)
+	if(!caster || !target || effect == CYBER_DEMON_EFFECT_MOVEMENT || is_memory_editor())
+		return FALSE
+	var/list/application = list("power" = power)
+	if(!apply_primary_effect(caster, target, power, physical_world, FALSE, application))
+		return FALSE
+	schedule_periodic_effects(caster, target, application, physical_world)
+	return TRUE
+
+/datum/cyberspace_demon/proc/find_secondary_effect_target(mob/living/caster, atom/origin, list/excluded, power, physical_world, radius)
 	var/list/candidates = list()
-	for(var/atom/candidate as anything in range(CYBER_DEMON_SPECIAL_JUMP_RANGE, origin))
-		if((candidate in excluded) || !can_apply_secondary_effect(caster, origin, candidate))
-			continue
-		candidates += candidate
-	if(!length(candidates))
-		return null
-	return pick(candidates)
+	var/list/seen = excluded.Copy()
+	for(var/atom/candidate as anything in range(radius, origin))
+		if(can_apply_secondary_effect(caster, candidate, seen, power, physical_world))
+			candidates += candidate
+			seen += target_identity(candidate)
+	return length(candidates) ? pick(candidates) : null
 
-/datum/cyberspace_demon/proc/can_apply_secondary_effect(mob/living/caster, atom/origin, atom/candidate)
-	if(!candidate || QDELETED(candidate) || candidate == origin || candidate == caster || is_blocked_by_key(candidate))
+/datum/cyberspace_demon/proc/can_apply_secondary_effect(mob/living/caster, atom/candidate, list/excluded, power, physical_world)
+	if(QDELETED(candidate) || isturf(candidate))
 		return FALSE
-	var/mob/living/living_candidate = candidate
-	if(istype(living_candidate) && requires_neural_living_target() && !living_candidate.has_neural_implant())
+	if(physical_world)
+		if(!isliving(candidate) && effect != CYBER_DEMON_EFFECT_EMP)
+			return FALSE
+	else if(!istype(candidate, /mob/eye/cyberspace_avatar) && !istype(candidate, /obj/effect/cyberspace_avatar_shell) && !istype(candidate, /obj/effect/cyberspace_imprint_shell) && !istype(candidate, /obj/effect/cyberspace_node_shell) && !istype(candidate, /obj/effect/cyberspace_object_trace) && !istype(candidate, /obj/effect/cyberspace_wall_shell))
+		return FALSE
+	return !(target_identity(candidate) in excluded) && can_target(caster, candidate, power, physical_world)
+
+/// Validate the clicked representation before paying, and again when delayed hits arrive.
+/datum/cyberspace_demon/proc/can_target(mob/living/caster, atom/target, power, physical_world)
+	if(QDELETED(target) || is_blocked_by_key(target))
 		return FALSE
 	switch(effect)
-		if(CYBER_DEMON_EFFECT_DAMAGE, CYBER_DEMON_EFFECT_BURN, CYBER_DEMON_EFFECT_ACID, CYBER_DEMON_EFFECT_TOX, CYBER_DEMON_EFFECT_OVERHEAT_DELTA, CYBER_DEMON_EFFECT_PROTECTION)
-			return istype(candidate, /mob/living) || istype(candidate, /obj/effect/cyberspace_wall_shell) || istype(candidate, /obj/effect/cyberspace_node_shell) || istype(candidate, /obj/effect/cyberspace_object_trace)
-		if(CYBER_DEMON_EFFECT_BUFF, CYBER_DEMON_EFFECT_DEBUFF, CYBER_DEMON_EFFECT_ATTRIBUTE, CYBER_DEMON_EFFECT_SKILL, CYBER_DEMON_EFFECT_STAMINA, CYBER_DEMON_EFFECT_BLIND, CYBER_DEMON_EFFECT_DEAF, CYBER_DEMON_EFFECT_SILENCE, CYBER_DEMON_EFFECT_BLOCK_IMPLANTS, CYBER_DEMON_EFFECT_BLOCK_DEMONS)
-			return istype(candidate, /mob/living)
-		if(CYBER_DEMON_EFFECT_CLOAK, CYBER_DEMON_EFFECT_VANISH, CYBER_DEMON_EFFECT_ENGRAM_STUN)
-			return istype(candidate, /mob/living) || istype(candidate, /mob/eye/cyberspace_avatar)
-		if(CYBER_DEMON_EFFECT_WALL, CYBER_DEMON_EFFECT_MOVEMENT)
-			return isturf(candidate) || istype(candidate, /obj/effect/cyberspace_wall_shell) || istype(candidate, /obj/effect/cyberspace_node_shell) || istype(candidate, /obj/effect/cyberspace_object_trace)
-		if(CYBER_DEMON_EFFECT_EMP)
-			return hascall(candidate, "emp_act")
+		if(CYBER_DEMON_EFFECT_MOVEMENT)
+			return can_move_projection(caster, get_turf(target), physical_world)
+		if(CYBER_DEMON_EFFECT_WALL)
+			if(physical_world)
+				var/obj/machinery/door/airlock/door = target
+				return istype(door) && !door.locked && !door.operating && !door.welded && door.is_operational
+			return power > 0 && !isnull(get_turf(target))
 		if(CYBER_DEMON_EFFECT_CRYPTOKEY)
-			return istype(candidate, /obj/effect/cyberspace_node_shell) || istype(candidate, /obj/effect/cyberspace_object_trace)
-	return FALSE
+			if(physical_world)
+				return copy_contact_key(caster, target, TRUE)
+		if(CYBER_DEMON_EFFECT_PROTECTION)
+			if(physical_world)
+				var/mob/living/person = target
+				return istype(person) && person.has_neural_implant() && !person.get_neural_interface().get_ice().is_breached()
+		if(CYBER_DEMON_EFFECT_PREBUILT)
+			return FALSE
+		if(CYBER_DEMON_EFFECT_ENGRAM_STUN)
+			if(physical_world)
+				var/mob/living/carbon/carrier = target
+				return istype(carrier) && !!carrier.get_neural_interface()?.engram_chip
+			var/mob/eye/cyberspace_avatar/engram = get_cyberspace_avatar_target(target)
+			return engram?.session?.active && engram.session.mode == CYBERSPACE_MODE_ENGRAM
+	if(istype(target, /obj/effect/cyberspace_wall_shell))
+		return effect == CYBER_DEMON_EFFECT_DAMAGE
+	var/datum/cyberspace_node/node = get_target_node(target)
+	if(node)
+		if(physical_world)
+			return FALSE
+		var/atom/movable/device = get_target_node_object(target)
+		if(istype(target, /obj/effect/cyberspace_object_trace) && (!device || !node.has_object(device)))
+			return FALSE
+		switch(effect)
+			if(CYBER_DEMON_EFFECT_CRYPTOKEY)
+				return caster?.cyberspace_session?.active && caster.cyberspace_session.is_connected_to_node(node) && node.copy_breached_keys(caster, device, check_only = TRUE)
+			if(CYBER_DEMON_EFFECT_EMP)
+				return !isnull(device || node.anchor)
+			if(CYBER_DEMON_EFFECT_DAMAGE, CYBER_DEMON_EFFECT_BURN, CYBER_DEMON_EFFECT_ACID, CYBER_DEMON_EFFECT_TOX, CYBER_DEMON_EFFECT_PROTECTION, CYBER_DEMON_EFFECT_BUFF, CYBER_DEMON_EFFECT_DEBUFF)
+				var/datum/cyber_ice/defense = device ? node.get_object_ice(device) : node.get_ice()
+				return defense && !defense.is_breached()
+		return FALSE
+	if(effect == CYBER_DEMON_EFFECT_PROTECTION || effect == CYBER_DEMON_EFFECT_CRYPTOKEY)
+		return FALSE
+	if(effect == CYBER_DEMON_EFFECT_EMP && physical_world && !isliving(target))
+		return ismachinery(target) || isitem(target) || istype(target, /obj/vehicle)
+	var/mob/living/person = get_cyberspace_body_target(target)
+	if(!person)
+		return FALSE
+	if(effect == CYBER_DEMON_EFFECT_CLOAK || effect == CYBER_DEMON_EFFECT_VANISH)
+		return duration > 0 && (physical_world ? isliving(target) : !!get_cyberspace_avatar_target(target))
+	if(requires_neural_living_target() && !person.has_neural_implant())
+		return FALSE
+	if(effect == CYBER_DEMON_EFFECT_SCAN || is_memory_editor())
+		if(physical_world)
+			return iscarbon(target) && person.stat != DEAD && (!is_memory_editor() || cp13_contact_memory_ice(caster, person)?.is_breached())
+		if(!get_neural_scan_target(target) || person.stat == DEAD)
+			return FALSE
+	if(!physical_world && (effect in list(CYBER_DEMON_EFFECT_STAMINA, CYBER_DEMON_EFFECT_STIM, CYBER_DEMON_EFFECT_MOVE_SPEED, CYBER_DEMON_EFFECT_INTERACTION_SPEED, CYBER_DEMON_EFFECT_BLIND, CYBER_DEMON_EFFECT_DEAF, CYBER_DEMON_EFFECT_SILENCE)) && !person.is_projected_into_cyberspace())
+		return FALSE
+	if(!physical_world && !isliving(target))
+		if(person.stat == DEAD || !get_neural_scan_target(target))
+			return FALSE
+		if(effect == CYBER_DEMON_EFFECT_DAMAGE)
+			var/datum/cyber_ice/defense = person.get_neural_interface()?.get_ice()
+			return defense && !defense.is_breached()
+		if(is_hostile_negative_effect(power) && !person.get_neural_interface()?.neural_ice?.is_breached())
+			return FALSE
+	if(effect in list(CYBER_DEMON_EFFECT_ATTRIBUTE, CYBER_DEMON_EFFECT_SKILL, CYBER_DEMON_EFFECT_BUFF, CYBER_DEMON_EFFECT_DEBUFF))
+		return person.mind && duration > 0
+	if(effect in list(CYBER_DEMON_EFFECT_MOVE_SPEED, CYBER_DEMON_EFFECT_INTERACTION_SPEED))
+		return duration > 0
+	return TRUE
+
+/// The shell and eye of the same avatar count as one person in a chain.
+/datum/cyberspace_demon/proc/target_identity(atom/target)
+	return get_cyberspace_body_target(target) || get_target_node_object(target) || target
 
 /datum/cyberspace_demon/proc/get_summary()
 	return "[demon_name] ([memory_cost] memory, [get_net_data_cost()] net-data): [description]"
@@ -1698,7 +2061,7 @@
 
 /datum/cyberspace_demon/wall
 	demon_name = "Стена"
-	description = "Создает стену в киберпространстве за 30 секунд."
+	description = "Возводит сетевую стену или запирает электронную дверь на 30 секунд."
 	effect = CYBER_DEMON_EFFECT_WALL
 	effect_power = 100
 	cast_time = 1 SECONDS
@@ -1710,7 +2073,7 @@
 
 /datum/cyberspace_demon/cloak
 	demon_name = "Сокрытие"
-	description = "Скрывает аватара или энграмму на 120 секунд. Камеры ловят помехи."
+	description = "Прячет проекцию или маскирует тело. Камеры рядом с телом ловят помехи."
 	effect = CYBER_DEMON_EFFECT_CLOAK
 	effect_power = 90
 	cast_time = 2 SECONDS
@@ -1722,8 +2085,8 @@
 	prebuilt = TRUE
 
 /datum/cyberspace_demon/vanish
-	demon_name = "Исчезновение"
-	description = "Полностью скрывает аватара, энграмму и физическое тело на 30 секунд."
+	demon_name = "Маскировка"
+	description = "Прячет проекцию на 30 секунд или маскирует тело на 120 секунд."
 	effect = CYBER_DEMON_EFFECT_VANISH
 	effect_power = 100
 	cast_time = 3 SECONDS
@@ -1736,7 +2099,7 @@
 
 /datum/cyberspace_demon/soulcatcher
 	demon_name = "Душелов"
-	description = "Оглушает энграмму на 120 секунд."
+	description = "На 120 секунд останавливает энграмму в Сети или подавляет её в чипе носителя."
 	effect = CYBER_DEMON_EFFECT_ENGRAM_STUN
 	effect_power = 1
 	cast_time = 3 SECONDS
@@ -1758,6 +2121,20 @@
 	net_data_cost = 5
 	prebuilt = TRUE
 
+/datum/cyberspace_demon/soulconduit/can_target(mob/living/caster, atom/target, power, physical_world)
+	if(!caster || QDELETED(target) || is_blocked_by_key(target))
+		return FALSE
+	var/obj/item/cyberspace_engram_chip/chip = target
+	if(istype(chip))
+		return !!chip.get_bound_body()
+	if(!find_held_engram_chip(caster))
+		return FALSE
+	if(isliving(target))
+		var/mob/living/person = target
+		return person.mind && person.has_neural_implant()
+	var/mob/eye/cyberspace_avatar/engram = get_cyberspace_avatar_target(target)
+	return !physical_world && engram?.session?.active && engram.session.mode == CYBERSPACE_MODE_ENGRAM
+
 /datum/cyberspace_demon/soulconduit/apply_primary_effect(mob/living/caster, atom/target, current_power, physical_world, announce = TRUE, list/application)
 	if(is_blocked_by_key(target))
 		return FALSE
@@ -1768,7 +2145,7 @@
 			return chip.receive_engram(caster)
 		return chip.eject_bound_engram(caster)
 
-	var/mob/eye/cyberspace_avatar/engram_avatar = target
+	var/mob/eye/cyberspace_avatar/engram_avatar = istype(target, /obj/effect/cyberspace_avatar_shell) ? get_cyberspace_avatar_target(target) : target
 	if(istype(engram_avatar) && engram_avatar.session?.mode == CYBERSPACE_MODE_ENGRAM)
 		return bind_engram_avatar_to_chip(caster, engram_avatar)
 
@@ -1791,10 +2168,15 @@
 	if(!chip)
 		to_chat(caster, span_warning("[demon_name] needs an engram chip in hand."))
 		return FALSE
+	if(!caster?.is_projected_into_cyberspace())
+		return FALSE
+	var/datum/weakref/original_session = WEAKREF(caster.cyberspace_session)
 	var/turf/original_turf = get_turf(engram_avatar)
 	to_chat(caster, span_notice("[demon_name] starts synchronizing [engram_avatar] with [chip]."))
 	if(!do_after(caster, duration, target = engram_avatar, timed_action_flags = IGNORE_USER_LOC_CHANGE|IGNORE_HELD_ITEM, hidden = TRUE))
 		to_chat(caster, span_warning("[demon_name] loses the engram synchronization window."))
+		return FALSE
+	if(!same_deployment_world(caster, FALSE, original_session) || QDELETED(engram_avatar) || is_blocked_by_key(engram_avatar))
 		return FALSE
 	if(get_turf(engram_avatar) != original_turf)
 		to_chat(caster, span_warning("[engram_avatar] moved before synchronization completed."))
@@ -1819,7 +2201,7 @@
 
 /datum/cyberspace_demon/blink
 	demon_name = "Скачок"
-	description = "Перемещает пользователя к точке применения."
+	description = "Скачок аватара в Сети или рывок до 6 клеток в физическом мире."
 	effect = CYBER_DEMON_EFFECT_MOVEMENT
 	effect_power = 1
 	cast_time = 1.5 SECONDS
@@ -1830,8 +2212,7 @@
 /proc/get_cyberdemon_catalog()
 	return list(
 		"Стена" = /datum/cyberspace_demon/wall,
-		"Сокрытие" = /datum/cyberspace_demon/cloak,
-		"Исчезновение" = /datum/cyberspace_demon/vanish,
+		"Маскировка" = /datum/cyberspace_demon/vanish,
 		"Душелов" = /datum/cyberspace_demon/soulcatcher,
 		"Душепроводчик" = /datum/cyberspace_demon/soulconduit,
 		"Скачок" = /datum/cyberspace_demon/blink,
@@ -1839,32 +2220,31 @@
 
 /proc/get_cyberdemon_effect_choices()
 	return list(
-		"Network strike" = CYBER_DEMON_EFFECT_DAMAGE,
-		"Нагрев электроники (HEAT)" = CYBER_DEMON_EFFECT_BURN,
-		"Кислотный сбой (ACID)" = CYBER_DEMON_EFFECT_ACID,
-		"Токсичный сбой имплантов" = CYBER_DEMON_EFFECT_TOX,
-		"Изменить перегрев имплантов" = CYBER_DEMON_EFFECT_OVERHEAT_DELTA,
-		"Изменить характеристику" = CYBER_DEMON_EFFECT_ATTRIBUTE,
-		"Изменить навык" = CYBER_DEMON_EFFECT_SKILL,
-		"Изменить скорость движения" = CYBER_DEMON_EFFECT_MOVE_SPEED,
-		"Изменить скорость взаимодействия" = CYBER_DEMON_EFFECT_INTERACTION_SPEED,
-		"Ослепление" = CYBER_DEMON_EFFECT_BLIND,
-		"Глухота" = CYBER_DEMON_EFFECT_DEAF,
-		"Блок речи" = CYBER_DEMON_EFFECT_SILENCE,
-		"Блок имплантов" = CYBER_DEMON_EFFECT_BLOCK_IMPLANTS,
-		"Блок демонов" = CYBER_DEMON_EFFECT_BLOCK_DEMONS,
-		"Изменить выносливость" = CYBER_DEMON_EFFECT_STAMINA,
-		"Изменить защиту" = CYBER_DEMON_EFFECT_PROTECTION,
-		"Buff" = CYBER_DEMON_EFFECT_BUFF,
-		"Debuff" = CYBER_DEMON_EFFECT_DEBUFF,
-		"Copy cryptokey" = CYBER_DEMON_EFFECT_CRYPTOKEY,
-		"ЭМИ (EMP)" = CYBER_DEMON_EFFECT_EMP,
-		"Сканирование профиля" = CYBER_DEMON_EFFECT_SCAN,
+		"Пробой" = CYBER_DEMON_EFFECT_DAMAGE,
+		"Перегрев" = CYBER_DEMON_EFFECT_BURN,
+		"Истощение" = CYBER_DEMON_EFFECT_STAMINA,
+		"Помехи" = CYBER_DEMON_EFFECT_BLIND,
+		"Белый шум" = CYBER_DEMON_EFFECT_DEAF,
+		"Молчание" = CYBER_DEMON_EFFECT_SILENCE,
+		"Блокировка" = CYBER_DEMON_EFFECT_BLOCK_DEMONS,
+		"ЭМИ" = CYBER_DEMON_EFFECT_EMP,
+		"Душелов" = CYBER_DEMON_EFFECT_ENGRAM_STUN,
 		"Стена" = CYBER_DEMON_EFFECT_WALL,
 		"Скачок" = CYBER_DEMON_EFFECT_MOVEMENT,
-		"Сокрытие" = CYBER_DEMON_EFFECT_CLOAK,
-		"Исчезновение" = CYBER_DEMON_EFFECT_VANISH,
-		"Душелов" = CYBER_DEMON_EFFECT_ENGRAM_STUN,
+		"Маскировка" = CYBER_DEMON_EFFECT_VANISH,
+		"Защита" = CYBER_DEMON_EFFECT_PROTECTION,
+		"Охлаждение" = CYBER_DEMON_EFFECT_OVERHEAT_DELTA,
+		"Стимуляция" = CYBER_DEMON_EFFECT_STIM,
+		"Характеристика" = CYBER_DEMON_EFFECT_ATTRIBUTE,
+		"Навык" = CYBER_DEMON_EFFECT_SKILL,
+		"Ускорение" = CYBER_DEMON_EFFECT_MOVE_SPEED,
+		"Реакция" = CYBER_DEMON_EFFECT_INTERACTION_SPEED,
+		"Оптимизация" = CYBER_DEMON_EFFECT_BUFF,
+		"Деградация" = CYBER_DEMON_EFFECT_DEBUFF,
+		"Сканирование" = CYBER_DEMON_EFFECT_SCAN,
+		"Слепок ключа" = CYBER_DEMON_EFFECT_CRYPTOKEY,
+		"Внушение" = CYBER_DEMON_EFFECT_PLANT_MEMORY,
+		"Забвение" = CYBER_DEMON_EFFECT_ERASE_MEMORY,
 	)
 
 /proc/get_cyberdemon_special_choices()
@@ -1952,14 +2332,43 @@
 
 /proc/get_cyberdemon_compiler_keys(mob/living/user)
 	var/list/datum/cyberpunk_crypto_key/keys = list()
-	if(user.has_neural_implant())
-		keys |= user.cyberpunk_crypto_memory || list()
+	keys |= user.get_cyberpunk_crypto_memory() || list()
 	var/obj/item/card/id/card = user.get_cyberpunk_access_card()
 	if(card?.cyberpunk_crypto_keys)
 		keys |= card.cyberpunk_crypto_keys
 	return keys
 
 /proc/create_custom_cyberdemon_from_params(list/params, mob/living/user)
+	var/mode = params["mode"] || "network"
+	if(!(mode in list("network", "physical", "both")))
+		return null
+	var/datum/cyberspace_demon/program = cp13_build_demon_profile(params, user, mode == "physical")
+	if(!program)
+		return null
+	program.deployment_mode = mode
+	if(mode != "both")
+		return program
+	var/list/settings = params["physical_profile"]
+	if(!islist(settings))
+		qdel(program)
+		return null
+	// The two modes share identity, protection keys and modifiers. Never trust a second effect or price.
+	var/list/physical = params.Copy()
+	for(var/field in list("power", "cast_time", "duration", "frequency", "stamina_cost", "activation_delay", "physical_range", "network_range", "target_skill", "target_attribute", "affects_attribute"))
+		physical[field] = settings[field]
+	var/datum/cyberspace_demon/other = cp13_build_demon_profile(physical, user, TRUE)
+	if(!other)
+		qdel(program)
+		return null
+	program.physical_profile = other
+	other.parent_program = WEAKREF(program)
+	program.memory_cost = max(program.memory_cost, other.memory_cost) + 1
+	program.net_data_cost = CEILING(max(program.net_data_cost, other.net_data_cost) * 1.25, 1)
+	program.psychic_damage = CYBER_DEMON_DEFAULT_PSYCHIC_DAMAGE + round(program.memory_cost / 3)
+	other.psychic_damage = program.psychic_damage
+	return program
+
+/proc/cp13_build_demon_profile(list/params, mob/living/user, physical_world)
 	if(user?.mind?.has_antag_datum(/datum/antagonist/cyberpunk/major/data_cult))
 		to_chat(user, span_warning("Культисты используют способности Контрл и не разрабатывают демонов."))
 		return null
@@ -1980,12 +2389,23 @@
 	var/raw_frequency = params["frequency"]
 	var/raw_stamina_cost = params["stamina_cost"]
 	var/raw_manufacturer = params["manufacturer"]
-	var/power = clamp(text2num("[raw_power]") || 1, -100, 100)
-	var/cast_seconds = clamp(text2num("[raw_cast_time]") || 1, 0, 60)
-	var/duration_seconds = clamp(text2num("[raw_duration]") || 0, 0, 300)
-	var/activation_seconds = clamp(text2num("[raw_activation_delay]") || 0, 0, 120)
-	var/frequency = clamp(round(text2num("[raw_frequency]") || CYBER_DEMON_DEFAULT_FREQUENCY), 1, CYBER_DEMON_MAX_FREQUENCY)
-	var/stamina_cost = clamp(round(text2num("[raw_stamina_cost]") || CYBER_DEMON_BASE_STAMINA_COST), 0, 100)
+	var/list/rules = cyberdemon_design_rules(effect_id, physical_world)
+	var/power = clamp(round(text2num("[raw_power]") || 0, 1), -100, 100)
+	if(rules["power_mode"] == "none")
+		power = 0
+	else if(!power || (rules["power_mode"] == "positive" && power < 0))
+		return null
+	var/cast_seconds = clamp(round(text2num("[raw_cast_time]") || 0), 0, 60)
+	var/duration_seconds = clamp(round(text2num("[raw_duration]") || 0), 0, 300)
+	if(rules["time_mode"] == "none")
+		duration_seconds = 0
+	else if(!duration_seconds && rules["time_mode"] == "required")
+		return null
+	var/activation_seconds = clamp(round(text2num("[raw_activation_delay]") || 0), 0, 120)
+	var/frequency = CYBER_DEMON_DEFAULT_FREQUENCY
+	if(duration_seconds && rules["time_mode"] == "periodic")
+		frequency = clamp(round(text2num("[raw_frequency]") || CYBER_DEMON_DEFAULT_FREQUENCY), 1, CYBER_DEMON_MAX_FREQUENCY)
+	var/stamina_cost = isnull(raw_stamina_cost) ? CYBER_DEMON_BASE_STAMINA_COST : clamp(round(text2num("[raw_stamina_cost]") || 0), 0, 100)
 	var/manufacturer = copytext_char(trim("[raw_manufacturer]"), 1, 33)
 	if(!length(manufacturer) || !is_valid_cyberdemon_manufacturer(manufacturer))
 		manufacturer = "Independent"
@@ -1993,25 +2413,39 @@
 	if(!(target_attribute in ATTRIBUTE_ALL))
 		target_attribute = ATTRIBUTE_STRENGTH
 	var/target_skill = get_cyberdemon_skill_from_id(params["target_skill"])
+	var/combined = (effect_id in list(CYBER_DEMON_EFFECT_BUFF, CYBER_DEMON_EFFECT_DEBUFF))
+	if(effect_id == CYBER_DEMON_EFFECT_ATTRIBUTE || (combined && params["affects_attribute"]))
+		if(!(params["target_attribute"] in ATTRIBUTE_ALL))
+			return null
+	if(effect_id == CYBER_DEMON_EFFECT_SKILL || (combined && !params["affects_attribute"]))
+		var/datum/skill/skill = GetSkillRef(target_skill)
+		if("[target_skill]" != params["target_skill"] || !skill?.is_character_skill())
+			return null
 
 	var/list/specials = list()
 	var/list/raw_specials = params["specials"]
 	if(!islist(raw_specials))
 		raw_specials = list()
 	for(var/special in raw_specials)
-		if(length(specials) >= CYBER_DEMON_MAX_SPECIAL_EFFECTS)
-			break
-		if(is_valid_cyberdemon_special(special) && !(special in specials))
-			specials += special
+		if(length(specials) >= CYBER_DEMON_MAX_SPECIAL_EFFECTS || !(special in rules["allowed"]) || (special in specials))
+			return null
+		specials += special
+	if(cyberdemon_conflicting_specials(specials))
+		return null
 
 	var/datum/cyberspace_demon/custom/new_demon = new()
 	new_demon.demon_name = demon_name
 	new_demon.description = "Custom [effect_id] demon."
 	new_demon.effect = effect_id
-	new_demon.effect_power = round(power)
+	new_demon.deployment_mode = physical_world ? "physical" : "network"
+	new_demon.effect_power = effect_id == CYBER_DEMON_EFFECT_OVERHEAT_DELTA ? -power : power
+	new_demon.cooldown = rules["cooldown"] SECONDS
 	new_demon.cast_time = round(cast_seconds) SECONDS
-	new_demon.physical_range = clamp(cyberdemon_parse_ui_index(params["physical_range"]) || 6, 1, 20)
-	new_demon.network_range = clamp(cyberdemon_parse_ui_index(params["network_range"]) || 12, new_demon.physical_range, 30)
+	new_demon.physical_range = rules["network_only"] ? 1 : clamp(cyberdemon_parse_ui_index(params["physical_range"]) || 6, 1, 20)
+	new_demon.network_range = rules["contact"] ? 1 : clamp(cyberdemon_parse_ui_index(params["network_range"]) || 12, new_demon.physical_range, 30)
+	if(rules["dash"])
+		new_demon.physical_range = 4
+		new_demon.network_range = 4
 	var/list/requested_keys = params["blocking_keys"]
 	if(islist(requested_keys) && length(requested_keys))
 		for(var/datum/cyberpunk_crypto_key/key as anything in get_cyberdemon_compiler_keys(user))
@@ -2025,33 +2459,105 @@
 	new_demon.stamina_cost = stamina_cost
 	new_demon.target_attribute = target_attribute
 	new_demon.target_skill = target_skill
+	new_demon.affects_attribute = !!params["affects_attribute"]
 	new_demon.special_effects = specials
-	new_demon.memory_cost = calculate_custom_cyberdemon_memory(power, cast_seconds, duration_seconds, activation_seconds, frequency, specials, effect_id)
-	new_demon.net_data_cost = calculate_custom_cyberdemon_net_data_cost(new_demon.memory_cost, specials)
-	new_demon.psychic_damage = CYBER_DEMON_DEFAULT_PSYCHIC_DAMAGE + round(new_demon.memory_cost / 3)
 	new_demon.manufacturer = manufacturer
+	new_demon.calculate_price(rules)
 	return new_demon
 
-/proc/calculate_custom_cyberdemon_memory(power, cast_seconds, duration_seconds, activation_seconds, frequency, list/specials, effect_id)
-	var/memory_cost = 1 + round(abs(power) / 10)
-	memory_cost += round(duration_seconds)
-	memory_cost += round(max(0, frequency - CYBER_DEMON_DEFAULT_FREQUENCY) * 0.2)
-	memory_cost -= round(activation_seconds)
-	memory_cost -= round(cast_seconds)
-	if(effect_id in list(CYBER_DEMON_EFFECT_ATTRIBUTE, CYBER_DEMON_EFFECT_SKILL, CYBER_DEMON_EFFECT_MOVE_SPEED, CYBER_DEMON_EFFECT_INTERACTION_SPEED, CYBER_DEMON_EFFECT_BLIND, CYBER_DEMON_EFFECT_DEAF, CYBER_DEMON_EFFECT_SILENCE, CYBER_DEMON_EFFECT_BLOCK_IMPLANTS, CYBER_DEMON_EFFECT_BLOCK_DEMONS, CYBER_DEMON_EFFECT_CLOAK, CYBER_DEMON_EFFECT_VANISH, CYBER_DEMON_EFFECT_ENGRAM_STUN))
-		memory_cost += 1
-	for(var/special in specials)
-		switch(special)
-			if(CYBER_DEMON_SPECIAL_MASS, CYBER_DEMON_SPECIAL_SPREAD, CYBER_DEMON_SPECIAL_JUMP, CYBER_DEMON_SPECIAL_REPEAT, CYBER_DEMON_SPECIAL_EMP_LIGHT)
-				memory_cost += 2
-			if(CYBER_DEMON_SPECIAL_STEALTH)
-				memory_cost += 1
-			if(CYBER_DEMON_SPECIAL_EMP_HEAVY)
-				memory_cost += 3
-	return clamp(memory_cost, 1, 99)
+/// The same tariffs are sent to the editor. Stock firmware keeps its authored footprint.
+/proc/cyberdemon_base_price(effect)
+	switch(effect)
+		if(CYBER_DEMON_EFFECT_SCAN, CYBER_DEMON_EFFECT_OVERHEAT, CYBER_DEMON_EFFECT_OVERHEAT_DELTA)
+			return list("base_memory" = 1, "base_data" = 2)
+		if(CYBER_DEMON_EFFECT_DAMAGE, CYBER_DEMON_EFFECT_BURN, CYBER_DEMON_EFFECT_STAMINA, CYBER_DEMON_EFFECT_STIM, CYBER_DEMON_EFFECT_ATTRIBUTE, CYBER_DEMON_EFFECT_SKILL, CYBER_DEMON_EFFECT_MOVE_SPEED, CYBER_DEMON_EFFECT_INTERACTION_SPEED)
+			return list("base_memory" = 2, "base_data" = 4)
+		if(CYBER_DEMON_EFFECT_DEAF, CYBER_DEMON_EFFECT_SILENCE)
+			return list("base_memory" = 2, "base_data" = 5)
+		if(CYBER_DEMON_EFFECT_BLIND)
+			return list("base_memory" = 2, "base_data" = 6)
+		if(CYBER_DEMON_EFFECT_CRYPTOKEY, CYBER_DEMON_EFFECT_PROTECTION, CYBER_DEMON_EFFECT_WALL)
+			return list("base_memory" = 3, "base_data" = 6)
+		if(CYBER_DEMON_EFFECT_BUFF, CYBER_DEMON_EFFECT_DEBUFF, CYBER_DEMON_EFFECT_EMP)
+			return list("base_memory" = 3, "base_data" = 10)
+		if(CYBER_DEMON_EFFECT_BLOCK_IMPLANTS, CYBER_DEMON_EFFECT_BLOCK_DEMONS, CYBER_DEMON_EFFECT_MOVEMENT, CYBER_DEMON_EFFECT_CLOAK)
+			return list("base_memory" = 4, "base_data" = 12)
+		if(CYBER_DEMON_EFFECT_VANISH, CYBER_DEMON_EFFECT_ENGRAM_STUN)
+			return list("base_memory" = 5, "base_data" = 16)
+		if(CYBER_DEMON_EFFECT_PLANT_MEMORY)
+			return list("base_memory" = 5, "base_data" = 15)
+		if(CYBER_DEMON_EFFECT_ERASE_MEMORY)
+			return list("base_memory" = 6, "base_data" = 20)
 
-/proc/calculate_custom_cyberdemon_net_data_cost(memory_cost, list/specials)
-	return max(1, memory_cost + length(specials))
+/proc/cyberdemon_special_price(special)
+	switch(special)
+		if(CYBER_DEMON_SPECIAL_STEALTH)
+			return list("memory" = 1, "percent" = 125)
+		if(CYBER_DEMON_SPECIAL_SPREAD)
+			return list("memory" = 1, "percent" = 135)
+		if(CYBER_DEMON_SPECIAL_JUMP)
+			return list("memory" = 2, "percent" = 175)
+		if(CYBER_DEMON_SPECIAL_REPEAT)
+			return list("memory" = 2, "percent" = 200)
+		if(CYBER_DEMON_SPECIAL_MASS)
+			return list("memory" = 2, "percent" = 250)
+		if(CYBER_DEMON_SPECIAL_EMP_LIGHT)
+			return list("memory" = 1, "percent" = 150)
+		if(CYBER_DEMON_SPECIAL_EMP_HEAVY)
+			return list("memory" = 2, "percent" = 200)
+
+/// Price the normalized design, never any cost fields sent by a client.
+/// The personal discount applies only when compiling, not when trading or copying.
+/datum/cyberspace_demon/custom/proc/calculate_price(list/rules)
+	memory_cost = rules["base_memory"]
+	var/data_cost = rules["base_data"]
+	var/strength = abs(effect_power)
+	var/points = 0
+	switch(effect)
+		if(CYBER_DEMON_EFFECT_ATTRIBUTE, CYBER_DEMON_EFFECT_SKILL)
+			points = strength
+		if(CYBER_DEMON_EFFECT_BUFF, CYBER_DEMON_EFFECT_DEBUFF)
+			points = max(1, round(strength / 10))
+			data_cost += round((strength - 1) / 20)
+		if(CYBER_DEMON_EFFECT_MOVE_SPEED, CYBER_DEMON_EFFECT_INTERACTION_SPEED)
+			points = CEILING(strength / 10, 1)
+		if(CYBER_DEMON_EFFECT_WALL)
+			// A full wall needs 100 build points. It does not deal 100 damage.
+			var/sections = round(max(0, strength - 1) / 25)
+			memory_cost += sections
+			data_cost += sections
+		else
+			if(strength)
+				var/total = strength * (rules["time_mode"] == "periodic" ? periodic_hit_count(duration) : 1)
+				memory_cost += round((strength - 1) / 20) + CEILING((total - strength) / 100, 1)
+				data_cost += CEILING(max(0, total - 10) / 20, 1) + round(total / 500)
+	if(points)
+		memory_cost += round(points / 2)
+		data_cost += round((points * points - 1) * 2 / 5)
+	if(rules["time_mode"] == "required")
+		var/extra_time = max(0, duration / 10 - 5)
+		memory_cost += CEILING(extra_time / 30, 1)
+		data_cost += CEILING(extra_time / 3, 1)
+	var/extra_range = max(0, physical_range - 6) + max(0, network_range - 12)
+	memory_cost += CEILING(extra_range / 10, 1)
+	data_cost += CEILING(extra_range / 3, 1)
+
+	// Apply the product once so selection order cannot change the price.
+	var/multiplier = 1
+	var/divisor = 1
+	for(var/special in special_effects)
+		var/list/tariff = cyberdemon_special_price(special)
+		memory_cost += tariff["memory"]
+		multiplier *= tariff["percent"]
+		divisor *= 100
+	data_cost = CEILING(data_cost * multiplier / divisor, 1)
+	var/stamina_saved = max(0, CYBER_DEMON_BASE_STAMINA_COST - stamina_cost)
+	data_cost = CEILING(data_cost * (100 + 5 * stamina_saved) / 100, 1)
+	// Two seconds is standard. Waiting saves data but never compresses a program.
+	var/seconds = (cast_time + activation_delay) / 10
+	var/time_percent = seconds < 2 ? 100 + (2 - seconds) * 10 : max(60, 100 - 5 * (seconds - 2))
+	net_data_cost = CEILING(data_cost * time_percent / 100, 1)
+	psychic_damage = CYBER_DEMON_DEFAULT_PSYCHIC_DAMAGE + round(memory_cost / 3)
 
 /proc/get_cyberdemon_type_from_id(demon_id)
 	var/list/catalog = get_cyberdemon_catalog()
@@ -2061,12 +2567,21 @@
 			return demon_type
 	return null
 
-/proc/cyberdemon_to_ui_data(datum/cyberspace_demon/demon, index = 0)
+/proc/cyberdemon_to_ui_data(datum/cyberspace_demon/demon, index = 0, list/available_keys)
+	var/list/selected_keys = list()
+	for(var/list/choice as anything in available_keys)
+		for(var/datum/cyberpunk_crypto_key/key as anything in demon.blocking_keys)
+			if(choice["id"] == key.code)
+				selected_keys += key.code
 	return list(
+		"blocking_keys" = selected_keys,
+		"missing_keys" = length(demon.blocking_keys) - length(selected_keys),
 		"index" = index,
 		"name" = demon.demon_name,
 		"description" = demon.description,
 		"effect" = demon.effect,
+		"mode" = demon.deployment_mode,
+		"physical_profile" = demon.physical_profile ? cyberdemon_to_ui_data(demon.physical_profile, 0, available_keys) : null,
 		"power" = demon.effect_power,
 		"cast_time" = round(demon.cast_time / 10),
 		"physical_range" = demon.physical_range,
@@ -2082,6 +2597,7 @@
 		"frequency" = demon.effect_frequency,
 		"target_attribute" = demon.target_attribute,
 		"target_skill" = "[demon.target_skill]",
+		"affects_attribute" = demon.affects_attribute,
 		"cooldown" = round(demon.cooldown / 10),
 		"prebuilt" = demon.prebuilt,
 	)
@@ -2104,20 +2620,21 @@
 	for(var/name in effects)
 		if(effects[name] == CYBER_DEMON_EFFECT_OVERHEAT)
 			continue
-		effects_data += list(list(
-			"name" = name,
-			"id" = effects[name],
-		))
+		var/list/choice = cyberdemon_design_rules(effects[name])
+		choice["physical"] = cyberdemon_design_rules(effects[name], TRUE)
+		choice["name"] = name
+		choice["id"] = effects[name]
+		effects_data += list(choice)
 	return effects_data
 
 /proc/cyberdemon_specials_ui_data()
 	var/list/specials_data = list()
 	var/list/specials = get_cyberdemon_special_choices()
 	for(var/name in specials)
-		specials_data += list(list(
-			"name" = name,
-			"id" = specials[name],
-		))
+		var/list/choice = cyberdemon_special_price(specials[name])
+		choice["name"] = name
+		choice["id"] = specials[name]
+		specials_data += list(choice)
 	return specials_data
 
 /proc/find_held_cyberdeck(mob/user)
@@ -2158,34 +2675,34 @@
 	return chip
 
 /proc/cyberdemon_storage_ui_data(obj/item/clothing/gloves/cyberdeck/deck, obj/item/cyberdemon_disk/disk, obj/machinery/cyberdemon_terminal/terminal, mob/user, virtual_terminal_present = FALSE, virtual_terminal_name = "temporary demon compiler", virtual_terminal_cooldown = 0)
-	var/list/deck_demons = list()
-	if(deck)
-		var/deck_index = 1
-		for(var/datum/cyberspace_demon/demon as anything in deck.demons)
-			deck_demons += list(cyberdemon_to_ui_data(demon, deck_index++))
-
-	var/list/terminal_demons = list()
-	var/terminal_index = 1
-	for(var/datum/cyberspace_demon/demon as anything in terminal?.demons)
-		terminal_demons += list(cyberdemon_to_ui_data(demon, terminal_index++))
-
 	var/list/available_keys = list()
 	var/mob/living/living_user = user
 	if(istype(living_user))
 		for(var/datum/cyberpunk_crypto_key/key as anything in get_cyberdemon_compiler_keys(living_user))
 			available_keys += list(list("id" = key.code, "name" = "[key.name] ([copytext(key.code, 1, 6)])"))
 
+	var/list/deck_demons = list()
+	if(deck)
+		var/deck_index = 1
+		for(var/datum/cyberspace_demon/demon as anything in deck.demons)
+			deck_demons += list(cyberdemon_to_ui_data(demon, deck_index++, available_keys))
+
+	var/list/terminal_demons = list()
+	var/terminal_index = 1
+	for(var/datum/cyberspace_demon/demon as anything in terminal?.demons)
+		terminal_demons += list(cyberdemon_to_ui_data(demon, terminal_index++, available_keys))
+
 	var/list/disk_demons = list()
 	if(disk)
 		disk.rebuild_demon_index()
 		var/disk_index = 1
 		for(var/datum/cyberspace_demon/demon as anything in disk.demons)
-			disk_demons += list(cyberdemon_to_ui_data(demon, disk_index++))
+			disk_demons += list(cyberdemon_to_ui_data(demon, disk_index++, available_keys))
 
 	return list(
 		"net_data" = user?.mind?.cyber_net_data || 0,
 		"blocking_key_choices" = available_keys,
-		"compile_requirement_multiplier" = cyberdemon_compile_requirement_multiplier(user),
+		"compile_discount" = cyberdemon_compile_discount(user),
 		"deck" = list(
 			"present" = !!deck,
 			"name" = deck?.name,
@@ -2203,6 +2720,8 @@
 			"free_memory" = disk?.get_free_memory() || 0,
 			"net_data" = disk?.stored_net_data || 0,
 			"cryptokeys" = disk?.get_stored_cryptokey_count() || 0,
+			"protected_library" = istype(disk, /obj/item/cyberdemon_disk/prebuilt),
+			"memory_writer" = istype(living_user) && disk?.is_connected_to_memory(living_user),
 			"demons" = disk_demons,
 		),
 		"terminal" = list(
@@ -2244,8 +2763,8 @@
 	if(!demon)
 		to_chat(user, span_warning("No demon exists in that [source_name] slot."))
 		return FALSE
-	if(demon.prebuilt)
-		to_chat(user, span_warning("Prebuilt demons cannot be deleted from [source_name]."))
+	if(demon.prebuilt && !istype(source_name, /obj/item/clothing/gloves/cyberdeck))
+		to_chat(user, span_warning("Эта прошивка защищена от удаления."))
 		return FALSE
 	demons.Cut(index, index + 1)
 	to_chat(user, span_notice("You delete [demon.demon_name] from [source_name]."))
@@ -2261,6 +2780,9 @@
 	var/datum/cyberspace_demon/demon = demons[index]
 	if(!demon)
 		to_chat(user, span_warning("No demon exists in that [src] slot."))
+		return FALSE
+	if(demon.prebuilt && istype(src, /obj/item/cyberdemon_disk/prebuilt))
+		to_chat(user, span_warning("Эта щепка защищена от удаления прошивки."))
 		return FALSE
 	for(var/datum/cyberpunk_data_payload/demon/payload as anything in get_data_payloads(CYBERPUNK_DATA_PAYLOAD_DEMON))
 		if(payload.contained_datum != demon)
@@ -2391,12 +2913,8 @@
 				return TRUE
 			disk.upload_net_data(user)
 			return TRUE
-		if("download_cryptokeys")
-			if(!disk)
-				to_chat(user, span_warning("No demon disk is available."))
-				return TRUE
-			disk.download_cryptokeys(user)
-			return TRUE
+		if("open_memory_writer")
+			return user.open_cyberpunk_memory_writer(disk)
 		if("upload_cryptokeys")
 			if(!disk)
 				to_chat(user, span_warning("No demon disk is available."))
@@ -2516,6 +3034,9 @@
 	var/datum/cyberspace_demon/ready_demon
 	var/prepared_power = 0
 	var/prepared_physical_world = FALSE
+	var/datum/weakref/prepared_session
+	var/datum/weakref/prepared_by
+	var/list/prepared_bonuses
 	var/prepared_ready_time = 0
 	var/prepare_token = 0
 	var/datum/weakref/middleclick_owner_ref
@@ -2613,15 +3134,22 @@
 	if(world.time < demon.next_use)
 		to_chat(user, span_warning("[demon.demon_name] is cooling down for [DisplayTimeText(demon.next_use - world.time)]."))
 		return TRUE
+	var/datum/cyberspace_demon/profile = demon.profile_for(!user.is_projected_into_cyberspace())
+	if(!profile)
+		to_chat(user, span_warning("Этот демон предназначен только для [demon.deployment_mode == "network" ? "Сети" : "физического мира"]."))
+		return FALSE
 	preparing_demon = demon
 	ready_demon = null
 	prepare_token++
 	var/current_token = prepare_token
 	prepared_physical_world = !user.is_projected_into_cyberspace()
-	demon.announce_open_preparation(user, target, prepared_physical_world)
-	prepared_power = demon.get_effective_power(user, prepared_physical_world)
+	prepared_session = prepared_physical_world ? null : WEAKREF(user.cyberspace_session)
+	profile.announce_open_preparation(user, target, prepared_physical_world)
+	prepared_by = WEAKREF(user)
+	prepared_bonuses = user.cyberdemon_pending_bonuses()
+	prepared_power = profile.get_effective_power(user, prepared_physical_world)
 	prepared_ready_time = 0
-	var/prepare_time = demon.get_effective_cast_time(user)
+	var/prepare_time = profile.get_effective_cast_time(user)
 	to_chat(user, span_notice("You start preparing [demon.demon_name]."))
 	INVOKE_ASYNC(src, PROC_REF(finish_demon_preparation), WEAKREF(user), WEAKREF(demon), current_token, prepare_time)
 	return TRUE
@@ -2637,6 +3165,9 @@
 		return TRUE
 	if(prepare_token != current_token || preparing_demon != demon)
 		return TRUE
+	if(!demon || !demon.same_deployment_world(user, prepared_physical_world, prepared_session))
+		clear_prepared_demon()
+		return FALSE
 	preparing_demon = null
 	ready_demon = demon
 	prepared_ready_time = world.time
@@ -2644,22 +3175,26 @@
 	return TRUE
 
 /obj/item/clothing/gloves/cyberdeck/proc/release_ready_demon(mob/living/user, atom/target)
-	if(!istype(user) || !target || !ready_demon)
+	if(!istype(user) || !target || !ready_demon || prepared_by?.resolve() != user)
 		clear_prepared_demon()
 		return FALSE
 	var/datum/cyberspace_demon/demon = ready_demon
 	var/current_power = prepared_power
 	var/physical_world = prepared_physical_world
+	if(!demon.same_deployment_world(user, physical_world, prepared_session))
+		clear_prepared_demon()
+		return FALSE
 	var/list/overcharge = get_prepared_demon_overcharge(user)
 	var/power_bonus = overcharge["power"]
 	var/activation_bonus = overcharge["activation"]
 	if(power_bonus > 0)
-		current_power = round(current_power * (1 + (power_bonus / 100)))
+		current_power = sign(current_power) * round(abs(current_power) * (1 + (power_bonus / 100)))
 	var/activation_delay_multiplier = max(0, 1 - (activation_bonus / 100))
 	if(power_bonus > 0 || activation_bonus > 0)
 		to_chat(user, span_notice("[demon.demon_name] releases overcharged: power +[round(power_bonus, 0.1)]%, activation delay -[round(activation_bonus, 0.1)]%."))
+	var/list/bonuses = prepared_bonuses
 	clear_prepared_demon()
-	return demon.release_prepared(user, target, src, current_power, physical_world, activation_delay_multiplier)
+	return demon.release_prepared(user, target, src, current_power, physical_world, activation_delay_multiplier, bonuses)
 
 /obj/item/clothing/gloves/cyberdeck/proc/get_prepared_demon_overcharge(mob/living/user)
 	var/list/overcharge = list(
@@ -2686,6 +3221,9 @@
 	ready_demon = null
 	prepared_power = 0
 	prepared_physical_world = FALSE
+	prepared_session = null
+	prepared_by = null
+	prepared_bonuses = null
 	prepared_ready_time = 0
 	prepare_token++
 
@@ -2738,6 +3276,9 @@
 /obj/item/clothing/gloves/cyberdeck/proc/can_store_demon(datum/cyberspace_demon/demon, mob/user)
 	if(!demon)
 		return FALSE
+	if(!demon.prebuilt && demon.memory_cost > CYBER_DEMON_MAX_COMPILED_MEMORY)
+		to_chat(user, span_warning("Компоновка превышает лимит памяти одной программы."))
+		return FALSE
 	if(demon.memory_cost > get_memory_capacity())
 		to_chat(user, span_warning("[demon.demon_name] is too large for [src]."))
 		return FALSE
@@ -2778,7 +3319,7 @@
 		to_chat(user, span_warning("[src] is locked by its compilation cooldown."))
 		return FALSE
 	var/mob/living/living_user = user
-	if(istype(living_user) && living_user.cyberdemon_demons_blocked())
+	if(istype(living_user) && (living_user.cyberdemon_demons_blocked() || living_user.engram_link?.echo || living_user.cyberspace_session?.avatar?.cyberdemon_stunned_until > world.time))
 		to_chat(user, span_warning("Your demon runtime is blocked by hostile code."))
 		return FALSE
 	return TRUE
@@ -2802,9 +3343,6 @@
 /obj/item/clothing/gloves/cyberdeck/proc/delete_demon(mob/user)
 	var/datum/cyberspace_demon/demon = choose_demon(user)
 	if(!demon)
-		return FALSE
-	if(demon.prebuilt)
-		to_chat(user, span_warning("Prebuilt demons cannot be deleted from [src]."))
 		return FALSE
 	demons -= demon
 	forget_demon(demon)
@@ -2832,6 +3370,10 @@
 		return FALSE
 	inserted_disk = disk
 	to_chat(user, span_notice("You insert [disk] into [src]."))
+	var/mob/living/operator = user
+	if(istype(operator) && operator.mind)
+		operator.mind.cyberpunk_memory_disk_ref = WEAKREF(disk)
+		disk.load_memory_archive(operator)
 	return TRUE
 
 /obj/item/clothing/gloves/cyberdeck/proc/eject_demon_disk(mob/user)
@@ -2949,6 +3491,16 @@
 /obj/item/clothing/gloves/cyberdeck/proc/pay_cp13_deployment_energy(mob/living/caster)
 	return TRUE
 
+/obj/item/clothing/gloves/cyberdeck/implant_proxy/can_run_demons(mob/user)
+	var/mob/living/runner = user
+	if(!istype(runner) || runner.get_cyberpunk_memory_deck() != src)
+		return FALSE
+	var/obj/item/organ/deck_os = runner.get_organ_slot(ORGAN_SLOT_NETWORK_OS)
+	if(deck_os.cp13_signal_mode == "block")
+		to_chat(user, span_warning("Запуск демонов на встроенной деке заблокирован. Перезапусти ЛЁД."))
+		return FALSE
+	return ..()
+
 /obj/item/clothing/gloves/cyberdeck/implant_proxy/pay_cp13_deployment_energy(mob/living/caster)
 	var/obj/item/organ/cyberimp/brain/operating_system/cyberdeck/deck_os = caster.get_organ_slot(ORGAN_SLOT_NETWORK_OS)
 	if(!istype(deck_os) || deck_os.internal_deck != src || !deck_os.is_implant_functional() || caster.cyberdemon_implants_blocked())
@@ -3019,6 +3571,7 @@
 		"manufacturer" = demon.manufacturer,
 		"memory_cost" = demon.memory_cost,
 		"effect" = demon.effect,
+		"mode" = demon.deployment_mode,
 		"effect_power" = demon.effect_power,
 		"prebuilt" = demon.prebuilt,
 	)
@@ -3026,22 +3579,26 @@
 /datum/cyberpunk_data_payload/cryptokey
 	payload_type = CYBERPUNK_DATA_PAYLOAD_CRYPTOKEY
 
-/datum/cyberpunk_data_payload/cryptokey/New(datum/cyberspace_cryptokey/cryptokey)
+/datum/cyberpunk_data_payload/cryptokey/New(datum/cyberpunk_crypto_key/cryptokey)
 	. = ..()
 	if(!cryptokey)
 		return
-	payload_id = cryptokey.key
-	payload_name = "cryptokey [cryptokey.key]"
+	payload_id = cryptokey.code
+	payload_name = cryptokey.name
 	payload_data = list(
-		"key" = cryptokey.key,
-		"manufacturer" = cryptokey.manufacturer,
-		"object_type" = cryptokey.object_type,
-		"area_type" = cryptokey.area_type,
-		"rights" = cryptokey.rights?.Copy(),
+		"key" = cryptokey.code,
+		"name" = cryptokey.name,
+		"owner" = cryptokey.owner,
 	)
+	var/datum/cyberspace_cryptokey/network_key = cryptokey
+	if(istype(network_key))
+		payload_data["manufacturer"] = network_key.manufacturer
+		payload_data["object_type"] = network_key.object_type
+		payload_data["area_type"] = network_key.area_type
+		payload_data["rights"] = network_key.rights?.Copy()
 
 /obj/item/cyberdemon_disk
-	name = "demon disk"
+	name = "щепка"
 	desc = "A removable data disk for compiled demons and other net payloads."
 	icon = 'icons/obj/devices/circuitry_n_data.dmi'
 	icon_state = "skillchip"
@@ -3118,7 +3675,7 @@
 	return length(stored_cryptokeys)
 
 /obj/item/cyberdemon_disk/proc/cryptokey_from_memory(memory_entry)
-	if(istype(memory_entry, /datum/cyberspace_cryptokey))
+	if(istype(memory_entry, /datum/cyberpunk_crypto_key))
 		return memory_entry
 	if(!islist(memory_entry))
 		return null
@@ -3159,57 +3716,134 @@
 	to_chat(user, span_notice("You load [amount] net-data from [src]. Total net-data: [user.mind.cyber_net_data]."))
 	return TRUE
 
+/obj/item/cyberdemon_disk/proc/is_connected_to_memory(mob/living/user)
+	if(!user?.can_use_cyberpunk_crypto_memory() || QDELETED(src))
+		return FALSE
+	var/obj/item/clothing/gloves/cyberdeck/deck = loc
+	if(istype(deck))
+		return deck.loc == user && deck.inserted_disk == src
+	var/obj/machinery/cyberdemon_terminal/terminal = loc
+	return istype(terminal) && terminal.is_operational && terminal.inserted_disk == src && user.Adjacent(terminal)
+
+/obj/item/cyberdemon_disk/proc/store_memory_archive_entry(id, list/entry, mob/living/user)
+	var/kind = entry["kind"]
+	var/value = entry["value"]
+	if(kind == "cryptokey")
+		return store_cryptokey(value)
+	if(kind == "demon")
+		var/datum/cyberspace_demon/demon = value
+		if(!istype(demon))
+			return FALSE
+		for(var/datum/cyberpunk_data_payload/payload as anything in get_data_payloads(CYBERPUNK_DATA_PAYLOAD_DEMON))
+			if(payload.payload_id == id)
+				return FALSE
+		var/datum/cyberspace_demon/copy = demon.copy()
+		if(!can_store_demon(copy, user))
+			qdel(copy)
+			return FALSE
+		var/datum/cyberpunk_data_payload/demon/payload = new(copy)
+		payload.payload_id = id
+		return add_data_payload(payload)
+
+	for(var/datum/cyberpunk_data_payload/existing as anything in get_data_payloads("memory_archive"))
+		if(existing.payload_id == id)
+			return FALSE
+	var/datum/cyberpunk_data_payload/record = new
+	record.payload_type = "memory_archive"
+	record.payload_id = id
+	record.payload_name = entry["label"]
+	if(islist(value))
+		var/list/record_data = value
+		value = record_data.Copy()
+	record.payload_data = list("kind" = kind, "value" = value)
+	return add_data_payload(record)
+
+/obj/item/cyberdemon_disk/proc/load_memory_archive(mob/living/user)
+	if(!is_connected_to_memory(user))
+		return FALSE
+	if(get_stored_cryptokey_count())
+		upload_cryptokeys(user)
+	var/copied = 0
+	for(var/datum/cyberpunk_data_payload/record as anything in get_data_payloads("memory_archive"))
+		if(user.import_cyberpunk_memory_record(record.payload_id, record.payload_data))
+			copied++
+	if(copied)
+		to_chat(user, span_notice("В память загружено записей: [copied]."))
+	var/obj/item/clothing/gloves/cyberdeck/deck = user.get_cyberpunk_memory_deck()
+	if(deck)
+		var/list/installed_ids = list()
+		for(var/datum/cyberspace_demon/installed as anything in deck.demons)
+			installed_ids += installed.get_memory_archive_id()
+		for(var/datum/cyberpunk_data_payload/demon/payload as anything in get_data_payloads(CYBERPUNK_DATA_PAYLOAD_DEMON))
+			if(findtext(payload.payload_id, "demon:") != 1 || (payload.payload_id in installed_ids))
+				continue
+			var/datum/cyberspace_demon/demon = payload.contained_datum
+			if(!istype(demon))
+				continue
+			var/datum/cyberspace_demon/copy = demon.copy()
+			copy.memory_archive_id = payload.payload_id
+			if(deck.store_demon(copy, user))
+				installed_ids += payload.payload_id
+			else
+				qdel(copy)
+	return TRUE
+
+/obj/item/cyberdemon_disk/store_cyberpunk_crypto_key(datum/cyberpunk_crypto_key/key_datum)
+	return store_cryptokey(key_datum)
+
+/obj/item/cyberdemon_disk/proc/store_cryptokey(datum/cyberpunk_crypto_key/cryptokey)
+	if(!cryptokey?.code || stored_cryptokeys?[cryptokey.code])
+		return FALSE
+	if(!add_data_payload(new /datum/cyberpunk_data_payload/cryptokey(cryptokey)))
+		return FALSE
+	LAZYSET(stored_cryptokeys, cryptokey.code, cryptokey)
+	return TRUE
+
 /obj/item/cyberdemon_disk/proc/download_cryptokeys(mob/living/user)
 	if(!user)
 		return FALSE
-	if(!length(user.cyberpunk_crypto_memory) && !length(user.memory_holder))
-		to_chat(user, span_warning("No cached or remembered cryptographic keys are available to write."))
+	if(!user.can_use_cyberpunk_crypto_memory())
+		to_chat(user, span_warning("Для записи ключей нужен доступ к памяти."))
 		return FALSE
-	if(!stored_cryptokeys)
-		stored_cryptokeys = list()
+	var/list/known_keys = user.get_cyberpunk_crypto_memory()
+	if(!length(known_keys) && !length(user.memory_holder))
+		to_chat(user, span_warning("В памяти нет криптоключей."))
+		return FALSE
 	var/copied = 0
-	for(var/datum/cyberspace_cryptokey/cryptokey in user.cyberpunk_crypto_memory)
-		if(stored_cryptokeys[cryptokey.key])
-			continue
-		stored_cryptokeys[cryptokey.key] = cryptokey
-		add_data_payload(new /datum/cyberpunk_data_payload/cryptokey(cryptokey))
-		copied++
-	if(length(user.memory_holder))
-		for(var/memory_title in user.memory_holder)
-			if(!findtext(memory_title, "cryptokey:"))
-				continue
-			var/datum/cyberspace_cryptokey/cryptokey = cryptokey_from_memory(user.memory_holder[memory_title])
-			if(!cryptokey || stored_cryptokeys[cryptokey.key])
-				continue
-			stored_cryptokeys[cryptokey.key] = cryptokey
-			add_data_payload(new /datum/cyberpunk_data_payload/cryptokey(cryptokey))
+	for(var/datum/cyberpunk_crypto_key/cryptokey in known_keys)
+		if(store_cryptokey(cryptokey))
 			copied++
-	to_chat(user, span_notice("You write [copied] cryptographic key[copied == 1 ? "" : "s"] to [src]."))
+	for(var/memory_title in user.memory_holder)
+		if(findtext(memory_title, "cryptokey:") && store_cryptokey(cryptokey_from_memory(user.memory_holder[memory_title])))
+			copied++
+	to_chat(user, span_notice("Записано криптоключей: [copied]."))
 	return TRUE
 
 /obj/item/cyberdemon_disk/proc/upload_cryptokeys(mob/living/user)
-	if(!user?.mind)
+	if(!user)
+		return FALSE
+	if(!user.can_use_cyberpunk_crypto_memory())
+		to_chat(user, span_warning("Для загрузки ключей нужен доступ к памяти."))
 		return FALSE
 	if(!length(stored_cryptokeys))
-		to_chat(user, span_warning("[src] has no stored cryptographic keys."))
+		to_chat(user, span_warning("На диске нет криптоключей."))
 		return FALSE
 	var/loaded = 0
-	for(var/key in stored_cryptokeys)
-		var/datum/cyberspace_cryptokey/cryptokey = stored_cryptokeys[key]
-		if(user.mind.has_cyber_cryptokey(cryptokey))
+	for(var/code in stored_cryptokeys)
+		var/datum/cyberpunk_crypto_key/cryptokey = stored_cryptokeys[code]
+		if(user.mind.knows_cyberpunk_crypto_key(cryptokey))
 			continue
-		if(user.mind.remember_cyber_cryptokey(cryptokey))
+		if(user.mind.remember_cyberpunk_crypto_key(cryptokey))
 			loaded++
-	to_chat(user, span_notice("You load [loaded] cryptographic key[loaded == 1 ? "" : "s"] from [src]."))
+	to_chat(user, span_notice("Загружено криптоключей: [loaded]."))
 	return TRUE
 
 /obj/item/cyberdemon_disk/prebuilt
-	name = "prebuilt demon disk"
+	name = "прошитая щепка"
 	desc = "A library disk with locked prebuilt demons. The demons can be loaded or copied into a custom design, but not deleted."
 	var/list/prebuilt_demon_types = list(
 		/datum/cyberspace_demon/wall,
 		/datum/cyberspace_demon/blink,
-		/datum/cyberspace_demon/cloak,
 		/datum/cyberspace_demon/vanish,
 	)
 
@@ -3219,12 +3853,11 @@
 		store_demon(new demon_type)
 
 /obj/item/cyberdemon_disk/primary
-	name = "primary demon data disk"
+	name = "щепка с базовыми демонами"
 	desc = "A general-purpose CP13 data disk carrying the primary demon payloads. Later the same storage format can carry genetic data."
 	var/list/primary_demon_types = list(
 		/datum/cyberspace_demon/wall,
 		/datum/cyberspace_demon/blink,
-		/datum/cyberspace_demon/cloak,
 		/datum/cyberspace_demon/vanish,
 	)
 
@@ -3234,7 +3867,7 @@
 		store_demon(new demon_type)
 
 /obj/item/cyberdemon_disk/prebuilt/soul
-	name = "prebuilt soul demon disk"
+	name = "щепка демонов души"
 	prebuilt_demon_types = list(
 		/datum/cyberspace_demon/soulcatcher,
 		/datum/cyberspace_demon/soulconduit,
@@ -3243,7 +3876,7 @@
 	)
 
 /obj/item/cyberdemon_disk/prebuilt/debug_all
-	name = "debug prebuilt demon disk"
+	name = "отладочная щепка"
 	desc = "A temporary debug disk with every currently defined prebuilt demon."
 	memory_capacity = 24
 
@@ -3257,7 +3890,7 @@
 		store_demon(new demon_type)
 
 /obj/item/cyberdemon_disk/veil
-	name = "old Veil demon disk"
+	name = "старая щепка «Завеса»"
 	desc = "A decoded fragment of ancient Veil combat logic. Its contents are fixed by the spent reward key."
 	memory_capacity = CYBER_DEMON_DISK_MEMORY
 
@@ -3266,12 +3899,11 @@
 	demons.Cut()
 	level = clamp(round(level), 1, CYBERSPACE_VEIL_DATA_VAULT_MAX_LEVEL)
 	memory_capacity = CYBER_DEMON_DISK_MEMORY + max(0, level - 2) * 2
-	name = "old Veil demon disk L[level]"
+	name = "старая щепка «Завеса» [level]-го уровня"
 	var/seed = get_veil_reward_key_seed(key)
 	var/list/demon_types = list(
 		/datum/cyberspace_demon/wall,
 		/datum/cyberspace_demon/blink,
-		/datum/cyberspace_demon/cloak,
 		/datum/cyberspace_demon/vanish,
 		/datum/cyberspace_demon/soulcatcher,
 		/datum/cyberspace_demon/soulconduit,
@@ -3354,7 +3986,7 @@
 	if(get_used_memory() + demon.memory_cost > memory_capacity)
 		to_chat(user, span_warning("[src] has insufficient free memory."))
 		return FALSE
-	var/cost = round(demon.get_net_data_cost() * demon.get_compile_requirement_multiplier(user))
+	var/cost = demon.compile_price(user)
 	demons += demon.copy()
 	user.mind.cyber_net_data -= cost
 	start_compile_cooldown()
@@ -3382,6 +4014,10 @@
 		return FALSE
 	inserted_disk = disk
 	to_chat(user, span_notice("You insert [disk] into [src]."))
+	var/mob/living/operator = user
+	if(istype(operator) && operator.mind)
+		operator.mind.cyberpunk_memory_disk_ref = WEAKREF(disk)
+		disk.load_memory_archive(operator)
 	return TRUE
 
 /obj/machinery/cyberdemon_terminal/proc/eject_demon_disk(mob/user)
@@ -3468,3 +4104,56 @@
 		return
 	var/obj/item/clothing/gloves/cyberdeck/deck = find_held_cyberdeck(ui.user)
 	return handle_cyberdemon_compiler_action(action, params, ui.user, deck, find_accessible_cyberdemon_disk(ui.user, deck, null), null)
+
+/obj/item/cp13_ice_reset
+	name = "щепка перезапуска ЛЬДА"
+	desc = "Одноразовая. Активируйте в руке для перезапуска своего нейроинтерфейса или вставьте в сервер для восстановления его защиты."
+	icon = 'icons/obj/devices/circuitry_n_data.dmi'
+	icon_state = "skillchip"
+	w_class = WEIGHT_CLASS_SMALL
+
+/obj/item/cp13_ice_reset/attack_self(mob/user)
+	activate(user)
+	return TRUE
+
+/obj/item/cp13_ice_reset/proc/activate(mob/living/user)
+	if(!istype(user) || user.get_active_held_item() != src || user.incapacitated || user.is_projected_into_cyberspace())
+		return FALSE
+	var/obj/item/organ/cyberimp/brain/neural_interface/interface = user.get_neural_interface()
+	if(!interface?.is_implant_functional())
+		user.balloon_alert(user, "нет связи с нейроинтерфейсом")
+		return FALSE
+	var/datum/cyber_ice/ice = interface.get_ice()
+	if(!ice.alarm_triggered && ice.current_reserve >= ice.get_max_reserve())
+		user.balloon_alert(user, "ЛЁД в норме")
+		return FALSE
+	if(!do_after(user, 1.5 SECONDS, user) || QDELETED(src) || user.get_active_held_item() != src)
+		return FALSE
+	if(user.get_neural_interface() != interface || !interface.is_implant_functional() || user.is_projected_into_cyberspace())
+		return FALSE
+	if(!user.temporarilyRemoveItemFromInventory(src))
+		return FALSE
+	interface.restart_neural_ice()
+	qdel(src)
+	return TRUE
+
+/obj/item/cp13_ice_reset/interact_with_atom(atom/interacting_with, mob/living/user, list/modifiers)
+	if(interacting_with == user)
+		activate(user)
+		return ITEM_INTERACT_BLOCKING
+	var/obj/server = interacting_with
+	if(!istype(server) || !is_cyberspace_ice_hack_target(server))
+		return ..()
+	if(user.incapacitated || !user.Adjacent(server) || user.is_projected_into_cyberspace() || user.get_active_held_item() != src)
+		return ITEM_INTERACT_BLOCKING
+	var/obj/machinery/rnd/server/archive = server
+	var/authorized = istype(archive) ? archive.can_reset_archive_ice(user) : server.check_cyberpunk_crypto_access(user, "settings", for_role_grant = TRUE)
+	if(!authorized)
+		user.balloon_alert(user, "нужен доступ к настройкам")
+		return ITEM_INTERACT_BLOCKING
+	if(!cp13_restart_server_ice(server))
+		user.balloon_alert(user, "нет связи с узлом")
+		return ITEM_INTERACT_BLOCKING
+	to_chat(user, span_notice("ЛЁД сервера и его узла перезапущен. Криптоключ сохранён."))
+	qdel(src)
+	return ITEM_INTERACT_SUCCESS

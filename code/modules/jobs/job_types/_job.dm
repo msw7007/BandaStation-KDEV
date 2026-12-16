@@ -928,6 +928,8 @@
 		var/datum/bank_account/bank_account = new(real_name, equipping, dna.species.payday_modifier)
 		bank_account.payday(STARTING_PAYCHECKS, free = TRUE)
 		account_id = bank_account.account_id
+		if(mind && cyberpunk_uses_city_comms())
+			mind.cyberpunk_personal_bank_account = WEAKREF(bank_account)
 		bank_account.replaceable = FALSE
 		add_mob_memory(/datum/memory/key/account, remembered_id = account_id)
 

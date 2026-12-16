@@ -149,14 +149,116 @@
 		mind.memory_panel = new(usr, mind)
 	mind.memory_panel.ui_interact(usr)
 
+/datum/mind
+	var/datum/weakref/cyberpunk_memory_disk_ref
+	var/list/cyberpunk_archived_observations
+	var/list/cyberpunk_archived_stories
+
+/mob/living/proc/get_cyberpunk_memory_deck()
+	RETURN_TYPE(/obj/item/clothing/gloves/cyberdeck/implant_proxy)
+	var/obj/item/organ/cyberimp/brain/operating_system/cyberdeck/deck_os = get_organ_slot(ORGAN_SLOT_NETWORK_OS)
+	if(istype(deck_os) && deck_os.is_implant_functional())
+		return deck_os.internal_deck
+
+/mob/living/proc/get_cyberpunk_memory_disk()
+	var/obj/item/cyberdemon_disk/disk = mind?.cyberpunk_memory_disk_ref?.resolve()
+	if(disk?.is_connected_to_memory(src))
+		return disk
+	for(var/obj/item/clothing/gloves/cyberdeck/deck in contents)
+		if(deck.inserted_disk?.is_connected_to_memory(src))
+			return deck.inserted_disk
+	return null
+
+/mob/living/proc/open_cyberpunk_memory_writer(obj/item/cyberdemon_disk/disk)
+	if(!disk?.is_connected_to_memory(src))
+		return FALSE
+	mind.cyberpunk_memory_disk_ref = WEAKREF(disk)
+	if(!mind.memory_panel)
+		mind.memory_panel = new(src, mind)
+	mind.memory_panel.selecting_cyberpunk_memory = TRUE
+	mind.memory_panel.ui_interact(src)
+	return TRUE
+
+/mob/living/proc/get_cyberpunk_observations()
+	var/list/observations = mind?.cyberpunk_archived_observations?.Copy() || list()
+	for(var/key in memory_holder)
+		var/list/record = memory_holder[key]
+		if(islist(record) && record["cyberpunk_kind"] == "identity_snapshot")
+			var/id = md5("[key]|[record["area"]]|[record["last_seen_time"]]|[record["snapshot"]]")
+			observations[id] = record
+	return observations
+
+/mob/living/proc/import_cyberpunk_memory_record(id, list/data)
+	var/value = data["value"]
+	switch(data["kind"])
+		if("note")
+			if(value in mind.cyberpunk_memory_notes)
+				return FALSE
+			LAZYADD(mind.cyberpunk_memory_notes, value)
+		if("citylink")
+			var/list/contact = value
+			var/address = contact["address"]
+			if(address == mind.citylink_key || mind.citylink_contacts?[address])
+				return FALSE
+			LAZYSET(mind.citylink_contacts, address, contact["name"])
+		if("identity")
+			if(get_cyberpunk_observations()[id])
+				return FALSE
+			var/list/observation = value
+			LAZYSET(mind.cyberpunk_archived_observations, id, observation.Copy())
+		if("story")
+			if(mind.cyberpunk_archived_stories?[id])
+				return FALSE
+			var/list/story = value
+			LAZYSET(mind.cyberpunk_archived_stories, id, story.Copy())
+		else
+			return FALSE
+	return TRUE
+
+/mob/living/proc/get_cyberpunk_memory_choices()
+	var/list/entries = list()
+	for(var/note in mind.cyberpunk_memory_notes)
+		entries["note:[md5(note)]"] = list("kind" = "note", "label" = note, "value" = note)
+
+	for(var/datum/cyberpunk_crypto_key/key as anything in get_cyberpunk_crypto_memory())
+		entries["cryptokey:[md5(key.code)]"] = list("kind" = "cryptokey", "label" = key.name, "detail" = "[key.owner] · …[copytext(key.code, -5)]", "value" = key)
+
+	var/list/observations = get_cyberpunk_observations()
+	for(var/id in observations)
+		var/list/record = observations[id]
+		entries[id] = list("kind" = "identity", "label" = record["name"], "detail" = "[record["area"]] / [record["last_seen"]]", "preview" = record["snapshot"], "value" = record)
+
+	var/list/contacts = mind.citylink_contacts?.Copy() || list()
+	if(mind.citylink_key)
+		contacts[mind.citylink_key] = mind.name || real_name
+	for(var/address in contacts)
+		entries["citylink:[address]"] = list("kind" = "citylink", "label" = contacts[address], "detail" = address, "value" = list("address" = address, "name" = contacts[address]))
+
+	var/obj/item/clothing/gloves/cyberdeck/deck = get_cyberpunk_memory_deck()
+	for(var/datum/cyberspace_demon/demon as anything in deck?.demons)
+		entries[demon.get_memory_archive_id()] = list("kind" = "demon", "label" = demon.demon_name, "detail" = "[demon.memory_cost] ед. памяти", "value" = demon)
+
+	for(var/key in mind.memories)
+		var/datum/memory/memory = mind.memories[key]
+		var/id = "story:[md5("[memory.name]|[memory.story_value]")]"
+		entries[id] = list("kind" = "story", "label" = memory.name, "detail" = memory.where, "value" = list("name" = memory.name, "quality" = memory.story_value, "area" = memory.where))
+	for(var/id in mind.cyberpunk_archived_stories)
+		var/list/story = mind.cyberpunk_archived_stories[id]
+		entries[id] = list("kind" = "story", "label" = story["name"], "detail" = story["area"], "value" = story)
+	return entries
+
+/datum/memory_panel/var/selecting_cyberpunk_memory = FALSE
+
 /datum/memory_panel/ui_data(mob/user)
 	var/list/data = list()
 	var/list/memories = list()
 	var/list/notes = list()
 	var/list/cryptokeys = list()
 	var/list/identity_memories = list()
+	if(!mind_reference || user?.mind != mind_reference)
+		return data
 
-	for(var/memory_key in user?.mind.memories)
+	for(var/memory_key in mind_reference.memories)
 		var/datum/memory/memory = user.mind.memories[memory_key]
 		memories += list(list("name" = memory.name, "quality" = memory.story_value))
 
@@ -166,22 +268,42 @@
 		if(mind_reference.citylink_key || (iscarbon(living_holder) && living_holder.get_neural_interface()))
 			data["citylinkKey"] = mind_reference.get_citylink_key()
 
-	if(length(living_holder?.cyberpunk_memory_notes))
-		for(var/note in living_holder.cyberpunk_memory_notes)
+	if(length(mind_reference?.cyberpunk_memory_notes))
+		for(var/note in mind_reference.cyberpunk_memory_notes)
 			notes += list(list("text" = note))
-	if(length(living_holder?.cyberpunk_crypto_memory))
-		for(var/datum/cyberpunk_crypto_key/key_datum as anything in living_holder.cyberpunk_crypto_memory)
+	if(living_holder?.can_use_cyberpunk_crypto_memory())
+		for(var/datum/cyberpunk_crypto_key/key_datum as anything in mind_reference.cyberpunk_crypto_memory)
 			cryptokeys += list(list(
 				"name" = key_datum.name,
 				"owner" = key_datum.owner,
 				"code" = key_datum.code,
 			))
-	if(length(living_holder?.memory_holder))
-		for(var/memory_key in living_holder.memory_holder)
-			var/list/identity_memory = living_holder.memory_holder[memory_key]
-			if(!islist(identity_memory) || identity_memory["cyberpunk_kind"] != "identity_snapshot")
-				continue
-			identity_memories += list(identity_memory.Copy())
+	var/list/observations = living_holder?.get_cyberpunk_observations()
+	for(var/id in observations)
+		identity_memories += list(observations[id])
+	for(var/id in mind_reference.cyberpunk_archived_stories)
+		memories += list(mind_reference.cyberpunk_archived_stories[id])
+
+	var/list/contacts = list()
+	for(var/address in mind_reference.citylink_contacts)
+		contacts += list(list("address" = address, "name" = mind_reference.citylink_contacts[address]))
+	data["contacts"] = contacts
+	var/list/direct_demons = list()
+	var/obj/item/clothing/gloves/cyberdeck/deck = living_holder?.get_cyberpunk_memory_deck()
+	for(var/datum/cyberspace_demon/demon as anything in deck?.demons)
+		direct_demons += list(list("name" = demon.demon_name, "memory" = demon.memory_cost))
+	data["directDemons"] = direct_demons
+
+	var/obj/item/cyberdemon_disk/disk = living_holder?.get_cyberpunk_memory_disk()
+	if(disk)
+		data["memoryDisk"] = list("ref" = REF(disk), "name" = disk.name)
+	if(disk && selecting_cyberpunk_memory)
+		var/list/entries = living_holder.get_cyberpunk_memory_choices()
+		var/list/choices = list()
+		for(var/id in entries)
+			var/list/entry = entries[id]
+			choices += list(list("id" = id, "kind" = entry["kind"], "label" = entry["label"], "detail" = entry["detail"], "preview" = entry["preview"]))
+		data["memoryChoices"] = choices
 
 	data["memories"] = memories
 	data["notes"] = notes
@@ -194,24 +316,48 @@
 	if(.)
 		return .
 	var/mob/living/living_holder = isliving(mind_reference?.current) ? mind_reference.current : null
-	if(!living_holder)
+	if(!living_holder || ui.user?.mind != mind_reference)
 		return FALSE
 	switch(action)
+		if("select_memory_data")
+			selecting_cyberpunk_memory = !!living_holder.get_cyberpunk_memory_disk()
+			return TRUE
+		if("cancel_memory_write")
+			selecting_cyberpunk_memory = FALSE
+			return TRUE
+		if("write_memory_data")
+			var/obj/item/cyberdemon_disk/disk = living_holder.get_cyberpunk_memory_disk()
+			var/list/selected = params["entries"]
+			if(!selecting_cyberpunk_memory || !disk || params["disk"] != REF(disk) || !islist(selected))
+				return FALSE
+			var/list/entries = living_holder.get_cyberpunk_memory_choices()
+			var/written = 0
+			var/skipped = 0
+			for(var/id in selected & entries)
+				if(disk.store_memory_archive_entry(id, entries[id], living_holder))
+					written++
+				else
+					skipped++
+			selecting_cyberpunk_memory = FALSE
+			to_chat(living_holder, span_notice("Записано: [written]. Пропущено: [skipped]."))
+			return TRUE
 		if("add_note")
 			var/text = trim(params["text"], MAX_MESSAGE_LEN)
 			if(!text)
 				return TRUE
-			LAZYINITLIST(living_holder.cyberpunk_memory_notes)
-			living_holder.cyberpunk_memory_notes += text
+			LAZYINITLIST(mind_reference.cyberpunk_memory_notes)
+			mind_reference.cyberpunk_memory_notes += text
 			return TRUE
 		if("add_key")
 			var/key_name = trim(params["name"], MAX_NAME_LEN)
 			var/key_owner = trim(params["owner"], MAX_NAME_LEN)
-			var/key_code = trim(params["code"], 20)
-			if(length_char(key_code) != 20)
-				to_chat(living_holder, span_warning("Cryptokey code must be 20 characters long."))
+			if(!living_holder.can_use_cyberpunk_crypto_memory() || !istext(params["code"]))
+				return FALSE
+			var/datum/cyberpunk_crypto_key/issued = cyberpunk_key_from_code(trim(params["code"]), key_name, key_owner)
+			if(!issued)
+				to_chat(living_holder, span_warning("Введите все 20 символов криптоключа."))
 				return TRUE
-			living_holder.remember_cyberpunk_crypto_key(new /datum/cyberpunk_crypto_key(key_name || "manual key", key_owner || "manual", key_code))
+			living_holder.remember_cyberpunk_crypto_key(issued)
 			return TRUE
 	return FALSE
 

@@ -164,9 +164,9 @@
 	corp_manufacturer = "Starlight"
 
 /datum/cyberpunk_machine_module/business_vending_bus
-	name = "business vending bus"
+	name = "модуль связи торгового автомата"
 	id = "business_vending_bus"
-	description = "Lets a player business link this vending machine to its warehouse stock, pricing and sale account."
+	description = "Подключает торговый автомат к складу, ценам и счёту предприятия."
 	module_item_type = /obj/item/cyberpunk_machine_module/business_vending_bus
 	power_usage_multiplier = 0.97
 	wear_multiplier = 0.92
@@ -353,6 +353,14 @@
 /datum/cyberpunk_machine_module/business_vending_bus/can_install(obj/machinery/machine, mob/living/user)
 	return istype(machine, /obj/machinery/vending)
 
+/datum/cyberpunk_machine_module/business_vending_bus/on_remove(obj/machinery/machine, mob/living/user)
+	. = ..()
+	var/obj/machinery/vending/vendor = machine
+	if(istype(vendor))
+		vendor.cyberpunk_business_id = null
+		vendor.cyberpunk_business_auto_restock = FALSE
+		vendor.cyberpunk_business_markup_percent = 0
+
 /datum/cyberpunk_machine_module/apc_efficiency_core/can_install(obj/machinery/machine, mob/living/user)
 	return istype(machine, /obj/machinery/power/apc)
 
@@ -525,7 +533,8 @@
 	module_datum_type = /datum/cyberpunk_machine_module/corporate_vending_bus/starlight
 
 /obj/item/cyberpunk_machine_module/business_vending_bus
-	name = "business vending bus"
+	name = "модуль связи торгового автомата"
+	desc = "Установи модуль под открытую сервисную панель автомата и привяжи автомат через бизнес-терминал."
 	icon_state = "harddisk"
 	module_datum_type = /datum/cyberpunk_machine_module/business_vending_bus
 

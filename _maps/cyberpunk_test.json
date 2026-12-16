@@ -1,8 +1,8 @@
 {
 	"version": 1,
 	"map_name": "Cyberpunk Test",
-	"map_path": "map_files/debug",
-	"map_file": ["cyberpunk_test.dmm", "StarlightMine.dmm"],
+	"map_path": "map_files",
+	"map_file": ["debug/cyberpunk_test.dmm", "debug/cyberpunk_property_floor.dmm", "Mining/StarlightMine.dmm"],
 	"planetary": 1,
 	"space_ruin_levels": 0,
 	"height_autosetup": false,
@@ -10,6 +10,13 @@
 		{
 			"Linkage": "Cross",
 			"Up": true,
+			"Gravity": 1,
+			"Baseturf": "/turf/open/openspace"
+		},
+		{
+			"Linkage": "Cross",
+			"Up": true,
+			"Down": true,
 			"Gravity": 1,
 			"Baseturf": "/turf/open/openspace"
 		},
@@ -37,8 +44,19 @@
 			"Linkage": null,
 			"Station": false,
 			"Gravity": 1,
+			"Baseturf": "/turf/open/misc/asteroid/basalt",
+			"Starlight mine gas": true,
+			"No Parallax": true,
+			"Up": true
+		},
+		{
+			"Linkage": null,
+			"Station": false,
+			"Gravity": 1,
 			"Baseturf": "/turf/open/floor/iron",
-			"No Parallax": true
+			"Starlight mine gas": true,
+			"No Parallax": true,
+			"Down": true
 		}
 	],
 	"ignored_unit_tests": [

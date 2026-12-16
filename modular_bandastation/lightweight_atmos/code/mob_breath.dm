@@ -63,26 +63,26 @@
 			return TRUE
 		if(AREA_AIR_QUALITY_TIGHT)
 			if(prob(2 * seconds_per_tick))
-				emote("cough")
+				INVOKE_ASYNC(src, PROC_REF(emote), "cough")
 			return TRUE
 		if(AREA_AIR_QUALITY_SUFFOCATING)
 			adjust_oxy_loss(1 * get_cyberpunk_environment_hazard_multiplier() * seconds_per_tick)
 			throw_alert(ALERT_NOT_ENOUGH_OXYGEN, /atom/movable/screen/alert/not_enough_oxy)
 			if(prob(20 * seconds_per_tick))
-				emote("gasp")
+				INVOKE_ASYNC(src, PROC_REF(emote), "gasp")
 			return FALSE
 		if(AREA_AIR_QUALITY_LETHAL)
 			adjust_oxy_loss(3 * get_cyberpunk_environment_hazard_multiplier() * seconds_per_tick)
 			losebreath += 0.5 * seconds_per_tick
 			throw_alert(ALERT_NOT_ENOUGH_OXYGEN, /atom/movable/screen/alert/not_enough_oxy)
 			if(prob(40 * seconds_per_tick))
-				emote("gasp")
+				INVOKE_ASYNC(src, PROC_REF(emote), "gasp")
 			return FALSE
 		if(AREA_AIR_QUALITY_TOXIC)
 			var/hazard_multiplier = get_cyberpunk_environment_hazard_multiplier()
 			adjust_tox_loss(0.5 * hazard_multiplier * seconds_per_tick)
 			adjust_oxy_loss(0.5 * hazard_multiplier * seconds_per_tick)
 			if(prob(20 * seconds_per_tick))
-				emote("cough")
+				INVOKE_ASYNC(src, PROC_REF(emote), "cough")
 			return FALSE
 	return TRUE

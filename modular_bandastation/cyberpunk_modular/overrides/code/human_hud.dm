@@ -176,6 +176,8 @@
 		new_object = /atom/movable/screen/button_palette/cp13
 	else if(hud_key == HUD_MOB_INTENTS)
 		new_object = /atom/movable/screen/combattoggle/cp13
+	else if(hud_key == HUD_MOB_SLEEP)
+		new_object = /atom/movable/screen/sleep/cp13
 	else if(hud_key == HUD_MOB_MEMORIES)
 		new_object = /atom/movable/screen/memories/cp13
 	else if(hud_key == HUD_MOB_ZONE_SELECTOR)
@@ -1096,6 +1098,15 @@
 		return
 	var/body = owner.get_organ_slot(ORGAN_SLOT_EXTERNAL_TAIL) ? "anthro" : "human"
 	cp13_set_art(CP13_HUD_MOVEMENT, "rest_[body]", CP13_HUD_FRAME_WIDE, owner.resting ? "active" : "idle")
+
+/atom/movable/screen/sleep/cp13/Click(location, control, params)
+	var/mob/living/sleeper = get_mob()
+	if(sleeper && usr == sleeper && LAZYACCESS(params2list(params), LEFT_CLICK))
+		sleeper.mob_sleep()
+
+// The first click already opens the confirmation. Never bypass preparation on a double click.
+/atom/movable/screen/sleep/cp13/DblClick(location, control, params)
+	return
 
 /atom/movable/screen/cp13_jump
 	name = "Режим прыжка (СКМ)"

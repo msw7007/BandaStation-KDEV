@@ -49,7 +49,7 @@
 	if(isliving(user) && istype(held_item, /obj/item/card/id))
 		var/obj/item/card/id/card_used = held_item
 		if(card_used?.registered_account)
-			if(!linked_account)
+			if(!linked_account && !cyberpunk_business_id)
 				context[SCREENTIP_CONTEXT_LMB] = "Link account"
 				return ITEM_INTERACT_SUCCESS
 			else if(linked_account == card_used.registered_account)
@@ -111,6 +111,14 @@
 		to_chat(user, span_warning("[inserted_item] is stuck in your hand!"))
 		return FALSE
 
+	register_stock_item(inserted_item)
+	return TRUE
+
+/// Restored items are already inside the vendor. Rebuild its price index
+/// without trying to move them through a player's hand.
+/obj/machinery/vending/custom/proc/register_stock_item(obj/item/inserted_item)
+	if(inserted_item.loc != src || !canLoadItem(inserted_item, null, FALSE))
+		return
 	//the hash key decides how items stack in the UI. We diffrentiate them based on name & price
 	var/hash_key = ITEM_HASH(inserted_item)
 	if(products[hash_key])
@@ -118,7 +126,6 @@
 	else
 		products[hash_key] = 1
 		update_static_data_for_all_viewers()
-	return TRUE
 
 /obj/machinery/vending/custom/RefreshParts()
 	SHOULD_CALL_PARENT(FALSE)
@@ -189,6 +196,9 @@
 	if(!isliving(user))
 		return FALSE
 	var/mob/living/living_user = user
+	if(cyberpunk_business_id)
+		var/datum/cyberpunk_business/business = SScyberpunk_property.get_cyberpunk_business(cyberpunk_business_id)
+		return business?.has_access(living_user, CYBERPUNK_BUSINESS_ACCESS_STOCK)
 	var/obj/item/card/id/id_card = living_user.get_idcard(FALSE)
 	if(id_card?.registered_account && id_card.registered_account == linked_account)
 		return TRUE
@@ -197,6 +207,9 @@
 	if(isliving(user) && istype(attack_item, /obj/item/card/id))
 		var/obj/item/card/id/card_used = attack_item
 		if(card_used?.registered_account)
+			if(cyberpunk_business_id && !linked_account)
+				balloon_alert(user, "счёт предприятия уже подключён")
+				return ITEM_INTERACT_FAILURE
 			if(!linked_account)
 				linked_account = card_used.registered_account
 				speak("\The [src] has been linked to [card_used].")
@@ -249,7 +262,7 @@
 
 
 /obj/machinery/vending/custom/ui_interact(mob/user, datum/tgui/ui)
-	if(!linked_account)
+	if(!linked_account && !cyberpunk_business_id)
 		balloon_alert(user, "no registered owner!")
 		return FALSE
 	return ..()
@@ -270,14 +283,16 @@
 	. = FALSE
 	if(!isliving(user))
 		return
-	var/obj/item/dispensed_item = params["ref"]
+	var/obj/item/dispensed_item
 	for(var/obj/item/product in contents - component_parts)
-		if(ITEM_HASH(product) == dispensed_item)
+		if(ITEM_HASH(product) == params["ref"])
 			dispensed_item = product
 			break
 
+	if(!dispensed_item || !isnum(dispensed_item.custom_price) || dispensed_item.custom_price <= 0)
+		return
 	var/obj/item/card/id/id_card = user.get_idcard(TRUE)
-	if(QDELETED(id_card))
+	if(QDELETED(id_card) || !id_card.registered_account)
 		balloon_alert(user, "no card found!")
 		flick(icon_deny, src)
 		return
@@ -285,18 +300,23 @@
 	/// Charges the user if its not the owner
 	var/datum/bank_account/payee = id_card.registered_account
 	if(!compartmentLoadAccessCheck(user))
-		if(!payee.has_money(dispensed_item.custom_price))
+		var/amount = dispensed_item.custom_price
+		var/datum/cyberpunk_business/business = SScyberpunk_property.get_cyberpunk_business(cyberpunk_business_id)
+		var/datum/bank_account/recipient = cyberpunk_business_id ? business?.get_account() : linked_account
+		if(!recipient || !id_card.can_be_used_in_payment(user) || !SSeconomy.is_cyberpunk_bank_online())
+			return
+		if(!payee.adjust_money(-amount, "Vending: [dispensed_item]"))
 			balloon_alert(user, "insufficient funds!")
 			return
-		/// Make the transaction
-		payee.adjust_money(-dispensed_item.custom_price, , "Vending: [dispensed_item]")
-		linked_account.adjust_money(dispensed_item.custom_price, "Vending: [dispensed_item] Bought")
-		linked_account.bank_card_talk("[payee.account_holder] made a [dispensed_item.custom_price] \
-		[MONEY_SYMBOL] purchase at your custom vendor.")
+		if(business)
+			business.record_income(amount, "Продажа через [name] — [dispensed_item]")
+		else
+			recipient.adjust_money(amount, "Vending: [dispensed_item] Bought")
+		recipient.bank_card_talk("[payee.account_holder] made a [amount] [MONEY_SYMBOL] purchase at [name].")
 		/// Log the transaction
 		SSblackbox.record_feedback("amount", "vending_spent", dispensed_item.custom_price)
 		log_econ("[dispensed_item.custom_price][MONEY_NAME] were spent on [src] buying a \
-		[dispensed_item] by [payee.account_holder], owned by [linked_account.account_holder].")
+		[dispensed_item] by [payee.account_holder], owned by [recipient.account_holder].")
 		/// Make an alert
 		var/ref = REF(user)
 		if(last_shopper != ref || purchase_message_cooldown < world.time)

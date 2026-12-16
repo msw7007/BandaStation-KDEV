@@ -811,10 +811,108 @@
 	mule.process(1)
 	TEST_ASSERT(!QDELETED(mule) && !mule.mule_state, "A test mule should park for reuse at the end of delivery.")
 
+/datum/unit_test/cyberpunk_vehicle_driver_requires_ignition_key/Run()
+	var/turf/parking = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/consistent/operator = allocate(__IMPLIED_TYPE__, parking)
+	operator.mind_initialize()
+	operator.mind.set_assigned_role(SSjob.get_job("Benn Agent"))
+	var/obj/item/organ/cyberimp/brain/neural_interface/interface = allocate(__IMPLIED_TYPE__)
+	if(!operator.has_neural_implant())
+		interface.Insert(operator, special = TRUE)
+
+	var/obj/vehicle/sealed/car/cyberpunk/standard_car/road_car = allocate(__IMPLIED_TYPE__, parking)
+	var/obj/vehicle/sealed/car/cyberpunk/grav_car/grav_car = allocate(__IMPLIED_TYPE__, parking)
+	var/obj/vehicle/sealed/car/cyberpunk/avi/avi = allocate(__IMPLIED_TYPE__, parking)
+	for(var/obj/vehicle/sealed/car/cyberpunk/vehicle as anything in list(road_car, grav_car, avi))
+		vehicle.activate_vehicle_ignition()
+		TEST_ASSERT_NULL(vehicle.registered_owner, "A freshly spawned vehicle must be unregistered for this test.")
+		TEST_ASSERT(vehicle.mob_enter(operator, silent = TRUE), "Passenger boarding should stay available.")
+		TEST_ASSERT(vehicle.is_occupant(operator) && !vehicle.is_driver(operator), "An empty unregistered vehicle must not hand out the driver seat without its key.")
+		vehicle.mob_exit(operator, silent = TRUE)
+
+	TEST_ASSERT(operator.remember_cyberpunk_crypto_key(road_car.get_vehicle_cryptokey()), "The driver can learn the unique key.")
+	TEST_ASSERT(!grav_car.can_start_ignition(operator) && !avi.can_start_ignition(operator), "A key to one vehicle must not start another vehicle.")
+	road_car.mob_enter(operator, silent = TRUE)
+	TEST_ASSERT(road_car.is_driver(operator), "The correct key must unlock the driver's seat before registration.")
+	road_car.mob_exit(operator, silent = TRUE)
+
+	road_car.registered_owner = "test owner"
+	road_car.mob_enter(operator, silent = TRUE)
+	TEST_ASSERT(road_car.is_driver(operator), "The correct key must also work after registration.")
+
+/datum/unit_test/cyberpunk_vehicle_ignition_methods/Run()
+	var/turf/parking = run_loc_floor_bottom_left
+	var/obj/vehicle/sealed/car/cyberpunk/standard_car/car = allocate(__IMPLIED_TYPE__, parking)
+	var/mob/living/carbon/human/consistent/operator = allocate(__IMPLIED_TYPE__, get_step(parking, EAST))
+	operator.mind_initialize()
+	var/obj/item/multitool/tool = allocate(__IMPLIED_TYPE__, get_turf(operator))
+	car.activate_vehicle_ignition()
+	var/datum/cyberpunk_crypto_hack_session/vehicle/session = allocate(__IMPLIED_TYPE__, operator, car, car.get_vehicle_cryptokey(), tool)
+
+	TEST_ASSERT_EQUAL(car.ignition_reconnection_time(operator), 60 SECONDS, "An untrained driver should need sixty seconds to reconnect.")
+	TEST_ASSERT(operator.set_character_skill_level(SKILL_THEFT, 3, free = TRUE), "Could not train the test driver to theft level three.")
+	TEST_ASSERT_EQUAL(car.ignition_reconnection_time(operator), 36 SECONDS, "Each theft level should subtract eight seconds before the Expert perk.")
+	TEST_ASSERT(operator.set_character_skill_level(SKILL_THEFT, PHYSICAL_SKILL_MAX_LEVEL, free = TRUE), "Could not train the test driver to the maximum theft level.")
+	TEST_ASSERT_EQUAL(car.ignition_reconnection_time(operator), 8 SECONDS, "The first rank of Expert should apply a fifty percent speed bonus to the remaining twelve seconds.")
+	TEST_ASSERT(operator.set_character_perk_rank(SKILL_THEFT, 4, PHYSICAL_PERK_MAX_RANK, free = TRUE), "Could not upgrade the Expert perk.")
+	TEST_ASSERT_EQUAL(car.ignition_reconnection_time(operator), 6 SECONDS, "Expert at its highest rank should double the remaining reconnection speed.")
+
+	TEST_ASSERT(operator.put_in_active_hand(tool), "The operator should be holding a multitool.")
+	TEST_ASSERT(!session.can_pick_key(operator), "A closed hood must prevent the cryptokey puzzle.")
+	car.panel_open = TRUE
+	TEST_ASSERT(session.can_pick_key(operator), "An open hood and a held multitool should enable the cryptokey puzzle.")
+	car.ignition_hack_running = TRUE
+	TEST_ASSERT(!session.can_pick_key(operator), "The puzzle must pause when another operator reconnects the ignition.")
+	car.ignition_hack_running = FALSE
+	operator.dropItemToGround(tool)
+	TEST_ASSERT(!session.can_pick_key(operator), "Dropping the connected multitool must invalidate the cryptokey puzzle.")
+
+/datum/unit_test/cyberpunk_vehicle_digital_key/Run()
+	var/turf/parking = run_loc_floor_bottom_left
+	var/turf/driver_tile = get_step(parking, EAST)
+	var/obj/vehicle/sealed/car/cyberpunk/coupe/car = allocate(__IMPLIED_TYPE__, parking)
+	var/mob/living/carbon/human/consistent/driver = allocate(__IMPLIED_TYPE__, driver_tile)
+	driver.mind_initialize()
+	if(!driver.has_neural_implant())
+		var/obj/item/organ/cyberimp/brain/neural_interface/interface = allocate(__IMPLIED_TYPE__)
+		interface.Insert(driver, special = TRUE)
+	TEST_ASSERT(car.public_ignition && car.can_start_ignition(driver), "A newly created vehicle should start with public ignition.")
+	TEST_ASSERT_NULL(car.get_vehicle_cryptokey(), "An unpaired vehicle should not have an ignition key yet.")
+
+	var/obj/item/cyberpunk_vehicle_digital_key/chip = allocate(__IMPLIED_TYPE__, driver_tile)
+	TEST_ASSERT(driver.put_in_active_hand(chip), "The driver should hold the unpaired chip.")
+	TEST_ASSERT_EQUAL(chip.interact_with_atom(car, driver), ITEM_INTERACT_SUCCESS, "Using the chip on a public vehicle should issue its key.")
+	var/datum/cyberpunk_crypto_key/car_key = car.get_vehicle_cryptokey()
+	TEST_ASSERT(car_key && !car.public_ignition && !car.can_start_ignition(driver), "Pairing should close the ignition without granting drive permission until import.")
+	TEST_ASSERT_EQUAL(chip.recorded_key, car_key, "The chip should contain the issued key.")
+	var/mob/living/carbon/human/consistent/visitor = allocate(__IMPLIED_TYPE__, driver_tile)
+	var/obj/item/cyberpunk_vehicle_digital_key/visitor_chip = allocate(__IMPLIED_TYPE__, driver_tile)
+	TEST_ASSERT(visitor.put_in_active_hand(visitor_chip), "The visitor should hold a blank chip.")
+	TEST_ASSERT_EQUAL(visitor_chip.interact_with_atom(car, visitor), ITEM_INTERACT_BLOCKING, "A visitor without the key must not be able to copy it after pairing.")
+	TEST_ASSERT_NULL(visitor_chip.recorded_key, "A denied copy should leave the chip blank.")
+	chip.attack_self(driver)
+	TEST_ASSERT(QDELETED(chip) && car.can_start_ignition(driver), "Import should consume the chip and unlock the ignition.")
+
+	var/obj/item/cyberpunk_vehicle_digital_key/spare = allocate(__IMPLIED_TYPE__, driver_tile)
+	var/obj/item/card/id/advanced/card = allocate(__IMPLIED_TYPE__, driver_tile)
+	TEST_ASSERT(driver.put_in_active_hand(spare), "The driver should hold a blank spare chip.")
+	TEST_ASSERT_EQUAL(spare.interact_with_atom(car, driver), ITEM_INTERACT_SUCCESS, "The current key holder may copy the key to a blank chip.")
+	TEST_ASSERT_EQUAL(spare.interact_with_atom(card, driver), ITEM_INTERACT_SUCCESS, "A charged chip should write its key to an ID.")
+	TEST_ASSERT(QDELETED(spare) && card.has_cyberpunk_crypto_key(car_key, "use"), "Writing to an ID must also consume the chip.")
+
+	var/list/record = car.cyberpunk_to_persistent_record()
+	qdel(car)
+	var/obj/vehicle/sealed/car/cyberpunk/coupe/restored_car = allocate(__IMPLIED_TYPE__, parking)
+	restored_car.cyberpunk_apply_persistent_record(record)
+	TEST_ASSERT(restored_car.can_start_ignition(driver), "A saved vehicle should retain its paired key after restoration.")
+
 /datum/unit_test/cyberpunk_car_exit/Run()
 	var/obj/vehicle/sealed/car/cyberpunk/standard_car/car = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
 	var/mob/living/carbon/human/consistent/driver = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
 	var/mob/living/carbon/human/consistent/passenger = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/obj/item/card/id/advanced/driver_badge = allocate(__IMPLIED_TYPE__)
+	driver_badge.store_cyberpunk_crypto_key(car.activate_vehicle_ignition())
+	TEST_ASSERT(driver.put_in_active_hand(driver_badge), "The test driver should hold the matching backup key.")
 	car.mob_enter(driver, silent = TRUE)
 	car.mob_enter(passenger, silent = TRUE)
 
@@ -825,3 +923,30 @@
 		TEST_ASSERT_EQUAL(occupant.loc, run_loc_floor_bottom_left, "The occupant must return to the vehicle's turf.")
 		TEST_ASSERT(!car.is_occupant(occupant) && !occupant.has_alert("cyberpunk_car_exit"), "Exiting must clear the seat and its exit button.")
 		TEST_ASSERT(!car.cyberpunk_use_exit_action(occupant), "Exit must have no effect after leaving the vehicle.")
+
+/datum/unit_test/cyberpunk_mining_avi_passenger_exit/Run()
+	var/turf/city = run_loc_floor_bottom_left
+	var/turf/mine = run_loc_floor_top_right
+	var/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/mining_bus/shuttle = allocate(__IMPLIED_TYPE__, city)
+	var/mob/living/carbon/human/consistent/passenger = allocate(__IMPLIED_TYPE__, get_step(city, EAST))
+	shuttle.city_landing = city
+	shuttle.mine_landing = mine
+	shuttle.avi_state = "city_boarding"
+	shuttle.attack_hand(passenger)
+	TEST_ASSERT(shuttle.is_occupant(passenger) && !shuttle.is_driver(passenger), "A visitor must board a passenger seat of the closed cabin.")
+	TEST_ASSERT(passenger.has_alert("cyberpunk_car_exit") && !passenger.buckled, "A passenger must get the car exit control.")
+	TEST_ASSERT(shuttle.cyberpunk_use_exit_action(passenger), "The exit control should work before takeoff.")
+	TEST_ASSERT_EQUAL(passenger.loc, city, "A passenger can leave at the departure stop.")
+
+	shuttle.attack_hand(passenger)
+	shuttle.depart_at = world.time
+	shuttle.process(1)
+	TEST_ASSERT(shuttle.avi_airborne, "The bus should take off on schedule.")
+	TEST_ASSERT(shuttle.cyberpunk_use_exit_action(passenger), "The exit control should reach the seat's action.")
+	shuttle.container_resist_act(passenger)
+	TEST_ASSERT_EQUAL(passenger.loc, shuttle, "Exit and resist must keep the passenger inside during flight.")
+
+	shuttle.depart_at = world.time
+	shuttle.process(1)
+	TEST_ASSERT_EQUAL(passenger.loc, mine, "Arrival must put the passenger on the landing pad.")
+	TEST_ASSERT(!shuttle.is_occupant(passenger) && !passenger.has_alert("cyberpunk_car_exit"), "Arrival must clear the seat and exit control.")

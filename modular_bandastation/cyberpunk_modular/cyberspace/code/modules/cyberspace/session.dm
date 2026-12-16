@@ -164,6 +164,10 @@
 	var/turf/destination = get_step(src, direction)
 	if(!destination)
 		return TRUE
+	var/obj/effect/cyberspace_wall_shell/barrier = locate() in destination
+	if(barrier?.wall_data?.build_progress >= 100)
+		return TRUE
+	var/wall_delay = barrier?.wall_data ? round(barrier.wall_data.get_slowdown() / 10) : 0
 	if(session && !session.can_avatar_move_to(destination))
 		to_chat(user, span_warning("The neural link refuses to stretch any further without a node connector."))
 		last_moved = world.time + move_delay
@@ -171,19 +175,11 @@
 	setLoc(destination)
 	setDir(direction)
 	update_avatar_shell()
-	last_moved = world.time + (session ? session.get_avatar_move_delay() : move_delay)
+	last_moved = world.time + (session ? session.get_avatar_move_delay() : move_delay) + wall_delay
 	return TRUE
 
 /mob/eye/cyberspace_avatar/attack_hand(mob/user, list/modifiers)
-	var/mob/living/hacker_body = get_cyberspace_user_body(user)
-	var/mob/living/target_body = body_ref?.resolve()
-	if(!hacker_body || !target_body || hacker_body == target_body)
-		return TRUE
-	var/obj/item/organ/cyberimp/brain/neural_interface/interface = target_body.get_neural_interface()
-	if(!interface)
-		to_chat(hacker_body, span_warning("[src]'s avatar has no answering neural interface."))
-		return TRUE
-	interface.start_ice_hack(hacker_body)
+	cp13_open_neural_target(get_cyberspace_user_body(user), body_ref?.resolve(), src)
 	return TRUE
 
 /proc/get_cyberspace_user_body(mob/user)
@@ -195,6 +191,8 @@
 	return null
 
 /datum/cyberspace_session
+	/// World-specific interference is discarded with this avatar, never transferred to its body.
+	var/list/demon_modifiers = list()
 	var/mob/living/body
 	var/turf/body_origin
 	var/turf/avatar_origin
@@ -208,6 +206,7 @@
 	var/next_layer_refresh = 0
 	var/datum/weakref/connected_node_ref
 	var/datum/weakref/engram_anchor_ref
+	var/datum/weakref/engram_mind_ref
 	var/attack_token
 	var/next_veil_response = 0
 	var/veil_entered_at
@@ -227,6 +226,8 @@
 	. = ..()
 	src.body = body
 	src.mode = mode
+	if(mode == CYBERSPACE_MODE_ENGRAM && body?.mind)
+		engram_mind_ref = WEAKREF(body.mind)
 	if(engram_anchor)
 		engram_anchor_ref = WEAKREF(engram_anchor)
 
@@ -236,10 +237,14 @@
 	QDEL_NULL(uplink_return_action)
 	QDEL_NULL(avatar)
 	if(body?.cyberspace_session == src)
+		if(demon_modifiers[CYBER_DEMON_EFFECT_BLIND])
+			body.clear_fullscreen("cyberdemon_interference")
 		UnregisterSignal(body, COMSIG_MOB_RESET_PERSPECTIVE)
 		if(mode == CYBERSPACE_MODE_AVATAR)
 			REMOVE_TRAIT(body, TRAIT_FLOORED, REF(src))
 		body.cyberspace_session = null
+		if(body.engram_link && body.engram_link == get_engram_anchor())
+			body.engram_link.show_echo()
 	layer = null
 	body = null
 	body_origin = null
@@ -249,6 +254,7 @@
 	local_nodes = null
 	connected_node_ref = null
 	engram_anchor_ref = null
+	engram_mind_ref = null
 	attack_token = null
 	veil_alternative_refs = null
 	return ..()
@@ -256,10 +262,12 @@
 /datum/cyberspace_session/proc/begin()
 	if(!body || body.stat > CONSCIOUS)
 		return FALSE
+	if(mode == CYBERSPACE_MODE_ENGRAM && !engram_mind_ref?.resolve())
+		return FALSE
 	if(mode != CYBERSPACE_MODE_ENGRAM && !body.has_neural_implant())
 		to_chat(body, span_warning("Your body has no functional neural interface."))
 		return FALSE
-	var/atom/movable/entry_source = get_engram_anchor() || body
+	var/atom/movable/entry_source = body.engram_link?.host || get_engram_anchor() || body
 	body_origin = get_turf(entry_source)
 	if(!body_origin)
 		return FALSE
@@ -348,7 +356,7 @@
 	addtimer(CALLBACK(src, PROC_REF(check_avatar_link)), CYBERSPACE_AVATAR_CHECK_INTERVAL)
 
 /datum/cyberspace_session/proc/enter_uplink_shell(obj/item/organ/brain/cybernetic/ai/uplink)
-	if(!active || mode != CYBERSPACE_MODE_ENGRAM || uplink_shell || !body?.client || !body.mind || !uplink.can_host_digital_mind())
+	if(!active || mode != CYBERSPACE_MODE_ENGRAM || body?.engram_link || uplink_shell || !body?.client || !body.mind || engram_mind_ref?.resolve() != body.mind || !uplink.can_host_digital_mind())
 		return FALSE
 	var/mob/living/carbon/chassis = uplink.owner
 	// The body might have moved since the last trace refresh.
@@ -497,7 +505,31 @@
 	connection_origin = new_origin
 	return TRUE
 
+/datum/cyberspace_session/proc/set_demon_modifier(effect, amount, lifetime)
+	if(!active || !body || !avatar || lifetime <= 0)
+		return FALSE
+	var/list/previous = demon_modifiers[effect]
+	var/list/entry = list("amount" = amount, "until" = max(previous?["until"] || 0, world.time + lifetime))
+	demon_modifiers[effect] = entry
+	if(effect == CYBER_DEMON_EFFECT_BLIND)
+		body.overlay_fullscreen("cyberdemon_interference", /atom/movable/screen/fullscreen/impaired, 2)
+	addtimer(CALLBACK(src, PROC_REF(expire_demon_modifier), effect, entry), entry["until"] - world.time, TIMER_DELETE_ME)
+	return TRUE
+
+/datum/cyberspace_session/proc/expire_demon_modifier(effect, list/entry)
+	if(demon_modifiers[effect] != entry)
+		return
+	demon_modifiers -= effect
+	if(effect == CYBER_DEMON_EFFECT_BLIND)
+		body?.clear_fullscreen("cyberdemon_interference")
+
+/datum/cyberspace_session/proc/demon_multiplier(effect)
+	return clamp(1 + (demon_modifiers[effect]?["amount"] || 0) / 100, 0.1, 3)
+
 /datum/cyberspace_session/proc/get_avatar_move_delay()
+	return max(1, round(base_avatar_move_delay() * demon_multiplier(CYBER_DEMON_EFFECT_MOVE_SPEED), 1))
+
+/datum/cyberspace_session/proc/base_avatar_move_delay()
 	if(mode != CYBERSPACE_MODE_AVATAR || !avatar)
 		if(mode == CYBERSPACE_MODE_ENGRAM && free_engram && !istype(get_turf(avatar), /turf/open/indestructible/cyberspace/veil))
 			return max(1, (avatar?.move_delay || 1) * get_free_engram_outside_delay_multiplier())
@@ -510,7 +542,12 @@
 	return avatar?.move_delay || 1
 
 /datum/cyberspace_session/proc/can_avatar_move_to(turf/destination)
-	if(mode != CYBERSPACE_MODE_AVATAR || !avatar || !destination)
+	if(!destination || !avatar || avatar.cyberdemon_stunned_until > world.time)
+		return FALSE
+	var/obj/effect/cyberspace_wall_shell/barrier = locate() in destination
+	if(barrier?.wall_data?.build_progress >= 100)
+		return FALSE
+	if(mode != CYBERSPACE_MODE_AVATAR)
 		return TRUE
 	if(istype(destination, /turf/open/indestructible/cyberspace/veil))
 		return TRUE
@@ -520,7 +557,7 @@
 	var/current_distance = get_nearest_safe_origin_distance(avatar)
 	var/next_distance = get_nearest_safe_origin_distance(destination)
 	var/hard_distance = get_safe_distance() + CYBERSPACE_AVATAR_HARD_DISTANCE_EXTRA
-	if(current_distance >= hard_distance && next_distance > current_distance)
+	if(next_distance > hard_distance && next_distance > current_distance)
 		return FALSE
 	return TRUE
 
@@ -530,6 +567,8 @@
 /datum/cyberspace_session/proc/set_engram_anchor(atom/movable/new_anchor)
 	if(!new_anchor)
 		return FALSE
+	if(body?.engram_link && body.engram_link != new_anchor)
+		body.engram_link.disconnect_host()
 	engram_anchor_ref = WEAKREF(new_anchor)
 	body_origin = get_turf(new_anchor)
 	var/turf/anchor_turf = get_cyberspace_reference_turf(new_anchor)
@@ -540,6 +579,8 @@
 /datum/cyberspace_session/proc/get_cyberspace_reference_turf(atom/movable/source)
 	if(!source)
 		return null
+	if(body?.engram_link && source == body.engram_link)
+		source = body.engram_link.host
 	return layer?.get_entry_turf_for(source)
 
 /datum/cyberspace_session/proc/apply_distance_strain(current_distance)
@@ -599,6 +640,7 @@
 	update_engram_veil_clock()
 	if(isnull(veil_entered_at) || world.time < veil_entered_at + CYBERSPACE_ENGRAM_FREE_TIME)
 		return FALSE
+	body?.engram_link?.disconnect_host()
 	free_engram = TRUE
 	free_engram_stage = 0
 	next_free_engram_growth = world.time + CYBERSPACE_FREE_ENGRAM_GROWTH_INTERVAL
@@ -781,7 +823,7 @@
 	connected_node_ref = WEAKREF(node)
 	add_connection_origin(get_turf(visual_anchor || avatar))
 	avatar_distance_grace_ticks = 0
-	to_chat(body, span_notice("Your avatar anchors to [visual_anchor || "the node"]."))
+	to_chat(body, span_notice("Аватар подключён к [visual_anchor || "узлу"]."))
 	return TRUE
 
 /datum/cyberspace_session/proc/cancel_cyber_attack()
@@ -789,7 +831,7 @@
 		return FALSE
 	attack_token = null
 	if(body)
-		to_chat(body, span_warning("You break off the cyberspace attack."))
+		to_chat(body, span_warning("Атака прервана."))
 	return TRUE
 
 /datum/cyberspace_session/proc/start_cyber_attack(atom/target)

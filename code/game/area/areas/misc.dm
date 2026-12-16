@@ -267,6 +267,15 @@
 /area/cyberpunk/city/business/lot_12
 	name = "Бизнес-зона 12"
 
+/area/cyberpunk/city/business/lot_12/property_test
+	requires_power = FALSE
+
+/area/cyberpunk/city/business/lot_12/property_test/west
+	name = "Z5 · Предприятие А"
+
+/area/cyberpunk/city/business/lot_12/property_test/east
+	name = "Z5 · Предприятие Б"
+
 /area/cyberpunk/city/business/food
 	name = "Бизнес: еда"
 	cyberpunk_world_tags = list("business", "food")
@@ -366,6 +375,25 @@
 
 /area/cyberpunk/city/housing/apartment/unit_16
 	name = "Квартира 16"
+
+/area/cyberpunk/city/housing/apartment/property_test
+	requires_power = FALSE
+
+/area/cyberpunk/city/housing/apartment/property_test/unit_a
+	name = "Z5 · Квартира А"
+
+/area/cyberpunk/city/housing/apartment/property_test/unit_b
+	name = "Z5 · Квартира Б"
+
+/area/cyberpunk/city/housing/apartment/property_test/unit_c
+	name = "Z5 · Квартира В"
+
+/area/cyberpunk/city/housing/apartment/property_test/unit_d
+	name = "Z5 · Квартира Г"
+
+/area/cyberpunk/city/housing/property_lobby
+	name = "Z5 · Квартиры и предприятия"
+	requires_power = FALSE
 
 /area/cyberpunk/city/housing/tenement
 	name = "Муравейник"

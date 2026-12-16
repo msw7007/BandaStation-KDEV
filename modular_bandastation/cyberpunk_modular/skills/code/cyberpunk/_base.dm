@@ -924,7 +924,7 @@
 /mob/living/proc/try_cyberpunk_giga_perception_blind(mob/living/target, skill_path)
 	if(!target || target == src || !has_character_giga_perk(ATTRIBUTE_PERCEPTION))
 		return FALSE
-	var/blind_chance = (mind?.get_character_skill_level(skill_path) || 0) * 15
+	var/blind_chance = (mind?.get_effective_character_skill_level(skill_path) || 0) * 15
 	if(blind_chance <= 0 || !prob(blind_chance))
 		return FALSE
 	target.adjust_temp_blindness_up_to(2 SECONDS, 10 SECONDS)

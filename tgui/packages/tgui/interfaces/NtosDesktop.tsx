@@ -516,7 +516,7 @@ function DeviceControls() {
           className={actionButton}
           onClick={() => act('PC_Write_Crypto_Key')}
         >
-          <Icon name="key" /> Записать ключи
+          <Icon name="key" /> Записать ключ
         </button>
       )}
       {!!data.has_light && (

@@ -411,6 +411,9 @@
 	if(owner.health >= owner.maxHealth * 0.4)
 		episode_treated = FALSE
 		return
+	inject_reserve()
+
+/obj/item/organ/cyberimp/chest/biomonitor/proc/inject_reserve()
 	if(episode_treated || !reagents.total_volume || !is_implant_functional() || owner.cyberdemon_implants_blocked())
 		return
 	if(!try_cp13_implant_energy())
@@ -418,6 +421,7 @@
 	episode_treated = TRUE
 	reagents.trans_to(owner, reagents.total_volume, methods = INJECT)
 	to_chat(owner, span_warning("Biomonitor вводит аварийную дозу."))
+	return TRUE
 
 /obj/item/organ/cyberimp/chest/blood_pump
 	name = "blood pump implant"
@@ -452,6 +456,11 @@
 		if(!try_cp13_implant_energy(0.25 * seconds_per_tick))
 			return 1
 		COOLDOWN_START(src, metabolism_powered_until, seconds_per_tick SECONDS)
+	switch(cp13_signal_mode)
+		if("fast")
+			return 1.5
+		if("slow")
+			return 0.5
 	return metabolism_multiplier
 
 /obj/item/organ/cyberimp/chest/metabolism_booster/Initialize(mapload)

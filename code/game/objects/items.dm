@@ -577,7 +577,7 @@
 		item_flags |= WEAPON_DESCRIPTION_INITIALIZED
 	. = ..()
 	if(has_cyberpunk_technical_report())
-		. += span_notice("<a href='?src=[REF(src)];cp13_module_action=inspect'>Технический осмотр</a> (Shift+ПКМ).")
+		. += span_notice("<a href='?src=[REF(src)];cp13_module_action=inspect'>Технический осмотр</a> (Alt+ПКМ).")
 
 /obj/item/examine_more(mob/user)
 	. = ..()
@@ -718,7 +718,7 @@
 
 /obj/item/Click(location, control, params)
 	var/list/modifiers = params2list(params)
-	if(LAZYACCESS(modifiers, RIGHT_CLICK) && !LAZYACCESS(modifiers, SHIFT_CLICK) && (item_flags & IN_STORAGE) && loc?.atom_storage)
+	if(LAZYACCESS(modifiers, RIGHT_CLICK) && !LAZYACCESS(modifiers, SHIFT_CLICK) && !LAZYACCESS(modifiers, ALT_CLICK) && (item_flags & IN_STORAGE) && loc?.atom_storage)
 		var/datum/storage/storage = loc.atom_storage
 		if(storage.rotate_cyberpunk_grid_item(src, usr))
 			return TRUE
@@ -1089,7 +1089,7 @@
 		if(grav > STANDARD_GRAVITY)
 			var/grav_power = min(3,grav - STANDARD_GRAVITY)
 			to_chat(user,span_notice("You start picking up [src]..."))
-			if(!do_after(user, 30 * grav_power, src))
+			if(!do_after(user, 30 * grav_power, src, stamina_cost_per_second = 0))
 				return
 
 	//If the item is in a storage item, take it out

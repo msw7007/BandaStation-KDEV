@@ -37,8 +37,8 @@
 	for (var/datum/data/vending_product/record as anything in records)
 		var/list/static_record = list(
 			path = SANITIZED_PATH(record.product_path),
-			name = record.name,
-			price = get_cyberpunk_business_vending_price(record.price, record.name),
+			name = business_product_name(record),
+			price = get_cyberpunk_business_vending_price(record.price, record.name, record),
 			ref = REF(record),
 			colorable = record.colorable,
 			subscriptionOnly = record.cyberpunk_subscription_only,

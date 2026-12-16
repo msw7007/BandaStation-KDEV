@@ -174,14 +174,14 @@ GLOBAL_LIST_EMPTY(cyberpunk_role_device_targets)
 /atom/movable/proc/has_cyberpunk_direct_crypto_requirements()
 	return length(cyberpunk_crypto_keys) > 0
 
-/atom/movable/proc/check_cyberpunk_crypto_access(mob/accessor, required_right = "use", for_role_grant = FALSE)
+/atom/movable/proc/check_cyberpunk_crypto_access(mob/accessor, required_right = "use", for_role_grant = FALSE, allow_bypass = TRUE)
 	var/mob/living/living_accessor = accessor
 	if(!istype(living_accessor))
 		return FALSE
 	var/obj/machinery/machine = src
 	if(!for_role_grant && istype(machine) && machine.has_cyberpunk_employee_device_access(living_accessor, required_right))
 		return TRUE
-	if(!for_role_grant && istype(machine) && machine.has_cyberpunk_crypto_bypass(living_accessor))
+	if(allow_bypass && !for_role_grant && required_right == "use" && istype(machine) && machine.has_cyberpunk_crypto_bypass(living_accessor))
 		return TRUE
 	if(cyberpunk_requires_device_key && !for_role_grant)
 		return has_cyberpunk_network_access(living_accessor, required_right)
@@ -256,7 +256,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_role_device_targets)
 	return TRUE
 
 /atom/movable/proc/has_cyberpunk_network_access(mob/living/user, required_right = "use")
-	if(!user || (!length(user.cyberpunk_crypto_memory) && !user.get_cyberpunk_access_card()))
+	if(!user || (!length(user.get_cyberpunk_crypto_memory()) && !user.get_cyberpunk_access_card()))
 		return FALSE
 	var/datum/cyberspace_cryptokey/key = get_cyberpunk_device_key(src)
 	return user.has_cyberpunk_crypto_key(key, required_right) || user.held_or_neck_card_has_cyberpunk_crypto_key(key, required_right)

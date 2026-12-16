@@ -1,4 +1,4 @@
-import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react';
 import { useState } from 'react';
 import {
   Box,
@@ -6,7 +6,6 @@ import {
   Input,
   Knob,
   LabeledList,
-  NumberInput,
   Stack,
   Table,
   Tooltip,
@@ -14,6 +13,7 @@ import {
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { BinarySwitch, CutButton } from './common/CyberpunkControls';
 import {
   CyberPanel,
   CyberSectionHeader,
@@ -24,52 +24,8 @@ type UiStyleGuideData = {
   build_label: string;
 };
 
-type CutButtonTone = 'cyan-dark' | 'cyan-light' | 'red-dark' | 'red-light';
-
 function ElementNumber(props: { value: number }) {
   return <span className="StyleGuide__elementNumber">{props.value}</span>;
-}
-
-function CutButton(props: {
-  children: ReactNode;
-  icon?: string;
-  tone: CutButtonTone;
-  disabled?: boolean;
-  onClick?: () => void;
-}) {
-  return (
-    <button
-      className={`StyleGuide__cutButton StyleGuide__cutButton--${props.tone}`}
-      disabled={props.disabled}
-      onClick={props.onClick}
-    >
-      {!!props.icon && <Icon name={props.icon} />}
-      <span>{props.children}</span>
-    </button>
-  );
-}
-
-function BinarySwitch(props: {
-  label: string;
-  checked: boolean;
-  variant?: 'compact' | 'tabs';
-  onClick: () => void;
-}) {
-  return (
-    <button
-      className={[
-        'StyleGuide__switch',
-        props.checked && 'active',
-        props.variant === 'tabs' && 'StyleGuide__switch--tabs',
-      ]
-        .filter(Boolean)
-        .join(' ')}
-      onClick={props.onClick}
-    >
-      <span>{props.label}</span>
-      <span className="StyleGuide__switchMark" />
-    </button>
-  );
 }
 
 function TextUnderlineSwitch(props: {
@@ -329,7 +285,9 @@ export const CyberpunkUiStyleGuide = () => {
   const [stepperValue, setStepperValue] = useState(18);
   const [knobValue, setKnobValue] = useState(35);
   const [digitalKnobValue, setDigitalKnobValue] = useState(64);
-  const [dataCardToggles, setDataCardToggles] = useState<Record<string, boolean>>({
+  const [dataCardToggles, setDataCardToggles] = useState<
+    Record<string, boolean>
+  >({
     Cyberdeck: true,
     'Neural Trace': false,
     'Corporate Module': true,
@@ -534,7 +492,9 @@ export const CyberpunkUiStyleGuide = () => {
     <CyberPanel title={title} subtitle={subtitle}>
       <div className="StyleGuide__blockShell">
         <CyberSectionHeader>Empty and disabled</CyberSectionHeader>
-        <Box color="label">No entries found. This is how an empty panel should read.</Box>
+        <Box color="label">
+          No entries found. This is how an empty panel should read.
+        </Box>
         <CutButton icon="ban" tone="cyan-dark" disabled>
           Disabled full-width action
         </CutButton>
@@ -647,7 +607,9 @@ export const CyberpunkUiStyleGuide = () => {
                       <div className="StyleGuide__numberedControl">
                         <ElementNumber value={1} />
                         <BinarySwitch
-                          label={mainSwitch ? 'Implant enabled' : 'Implant disabled'}
+                          label={
+                            mainSwitch ? 'Implant enabled' : 'Implant disabled'
+                          }
                           checked={mainSwitch}
                           onClick={() => setMainSwitch(!mainSwitch)}
                         />
@@ -845,8 +807,14 @@ export const CyberpunkUiStyleGuide = () => {
 
             {tab === 'data' && (
               <>
-                {wholeBlockPanel('A. Whole Block', 'Large container, spacing and field samples')}
-                {statesBlockPanel('B. States', 'Empty state, disabled action and dense rows')}
+                {wholeBlockPanel(
+                  'A. Whole Block',
+                  'Large container, spacing and field samples',
+                )}
+                {statesBlockPanel(
+                  'B. States',
+                  'Empty state, disabled action and dense rows',
+                )}
               </>
             )}
           </div>

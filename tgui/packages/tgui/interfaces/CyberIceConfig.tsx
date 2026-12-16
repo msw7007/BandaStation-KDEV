@@ -4,6 +4,7 @@ import { Button, LabeledList, Section, Stack } from 'tgui-core/components';
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { CutButton } from './common/CyberpunkControls';
 
 type CyberIceConfigData = {
   missing?: boolean;
@@ -38,7 +39,12 @@ const cy = {
 };
 
 export const CyberIceConfig = () => {
-  const { act, data } = useBackend<CyberIceConfigData>();
+  const { data } = useBackend<CyberIceConfigData>();
+  return <IceTuning key={data.model} data={data} />;
+};
+
+const IceTuning = ({ data }: { data: CyberIceConfigData }) => {
+  const { act } = useBackend<CyberIceConfigData>();
   const [draft, setDraft] = useState({
     timer: data.timer || 0,
     size: data.size || 0,
@@ -48,10 +54,14 @@ export const CyberIceConfig = () => {
 
   if (data.missing) {
     return (
-      <Window title="Neural ICE tuning" width={440} height={240}>
-        <Window.Content style={{ background: cy.bg, color: cy.text }}>
-          <Section title="NEURAL ICE" style={{ background: cy.panel }}>
-            Neural interface is missing.
+      <Window title="Настройка ЛЬДА" width={440} height={240}>
+        <Window.Content
+          className="CyberpunkPanel StyleGuide"
+          scrollable
+          style={{ background: cy.bg, color: cy.text }}
+        >
+          <Section title="ЛЁД" style={{ background: cy.panel }}>
+            Нейроинтерфейс недоступен.
           </Section>
         </Window.Content>
       </Window>
@@ -68,31 +78,42 @@ export const CyberIceConfig = () => {
   };
 
   return (
-    <Window title="Neural ICE tuning" width={520} height={470}>
-      <Window.Content style={{ background: cy.bg, color: cy.text }}>
+    <Window title="Настройка ЛЬДА" width={560} height={594}>
+      <Window.Content
+        className="CyberpunkPanel StyleGuide"
+        scrollable
+        style={{ background: cy.bg, color: cy.text }}
+      >
         <Stack vertical fill>
           <Stack.Item>
             <Section
-              title="ICE SUMMARY"
-              style={{ background: cy.panel, border: `1px solid ${cy.redDark}` }}
+              title="Состояние защиты"
+              style={{
+                background: cy.panel,
+                border: `1px solid ${cy.redDark}`,
+              }}
             >
               <LabeledList>
-                <LabeledList.Item label="Patient">
+                <LabeledList.Item label="Пациент">
                   {data.patient_name || 'unknown'}
                 </LabeledList.Item>
-                <LabeledList.Item label="Model">
+                <LabeledList.Item label="Модель">
                   {data.model_name || data.model}
                 </LabeledList.Item>
-                <LabeledList.Item label="Points">
+                <LabeledList.Item label="Очки">
                   <span style={{ color: valid ? cy.cyan : cy.red }}>
                     {total}/{data.total}
                   </span>
                 </LabeledList.Item>
-                <LabeledList.Item label="Level">{data.level}</LabeledList.Item>
-                <LabeledList.Item label="Chromity loss">
-                  <span style={{ color: cy.red }}>-{data.chromity_penalty}</span>
+                <LabeledList.Item label="Уровень">
+                  {data.level}
                 </LabeledList.Item>
-                <LabeledList.Item label="Effective chromity">
+                <LabeledList.Item label="Нагрузка">
+                  <span style={{ color: cy.red }}>
+                    -{data.chromity_penalty}
+                  </span>
+                </LabeledList.Item>
+                <LabeledList.Item label="Хромность">
                   {data.effective_chromity}
                 </LabeledList.Item>
               </LabeledList>
@@ -101,28 +122,47 @@ export const CyberIceConfig = () => {
 
           <Stack.Item>
             <Section
-              title="MODEL"
-              style={{ background: cy.panel, border: `1px solid ${cy.redDark}` }}
+              title="Модель"
+              style={{
+                background: cy.panel,
+                border: `1px solid ${cy.redDark}`,
+              }}
             >
               <Stack>
                 <Stack.Item grow>
-                  <Button fluid selected={data.model === 'basic'} onClick={() => act('set_model', { model: 'basic' })}>
-                    Basic
+                  <Button
+                    fluid
+                    selected={data.model === 'basic'}
+                    onClick={() => act('set_model', { model: 'basic' })}
+                  >
+                    Базовая
                   </Button>
                 </Stack.Item>
                 <Stack.Item grow>
-                  <Button fluid selected={data.model === 'mk2'} onClick={() => act('set_model', { model: 'mk2' })}>
+                  <Button
+                    fluid
+                    selected={data.model === 'mk2'}
+                    onClick={() => act('set_model', { model: 'mk2' })}
+                  >
                     MK2
                   </Button>
                 </Stack.Item>
                 <Stack.Item grow>
-                  <Button fluid selected={data.model === 'corporate'} onClick={() => act('set_model', { model: 'corporate' })}>
-                    Corporate
+                  <Button
+                    fluid
+                    selected={data.model === 'corporate'}
+                    onClick={() => act('set_model', { model: 'corporate' })}
+                  >
+                    Корпоративная
                   </Button>
                 </Stack.Item>
                 <Stack.Item grow>
-                  <Button fluid selected={data.model === 'improved'} onClick={() => act('set_model', { model: 'improved' })}>
-                    Improved
+                  <Button
+                    fluid
+                    selected={data.model === 'improved'}
+                    onClick={() => act('set_model', { model: 'improved' })}
+                  >
+                    Улучшенная
                   </Button>
                 </Stack.Item>
               </Stack>
@@ -131,34 +171,37 @@ export const CyberIceConfig = () => {
 
           <Stack.Item grow>
             <Section
-              title="DISTRIBUTION"
-              style={{ background: cy.panel, border: `1px solid ${cy.redDark}` }}
+              title="Распределение очков"
+              style={{
+                background: cy.panel,
+                border: `1px solid ${cy.redDark}`,
+              }}
             >
               <IceRow
-                label="Timer"
+                label="Таймер"
                 value={draft.timer}
-                description={`Detection timer: ${Math.round(data.timer_seconds)}s`}
+                description={`До тревоги ${Math.round(data.timer_seconds)} с`}
                 onMinus={() => adjust('timer', -1)}
                 onPlus={() => adjust('timer', 1)}
               />
               <IceRow
-                label="Size"
+                label="Размер"
                 value={draft.size}
-                description={`Grid: ${data.grid_size}x${data.grid_size}`}
+                description={`Поле ${data.grid_size}x${data.grid_size}`}
                 onMinus={() => adjust('size', -1)}
                 onPlus={() => adjust('size', 1)}
               />
               <IceRow
-                label="Sequence"
+                label="Цепочка"
                 value={draft.sequence}
-                description={`Sequence length: ${data.sequence_length}`}
+                description={`Символов в цепочке ${data.sequence_length}`}
                 onMinus={() => adjust('sequence', -1)}
                 onPlus={() => adjust('sequence', 1)}
               />
               <IceRow
-                label="Reserve"
+                label="Резерв"
                 value={draft.reserve}
-                description={`Reserve: ${data.current_reserve}/${data.max_reserve}`}
+                description={`Осталось ${data.current_reserve}/${data.max_reserve}`}
                 onMinus={() => adjust('reserve', -1)}
                 onPlus={() => adjust('reserve', 1)}
               />
@@ -168,19 +211,18 @@ export const CyberIceConfig = () => {
           <Stack.Item>
             <Stack>
               <Stack.Item grow>
-                <Button
-                  fluid
-                  color={valid ? 'cyan' : 'red'}
+                <CutButton
+                  icon="check"
                   disabled={!valid}
                   onClick={() => act('set_distribution', draft)}
                 >
-                  Apply ICE tuning
-                </Button>
+                  Применить настройки
+                </CutButton>
               </Stack.Item>
               <Stack.Item>
-                <Button color="transparent" icon="rotate" onClick={() => act('restore')}>
-                  Restore reserve
-                </Button>
+                <CutButton icon="rotate" onClick={() => act('restore')}>
+                  Перезапустить ЛЁД
+                </CutButton>
               </Stack.Item>
             </Stack>
           </Stack.Item>

@@ -112,6 +112,8 @@
 	return try_step_multiz(direction)
 
 /datum/cyberpunk_vehicle_part
+	/// Only the tariff and the business binding travel with the hardware.
+	var/list/taxi_settings
 	var/source_item_type
 	var/variant = "standard"
 	var/name = "vehicle part"
@@ -191,6 +193,7 @@
 		"manufacturer" = manufacturer,
 		"tier" = tier,
 		"source_item_type" = source_item_type ? "[source_item_type]" : null,
+		"taxi" = taxi_settings?.Copy(),
 		"variant" = variant,
 		"max_health" = max_health,
 		"health" = health,
@@ -225,6 +228,8 @@
 	var/source_item_type = istext(record["source_item_type"]) ? text2path(record["source_item_type"]) : null
 	if(ispath(source_item_type, /obj/item/cyberpunk_vehicle_part))
 		part.source_item_type = source_item_type
+	if(part.category == "taximeter" && islist(record["taxi"]))
+		part.taxi_settings = record["taxi"].Copy()
 	if(record["variant"] in list("standard", "performance", "reinforced", "economy"))
 		part.variant = record["variant"]
 	part.manufacturer = copytext_char("[record["manufacturer"] || "Starlight"]", 1, MAX_NAME_LEN)
@@ -3351,6 +3356,8 @@
 	)
 
 //CYBERPUNK BUILD - rebuild and delete before release
+GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
+
 /obj/vehicle/sealed/car/cyberpunk
 	name = "Starlight Vehicle Platform"
 	desc = "A Starlight test platform using a city vehicle body shell."
@@ -3448,9 +3455,30 @@
 	var/hull_part_type = /obj/item/cyberpunk_vehicle_part/hull
 	var/drivetrain_part_type = /obj/item/cyberpunk_vehicle_part/drivetrain
 	var/engine_part_type = /obj/item/cyberpunk_vehicle_part/engine
+	/// Personal storage access is scoped to the player and their character.
+	var/registered_owner
+	var/garage_owner_ckey
+	var/garage_character_key
+	var/datum/weakref/garage_owner_body
+	var/garage_saved_at_round_end = FALSE
+	/// An unpaired ignition can be used by anyone until its first key is issued.
+	var/public_ignition = FALSE
+	var/datum/cyberpunk_crypto_key/vehicle_cryptokey
+	var/tmp/ignition_hack_running = FALSE
+	var/doors_locked = FALSE
+	var/window_broken = FALSE
+	var/list/belted
+	/// Occupant -> rescuer/attacker. A resisting occupant can contest a pull once.
+	var/list/cabin_pulls
+	var/list/cabin_resistance
+	var/datum/cyberpunk_taxi_trip/taxi_trip
+	/// Never accept an approval from the previous fare dialog, even if a ref is reused.
+	var/taxi_sequence = 0
 
 /obj/vehicle/sealed/car/cyberpunk/generate_actions()
 	. = ..()
+	if(max_drivers > 0)
+		initialize_passenger_action_type(/datum/action/vehicle/sealed/cyberpunk_cabin)
 	initialize_passenger_action_type(/datum/action/vehicle/sealed/cyberpunk_lean_out)
 	initialize_controller_action_type(/datum/action/vehicle/sealed/headlights/cyberpunk, VEHICLE_CONTROL_DRIVE)
 
@@ -3465,15 +3493,20 @@
 		car.update_headlight_direction()
 
 /obj/vehicle/sealed/car/cyberpunk/proc/update_headlight_direction()
-	if(!headlights_toggle)
+	if(!light_on)
 		return
 	// The chassis rotates independently of dir, which is fixed for the body sprite.
 	var/heading = dir2angle(cy_visual_fixed_dir) + cy_visual_current_rotation
 	var/datum/component/overlay_lighting/headlights = GetComponent(/datum/component/overlay_lighting)
-	headlights?.set_direction(angle2dir(heading))
+	headlights?.set_directional_heading(SIMPLIFY_DEGREES(heading), max(0, cy_collision_half_height - 8))
 
-/obj/vehicle/sealed/car/cyberpunk/Initialize(mapload)
+/obj/vehicle/sealed/car/cyberpunk/Initialize(mapload, start_unpaired = TRUE)
 	. = ..()
+	if(max_drivers > 0)
+		if(!mapload && start_unpaired)
+			public_ignition = TRUE
+		if(!public_ignition)
+			activate_vehicle_ignition()
 	var/obj/item/cyberpunk_vehicle_part/default_hull = new hull_part_type(src)
 	var/obj/item/cyberpunk_vehicle_part/default_drivetrain = new drivetrain_part_type(src)
 	var/obj/item/cyberpunk_vehicle_part/default_engine = new engine_part_type(src)
@@ -3511,8 +3544,23 @@
 	name = "Starlight standard car"
 	desc = "A four-seat Starlight city car with standard chassis, suspension and engine."
 
+/obj/vehicle/sealed/car/cyberpunk/grav_car
+	name = "Гравимашина Старлайт"
+	desc = "Городская машина на гравитационном приводе. Держится над землёй и проезжает над разрывами на своём уровне."
+	drivetrain_part_type = /obj/item/cyberpunk_vehicle_part/drivetrain/grav
+
+/obj/vehicle/sealed/car/cyberpunk/grav_car/recalculate_vehicle_body()
+	. = ..()
+	var/datum/cyberpunk_vehicle_part/drive = get_vehicle_part("drivetrain")
+	if(ispath(drive?.source_item_type, /obj/item/cyberpunk_vehicle_part/drivetrain/grav))
+		movement_type |= FLYING
+		pixel_z = 4
+	else
+		movement_type &= ~FLYING
+		pixel_z = 0
+
 /obj/vehicle/sealed/car/cyberpunk/coupe
-	name = "Starlight coupe"
+	name = "Старлайт Купе"
 	desc = "A two-seat Starlight coupe tuned for fast city driving."
 	hull_part_type = /obj/item/cyberpunk_vehicle_part/hull/sport_compact
 	drivetrain_part_type = /obj/item/cyberpunk_vehicle_part/drivetrain/race_street
@@ -3563,6 +3611,17 @@
 
 /obj/vehicle/sealed/car/cyberpunk/examine(mob/user)
 	. = ..()
+	if(max_drivers > 0 && has_cabin_doors())
+		. += span_notice(window_broken ? "Боковое стекло разбито. Для замены нужен лист стекла." : (doors_locked ? "Двери заперты." : "Двери открыты."))
+	if(get_vehicle_part("taximeter"))
+		. += span_notice("Установлен таксометр. Тариф доступен в салоне.")
+	var/mob/living/driver_to_be = user
+	if(max_drivers > 0 && public_ignition)
+		. += span_notice("Доступ «Всеобщая». Машину можно вести без ключа. Первый цифровой ключ закрывает зажигание.")
+	else if(max_drivers > 0 && istype(driver_to_be) && !has_vehicle_ignition_key(driver_to_be))
+		. += span_notice("Откройте капот. ЛКМ мультитулом — подбор криптоключа. ПКМ — переподключение систем. Время переподключения зависит от воровства.")
+	if(!registered_owner && !anchored)
+		. += span_notice("Свободную машину можно зарегистрировать на терминале гаража.")
 	var/mob/living/driver = get_primary_driver()
 	var/hull_health = get_part_health_fraction("hull")
 	var/drivetrain_health = get_part_health_fraction("drivetrain")
@@ -3575,7 +3634,197 @@
 	. += span_notice("Drive status: driver [driver ? driver : "none"], skill speed x[round(speed_multiplier, 0.01)], reaction x[round(reaction_multiplier, 0.01)], surface grip x[round(turf_grip, 0.01)], max speed [round(effective_max_speed, 0.1)].")
 	. += span_notice("Part health: hull [round(hull_health * 100)]%, drivetrain [round(drivetrain_health * 100)]%, engine [round(engine_health * 100)]%.")
 
+/obj/vehicle/sealed/car/cyberpunk/avi
+	name = "АВИ"
+	desc = "Закрытый аэромобиль. Управляется как машина. Пилот может набирать и сбрасывать высоту через кнопки транспорта."
+	icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/vehicles/cargo_avi.dmi'
+	icon_state = "cargo_avi"
+	hull_part_type = /obj/item/cyberpunk_vehicle_part/hull/bus
+	drivetrain_part_type = /obj/item/cyberpunk_vehicle_part/drivetrain/flight_nozzles
+	engine_part_type = /obj/item/cyberpunk_vehicle_part/engine/heavy
+	cy_collision_half_width = 8
+	cy_collision_half_height = 15
+	var/avi_airborne = FALSE
+	var/avi_falling = FALSE
+	var/avi_fall_levels = 0
+
+/obj/vehicle/sealed/car/cyberpunk/avi/generate_actions()
+	. = ..()
+	autogrant_actions_passenger -= /datum/action/vehicle/sealed/cyberpunk_lean_out
+	if(max_drivers)
+		initialize_controller_action_type(/datum/action/vehicle/sealed/avi_altitude, VEHICLE_CONTROL_DRIVE)
+		initialize_controller_action_type(/datum/action/vehicle/sealed/avi_altitude/descend, VEHICLE_CONTROL_DRIVE)
+
+/obj/vehicle/sealed/car/cyberpunk/avi/relaymove(mob/living/user, direction)
+	if(avi_falling)
+		return TRUE
+	if(direction == UP || direction == DOWN)
+		return change_avi_altitude(user, direction)
+	return ..()
+
+/obj/vehicle/sealed/car/cyberpunk/avi/get_vehicle_visual_transform()
+	var/matrix/visual_transform = matrix()
+	visual_transform.Turn(cy_visual_current_rotation)
+	return visual_transform
+
+/obj/vehicle/sealed/car/cyberpunk/avi/enter_checks(mob/passenger)
+	return !avi_airborne && ..()
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mob_try_exit(mob/passenger, mob/user, silent = FALSE)
+	if(passenger?.loc != src || !is_occupant(passenger))
+		return FALSE
+	if(avi_airborne)
+		balloon_alert(user, "дождитесь посадки")
+		return FALSE
+	return ..()
+
+/obj/vehicle/sealed/car/cyberpunk/avi/container_resist_act(mob/living/user)
+	return mob_try_exit(user, user)
+
+/obj/vehicle/sealed/car/cyberpunk/avi/proc/set_avi_airborne(airborne)
+	avi_airborne = airborne
+	if(airborne)
+		movement_type |= FLYING
+		pixel_z = 8
+	else
+		movement_type &= ~FLYING
+		pixel_z = 0
+
+/obj/vehicle/sealed/car/cyberpunk/avi/proc/avi_can_land_at(turf/landing)
+	return landing && !isopenspaceturf(landing) && !isspaceturf(landing) && !landing.is_blocked_turf(exclude_mobs = TRUE, source_atom = src)
+
+/obj/vehicle/sealed/car/cyberpunk/avi/proc/avi_altitude_destination(direction, z_move_flags)
+	var/turf/destination = can_z_move(direction, get_turf(src), null, z_move_flags)
+	if(destination && !destination.is_blocked_turf(source_atom = src))
+		return destination
+
+/// Open levels count from the nearest supporting floor, even when flying across a ledge.
+/obj/vehicle/sealed/car/cyberpunk/avi/proc/avi_height(turf/position)
+	var/height = 0
+	while(is_space_or_openspace(position))
+		height++
+		position = get_step_multiz(position, DOWN)
+	return height
+
+/obj/vehicle/sealed/car/cyberpunk/avi/proc/avi_altitude_limit()
+	var/datum/cyberpunk_vehicle_part/engine = get_vehicle_part("engine")
+	var/datum/cyberpunk_vehicle_part/nozzles = get_vehicle_part("drivetrain")
+	if(!engine || !nozzles || nozzles.space_grip < 0.5)
+		return 0
+	var/thrust = min(engine.health_fraction(), nozzles.health_fraction())
+	if(thrust <= 0.25)
+		return 0
+	return thrust < 0.5 ? 1 : INFINITY
+
+/obj/vehicle/sealed/car/cyberpunk/avi/process(seconds_per_tick)
+	if(avi_falling)
+		return
+	. = ..()
+	if(avi_airborne && !avi_falling)
+		var/altitude_limit = avi_altitude_limit()
+		if(altitude_limit < INFINITY && avi_height(get_turf(src)) > altitude_limit)
+			start_avi_fall()
+
+/obj/vehicle/sealed/car/cyberpunk/avi/handle_vehicle_collision(atom/collided, collision_dir, impact_speed)
+	var/crash_in_flight = avi_airborne && !isliving(collided)
+	. = ..()
+	if(crash_in_flight && !QDELETED(src))
+		start_avi_fall()
+
+/obj/vehicle/sealed/car/cyberpunk/avi/eject_occupants_from_hard_crash(impact_speed, collision_dir)
+	if(!avi_airborne)
+		return ..()
+
+/obj/vehicle/sealed/car/cyberpunk/avi/proc/start_avi_fall()
+	if(avi_falling)
+		return
+	avi_falling = TRUE
+	avi_fall_levels = 0
+	cy_reset_driver_input()
+	cy_set_velocity_from_dir(NONE, 0)
+	current_speed = 0
+	visible_message(span_danger("[src] теряет управление и падает!"))
+	addtimer(CALLBACK(src, PROC_REF(advance_avi_fall)), VERTICAL_FALL_RECOVERY_TIME)
+
+/obj/vehicle/sealed/car/cyberpunk/avi/proc/advance_avi_fall()
+	var/turf/position = get_turf(src)
+	// Retain FLYING during the controlled step so openspace cannot run its instant fall.
+	var/turf/destination = can_z_move(DOWN, position, null, ZMOVE_ALLOW_BUCKLED)
+	if(destination)
+		set_currently_z_moving(CURRENTLY_Z_FALLING)
+		if(zMove(DOWN, destination, ZMOVE_CHECK_PULLEDBY))
+			avi_fall_levels++
+			if(is_space_or_openspace(destination))
+				addtimer(CALLBACK(src, PROC_REF(advance_avi_fall)), VERTICAL_FALL_RECOVERY_TIME)
+				return
+
+	avi_falling = FALSE
+	set_avi_airborne(FALSE)
+	var/impact = 20 + avi_fall_levels * 25
+	visible_message(span_danger("[src] с грохотом ударяется при падении!"))
+	take_damage(impact, BRUTE, MELEE, TRUE)
+	for(var/mob/living/occupant as anything in occupants)
+		occupant.adjust_brute_loss(impact * 0.3)
+		occupant.Knockdown(2 SECONDS)
+
+/obj/vehicle/sealed/car/cyberpunk/avi/proc/change_avi_altitude(mob/living/pilot, direction)
+	if(!pilot || avi_falling || !is_driver(pilot) || pilot.loc != src || pilot.stat != CONSCIOUS || HAS_TRAIT(pilot, TRAIT_IMMOBILIZED) || !canmove || (direction == DOWN && !avi_airborne))
+		return FALSE
+	if(cy_get_speed() >= 1)
+		balloon_alert(pilot, "сначала остановитесь")
+		return FALSE
+	var/altitude_limit = avi_altitude_limit()
+	if(direction == UP && (!altitude_limit || fuel < 10))
+		balloon_alert(pilot, "нет тяги для подъёма")
+		return FALSE
+	var/turf/destination = avi_altitude_destination(direction, ZMOVE_CHECK_PULLS)
+	if(!destination)
+		if(direction == DOWN && avi_can_land_at(get_turf(src)))
+			set_avi_airborne(FALSE)
+			return TRUE
+		balloon_alert(pilot, "путь закрыт")
+		return FALSE
+	if(direction == UP && avi_height(destination) > altitude_limit)
+		balloon_alert(pilot, "предел высоты")
+		return FALSE
+	var/was_airborne = avi_airborne
+	set_avi_airborne(TRUE)
+	if(!zMove(direction, destination, ZMOVE_CHECK_PULLS))
+		set_avi_airborne(was_airborne)
+		return FALSE
+	if(direction == UP)
+		fuel -= 10
+	else if(avi_can_land_at(destination))
+		set_avi_airborne(FALSE)
+	return TRUE
+
+/datum/action/vehicle/sealed/avi_altitude
+	name = "Набрать высоту"
+	desc = "Поднимает АВИ на уровень выше, если путь открыт."
+	button_icon = 'icons/mob/actions/actions_silicon.dmi'
+	button_icon_state = "move_up"
+	var/altitude_direction = UP
+
+/datum/action/vehicle/sealed/avi_altitude/descend
+	name = "Снизиться"
+	desc = "Снижает АВИ на уровень или сажает его на поверхность."
+	button_icon_state = "move_down"
+	altitude_direction = DOWN
+
+/datum/action/vehicle/sealed/avi_altitude/Trigger(mob/clicker, trigger_flags)
+	if(!..())
+		return FALSE
+	var/obj/vehicle/sealed/car/cyberpunk/avi/aircraft = vehicle_entered_target
+	return aircraft.change_avi_altitude(owner, altitude_direction)
+
 /obj/vehicle/sealed/car/cyberpunk/Destroy()
+	finish_taxi_trip()
+	belted = null
+	cabin_pulls = null
+	cabin_resistance = null
+	clear_vehicle_ignition_key()
+	if(registered_owner && garage_owner_ckey)
+		GLOB.cyberpunk_registered_vehicles -= registered_owner
 	STOP_PROCESSING(SSfastprocess, src)
 	for(var/mob/occupant as anything in occupants)
 		cy_reset_occupant_camera(occupant)
@@ -3586,12 +3835,21 @@
 
 /obj/vehicle/sealed/car/cyberpunk/after_add_occupant(mob/M)
 	. = ..()
+	if(taxi_trip)
+		to_chat(M, span_notice("Таксометр включён. Откройте «Салон», чтобы принять тариф."))
 	M.throw_alert("cyberpunk_car_exit", /atom/movable/screen/alert/cyberpunk_car_exit, no_anim = TRUE)
 
 /obj/vehicle/sealed/car/cyberpunk/remove_occupant(mob/M)
 	if(M && is_driver(M))
+		finish_taxi_trip()
+		doors_locked = FALSE
 		cy_reset_driver_input()
 		relative_control = FALSE
+	else
+		taxi_trip?.settle(M)
+	LAZYREMOVE(belted, M)
+	LAZYREMOVE(cabin_pulls, M)
+	LAZYREMOVE(cabin_resistance, M)
 	return ..()
 
 /obj/vehicle/sealed/car/cyberpunk/after_remove_occupant(mob/M)
@@ -3699,6 +3957,7 @@
 	seconds_per_tick = clamp(seconds_per_tick, 0, 0.2)
 	cy_throttle_grip_charge = max(0, cy_throttle_grip_charge - cy_throttle_grip_decay * seconds_per_tick)
 	update_pixel_movement(seconds_per_tick)
+	taxi_trip?.update_wait()
 
 /obj/vehicle/sealed/car/cyberpunk/proc/update_pixel_movement(seconds_per_tick)
 	if(world.time > last_input_time + 3)
@@ -3722,7 +3981,7 @@
 	var/engine_health = engine ? engine.health_fraction() : 1
 	var/turf_grip = get_current_turf_grip_multiplier()
 	var/max_speed = base_max_speed * speed_multiplier * corporate_vehicle_multiplier * get_starlight_archive_speed_multiplier() * get_vehicle_stat_multiplier("speed") * turf_grip * (0.35 + engine_health * 0.65) * (0.55 + hull_health * 0.45)
-	var/pedestrian_yield_speed = max_speed * 0.1
+	var/pedestrian_yield_speed = base_max_speed * speed_multiplier * corporate_vehicle_multiplier * get_starlight_archive_speed_multiplier() * get_vehicle_stat_multiplier("speed", ignore_damage = TRUE) * turf_grip * 0.1
 	var/acceleration = base_acceleration * corporate_vehicle_multiplier * get_vehicle_stat_multiplier("acceleration") * (0.25 + engine_health * 0.75)
 	var/maneuver = base_maneuver * maneuver_multiplier * corporate_vehicle_multiplier * get_vehicle_stat_multiplier("maneuver") * (0.35 + drivetrain_health * 0.65)
 	var/traction = base_traction * reaction_multiplier * corporate_vehicle_multiplier * get_vehicle_stat_multiplier("traction") * turf_grip * (0.3 + drivetrain_health * 0.7)
@@ -3878,7 +4137,7 @@
 	var/old_px = cy_world_px
 	var/old_py = cy_world_py
 	var/parking_maneuver = current_speed <= parking_speed_threshold && !drift_active
-	var/yield_to_pedestrians = current_speed <= pedestrian_yield_speed
+	var/yield_to_pedestrians = current_speed < pedestrian_yield_speed
 	var/atom/collided = cy_move_pixels(cy_velocity_x * seconds_per_tick, cy_velocity_y * seconds_per_tick, target_rotation, parking_maneuver, yield_to_pedestrians)
 	var/move_x = cy_world_px - old_px
 	var/move_y = cy_world_py - old_py
@@ -4053,6 +4312,7 @@
 		if(move_dir)
 			after_move(move_dir)
 
+	update_headlight_direction()
 	animate(src, pixel_x = new_pixel_x, pixel_y = new_pixel_y, transform = get_vehicle_visual_transform(), time = animation_time, flags = ANIMATION_END_NOW)
 	cy_sync_occupant_cameras(new_pixel_x, new_pixel_y, animation_time)
 	if(!did_register_to_new_turf)
@@ -4166,6 +4426,8 @@
 		for(var/mob/living/pedestrian as anything in soft_contacts)
 			if(!cy_nudge_pedestrian(pedestrian, next_px, next_py, next_rotation))
 				return pedestrian
+		if(taxi_trip)
+			taxi_trip.pixels += sqrt((next_px - cy_world_px) ** 2 + (next_py - cy_world_py) ** 2)
 		cy_world_px = next_px
 		cy_world_py = next_py
 		cy_visual_current_rotation = next_rotation
@@ -4548,6 +4810,23 @@
 	if(fuel <= 0)
 		current_speed = min(current_speed, base_brake * 0.2)
 
+/// Return true if the impact cleared the contacted obstacle.
+/obj/vehicle/sealed/car/cyberpunk/proc/ram_vehicle_obstacle(atom/obstacle, impact_speed)
+	var/datum/cyberpunk_vehicle_part/hull = get_vehicle_part("hull")
+	if(!hull)
+		return FALSE
+	var/ram_damage = impact_speed * hull.max_health / 140 * (0.5 + hull.health_fraction() * 0.5)
+	if(ispath(hull.source_item_type, /obj/item/cyberpunk_vehicle_part/hull/tank))
+		ram_damage *= 2.5
+	var/turf/closed/wall/wall = obstacle
+	if(istype(wall))
+		return wall.take_vehicle_impact(ram_damage, ispath(hull.source_item_type, /obj/item/cyberpunk_vehicle_part/hull/tank))
+	var/obj/structure/window/window = obstacle
+	if(istype(window))
+		window.take_damage(ram_damage, BRUTE, MELEE, TRUE)
+		return QDELETED(window) || !window.density
+	return FALSE
+
 /obj/vehicle/sealed/car/cyberpunk/proc/handle_vehicle_collision(atom/collided, collision_dir, impact_speed = null)
 	if(isnull(impact_speed))
 		impact_speed = current_speed || cy_get_speed()
@@ -4556,14 +4835,29 @@
 	var/mob/living/living_collision = get_living_vehicle_collision_target(collided)
 	if(living_collision)
 		knock_living_from_vehicle_collision(living_collision, collision_dir, impact_speed)
-	var/impact = max(2, impact_speed * 0.18)
+	var/hard_obstacle = !living_collision && collided?.density
+	var/obstacle_broke = FALSE
 	if(impact_speed >= cy_crash_damage_threshold)
+		if(hard_obstacle)
+			obstacle_broke = ram_vehicle_obstacle(collided, impact_speed)
+		var/impact = max(2, impact_speed * (obstacle_broke ? 0.06 : 0.18))
 		damage_random_vehicle_part(impact)
 		take_damage(impact, BRUTE, MELEE, TRUE)
-	if(!living_collision)
+		if(QDELETED(src))
+			return
+	if(hard_obstacle && !obstacle_broke)
 		eject_occupants_from_hard_crash(impact_speed, collision_dir)
-	var/rebound_speed = max(0, impact_speed * cy_crash_rebound_multiplier)
 	var/rebound_dir = REVERSE_DIR(collision_dir)
+	var/rebound_speed = impact_speed * cy_crash_rebound_multiplier
+	if(hard_obstacle && !obstacle_broke)
+		rebound_speed = max(20, impact_speed * 0.65)
+		var/rebound_distance = clamp(impact_speed * 0.25, 8, 24)
+		cy_set_velocity_from_dir(rebound_dir, rebound_distance)
+		cy_move_pixels(cy_velocity_x, cy_velocity_y, cy_visual_current_rotation, TRUE)
+		cy_apply_world_pixel_position()
+	if(obstacle_broke)
+		rebound_dir = collision_dir
+		rebound_speed = impact_speed * 0.75
 	cy_set_velocity_from_dir(rebound_dir, rebound_speed)
 	cy_accel_x = cy_velocity_x ? cy_velocity_x / max(rebound_speed, 1) : 0
 	cy_accel_y = cy_velocity_y ? cy_velocity_y / max(rebound_speed, 1) : 0
@@ -4635,6 +4929,8 @@
 	var/eject_speed = clamp(round(impact_speed / 18), 2, 7)
 	var/list/mob/living/ejected = list()
 	for(var/mob/living/passenger as anything in occupants.Copy())
+		if(passenger in belted)
+			continue
 		remove_occupant(passenger)
 		passenger.forceMove(get_turf(src))
 		ejected += passenger
@@ -4706,6 +5002,8 @@
 		return
 	var/datum/cyberpunk_vehicle_part/part = pick(vehicle_parts)
 	part.take_damage(amount)
+	if(part.category == "taximeter" && part.health <= 0)
+		finish_taxi_trip()
 	if(part.category == "engine" && part.health_fraction() <= 0.05 && prob(amount * 2))
 		visible_message(span_danger("[src]'s engine coughs and dies!"))
 		fuel = min(fuel, 5)
@@ -4722,10 +5020,12 @@
 		if(part.category == category)
 			return part
 
-/obj/vehicle/sealed/car/cyberpunk/proc/get_vehicle_stat_multiplier(stat_key)
+/obj/vehicle/sealed/car/cyberpunk/proc/get_vehicle_stat_multiplier(stat_key, ignore_damage = FALSE)
 	var/result = 1
 	for(var/datum/cyberpunk_vehicle_part/part as anything in vehicle_parts)
-		var/health_factor = 0.35 + part.health_fraction() * 0.65
+		if(part.category == "taximeter")
+			continue
+		var/health_factor = ignore_damage ? 1 : 0.35 + part.health_fraction() * 0.65
 		switch(stat_key)
 			if("speed")
 				result *= part.speed_multiplier * health_factor
@@ -4750,7 +5050,7 @@
 	var/total_multiplier = driver.get_corporate_synergy_multiplier(base_manufacturer)
 	var/counted_parts = 1
 	for(var/datum/cyberpunk_vehicle_part/part as anything in vehicle_parts)
-		if(!part?.manufacturer)
+		if(!part?.manufacturer || part.category == "taximeter")
 			continue
 		var/part_multiplier = driver.get_corporate_synergy_multiplier(part.manufacturer)
 		total_multiplier += part_multiplier
@@ -4797,6 +5097,9 @@
 	var/datum/cyberpunk_vehicle_part/hull = get_vehicle_part("hull")
 	if(!hull)
 		return
+	if(!has_cabin_doors())
+		doors_locked = FALSE
+		window_broken = FALSE
 	var/datum/cyberpunk_vehicle_part/drivetrain = get_vehicle_part("drivetrain")
 	max_occupants = max(1, hull.passenger_capacity)
 	max_mechanism_slots = min(max(0, hull.mechanism_capacity), max(0, drivetrain?.running_gear_slots || hull.running_gear_slots))
@@ -4878,12 +5181,362 @@
 /obj/vehicle/sealed/car/cyberpunk/attack_hand(mob/living/user, list/modifiers)
 	if(panel_open)
 		ui_interact(user)
+		return TRUE
+	if(max_drivers > 0 && !user.combat_mode)
+		if(doors_locked && !has_vehicle_ignition_key(user))
+			balloon_alert(user, "двери заперты")
+			return TRUE
+		mob_try_enter(user)
+		return TRUE
+	return ..()
+
+/obj/vehicle/sealed/car/cyberpunk/enter_checks(mob/rider)
+	if(max_drivers > 0 && (!isturf(rider.loc) || rider.buckled || !rider.Adjacent(src) || (doors_locked && !window_broken && !has_vehicle_ignition_key(rider))))
+		return FALSE
+	return ..()
+
+/obj/vehicle/sealed/car/cyberpunk/proc/has_cabin_doors()
+	var/datum/cyberpunk_vehicle_part/body = get_vehicle_part("hull")
+	return body && !ispath(body.source_item_type, /obj/item/cyberpunk_vehicle_part/hull/bike) && !ispath(body.source_item_type, /obj/item/cyberpunk_vehicle_part/hull/microbike)
+
+/obj/vehicle/sealed/car/cyberpunk/proc/cabin_accessible(mob/living/user)
+	if(max_drivers < 1 || QDELETED(user) || !isturf(user.loc) || !isturf(loc) || cy_get_speed() >= 1 || !user.can_perform_action(src, NEED_HANDS | FORBID_TELEKINESIS_REACH | SILENT_ADJACENCY))
+		return FALSE
+	var/obj/vehicle/sealed/car/cyberpunk/avi/aircraft = src
+	return !istype(aircraft) || !aircraft.avi_airborne
+
+/obj/vehicle/sealed/car/cyberpunk/proc/try_pull_driver(mob/living/user)
+	var/mob/living/driver = get_primary_driver()
+	if(!driver || !user.combat_mode || max_drivers < 1)
+		return FALSE
+	pull_from_cabin(user, driver, get_turf(user))
+	return TRUE
+
+/obj/vehicle/sealed/car/cyberpunk/mouse_drop_dragged(atom/over, mob/user, src_location, over_location, params)
+	var/list/modifiers = params2list(params)
+	if(!isturf(over) || !isliving(user) || !modifiers[RIGHT_CLICK] || max_drivers < 1)
+		return ..()
+	var/mob/living/puller = user
+	if(!cabin_accessible(puller))
+		return
+	var/list/choices = list()
+	for(var/mob/living/rider as anything in occupants)
+		if(puller.combat_mode || rider.stat != CONSCIOUS)
+			choices["[length(choices) + 1] · [is_driver(rider) ? "Водитель" : "Пассажир"] · [rider]"] = rider
+	if(!length(choices))
+		balloon_alert(user, "нет раненых без сознания")
+		return
+	var/selection = length(choices) == 1 ? choices[1] : tgui_input_list(user, "Кого вытащить?", "Салон", choices)
+	if(selection)
+		pull_from_cabin(puller, choices[selection], over)
+
+/obj/vehicle/sealed/car/cyberpunk/proc/can_pull_rider(mob/living/user, mob/living/rider, turf/destination)
+	return !QDELETED(rider) && rider.loc == src && is_occupant(rider) && cabin_accessible(user) && (user.combat_mode || rider.stat != CONSCIOUS) && isopenturf(destination) && destination.z == z && get_dist(src, destination) == 1 && user.Adjacent(destination) && Adjacent(destination) && !destination.is_blocked_turf(exclude_mobs = TRUE)
+
+/obj/vehicle/sealed/car/cyberpunk/proc/pull_from_cabin(mob/living/user, mob/living/rider, turf/destination)
+	if(!can_pull_rider(user, rider, destination))
+		balloon_alert(user, "остановите машину и освободите место")
+		return
+	if(doors_locked && !window_broken && !has_vehicle_ignition_key(user))
+		if(!user.combat_mode || tgui_alert(user, "Двери заперты. Разбить боковое стекло?", "Салон", list("Разбить", "Отмена")) != "Разбить")
+			return
+		if(!can_pull_rider(user, rider, destination) || !doors_locked)
+			return
+		visible_message(span_danger("[user] пытается разбить стекло [src]!"))
+		cyb_report_witnessed_offense(user, src, "повреждение транспорта", severity = 2)
+		if(do_after(user, 3 SECONDS, target = src, extra_checks = CALLBACK(src, PROC_REF(can_pull_rider), user, rider, destination)) && doors_locked && can_pull_rider(user, rider, destination))
+			window_broken = TRUE
+			doors_locked = FALSE
+			playsound(src, 'sound/effects/glass/glassbr1.ogg', 60, TRUE)
+			visible_message(span_danger("[user] разбивает боковое стекло [src]!"))
+		return
+	if(LAZYACCESS(cabin_pulls, rider))
+		return
+	LAZYSET(cabin_pulls, rider, user)
+	if(rider.stat == CONSCIOUS)
+		cyb_report_witnessed_offense(user, src, "насильственное извлечение из машины", severity = 3)
+		to_chat(rider, span_userdanger("[user] вытаскивает вас! Откройте «Салон» и нажмите «Сопротивляться»."))
+	visible_message(span_warning("[user] пытается вытащить [rider] из [src]."))
+	var/strength = user.get_attribute_value(ATTRIBUTE_STRENGTH)
+	var/duration = clamp(4 SECONDS - (strength - ATTRIBUTE_DEFAULT) * 4, 2 SECONDS, 7 SECONDS)
+	if(rider in belted)
+		duration += 2 SECONDS
+	SStgui.update_uis(src)
+	var/completed = do_after(user, duration, target = src, extra_checks = CALLBACK(src, PROC_REF(can_pull_rider), user, rider, destination))
+	if(QDELETED(src) || LAZYACCESS(cabin_pulls, rider) != user)
+		return
+	var/resisted = (rider in cabin_resistance)
+	LAZYREMOVE(cabin_pulls, rider)
+	LAZYREMOVE(cabin_resistance, rider)
+	if(!completed || !can_pull_rider(user, rider, destination) || (doors_locked && !has_vehicle_ignition_key(user)))
+		return
+	if(resisted && rider.stat == CONSCIOUS && prob(clamp(50 + 10 * (rider.get_attribute_value(ATTRIBUTE_STRENGTH) - strength), 10, 90)))
+		visible_message(span_notice("[rider] отбивается и остаётся в салоне."))
+		return
+	if(mob_exit(rider, silent = TRUE))
+		rider.forceMove(destination)
+		visible_message(span_warning("[user] вытаскивает [rider] из [src]."))
+
+/obj/vehicle/sealed/car/cyberpunk/proc/registration_key(mob/living/user)
+	return cyberpunk_vehicle_owner_key(user)
+
+/obj/vehicle/sealed/car/cyberpunk/can_use_cyberpunk_wardrobe(mob/living/user)
+	return !anchored && ..() && has_vehicle_ignition_key(user)
+
+/obj/vehicle/sealed/car/cyberpunk/proc/clear_vehicle_ignition_key()
+	if(vehicle_cryptokey)
+		GLOB.cyberpunk_vehicle_ignition_codes -= vehicle_cryptokey.code
+		vehicle_cryptokey = null
+
+/obj/vehicle/sealed/car/cyberpunk/proc/activate_vehicle_ignition(saved_code)
+	if(max_drivers <= 0)
+		return null
+	public_ignition = FALSE
+	if(vehicle_cryptokey && (!saved_code || saved_code == vehicle_cryptokey.code))
+		return vehicle_cryptokey
+	clear_vehicle_ignition_key()
+	var/key_code = istext(saved_code) ? saved_code : null
+	var/datum/weakref/existing_vehicle = key_code ? GLOB.cyberpunk_vehicle_ignition_codes[key_code] : null
+	while(!key_code || existing_vehicle?.resolve())
+		key_code = generate_cyberpunk_crypto_code()
+		existing_vehicle = GLOB.cyberpunk_vehicle_ignition_codes[key_code]
+	GLOB.cyberpunk_vehicle_ignition_codes[key_code] = WEAKREF(src)
+	vehicle_cryptokey = new("Ключ зажигания · [name]", "Транспорт", key_code)
+	return vehicle_cryptokey
+
+/obj/vehicle/sealed/car/cyberpunk/proc/get_vehicle_cryptokey()
+	return vehicle_cryptokey
+
+/obj/vehicle/sealed/car/cyberpunk/proc/has_vehicle_ignition_key(mob/living/user)
+	return user && vehicle_cryptokey && (user.has_cyberpunk_crypto_key(vehicle_cryptokey, "use") || user.held_or_neck_card_has_cyberpunk_crypto_key(vehicle_cryptokey, "use"))
+
+/obj/vehicle/sealed/car/cyberpunk/proc/can_start_ignition(mob/living/user)
+	return max_drivers > 0 && (public_ignition || has_vehicle_ignition_key(user))
+
+/obj/vehicle/sealed/car/cyberpunk/auto_assign_occupant_flags(mob/rider)
+	var/mob/living/driver = rider
+	if(!istype(driver) || (occupants[rider] & VEHICLE_CONTROL_KIDNAPPED))
+		return
+	if(driver_amount() < max_drivers && !can_start_ignition(driver))
+		balloon_alert(driver, "вы пассажир: для управления нужен криптоключ")
 		return
 	return ..()
 
+/obj/vehicle/sealed/car/cyberpunk/mob_enter(mob/rider, silent = FALSE)
+	if(max_drivers > 0 && (occupant_amount() >= max_occupants || (doors_locked && !window_broken && !has_vehicle_ignition_key(rider))))
+		return FALSE
+	var/turf/boarding_position = get_turf(rider)
+	var/mob/living/driver = rider
+	// The cabin can make a driver drop a held ID card once seated.
+	var/authorized = istype(driver) && can_start_ignition(driver)
+	. = ..()
+	if(. && boarding_position && istype(driver) && is_driver(driver) && !authorized)
+		cyb_report_witnessed_offense(driver, src, "угон транспорта", actor_position = boarding_position, severity = 3)
+
+/obj/vehicle/sealed/car/cyberpunk/proc/can_work_on_ignition(mob/living/user)
+	return !QDELETED(src) && !QDELETED(user) && max_drivers > 0 && vehicle_cryptokey && cy_get_speed() < 1 && user.can_perform_action(src, NEED_HANDS | FORBID_TELEKINESIS_REACH | SILENT_ADJACENCY)
+
+/obj/item/cyberpunk_vehicle_digital_key
+	name = "цифровой ключ машины"
+	desc = "Одноразовый носитель. Приложите к машине, чтобы выпустить ключ зажигания или скопировать уже доступный. Используйте заполненный ключ в руке для записи в нейроинтерфейс или приложите его к ID."
+	icon = 'icons/obj/devices/circuitry_n_data.dmi'
+	icon_state = "datadisk1"
+	inhand_icon_state = "electronic"
+	w_class = WEIGHT_CLASS_TINY
+	var/datum/cyberpunk_crypto_key/recorded_key
+
+/obj/item/cyberpunk_vehicle_digital_key/examine(mob/user)
+	. = ..()
+	. += span_notice(recorded_key ? "Записан [recorded_key.name]." : "Носитель пуст.")
+
+/obj/item/cyberpunk_vehicle_digital_key/interact_with_atom(atom/interacting_with, mob/living/user, list/modifiers)
+	var/obj/vehicle/sealed/car/cyberpunk/car = interacting_with
+	if(istype(car))
+		if(QDELETED(src) || QDELETED(car) || !user.is_holding(src))
+			return ITEM_INTERACT_BLOCKING
+		if(recorded_key)
+			balloon_alert(user, "носитель уже записан")
+			return ITEM_INTERACT_BLOCKING
+		if(car.public_ignition && car.driver_amount())
+			balloon_alert(user, "для первого ключа место водителя должно быть свободно")
+			return ITEM_INTERACT_BLOCKING
+		if(car.max_drivers <= 0 || car.cy_get_speed() >= 1 || (!car.public_ignition && !car.has_vehicle_ignition_key(user)))
+			balloon_alert(user, "запись ключа недоступна")
+			return ITEM_INTERACT_BLOCKING
+		recorded_key = car.activate_vehicle_ignition()
+		balloon_alert(user, "ключ зажигания записан")
+		return ITEM_INTERACT_SUCCESS
+
+	var/obj/item/card/id/card = interacting_with
+	if(istype(card))
+		if(QDELETED(src) || !user.is_holding(src) || !recorded_key || !card.store_cyberpunk_crypto_key(recorded_key))
+			balloon_alert(user, "не удалось записать ключ на карту")
+			return ITEM_INTERACT_BLOCKING
+		balloon_alert(user, "ключ записан на карту")
+		qdel(src)
+		return ITEM_INTERACT_SUCCESS
+	return ..()
+
+/obj/item/cyberpunk_vehicle_digital_key/attack_self(mob/user, list/modifiers)
+	var/mob/living/operator = user
+	if(QDELETED(src) || !istype(operator) || !operator.is_holding(src))
+		return
+	if(!recorded_key)
+		balloon_alert(operator, "сначала приложите ключ к машине")
+		return TRUE
+	if(!operator.can_use_cyberpunk_crypto_memory() || !operator.remember_cyberpunk_crypto_key(recorded_key))
+		balloon_alert(operator, "нужен рабочий нейроинтерфейс")
+		return TRUE
+	balloon_alert(operator, "ключ зажигания сохранён")
+	qdel(src)
+	return TRUE
+
+/datum/design/cyberpunk_vehicle_digital_key
+	name = "Цифровой ключ машины"
+	desc = "Одноразовый носитель автомобильного криптоключа."
+	id = "cyberpunk_vehicle_digital_key"
+	build_type = AUTOLATHE
+	materials = list(/datum/material/iron = SMALL_MATERIAL_AMOUNT, /datum/material/glass = SMALL_MATERIAL_AMOUNT)
+	build_path = /obj/item/cyberpunk_vehicle_digital_key
+	category = list(RND_CATEGORY_INITIAL, RND_CATEGORY_TOOLS + RND_SUBCATEGORY_TOOLS_ENGINEERING)
+
+/obj/vehicle/sealed/car/cyberpunk/proc/ignition_reconnection_time(mob/living/user)
+	var/theft_level = user.get_character_skill_level(SKILL_THEFT)
+	var/delay = 60 SECONDS - (8 SECONDS * theft_level)
+	var/expert_speed_bonus = user.get_cyberpunk_skill_perk_bonus(SKILL_THEFT, 4)
+	return delay / (1 + expert_speed_bonus * 0.01)
+
+/obj/vehicle/sealed/car/cyberpunk/proc/reconnect_ignition(mob/living/user)
+	if(!panel_open || ignition_hack_running || !can_work_on_ignition(user) || has_vehicle_ignition_key(user))
+		balloon_alert(user, "переподключение недоступно")
+		return
+	ignition_hack_running = TRUE
+	var/datum/cyberpunk_vehicle_intrusion_watch/watch = new
+	balloon_alert(user, "переподключение систем началось")
+	watch.check(user, src, "переподключение систем чужой машины")
+	var/finished = do_after(user, ignition_reconnection_time(user), target = src, timed_action_flags = IGNORE_SLOWDOWNS, extra_checks = CALLBACK(src, PROC_REF(check_ignition_reconnection), user, watch), interaction_key = "cyberpunk_ignition_hack", stamina_cost_per_second = 1)
+	qdel(watch)
+	if(QDELETED(src))
+		return
+	ignition_hack_running = FALSE
+	if(!finished || !panel_open || !can_work_on_ignition(user) || has_vehicle_ignition_key(user))
+		balloon_alert(user, "переподключение прервано")
+		return
+	user.remember_cyberpunk_crypto_key(vehicle_cryptokey)
+	balloon_alert(user, "криптоключ зажигания сохранён")
+
+/obj/vehicle/sealed/car/cyberpunk/proc/check_ignition_reconnection(mob/living/user, datum/cyberpunk_vehicle_intrusion_watch/watch)
+	if(!panel_open || !can_work_on_ignition(user) || has_vehicle_ignition_key(user))
+		return FALSE
+	watch.check(user, src, "переподключение систем чужой машины")
+	return TRUE
+
+/obj/vehicle/sealed/car/cyberpunk/proc/try_reconnect_ignition(mob/living/user)
+	if(!istype(user) || !can_work_on_ignition(user) || has_vehicle_ignition_key(user))
+		return FALSE
+	if(!panel_open)
+		balloon_alert(user, "сначала откройте капот")
+		return TRUE
+	INVOKE_ASYNC(src, PROC_REF(reconnect_ignition), user)
+	return TRUE
+
+/obj/vehicle/sealed/car/cyberpunk/multitool_act(mob/living/user, obj/item/tool)
+	if(!can_work_on_ignition(user) || has_vehicle_ignition_key(user))
+		return ..()
+	if(!panel_open)
+		balloon_alert(user, "сначала откройте капот")
+		return TRUE
+	if(ignition_hack_running)
+		balloon_alert(user, "системы уже переподключают")
+		return TRUE
+	tool.play_tool_sound(src)
+	var/datum/cyberpunk_crypto_hack_session/vehicle/session = new(user, src, vehicle_cryptokey, tool)
+	session.ui_interact(user)
+	return TRUE
+
+/datum/cyberpunk_crypto_hack_session/vehicle
+	var/datum/cyberpunk_vehicle_intrusion_watch/watch = new
+
+/datum/cyberpunk_crypto_hack_session/vehicle/New(mob/living/new_user, obj/vehicle/sealed/car/cyberpunk/car, datum/cyberpunk_crypto_key/vehicle_key, obj/item/tool)
+	. = ..(new_user, car, vehicle_key, tool)
+
+/datum/cyberpunk_crypto_hack_session/vehicle/Destroy(force)
+	QDEL_NULL(watch)
+	return ..()
+
+/datum/cyberpunk_crypto_hack_session/vehicle/can_pick_key(mob/living/operator)
+	var/obj/vehicle/sealed/car/cyberpunk/car = target
+	var/obj/item/tool = multitool_ref?.resolve()
+	return operator == user && !closed && !QDELETED(car) && car.panel_open && !car.ignition_hack_running \
+		&& tool?.tool_behaviour == TOOL_MULTITOOL && operator?.is_holding(tool) \
+		&& key_datum == car.vehicle_cryptokey && car.can_work_on_ignition(operator) && !car.has_vehicle_ignition_key(operator)
+
+/datum/cyberpunk_crypto_hack_session/vehicle/ui_interact(mob/user, datum/tgui/ui)
+	if(!can_pick_key(user) || !user.client)
+		if(ui)
+			ui.close()
+		else
+			qdel(src)
+		return
+	check_for_witnesses()
+	if(SStgui.try_update_ui(user, src, ui))
+		return
+	if(QDELETED(src))
+		return
+	ui = new(user, src, "CyberpunkCryptoHack", "Подбор криптоключа")
+	ui.set_autoupdate(TRUE)
+	if(!ui.open())
+		qdel(ui)
+		qdel(src)
+
+/datum/cyberpunk_crypto_hack_session/vehicle/check_for_witnesses()
+	if(can_pick_key(user))
+		watch.check(user, target, "подбор криптоключа чужой машины")
+
+/datum/cyberpunk_crypto_hack_session/vehicle/finish_breach(remember_key)
+	// A valid ignition code always pairs this vehicle with the driver.
+	return ..(TRUE)
+
+/obj/vehicle/sealed/car/cyberpunk/IsContainedAtomAccessible(atom/contained, atom/movable/user)
+	if(istype(contained, /obj/item/storage/cyberpunk_property_compartment))
+		return can_use_cyberpunk_wardrobe(user)
+	return ..()
+
+/obj/vehicle/sealed/car/cyberpunk/attack_hand_secondary(mob/user, list/modifiers)
+	if(try_reconnect_ignition(user) || cyberpunk_wardrobe_menu(user))
+		return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
+	return ..()
+
+/obj/vehicle/sealed/car/cyberpunk/item_interaction_secondary(mob/living/user, obj/item/tool, list/modifiers)
+	if(try_reconnect_ignition(user) || cyberpunk_wardrobe_menu(user))
+		return ITEM_INTERACT_SUCCESS
+	return ..()
+
+/obj/vehicle/sealed/car/cyberpunk/click_alt(mob/user)
+	if(cyberpunk_open_property_storage(user))
+		return CLICK_ACTION_SUCCESS
+	return ..()
+
+/obj/vehicle/sealed/car/cyberpunk/click_alt_secondary(mob/user)
+	if(cyberpunk_open_property_wardrobe(user, deposit = TRUE))
+		return CLICK_ACTION_SUCCESS
+	return ..()
+
 /obj/vehicle/sealed/car/cyberpunk/item_interaction(mob/living/user, obj/item/tool, list/modifiers)
+	if(window_broken && istype(tool, /obj/item/stack/sheet/glass) && cabin_accessible(user))
+		var/obj/item/stack/sheet/glass/sheet = tool
+		if(sheet.use(1))
+			window_broken = FALSE
+			balloon_alert(user, "стекло заменено")
+		return ITEM_INTERACT_SUCCESS
+	if(panel_open && istype(tool, /obj/item/cyberpunk_machine_module/business_vending_bus))
+		toggle_taxi_business(user)
+		return ITEM_INTERACT_SUCCESS
 	if(panel_open && istype(tool, /obj/item/cyberpunk_vehicle_part))
 		var/obj/item/cyberpunk_vehicle_part/part_item = tool
+		if(part_item.part_category == "taximeter" && (taxi_trip || max_drivers < 1 || max_occupants < 2 || !cabin_accessible(user)))
+			balloon_alert(user, "установка таксометра недоступна")
+			return ITEM_INTERACT_BLOCKING
 		if(!user.transferItemToLoc(part_item, src))
 			return ITEM_INTERACT_BLOCKING
 		var/datum/cyberpunk_vehicle_part/new_part = part_item.build_part_datum()
@@ -4993,7 +5646,7 @@
 	return has_wrench && has_screwdriver
 
 /obj/vehicle/sealed/car/cyberpunk/proc/remove_vehicle_part(mob/living/user, datum/cyberpunk_vehicle_part/part)
-	if(!panel_open || !part || !(part in vehicle_parts) || !has_part_removal_tools(user))
+	if(!panel_open || !part || !(part in vehicle_parts) || !has_part_removal_tools(user) || (part.category == "taximeter" && taxi_trip))
 		return FALSE
 	var/turf/player_turf = get_turf(user)
 	if(!player_turf || !user.can_perform_action(src, NEED_HANDS | SILENT_ADJACENCY))
@@ -5007,6 +5660,9 @@
 	return TRUE
 
 /obj/vehicle/sealed/car/cyberpunk/ui_state(mob/user)
+	if(is_occupant(user))
+		var/static/datum/ui_state/vehicle_cabin/cabin_state = new
+		return cabin_state
 	return GLOB.physical_state
 
 /obj/vehicle/sealed/car/cyberpunk/ui_interact(mob/user, datum/tgui/ui)
@@ -5016,6 +5672,8 @@
 		ui.open()
 
 /obj/vehicle/sealed/car/cyberpunk/ui_data(mob/user)
+	if(is_occupant(user))
+		return cabin_data(user)
 	var/list/data = list()
 	var/list/part_data = list()
 	for(var/datum/cyberpunk_vehicle_part/part as anything in vehicle_parts)
@@ -5065,6 +5723,10 @@
 	. = ..()
 	if(.)
 		return
+	if(is_occupant(ui.user))
+		return cabin_action(ui.user, action, params)
+	if(!panel_open)
+		return FALSE
 	if(action == "removePart")
 		var/part_ref = params["ref"]
 		if(!istext(part_ref))
@@ -5087,6 +5749,10 @@
 		part_records += list(part.cyberpunk_to_persistent_record())
 	return list(
 		"panel_open" = panel_open,
+		"registered_owner" = registered_owner,
+		"public_ignition" = public_ignition,
+		"window_broken" = window_broken,
+		"ignition_code" = vehicle_cryptokey?.code,
 		"fuel" = fuel,
 		"max_fuel" = max_fuel,
 		"max_mechanism_slots" = max_mechanism_slots,
@@ -5107,6 +5773,13 @@
 			if(part)
 				vehicle_parts += part
 	panel_open = !!record["panel_open"]
+	registered_owner = record["registered_owner"]
+	window_broken = !!record["window_broken"]
+	public_ignition = max_drivers > 0 && !!record["public_ignition"] && !registered_owner
+	if(public_ignition)
+		clear_vehicle_ignition_key()
+	else
+		activate_vehicle_ignition(record["ignition_code"])
 	recalculate_vehicle_body()
 	max_fuel = max(0, isnum(record["max_fuel"]) ? record["max_fuel"] : max_fuel)
 	fuel = clamp(isnum(record["fuel"]) ? record["fuel"] : 0, 0, max_fuel)
@@ -5137,9 +5810,12 @@
 		return
 	var/list/options = list(
 		"prototype car" = /obj/vehicle/sealed/car/cyberpunk,
+		"АВИ" = /obj/vehicle/sealed/car/cyberpunk/avi,
+		"Гравимашина" = /obj/vehicle/sealed/car/cyberpunk/grav_car,
 		"microbike" = /obj/vehicle/sealed/car/cyberpunk/microbike,
 		"bike" = /obj/vehicle/sealed/car/cyberpunk/bike,
 		"standard car" = /obj/vehicle/sealed/car/cyberpunk/standard_car,
+		"coupe" = /obj/vehicle/sealed/car/cyberpunk/coupe,
 		"large car" = /obj/vehicle/sealed/car/cyberpunk/large_car,
 		"minivan" = /obj/vehicle/sealed/car/cyberpunk/minivan,
 		"cargo minivan" = /obj/vehicle/sealed/car/cyberpunk/cargo_minivan,
@@ -5152,3 +5828,233 @@
 	var/vehicle_type = options[choice] || /obj/vehicle/sealed/car/cyberpunk
 	new vehicle_type(spawn_turf)
 //CYBERPUNK BUILD - rebuild and delete before release
+
+
+/obj/item/cyberpunk_vehicle_part/taximeter
+	name = "модуль таксометра HoloPay"
+	part_name = "Таксометр HoloPay"
+	part_category = "taximeter"
+	icon = 'icons/obj/economy.dmi'
+	icon_state = "card_scanner"
+	desc = "Устанавливается под открытый капот. В салоне водитель задаёт тариф и запускает счётчик."
+	part_effect = "Ведёт отдельный счёт для каждого пассажира."
+
+/obj/item/cyberpunk_vehicle_part/taximeter/attack_self(mob/user, modifiers)
+	to_chat(user, span_notice(desc))
+	return TRUE
+
+/obj/item/cyberpunk_vehicle_part/taximeter/build_part_datum()
+	var/datum/cyberpunk_vehicle_part/meter = ..()
+	if(!meter.taxi_settings)
+		meter.taxi_settings = list("base" = 10, "distance" = 2, "wait" = 5)
+	return meter
+
+/datum/design/cyberpunk_taximeter
+	name = "Модуль таксометра HoloPay"
+	desc = "Бортовой таксометр для городских перевозок."
+	id = "cyberpunk_taximeter"
+	build_type = AUTOLATHE
+	materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT * 2, /datum/material/glass = SHEET_MATERIAL_AMOUNT)
+	build_path = /obj/item/cyberpunk_vehicle_part/taximeter
+	category = list(RND_CATEGORY_INITIAL, RND_CATEGORY_TOOLS + RND_SUBCATEGORY_TOOLS_ENGINEERING)
+
+/datum/action/vehicle/sealed/cyberpunk_cabin
+	name = "Салон"
+	desc = "Ремень, блокировка дверей и расчёт за поездку."
+	button_icon_state = "car_removekey"
+
+/datum/action/vehicle/sealed/cyberpunk_cabin/Trigger(mob/clicker, trigger_flags)
+	if(!..() || !vehicle_entered_target?.is_occupant(owner))
+		return FALSE
+	vehicle_entered_target.ui_interact(owner)
+	return TRUE
+
+/// Seated occupants have TRAIT_HANDS_BLOCKED. Only expose the cabin controls.
+/datum/ui_state/vehicle_cabin/can_use_topic(obj/vehicle/sealed/car/cyberpunk/car, mob/user)
+	if(user.loc != car || !car.is_occupant(user))
+		return UI_CLOSE
+	return user.stat || user.incapacitated ? UI_DISABLED : UI_INTERACTIVE
+
+/obj/vehicle/sealed/car/cyberpunk/proc/toggle_taxi_business(mob/living/user)
+	var/datum/cyberpunk_vehicle_part/meter = get_vehicle_part("taximeter")
+	if(!meter?.taxi_settings || taxi_trip || !cabin_accessible(user) || !can_start_ignition(user))
+		balloon_alert(user, "проверьте таксометр и ключ")
+		return
+	for(var/datum/cyberpunk_business/company as anything in SScyberpunk_property.get_cyberpunk_businesses_for_user(user))
+		if(!company.contains_atom(src) || !company.is_owner(user) || !company.access_id)
+			continue
+		if(meter.taxi_settings["company"] && meter.taxi_settings["company"] != company.access_id)
+			break
+		var/linking = !meter.taxi_settings["company"]
+		meter.taxi_settings["company"] = linking ? company.access_id : null
+		company.add_history("[user.real_name] [linking ? "подключает" : "отключает"] таксометр [src].")
+		balloon_alert(user, linking ? "таксометр привязан" : "привязка снята")
+		return
+	balloon_alert(user, "нужен владелец и территория предприятия")
+
+/datum/cyberpunk_vehicle_part/proc/taxi_business()
+	if(!taxi_settings?["company"])
+		return null
+	for(var/id in SScyberpunk_property.cyberpunk_businesses)
+		var/datum/cyberpunk_business/company = SScyberpunk_property.cyberpunk_businesses[id]
+		if(company.access_id == taxi_settings["company"])
+			return company
+
+/// One odometer per trip. Each consenting passenger starts at their own offsets.
+/datum/cyberpunk_taxi_trip
+	var/list/prices
+	var/mob/living/driver
+	var/datum/bank_account/recipient
+	var/datum/cyberpunk_business/business
+	var/list/riders = list()
+	var/pixels = 0
+	var/last_pixels = 0
+	var/wait_time = 0
+	var/last_sample
+
+/datum/cyberpunk_taxi_trip/New(mob/living/operator, list/tariff, datum/cyberpunk_business/company)
+	. = ..()
+	driver = operator
+	recipient = driver.get_bank_account()
+	business = company
+	prices = tariff.Copy()
+	last_sample = world.time
+
+/datum/cyberpunk_taxi_trip/Destroy()
+	driver = null
+	recipient = null
+	business = null
+	riders = null
+	return ..()
+
+/datum/cyberpunk_taxi_trip/proc/update_wait()
+	if(pixels == last_pixels)
+		wait_time += world.time - last_sample
+	last_pixels = pixels
+	last_sample = world.time
+
+/datum/cyberpunk_taxi_trip/proc/accept(mob/living/passenger)
+	var/datum/bank_account/account = passenger.get_bank_account()
+	if(passenger == driver || riders[passenger] || !account || account == recipient || !account.has_money(prices["base"]) || !SSeconomy.is_cyberpunk_bank_online())
+		return FALSE
+	riders[passenger] = list("payer" = account, "start" = pixels, "wait" = wait_time)
+	return TRUE
+
+/datum/cyberpunk_taxi_trip/proc/fare(mob/living/passenger)
+	var/list/entry = riders[passenger]
+	if(!entry)
+		return 0
+	return prices["base"] + round((pixels - entry["start"]) / (10 * ICON_SIZE_X)) * prices["distance"] + round((wait_time - entry["wait"]) / (1 MINUTES)) * prices["wait"]
+
+/datum/cyberpunk_taxi_trip/proc/settle(mob/living/passenger)
+	var/list/entry = riders[passenger]
+	if(!entry)
+		return FALSE
+	var/amount = fare(passenger)
+	// Exited and mob_exit can both release the same seat. Close it before posting.
+	riders -= passenger
+	var/paid = !amount || ((!prices["company"] || business) && holopay_transaction(entry["payer"], recipient, amount, "Такси", business, driver))
+	var/message = "Такси · [passenger] · [amount] кр. · [paid ? "оплачено" : "платёж не прошёл"]"
+	to_chat(driver, span_notice(message))
+	to_chat(passenger, span_notice(message))
+	return paid
+
+/obj/vehicle/sealed/car/cyberpunk/proc/finish_taxi_trip()
+	if(!taxi_trip)
+		return
+	var/datum/cyberpunk_taxi_trip/trip = taxi_trip
+	taxi_trip = null
+	for(var/mob/living/rider as anything in trip.riders.Copy())
+		trip.settle(rider)
+	qdel(trip)
+
+/obj/vehicle/sealed/car/cyberpunk/proc/cabin_data(mob/living/person)
+	var/list/data = list(
+		"cabin" = TRUE,
+		"driver" = is_driver(person),
+		"doors" = has_cabin_doors(),
+		"locked" = doors_locked,
+		"broken" = window_broken,
+		"belt" = (person in belted),
+		"pull" = !!LAZYACCESS(cabin_pulls, person) && !(person in cabin_resistance),
+	)
+	var/datum/cyberpunk_vehicle_part/meter = get_vehicle_part("taximeter")
+	if(!meter?.taxi_settings || meter.health <= 0)
+		return data
+	var/list/settings = meter.taxi_settings
+	var/datum/cyberpunk_business/company = meter.taxi_business()
+	data["tariff"] = list("base" = settings["base"], "distance" = settings["distance"], "wait" = settings["wait"])
+	data["merchant"] = settings["company"] ? (company?.name || "Предприятие недоступно") : "Частный водитель"
+	data["editable"] = is_driver(person) && (!settings["company"] || company?.is_owner(person))
+	if(company && is_driver(person) && company.can_sell(person))
+		data["share"] = company.commission(person)
+		data["limit"] = company.commission_limit(person)
+	if(taxi_trip)
+		data["trip"] = taxi_sequence
+		var/list/fares = list()
+		for(var/mob/living/rider as anything in taxi_trip.riders)
+			if(rider == person || is_driver(person))
+				fares += list(list("name" = rider.name, "due" = taxi_trip.fare(rider)))
+		data["fares"] = fares
+	return data
+
+/obj/vehicle/sealed/car/cyberpunk/proc/cabin_action(mob/living/person, action, list/params)
+	if(!istype(person) || person.loc != src || !is_occupant(person) || person.stat || person.incapacitated || max_drivers < 1)
+		return FALSE
+	switch(action)
+		if("belt")
+			if(person in belted)
+				LAZYREMOVE(belted, person)
+			else
+				LAZYADD(belted, person)
+			return TRUE
+		if("lock")
+			if(!is_driver(person) || !has_cabin_doors() || window_broken)
+				return FALSE
+			doors_locked = !doors_locked
+			return TRUE
+		if("resist")
+			if(!LAZYACCESS(cabin_pulls, person))
+				return FALSE
+			LAZYOR(cabin_resistance, person)
+			return TRUE
+		if("acceptFare")
+			if(!taxi_trip || params["trip"] != taxi_sequence || is_driver(person))
+				return FALSE
+			if(!taxi_trip.accept(person))
+				balloon_alert(person, "проверьте счёт и баланс")
+			return TRUE
+	if(!is_driver(person))
+		return FALSE
+	if(action == "stopTaxi" && taxi_trip && params["trip"] == taxi_sequence)
+		finish_taxi_trip()
+		return TRUE
+	var/datum/cyberpunk_vehicle_part/meter = get_vehicle_part("taximeter")
+	if(taxi_trip || !meter?.taxi_settings || meter.health <= 0)
+		return FALSE
+	var/list/settings = meter.taxi_settings
+	var/datum/cyberpunk_business/company = meter.taxi_business()
+	if(settings["company"] && !company?.can_sell(person))
+		balloon_alert(person, "нет доступа к кассе таксопарка")
+		return FALSE
+	if(action == "taxiShare")
+		return company?.set_commission(person, params["share"])
+	if(action == "setTariff" && (!company || company.is_owner(person)))
+		for(var/field in list("base", "distance", "wait"))
+			var/value = params[field]
+			if(!isnum(value) || value != round(value) || value < 0 || value > 5000)
+				return FALSE
+		for(var/field in list("base", "distance", "wait"))
+			settings[field] = params[field]
+		return TRUE
+	if(action != "startTaxi")
+		return FALSE
+	if(!person.get_bank_account() || !SSeconomy.is_cyberpunk_bank_online())
+		balloon_alert(person, "проверьте счёт и банковскую сеть")
+		return FALSE
+	taxi_sequence++
+	taxi_trip = new(person, settings, company)
+	for(var/mob/living/rider as anything in occupants)
+		if(!is_driver(rider))
+			to_chat(rider, span_notice("Таксометр включён. Откройте «Салон», чтобы принять тариф."))
+	return TRUE

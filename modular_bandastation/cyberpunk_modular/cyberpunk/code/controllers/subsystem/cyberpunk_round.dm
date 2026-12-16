@@ -1369,6 +1369,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_credits_audio_clients)
 		SET_PLANE_W_SCALAR(mask, LIGHTING_PLANE, offset)
 		mask.layer = LIGHTING_PRIMARY_LAYER
 		mask.blend_mode = BLEND_ADD
+		// Keep the light on the tile grid even when the terrain sprite is offset for smoothing.
+		mask.appearance_flags = RESET_TRANSFORM
 		mask.alpha = mask_alpha
 		mask.render_source = get_cyberpunk_daylight_render_target(offset)
 		cyberpunk_daylight_overlays[mask_key] = mask

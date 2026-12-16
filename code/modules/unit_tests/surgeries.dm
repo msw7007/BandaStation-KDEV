@@ -646,6 +646,9 @@
 	TEST_ASSERT_EQUAL(session.ui_status(viewer), UI_INTERACTIVE, "The viewer could not observe a lying patient")
 	TEST_ASSERT_EQUAL(session.ui_status(patient), UI_CLOSE, "The observation UI accepted another user")
 	TEST_ASSERT(!session.can_operate(viewer), "The observer was authorized to operate")
+	var/datum/tgui/cp13_surgery_field_test/window = allocate(__IMPLIED_TYPE__, viewer, session, "CyberpunkSurgeryField")
+	session.ui_act("select_zone", list("zone" = BODY_ZONE_L_ARM), window, window.state)
+	TEST_ASSERT_EQUAL(session.zone, BODY_ZONE_CHEST, "An observer changed the operative zone through ui_act")
 
 	var/obj/item/bodypart/arm = patient.get_bodypart(BODY_ZONE_L_ARM)
 	TEST_ASSERT(!length(patient.get_exposed_cp13_surgery_parts()), "An uncut limb was exposed")

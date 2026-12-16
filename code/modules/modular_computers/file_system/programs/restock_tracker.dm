@@ -386,8 +386,8 @@
 	new /obj/machinery/computer/diagnostic_analysis(get_turf(src))
 
 /obj/machinery/computer/apartment_terminal
-	name = "apartment terminal"
-	desc = "A residential persistence terminal. It binds an apartment area to a neural interface owner."
+	name = "терминал квартиры"
+	desc = "Привязывает квартиру к нейроинтерфейсу владельца и сохраняет обстановку."
 	icon_screen = "supply"
 	icon_keyboard = "tech_key"
 	light_color = LIGHT_COLOR_BLUE
@@ -413,59 +413,13 @@
 		ui.open()
 
 /obj/machinery/computer/apartment_terminal/ui_data(mob/user)
-	return cyberpunk_apartment_terminal_ui_data(user, apartment_id, src)
+	return cyberpunk_apartment_terminal_ui_data(user, src)
 
 /obj/machinery/computer/apartment_terminal/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	. = ..()
 	if(.)
 		return
-	if(action == "select")
-		apartment_id = params["id"]
-		return TRUE
-	return cyberpunk_apartment_terminal_ui_act(action, params, ui.user, src, apartment_id)
-
-/obj/machinery/computer/apartment_terminal/cyberpunk_test_receiver
-	name = "Квартира Б · восстановление"
-	desc = "Загружает обстановку квартиры А из предыдущего раунда в пустую квартиру Б."
-
-/obj/machinery/computer/apartment_terminal/cyberpunk_test_receiver/ui_data(mob/user)
-	var/list/data = ..()
-	data["testReceiver"] = SSmapping.current_map?.map_name == "Cyberpunk Test"
-	var/datum/cyberpunk_apartment/receiver = SScyberpunk_property.get_cyberpunk_apartment(apartment_id)
-	data["testLoaded"] = receiver?.loaded_this_round
-	return data
-
-/obj/machinery/computer/apartment_terminal/cyberpunk_test_receiver/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
-	if(SSmapping.current_map?.map_name != "Cyberpunk Test")
-		return ..()
-	var/mob/living/owner = ui.user
-	var/area/destination = get_area(src)
-	if(action != "restore_test_apartment" || ui_status(owner, state) != UI_INTERACTIVE || !istype(owner) || !Adjacent(owner) || !is_operational || !istype(destination, /area/cyberpunk/city/housing/apartment/unit_02/test_receiver))
-		return FALSE
-	if(!owner.has_neural_implant())
-		to_chat(owner, span_warning("Нужен нейроинтерфейс. На Z4 его выдаёт кнопка «Подготовить стенд» в торговой мастерской."))
-		return TRUE
-	var/source_type = /area/cyberpunk/city/housing/apartment/unit_01/test_apartment
-	for(var/datum/cyberpunk_apartment/source as anything in SScyberpunk_property.get_cyberpunk_apartments_for_user(owner))
-		if(source.apartment_area_type == source_type && source.saved_this_round)
-			to_chat(owner, span_warning("Снимок квартиры А сделан в этом раунде. Вернись в квартиру Б в следующем."))
-			return TRUE
-	var/character_key = SScyberpunk_property.get_cyberpunk_business_key(owner, owner.get_bank_account())
-	var/list/record = owner.cyberpunk_find_persistent_area_record(/datum/preference/cyberpunk_apartment_records, "[character_key]:[source_type]")
-	var/list/snapshot = record?["snapshot"]
-	if(!islist(snapshot) || !length(snapshot["turfs"]))
-		to_chat(owner, span_warning("У этого персонажа нет снимка квартиры А."))
-		return TRUE
-	var/datum/cyberpunk_apartment/receiver = SScyberpunk_property.get_cyberpunk_apartment(apartment_id)
-	if(!receiver)
-		receiver = SScyberpunk_property.create_cyberpunk_apartment(owner, src, list("name" = "Квартира Б"))
-	if(!receiver?.can_save_load(owner) || receiver.loaded_this_round || receiver.terminal != src)
-		to_chat(owner, span_warning("Квартира Б уже занята или восстановлена в этом раунде."))
-		return TRUE
-	receiver.saved_snapshot = snapshot
-	if(receiver.load_apartment(owner))
-		to_chat(owner, span_notice("Снимок квартиры А восстановлен в квартире Б."))
-	return TRUE
+	return cyberpunk_apartment_terminal_ui_act(action, params, ui.user, src)
 
 /mob/living/verb/create_cyberpunk_apartment_terminal()
 	set name = "Create Apartment Terminal"
@@ -494,8 +448,8 @@
 	data["accessGranted"] = access_granted
 	data["implantEnabled"] = neural_interface?.skill_interface_enabled || FALSE
 	data["accessCard"] = access_card?.name
-	data["memoryKeys"] = length(living_user?.cyberpunk_crypto_memory)
-	data["canWriteCryptoKey"] = !!(has_neural && length(living_user?.cyberpunk_crypto_memory) && crypto_write_target)
+	data["memoryKeys"] = length(living_user?.get_cyberpunk_crypto_memory())
+	data["canWriteCryptoKey"] = !!(length(living_user?.get_cyberpunk_crypto_memory()) && crypto_write_target)
 	data["cryptoKeyTarget"] = crypto_write_target?.name
 	data["levelPoints"] = allocation?.level_points || 0
 	data["skillPoints"] = allocation?.skill_points || 0
@@ -505,12 +459,35 @@
 	data["canConfirmAllocation"] = can_allocate
 	data["unconvertedExperience"] = user_mind?.unconverted_general_experience || 0
 	data["generalExperienceMax"] = ATTRIBUTE_LEVEL_POINT_EXPERIENCE
+	data["demonModifiers"] = cyberpunk_skill_interface_demon_modifiers(living_user)
 	data["attributes"] = cyberpunk_skill_interface_build_attributes(allocation, user_mind, can_allocate)
 	data["runtimeSkills"] = cyberpunk_skill_interface_build_skills(allocation, can_allocate)
 	data["skillchips"] = cyberpunk_skill_interface_build_skillchips(living_user)
 	data["implantMetrics"] = cyberpunk_skill_interface_build_implant_metrics(living_user, user_mind)
 	data["implants"] = cyberpunk_skill_interface_build_implants(living_user)
 	return data
+
+/// Read active modifiers from the live mind, never the point allocation preview.
+/proc/cyberpunk_skill_interface_demon_modifiers(mob/living/user)
+	var/list/result = list()
+	var/datum/mind/owner = user?.mind
+	if(!owner)
+		return result
+	for(var/list/group as anything in list(owner.cyberdemon_attribute_modifiers, owner.cyberdemon_skill_modifiers))
+		for(var/id in group)
+			var/list/change = group[id]
+			var/attribute_id = change["attribute"]
+			var/skill_type = change["skill"]
+			var/datum/attribute/attribute = attribute_id ? owner.get_attribute(attribute_id) : null
+			var/datum/skill/skill = skill_type ? GetSkillRef(skill_type) : null
+			result += list(list(
+				"id" = "[attribute_id || skill_type]-[id]",
+				"name" = attribute?.name || skill?.name,
+				"amount" = change["amount"],
+				"seconds" = max(0, CEILING((change["expires"] - world.time) / 10, 1)),
+				"value" = attribute_id ? user.get_attribute_value(attribute_id) : owner.get_effective_character_skill_level(skill_type),
+			))
+	return result
 
 /proc/cyberpunk_skill_interface_build_attributes(datum/mind/user_mind, datum/mind/confirmed, can_edit)
 	var/list/attributes = list()
@@ -689,7 +666,9 @@
 		var/is_cyberimp = istype(chrome)
 		var/is_neural_interface = organ.is_neural_interface()
 		var/obj/item/organ/cyberimp/driver = is_cyberimp ? chrome.get_cp13_linked_action_source() : null
-		var/paired = organ.get_cp13_implant_partner()
+		var/obj/item/organ/paired = organ.get_cp13_implant_partner()
+		var/obj/item/organ/energy_source = driver || organ
+		var/obj/item/organ/driver_partner = driver?.get_cp13_implant_partner()
 		var/shared_action = is_cyberimp && chrome.is_cp13_pair_secondary()
 		var/implant_tier = ("implant_tier" in organ.vars) ? organ.vars["implant_tier"] : 1
 		implants += list(list(
@@ -708,8 +687,8 @@
 			"toggleable" = is_cyberimp ? (!shared_action && chrome.can_skill_interface_toggle()) : !!length(organ.actions),
 			"sharedAction" = !!shared_action,
 			"paired" = !!paired,
-			"sharedLoad" = !!(paired && driver && driver.get_cp13_implant_partner()?.is_implant_functional() && driver.get_cp13_energy_cost() < driver.implant_energy_cost / driver.get_corporate_synergy_multiplier()),
-			"energyCost" = round((driver || organ).get_cp13_energy_cost(), 0.1),
+			"sharedLoad" = !!(paired && driver && driver_partner?.is_implant_functional() && driver.get_cp13_energy_cost() < driver.implant_energy_cost / driver.get_corporate_synergy_multiplier()),
+			"energyCost" = round(energy_source.get_cp13_energy_cost(), 0.1),
 			"powerSwitch" = organ.can_cp13_switch_power(),
 			"powerOff" = organ.implant_power_off,
 			"actionLabel" = is_cyberimp ? chrome.get_skill_interface_action_label() : null,
@@ -729,7 +708,7 @@
 			if(!living_user || living_user.stat == DEAD || !user_mind)
 				return FALSE
 		else
-			if(!access_granted)
+			if(!access_granted && !((action == "sync_card" || action == "write_crypto_key") && living_user?.can_use_cyberpunk_crypto_memory()))
 				return FALSE
 	switch(action)
 		if("toggle_implant")
@@ -754,17 +733,18 @@
 				return implant.ui_action_click(living_user, null)
 			return FALSE
 		if("sync_card")
-			if(!living_user || !neural_interface)
+			if(!living_user?.can_use_cyberpunk_crypto_memory())
 				return FALSE
 			var/result = living_user.sync_cyberpunk_access_card_to_neural_interface()
 			to_chat(living_user, span_notice(result))
 			return TRUE
 		if("write_crypto_key")
-			if(!living_user || !neural_interface)
+			if(!living_user?.can_use_cyberpunk_crypto_memory())
 				return FALSE
 			var/obj/item/target = living_user.get_active_held_item() || living_user.get_cyberpunk_access_card()
 			var/result = living_user.write_cyberpunk_crypto_memory_to_item(target)
-			to_chat(living_user, span_notice(result))
+			if(result)
+				to_chat(living_user, span_notice(result))
 			return TRUE
 		if("install_skillchip")
 			if(!living_user || !neural_interface)
@@ -886,7 +866,7 @@
 	data["accountBalance"] = account?.account_balance || 0
 	data["hasNeuralInterface"] = living_user?.has_neural_implant() || FALSE
 	data["accessCard"] = access_card?.name
-	data["memoryKeys"] = length(living_user?.cyberpunk_crypto_memory)
+	data["memoryKeys"] = length(living_user?.get_cyberpunk_crypto_memory())
 	data["canWriteCryptoKey"] = host_computer?.can_write_cyberpunk_crypto_memory(user) || FALSE
 	data["cryptoKeyTarget"] = crypto_write_target?.name
 	data["apps"] = cyberpunk_pc_build_app_index(host_computer)
@@ -1015,7 +995,7 @@
 	data["contract"] = contract?.can_view(living_user) ? contract.to_ui_data(living_user, TRUE) : null
 	return data
 
-/proc/cyberpunk_apartment_terminal_ui_data(mob/user, selected_apartment_id = null, obj/machinery/computer/apartment_terminal/terminal = null)
+/proc/cyberpunk_apartment_terminal_ui_data(mob/user, obj/machinery/computer/apartment_terminal/terminal)
 	var/list/data = list()
 	var/mob/living/living_user = isliving(user) ? user : null
 	var/datum/bank_account/account = living_user?.get_bank_account()
@@ -1023,16 +1003,19 @@
 	data["accountBalance"] = account?.account_balance || 0
 	data["hasNeural"] = living_user?.has_neural_implant() || FALSE
 	data["terminalAnchored"] = terminal?.anchored || FALSE
-	data["apartments"] = list()
-	for(var/datum/cyberpunk_apartment/apartment as anything in SScyberpunk_property.get_cyberpunk_apartments_for_user(living_user))
-		data["apartments"] += list(apartment.to_ui_data(living_user, FALSE))
-	var/datum/cyberpunk_apartment/selected = SScyberpunk_property.get_cyberpunk_apartment(selected_apartment_id)
-	if(!selected?.can_view(living_user))
-		selected = null
-	if(!selected && length(data["apartments"]))
-		var/list/first_apartment = data["apartments"][1]
-		selected = SScyberpunk_property.get_cyberpunk_apartment(first_apartment["id"])
-	data["apartment"] = selected?.to_ui_data(living_user, TRUE)
+	var/area/premises = terminal ? get_area(terminal) : null
+	data["terminalArea"] = premises?.name
+	data["terminalApartmentArea"] = premises && cyberpunk_is_apartment_area(premises)
+	data["canBindHere"] = data["terminalApartmentArea"] && !SScyberpunk_property.is_property_address_in_use(premises)
+	var/datum/cyberpunk_apartment/apartment = SScyberpunk_property.get_cyberpunk_apartment(terminal?.apartment_id)
+	if(apartment?.is_local_owner(living_user, terminal))
+		data["apartment"] = apartment.to_ui_data(living_user)
+		if(apartment.can_import(living_user, terminal))
+			// Check exact offsets only when the owner opens the archive.
+			for(var/list/record as anything in living_user.cyberpunk_read_persistent_area_records(/datum/preference/cyberpunk_apartment_records))
+				if(record["owner_key"] == apartment.owner_character_key && record["area_type"] != "[premises.type]" && length(record["snapshot"]?["turfs"]) == data["apartment"]["tileCount"])
+					data["canImport"] = TRUE
+					break
 	return data
 
 /proc/cyberpunk_contract_registry_ui_data(mob/user)
@@ -1166,31 +1149,34 @@
 			return TRUE
 	return FALSE
 
-/proc/cyberpunk_apartment_terminal_ui_act(action, list/params, mob/user, obj/machinery/computer/apartment_terminal/terminal = null, selected_apartment_id = null)
+/proc/cyberpunk_apartment_terminal_ui_act(action, list/params, mob/user, obj/machinery/computer/apartment_terminal/terminal)
 	var/mob/living/living_user = isliving(user) ? user : null
-	if(!living_user)
+	if(!living_user || QDELETED(terminal) || !terminal.anchored || !terminal.is_operational || !terminal.Adjacent(living_user))
 		return FALSE
-	var/requested_apartment_id = params && params["id"] ? params["id"] : selected_apartment_id
-	var/datum/cyberpunk_apartment/apartment = SScyberpunk_property.get_cyberpunk_apartment(requested_apartment_id)
+	var/datum/cyberpunk_apartment/apartment = SScyberpunk_property.get_cyberpunk_apartment(terminal.apartment_id)
+	if(action != "create" && (!apartment?.is_local_owner(living_user, terminal) || params?["id"] != apartment.id))
+		return FALSE
 	switch(action)
+		if("move_property")
+			return SScyberpunk_property.transfer_property_record(living_user, terminal)
 		if("create")
 			var/datum/cyberpunk_apartment/new_apartment = SScyberpunk_property.create_cyberpunk_apartment(living_user, terminal, params)
 			if(!new_apartment)
-				to_chat(living_user, span_warning("Apartment binding failed. A functional neural interface and a terminal inside dormitory apartment area are required."))
+				to_chat(living_user, span_warning("Проверь нейроинтерфейс и выбери свободную квартиру."))
 			else
-				to_chat(living_user, span_notice("Apartment #[new_apartment.id] linked to your neural interface."))
+				to_chat(living_user, span_notice("Квартира «[new_apartment.name]» зарегистрирована."))
 			return TRUE
 		if("save")
 			if(apartment?.save_apartment(living_user))
-				to_chat(living_user, span_notice("Apartment snapshot saved."))
+				to_chat(living_user, span_notice("Обстановка квартиры сохранена."))
 			else
-				to_chat(living_user, span_warning("Unable to save apartment. Only the neural owner can save."))
+				to_chat(living_user, span_warning("Не удалось сохранить обстановку. Проверь нейроинтерфейс и доступ к архиву."))
 			return TRUE
 		if("load")
 			if(apartment?.load_apartment(living_user))
-				to_chat(living_user, span_notice("Apartment snapshot loaded."))
+				to_chat(living_user, span_notice("Обстановка квартиры восстановлена."))
 			else
-				to_chat(living_user, span_warning("Unable to load apartment. Only one owner load is allowed per round."))
+				to_chat(living_user, span_warning("Обстановку по этой описи уже нельзя восстановить."))
 			return TRUE
 	return FALSE
 //CYBERPUNK BUILD - rebuild and delete before release

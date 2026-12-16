@@ -69,16 +69,20 @@
 	tgui_id = "NtosCorporations"
 	var/selected_corporation_id
 
-/// Headquarters and inserted credentials can authorize software for one company only.
-/obj/item/modular_computer/proc/can_install_cyberpunk_corporate_software(company)
+/// Software accepts the operator’s credentials or the workstation’s company credentials.
+/obj/item/modular_computer/proc/can_install_cyberpunk_corporate_software(company, mob/user)
 	if(!company)
 		return FALSE
 	var/obj/machinery/modular_computer/preset/corporate_terminal/workstation = loc
 	if(istype(workstation) && workstation.corporation_id == company && !workstation.public_market)
 		return TRUE
+	var/mob/living/operator = user
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(company)
 	for(var/access in list("agent", "specialist", "head"))
 		var/access_id = cyberpunk_corporation_access_id(company, access)
 		if(access_id && (stored_id?.has_cyberpunk_crypto_exact_access(access_id) || inserted_disk?.has_cyberpunk_crypto_exact_access(access_id)))
+			return TRUE
+		if(istype(operator) && access_id && (operator.has_cyberpunk_crypto_exact_access(access_id) || (operator.can_use_cyberpunk_crypto_memory() && corporation?.has_technical_policy_access(operator, access))))
 			return TRUE
 	return FALSE
 
@@ -90,7 +94,7 @@
 		for(var/company in SScyberpunk_corporations.cyberpunk_corporations)
 			var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.cyberpunk_corporations[company]
 			if(corporation.has_employee_access(employee, CYBERPUNK_CORP_ALL_ACCESS))
-				available += list(list("id" = company, "name" = corporation.name, "installed" = !!computer.find_file_by_name("corp_catalog_[company]"), "canInstall" = !corporation.reorganized || computer.can_install_cyberpunk_corporate_software(company)))
+				available += list(list("id" = company, "name" = corporation.name, "installed" = !!computer.find_file_by_name("corp_catalog_[company]"), "canInstall" = !corporation.reorganized || computer.can_install_cyberpunk_corporate_software(company, employee)))
 	data["availableCatalogs"] = available
 	return data
 
@@ -102,7 +106,7 @@
 		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(company)
 		if(!corporation?.has_employee_access(employee, CYBERPUNK_CORP_ALL_ACCESS))
 			continue
-		var/authorized = !corporation.reorganized || can_install_cyberpunk_corporate_software(company)
+		var/authorized = !corporation.reorganized || can_install_cyberpunk_corporate_software(company, employee)
 		for(var/datum/computer_file/program/app as anything in cyberpunk_corporate_app_types(company))
 			entries += list(list(
 				"id" = "[app]",
@@ -122,7 +126,7 @@
 	if(!isliving(employee) || !istext(company) || !istext(app))
 		return FALSE
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(company)
-	if(!corporation?.has_employee_access(employee, CYBERPUNK_CORP_ALL_ACCESS) || (corporation.reorganized && !can_install_cyberpunk_corporate_software(company)))
+	if(!corporation?.has_employee_access(employee, CYBERPUNK_CORP_ALL_ACCESS) || (corporation.reorganized && !can_install_cyberpunk_corporate_software(company, employee)))
 		return FALSE
 	return install_cyberpunk_corporate_app(employee, company, text2path(app))
 
@@ -154,8 +158,8 @@
 		var/mob/living/employee = ui.user
 		if(!corporation?.has_employee_access(employee, CYBERPUNK_CORP_ALL_ACCESS))
 			return FALSE
-		if(corporation.reorganized && !computer.can_install_cyberpunk_corporate_software(corporation.id))
-			to_chat(employee, span_warning("Для скачивания нужен ключ этой корпорации в компьютере."))
+		if(corporation.reorganized && !computer.can_install_cyberpunk_corporate_software(corporation.id, employee))
+			to_chat(employee, span_warning("Для скачивания нужен допуск этой корпорации."))
 			return TRUE
 		var/datum/computer_file/program/corporate_suite/catalog/catalog = new
 		catalog.bind_corporation(corporation.id)
@@ -188,8 +192,8 @@
 	copy.corporation_id = corporation_id
 	return copy
 
-/datum/computer_file/program/corporate_suite/can_store_file(obj/item/modular_computer/potential_host)
-	return ..() && (!cyberpunk_reorganized_corporations() || potential_host.can_install_cyberpunk_corporate_software(corporation_id))
+/datum/computer_file/program/corporate_suite/can_store_file(obj/item/modular_computer/potential_host, mob/user)
+	return ..() && (!cyberpunk_reorganized_corporations() || potential_host.can_install_cyberpunk_corporate_software(corporation_id, user))
 
 /datum/computer_file/program/corporate_suite/can_run(mob/user, loud = FALSE, access_to_check, downloading = FALSE, list/access)
 	var/mob/living/employee = user
@@ -216,9 +220,9 @@
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
 	data = cyberpunk_corporations_ui_data(user, corporation_id, corporation_id)
 	data["programSection"] = section
+	if((section == "personnel" || section == "management") && corporation.personnel_clearance(employee))
+		data["hireCandidates"] = corporation.get_hire_candidates(employee, computer)
 	switch(section)
-		if("personnel")
-			data["hireCandidates"] = corporation.get_hire_candidates(employee, computer)
 		if("management")
 			data["supplyVendors"] = corporation.get_supply_vendors_ui()
 			data["canManageSupply"] = corporation.can_represent(employee)
@@ -246,7 +250,7 @@
 				var/datum/computer_file/installed = computer.find_file_by_name(filename_to_check)
 				apps += list(list("id" = "[program]", "name" = initial(program.filedesc), "installed" = !!installed))
 			data["corporateApps"] = apps
-			data["corporateSoftwareKey"] = !corporation.reorganized || computer.can_install_cyberpunk_corporate_software(corporation_id)
+			data["corporateSoftwareKey"] = !corporation.reorganized || computer.can_install_cyberpunk_corporate_software(corporation_id, employee)
 	return data
 
 /datum/computer_file/program/corporate_suite/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
@@ -258,10 +262,13 @@
 		return FALSE
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
 	params["corporation_id"] = corporation_id
+	if(action in list("hire_employee", "set_employee_wage", "set_employee_access", "remove_employee", "employee_bonus", "toggle_payroll"))
+		if((section != "personnel" && section != "management") || !corporation.personnel_clearance(employee))
+			return FALSE
+		return cyberpunk_corporations_ui_act(action, params, employee, null, computer)
 	switch(section)
 		if("personnel")
-			if(!(action in list("hire_employee", "set_employee_access", "remove_employee", "employee_bonus", "toggle_payroll")))
-				return FALSE
+			return FALSE
 		if("management")
 			if(action == "staff_dispatch")
 				return cyb_staff_dispatch_ui_act(employee, corporation_id, params)
@@ -465,8 +472,8 @@
 	copy.run_access = run_access?.Copy()
 	return copy
 
-/datum/computer_file/program/corporate_research/can_store_file(obj/item/modular_computer/potential_host)
-	return ..() && (!cyberpunk_reorganized_corporations() || potential_host.can_install_cyberpunk_corporate_software(corporation_id))
+/datum/computer_file/program/corporate_research/can_store_file(obj/item/modular_computer/potential_host, mob/user)
+	return ..() && (!cyberpunk_reorganized_corporations() || potential_host.can_install_cyberpunk_corporate_software(corporation_id, user))
 
 /datum/computer_file/program/corporate_research/can_run(mob/user, loud = FALSE, access_to_check, downloading = FALSE, list/access)
 	var/mob/living/living_user = user
@@ -717,19 +724,25 @@
 
 /datum/computer_file/program/cyberpunk_council/can_run(mob/user, loud = FALSE, access_to_check, downloading = FALSE, list/access)
 	var/obj/machinery/modular_computer/preset/corporate_terminal/government/terminal = computer?.loc
+	return isliving(user) && istype(terminal) && terminal.is_operational
+
+/datum/computer_file/program/cyberpunk_council/proc/has_council_access(mob/user)
 	var/datum/cyberpunk_corporation/city = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_GOVERNMENT)
-	return istype(terminal) && terminal.is_operational && (city.can_manage(user) || city.can_vote_council(user))
+	return city && (city.can_manage(user) || city.can_vote_council(user))
 
 /datum/computer_file/program/cyberpunk_council/ui_data(mob/user)
-	if(!can_run(user))
-		return list("accessDenied" = TRUE)
+	if(!can_run(user) || !has_council_access(user))
+		return list(
+			"accessDenied" = TRUE,
+			"accessDeniedReason" = "Для работы в городском совете нужен допуск совета или право голоса.",
+		)
 	return cyberpunk_corporations_ui_data(user, CYBERPUNK_CORP_GOVERNMENT, CYBERPUNK_CORP_GOVERNMENT, computer.loc)
 
 /datum/computer_file/program/cyberpunk_council/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	. = ..()
 	if(.)
 		return
-	if(!can_run(ui.user))
+	if(!can_run(ui.user) || !has_council_access(ui.user))
 		return FALSE
 	params["corporation_id"] = CYBERPUNK_CORP_GOVERNMENT
 	return cyberpunk_corporations_ui_act(action, params, ui.user, computer.loc)
@@ -863,7 +876,7 @@
 	var/obj/effect/landmark/cyberpunk_city_point/staff_mining_pad/pad = cyberpunk_staff_mining_departure()
 	if(!pad)
 		return null
-	var/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/shuttle = cyberpunk_get_staff_mining_shuttle()
+	var/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/staff_mining/shuttle = cyberpunk_get_staff_mining_shuttle()
 	var/status = "Борт доступен для вызова"
 	var/seconds = 0
 	if(shuttle)
@@ -896,7 +909,7 @@
 	if(!can_call_cyberpunk_mining_flight(user) || !user.can_perform_action(src, FORBID_TELEKINESIS_REACH))
 		return FALSE
 	var/obj/effect/landmark/cyberpunk_city_point/staff_mining_pad/pad = cyberpunk_staff_mining_departure()
-	var/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/shuttle = pad?.get_or_start_flight()
+	var/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/staff_mining/shuttle = pad?.get_or_start_flight()
 	if(!shuttle)
 		balloon_alert(user, "площадка недоступна")
 	else if(shuttle.request_departure())
@@ -1063,6 +1076,217 @@
 		"deliveryMinutes" = external_import_delay(corporation) / (1 MINUTES),
 		"orders" = orders,
 	)
+
+/obj/machinery/computer/cyberpunk_mine_dispatch
+	name = "терминал отгрузки шахты"
+	desc = "Перетащите рудный ящик или закрытый ящик с пробами на терминал. Выберите склад корпорации или предприятия. Валуны сначала расколите киркой."
+	icon_screen = "supply"
+	icon_keyboard = "tech_key"
+	var/datum/weakref/active_freight
+
+/obj/machinery/computer/cyberpunk_mine_dispatch/attack_hand(mob/living/user, list/modifiers)
+	var/obj/vehicle/sealed/car/cyberpunk/avi/mine_freight/freight = active_freight?.resolve()
+	var/message = freight ? "Грузовой АВИ доставляет партию. Получатель — [freight.recipient_name]." : desc
+	to_chat(user, span_notice(message))
+	var/obj/effect/landmark/cyberpunk_mine_ecology/ecology = GLOB.cyberpunk_mine_ecology
+	if(ecology)
+		var/progress = min(ecology.kills, 50)
+		to_chat(user, span_notice("Фауна шахты · [progress]/50 до следующего босса."))
+		var/mob/living/active_boss = ecology.boss_ref?.resolve()
+		if(active_boss)
+			to_chat(user, span_warning("В дальних штреках появился босс — [active_boss.name]."))
+	return TRUE
+
+/obj/machinery/computer/cyberpunk_mine_dispatch/mouse_drop_receive(atom/dropping, mob/user, params)
+	var/obj/structure/box = dropping
+	if((!istype(box, /obj/structure/ore_box) && !istype(box, /obj/structure/closet/crate/starlight_chemical)) || !isliving(user))
+		return ..()
+	var/mob/living/miner = user
+	if(!can_accept_box(miner, box))
+		to_chat(miner, span_warning("Подведите ящик с рудой или закрытый ящик с заполненными пробами. Проверьте, что грузовой АВИ свободен."))
+		return FALSE
+	var/list/recipients = list()
+	for(var/corporation_id in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids())
+		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+		if(can_ship_to_corporation(miner, corporation) && corporation.get_corporate_workstation())
+			recipients["Корпорация · [corporation.name]"] = corporation
+	for(var/business_id in SScyberpunk_property.cyberpunk_businesses)
+		var/datum/cyberpunk_business/business = SScyberpunk_property.get_cyberpunk_business(business_id)
+		if(can_ship_to_business(miner, business) && business.get_unload_zone())
+			recipients["Предприятие · [business.name] №[business.id]"] = business
+	if(!length(recipients))
+		to_chat(miner, span_warning("Нет доступного склада. Нужны полномочия корпорации или доступ к складу предприятия."))
+		return FALSE
+	var/selection = tgui_input_list(miner, "Куда отправить груз?", name, recipients, timeout = 30 SECONDS)
+	if(!selection)
+		return FALSE
+	if(!dispatch_box(miner, box, recipients[selection]))
+		to_chat(miner, span_warning("Отгрузка недоступна. Проверьте площадку, получателя и ящик."))
+		return FALSE
+	balloon_alert(miner, "партия отправлена")
+	return TRUE
+
+/obj/machinery/computer/cyberpunk_mine_dispatch/proc/can_ship_to_corporation(mob/living/user, datum/cyberpunk_corporation/corporation)
+	if(!corporation || !(corporation.id in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids()))
+		return FALSE
+	return corporation.can_manage(user) || user.has_cyberpunk_crypto_access(cyberpunk_corporation_access_id(corporation.id, "agent")) || user.has_cyberpunk_crypto_access(cyberpunk_corporation_access_id(corporation.id, "specialist"))
+
+/obj/machinery/computer/cyberpunk_mine_dispatch/proc/can_ship_to_business(mob/living/user, datum/cyberpunk_business/business)
+	return business?.legal && business.warehouse_enabled && business.warehouse_valid && business.has_access(user, CYBERPUNK_BUSINESS_ACCESS_STOCK)
+
+/obj/machinery/computer/cyberpunk_mine_dispatch/proc/can_accept_box(mob/living/user, obj/structure/box)
+	if(!is_operational || active_freight?.resolve() || QDELETED(box) || !isturf(box.loc) || box.anchored || !length(box.contents) || !Adjacent(box) || !user.Adjacent(box) || !user.can_perform_action(src, NEED_HANDS))
+		return FALSE
+	var/obj/structure/closet/crate/starlight_chemical/chemical_crate = box
+	if(istype(chemical_crate))
+		if(chemical_crate.opened)
+			return FALSE
+		for(var/atom/movable/item as anything in box.contents)
+			var/obj/item/reagent_containers/cup/bottle/starlight_sample/sample = item
+			if(!istype(sample) || !sample.reagents?.total_volume)
+				return FALSE
+		return TRUE
+	if(!istype(box, /obj/structure/ore_box))
+		return FALSE
+	for(var/atom/movable/item as anything in box.contents)
+		if(!istype(item, /obj/item/stack/ore))
+			return FALSE
+	return TRUE
+
+/obj/machinery/computer/cyberpunk_mine_dispatch/proc/dispatch_box(mob/living/user, obj/structure/box, datum/recipient)
+	if(!can_accept_box(user, box) || QDELETED(recipient))
+		return FALSE
+	var/obj/effect/landmark/cyberpunk_mine_freight_pad/pad = locate() in GLOB.landmarks_list
+	var/turf/launch = get_turf(pad)
+	if(!launch || launch.z != z || launch.is_blocked_turf())
+		return FALSE
+	var/datum/cyberpunk_corporation/corporation = recipient
+	var/datum/cyberpunk_business/business = recipient
+	var/turf/destination
+	if(istype(corporation) && can_ship_to_corporation(user, corporation))
+		var/obj/machinery/workstation = corporation.get_corporate_workstation()
+		destination = workstation?.get_external_import_landing()
+	else if(istype(business) && can_ship_to_business(user, business))
+		destination = get_turf(business.get_unload_zone())
+	if(!destination || destination.z == z || !cyberpunk_overmap_get_map_bounds(destination))
+		return FALSE
+	var/obj/vehicle/sealed/car/cyberpunk/avi/mine_freight/freight = new(launch)
+	if(!box.forceMove(freight))
+		qdel(freight)
+		return FALSE
+	freight.cargo = box
+	freight.launch = launch
+	freight.destination = destination
+	freight.sender = WEAKREF(user)
+	if(istype(corporation))
+		freight.corporation_id = corporation.id
+		freight.recipient_name = corporation.name
+	else
+		freight.business_id = business.id
+		LAZYADD(business.inbound_freight, freight)
+		freight.recipient_name = business.name
+	active_freight = WEAKREF(freight)
+	freight.begin_delivery()
+	return TRUE
+
+/obj/effect/landmark/cyberpunk_mine_freight_pad
+	name = "грузовая площадка шахты Старлайт"
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mine_freight
+	name = "грузовой АВИ шахты"
+	desc = "Автоматический грузовой рейс между шахтой Старлайт и городом."
+	anchored = TRUE
+	max_drivers = 0
+	var/obj/structure/cargo
+	var/turf/launch
+	var/turf/destination
+	var/datum/weakref/sender
+	var/recipient_name
+	var/corporation_id
+	var/business_id
+	var/arrival_timer
+	var/arrival_deadline
+	var/datum/weakref/freight_store
+	var/managed_freight_finished = FALSE
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mine_freight/Initialize(mapload)
+	. = ..()
+	STOP_PROCESSING(SSfastprocess, src)
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mine_freight/Destroy()
+	if(business_id)
+		var/datum/cyberpunk_business/business = SScyberpunk_property?.get_cyberpunk_business(business_id)
+		if(business)
+			LAZYREMOVE(business.inbound_freight, src)
+	if(arrival_timer)
+		deltimer(arrival_timer)
+	var/obj/machinery/cyberpunk_mine_store/store = freight_store?.resolve()
+	if(store && !managed_freight_finished)
+		store.pause_on_lost_freight()
+	if(cargo?.loc == src)
+		var/turf/current = get_turf(src)
+		var/turf/dropoff = freight_store && current ? current : (launch && cyberpunk_external_import_crate_turf(launch))
+		cargo.forceMove(dropoff || launch || drop_location())
+		if(!freight_store)
+			notify_sender("Рейс прерван. Ящик вернулся на грузовую площадку шахты.")
+	cargo = null
+	return ..()
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mine_freight/enter_checks(mob/passenger)
+	return FALSE
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mine_freight/proc/begin_delivery()
+	set_avi_airborne(TRUE)
+	arrival_deadline = world.time + 45 SECONDS
+	arrival_timer = addtimer(CALLBACK(src, PROC_REF(try_deliver)), 15 SECONDS, TIMER_STOPPABLE)
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mine_freight/proc/try_deliver()
+	arrival_timer = null
+	if(cargo?.loc != src)
+		qdel(src)
+		return FALSE
+	var/datum/cyberpunk_business/business
+	if(business_id)
+		business = SScyberpunk_property.get_cyberpunk_business(business_id)
+		if(!business?.legal || !business.warehouse_enabled || !business.warehouse_valid || get_turf(business.get_unload_zone()) != destination)
+			qdel(src)
+			return FALSE
+	else
+		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+		if(!corporation?.get_corporate_workstation())
+			qdel(src)
+			return FALSE
+	var/turf/dropoff = cyberpunk_external_import_crate_turf(destination)
+	if(!dropoff || !avi_can_land_at(destination))
+		if(world.time >= arrival_deadline)
+			qdel(src)
+		else
+			arrival_timer = addtimer(CALLBACK(src, PROC_REF(try_deliver)), 5 SECONDS, TIMER_STOPPABLE)
+		return FALSE
+	if(loc != destination)
+		forceMove(destination)
+	set_avi_airborne(FALSE)
+	managed_freight_finished = TRUE
+	var/obj/structure/delivered = cargo
+	cargo = null
+	delivered.forceMove(dropoff)
+	if(business)
+		var/stored = 0
+		for(var/obj/item/item in delivered.contents.Copy())
+			stored += business.store_physical_item(item, destination)
+		business.add_history("Рейс с шахты Старлайт зачислил [stored] ед. груза на склад.")
+		notify_sender("Партия доставлена в «[recipient_name]». На склад принято [stored] ед. груза. Ящик оставлен в зоне разгрузки.")
+	else
+		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+		corporation.add_history("Грузовой АВИ доставил на корпоративную площадку ящик с шахты Старлайт. Мест в ящике: [length(delivered.contents)].")
+		notify_sender("Партия доставлена на грузовую площадку «[recipient_name]».")
+	qdel(src)
+	return TRUE
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mine_freight/proc/notify_sender(message)
+	var/mob/living/user = sender?.resolve()
+	if(user)
+		to_chat(user, span_notice(message))
 
 /obj/machinery/proc/get_external_import_pad()
 	var/list/levels = SSmapping.get_connected_levels(z)
@@ -3319,3 +3543,516 @@
 	name = "Терминал · Транс Трэвел"
 	corp_manufacturer = CYBERPUNK_CORP_STARLIGHT
 	corporation_id = CYBERPUNK_CORP_STARLIGHT
+
+/proc/cyberpunk_mine_surface(turf/tile)
+	var/area/area = get_area(tile)
+	return area?.type == /area/cyberpunk/city/corporate/starlight/staff_mine || istype(area, /area/cyberpunk/city/corporate/starlight/staff_mine/foothills)
+
+/obj/item/circuitboard/machine/cyberpunk_mine_store
+	name = "Хранитель руды"
+	greyscale_colors = CIRCUIT_COLOR_SUPPLY
+	build_path = /obj/machinery/cyberpunk_mine_store
+	req_components = list(/obj/item/stack/cable_coil = 3)
+
+/obj/item/circuitboard/machine/cyberpunk_mine_store/completion_requirements(obj/structure/frame/install_frame, mob/living/user)
+	if(!cyberpunk_mine_surface(get_turf(install_frame)))
+		install_frame.balloon_alert(user, "только на поверхности шахты!")
+		return FALSE
+	return ..()
+
+/obj/machinery/cyberpunk_mine_store
+	name = "хранитель руды"
+	desc = "Принимает добычу с соседней БРМ и её переработчиков. Проведите картой или приложите щепку, чтобы зарегистрировать устройство."
+	icon = 'icons/obj/machines/mining_machines.dmi'
+	icon_state = "unloader"
+	anchored = TRUE
+	density = TRUE
+	circuit = /obj/item/circuitboard/machine/cyberpunk_mine_store
+	processing_flags = START_PROCESSING_MANUALLY
+	var/datum/cyberpunk_crypto_key/owner_key
+	/// Hacking the controller must never reveal its owner’s reusable credential.
+	var/datum/cyberspace_cryptokey/local_store_key
+	var/subscriber_key
+	var/datum/weakref/recipient_ref
+	var/datum/weakref/freight_ref
+	var/next_pickup = 0
+	var/paused = TRUE
+	var/pause_reason = "Маршрут не настроен."
+	/// Reserved places for one boulder and all of the material stacks that it can yield.
+	var/reserved_slots = 0
+
+/obj/machinery/cyberpunk_mine_store/Destroy(force)
+	for(var/obj/item/item in contents)
+		if(accepts_resource(item))
+			item.forceMove(drop_location())
+	return ..()
+
+/obj/machinery/cyberpunk_mine_store/proc/cargo_count()
+	var/count = 0
+	for(var/obj/item/item in contents)
+		if(accepts_resource(item))
+			count++
+	return count
+
+/obj/machinery/cyberpunk_mine_store/proc/can_manage(mob/living/user)
+	if(!owner_key || !user)
+		return FALSE
+	if(has_cyberpunk_crypto_bypass(user) || has_cyberpunk_network_access(user, "settings"))
+		return TRUE
+	if(user.has_cyberpunk_crypto_key(owner_key, "settings") || user.held_or_neck_card_has_cyberpunk_crypto_key(owner_key, "settings"))
+		return TRUE
+	for(var/obj/item/cyberdemon_disk/chip in user.held_items)
+		var/datum/cyberpunk_crypto_key/key = chip.stored_cryptokeys?[owner_key.code]
+		if(key?.authorizes("settings"))
+			return TRUE
+	return FALSE
+
+/obj/machinery/cyberpunk_mine_store/proc/uses_processor(obj/machinery/bouldertech/processor)
+	return istype(processor, /obj/machinery/bouldertech/refinery) && Adjacent(processor) && processor.anchored && !processor.panel_open && processor.is_operational
+
+/obj/machinery/cyberpunk_mine_store/proc/queue_processing(obj/item/boulder/boulder)
+	var/required_slots = length(boulder.custom_materials) + (boulder.loc == src ? 0 : 1)
+	if(cargo_count() + reserved_slots + required_slots > 60)
+		return FALSE
+	for(var/obj/machinery/bouldertech/refinery/processor in range(1, src))
+		if(!uses_processor(processor) || !processor.accept_mine_delivery(boulder))
+			continue
+		boulder.mine_export_store = WEAKREF(src)
+		boulder.mine_reserved_slots = length(boulder.custom_materials) + 1
+		reserved_slots += boulder.mine_reserved_slots
+		return TRUE
+	return FALSE
+
+/obj/machinery/cyberpunk_mine_store/proc/ready_to_ship(obj/item/resource)
+	if(!accepts_resource(resource))
+		return FALSE
+	var/obj/item/boulder/boulder = resource
+	if(istype(boulder))
+		for(var/obj/machinery/bouldertech/refinery/processor in range(1, src))
+			if(uses_processor(processor) && processor.can_refine_mine_material(boulder))
+				return FALSE
+	return TRUE
+
+/obj/machinery/cyberpunk_mine_store/proc/ready()
+	return !!owner_key && anchored && !panel_open && is_operational && cyberpunk_mine_surface(get_turf(src))
+
+/obj/machinery/cyberpunk_mine_store/proc/receive_resource(obj/item/resource)
+	if(!ready() || cargo_count() + reserved_slots >= 60 || QDELETED(resource) || !resource.forceMove(src))
+		return FALSE
+	START_PROCESSING(SSmachines, src)
+	return TRUE
+
+/obj/machinery/cyberpunk_mine_store/proc/accepts_resource(obj/item/resource)
+	return istype(resource, /obj/item/boulder) || istype(resource, /obj/item/stack/ore) || istype(resource, /obj/item/stack/sheet)
+
+/obj/machinery/cyberpunk_mine_store/item_interaction(mob/living/user, obj/item/tool, list/modifiers)
+	if(istype(tool, /obj/item/card/id) || istype(tool, /obj/item/cyberdemon_disk))
+		return enroll(user, tool)
+	if(accepts_resource(tool))
+		if(!can_manage(user) || !ready() || cargo_count() + reserved_slots >= 60 || !user.transferItemToLoc(tool, src))
+			return ITEM_INTERACT_BLOCKING
+		START_PROCESSING(SSmachines, src)
+		consume_cyberpunk_crypto_bypass(user)
+		return ITEM_INTERACT_SUCCESS
+	return ..()
+
+/obj/machinery/cyberpunk_mine_store/proc/enroll(mob/living/user, obj/item/credential)
+	if(owner_key)
+		if(can_manage(user))
+			open_settings(user)
+		else
+			to_chat(user, span_warning("Хранитель уже закреплён за другим ключом."))
+		return ITEM_INTERACT_SUCCESS
+	if(!is_operational || !anchored || !cyberpunk_mine_surface(get_turf(src)))
+		to_chat(user, span_warning("Хранителю нужна исправная установка на поверхности шахты."))
+		return ITEM_INTERACT_BLOCKING
+	var/datum/cyberpunk_crypto_key/key
+	var/obj/item/cyberdemon_disk/chip = credential
+	if(istype(chip))
+		var/list/options = list()
+		for(var/code in chip.stored_cryptokeys)
+			var/datum/cyberpunk_crypto_key/choice = chip.stored_cryptokeys[code]
+			if(choice?.authorizes("settings"))
+				options["[length(options) + 1]. [choice.name]"] = choice
+		var/citylink_number = user.mind?.citylink_key
+		var/own_number_recorded = FALSE
+		for(var/datum/cyberpunk_data_payload/record as anything in chip.get_data_payloads("memory_archive"))
+			var/list/contact = record.payload_data?["value"]
+			if(citylink_number && record.payload_data?["kind"] == "citylink" && islist(contact) && contact["address"] == citylink_number)
+				own_number_recorded = TRUE
+				break
+		if(own_number_recorded)
+			options["Создать ключ для моего номера Ситилинка"] = TRUE
+		if(!length(options))
+			to_chat(user, span_warning("Запишите на щепку свой номер Ситилинка или ключ с правом настройки."))
+			return ITEM_INTERACT_BLOCKING
+		var/selected = tgui_input_list(user, "Какой ключ закрепить за хранителем?", name, options, timeout = 30 SECONDS)
+		if(!selected || QDELETED(src) || QDELETED(chip) || owner_key || !Adjacent(user) || !(chip in user.held_items) || !is_operational || !anchored || !cyberpunk_mine_surface(get_turf(src)))
+			return ITEM_INTERACT_BLOCKING
+		var/choice = options[selected]
+		if(choice == TRUE)
+			key = new("Ключ хранителя руды", user.real_name || user.name)
+			if(!chip.store_cryptokey(key))
+				qdel(key)
+				return ITEM_INTERACT_BLOCKING
+		else
+			key = choice
+			if(!key || chip.stored_cryptokeys[key.code] != key)
+				return ITEM_INTERACT_BLOCKING
+	else
+		key = new("Ключ хранителя руды", user.real_name || user.name)
+		if(!credential.store_cyberpunk_crypto_key(key))
+			qdel(key)
+			return ITEM_INTERACT_BLOCKING
+	owner_key = key
+	add_cyberpunk_crypto_key(key)
+	user.remember_cyberpunk_crypto_key(key)
+	to_chat(user, span_notice("Хранитель закреплён за ключом. Нажмите на него для настройки рейсов."))
+	return ITEM_INTERACT_SUCCESS
+
+/obj/machinery/cyberpunk_mine_store/attack_hand(mob/living/user, list/modifiers)
+	open_settings(user)
+	return TRUE
+
+/obj/machinery/cyberpunk_mine_store/proc/open_settings(mob/living/user)
+	if(!can_manage(user))
+		to_chat(user, span_warning(owner_key ? "Для настройки нужен ключ этого хранителя." : "Проведите картой или приложите щепку с ключом."))
+		return
+	var/datum/recipient = recipient_ref?.resolve()
+	var/recipient_name = freight_recipient_name(recipient) || "склад не выбран"
+	var/status = paused ? pause_reason : (freight_ref?.resolve() ? "АВИ в рейсе." : "Следующий вылет через [max(0, CEILING((next_pickup - world.time) / (1 SECONDS), 1))] сек.")
+	var/list/actions = list("Выбрать склад", "Поставить рейсы на паузу", "Возобновить поставки", "Выгрузить содержимое")
+	var/action = tgui_input_list(user, "[recipient_name]. В буфере [cargo_count()] из 60 мест. [status]", name, actions, timeout = 30 SECONDS)
+	if(!action || QDELETED(src) || !Adjacent(user) || !can_manage(user) || !ready())
+		return
+	switch(action)
+		if("Выбрать склад")
+			if(!configure_recipient(user))
+				return
+		if("Поставить рейсы на паузу")
+			paused = TRUE
+			pause_reason = "Пауза по команде владельца."
+		if("Возобновить поставки")
+			if(!freight_destination(recipient_ref?.resolve()))
+				to_chat(user, span_warning("Сначала выберите действующую площадку разгрузки."))
+				return
+			paused = FALSE
+			next_pickup = world.time
+			START_PROCESSING(SSmachines, src)
+		if("Выгрузить содержимое")
+			for(var/obj/item/item in contents)
+				if(accepts_resource(item))
+					item.forceMove(drop_location())
+	consume_cyberpunk_crypto_bypass(user)
+
+/obj/machinery/cyberpunk_mine_store/proc/configure_recipient(mob/living/user)
+	var/list/options = list()
+	for(var/corporation_id in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids())
+		var/datum/cyberpunk_corporation/corp = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+		if(can_assign_freight(user, corp))
+			options["Корпорация · [corp.name]"] = corp
+	for(var/id in SScyberpunk_property.cyberpunk_businesses)
+		var/datum/cyberpunk_business/business = SScyberpunk_property.cyberpunk_businesses[id]
+		if(can_assign_freight(user, business))
+			options["Предприятие · [business.name] №[business.id]"] = business
+	if(!length(options))
+		to_chat(user, span_warning("Нет доступной площадки корпорации или предприятия."))
+		return
+	var/choice = tgui_input_list(user, "Куда грузовой АВИ будет отвозить добычу?", name, options, timeout = 30 SECONDS)
+	if(!choice || QDELETED(src) || !Adjacent(user) || !ready() || !can_manage(user))
+		return
+	var/datum/recipient = options[choice]
+	if(!can_assign_freight(user, recipient))
+		return
+	recipient_ref = WEAKREF(recipient)
+	subscriber_key = SSeconomy.get_cyberpunk_contract_character_key(user, user.get_bank_account())
+	paused = FALSE
+	next_pickup = world.time
+	START_PROCESSING(SSmachines, src)
+	return TRUE
+
+/obj/machinery/cyberpunk_mine_store/proc/can_assign_freight(mob/living/user, datum/recipient)
+	if(!freight_destination(recipient))
+		return FALSE
+	var/datum/cyberpunk_business/business = recipient
+	if(istype(business))
+		return business.has_access(user, CYBERPUNK_BUSINESS_ACCESS_STOCK)
+	var/datum/cyberpunk_corporation/corp = recipient
+	return corp.can_manage(user) || user.has_cyberpunk_crypto_access(cyberpunk_corporation_access_id(corp.id, "agent")) || user.has_cyberpunk_crypto_access(cyberpunk_corporation_access_id(corp.id, "specialist"))
+
+/obj/machinery/cyberpunk_mine_store/proc/freight_recipient_name(datum/recipient)
+	var/datum/cyberpunk_business/business = recipient
+	if(istype(business))
+		return business.name
+	var/datum/cyberpunk_corporation/corp = recipient
+	return istype(corp) ? corp.name : null
+
+/obj/machinery/cyberpunk_mine_store/proc/freight_destination(datum/recipient)
+	if(QDELETED(recipient))
+		return null
+	var/datum/cyberpunk_business/business = recipient
+	var/turf/destination
+	if(istype(business))
+		if(!business.legal || !business.warehouse_enabled || !business.warehouse_valid)
+			return null
+		destination = get_turf(business.get_unload_zone())
+	else
+		var/datum/cyberpunk_corporation/corp = recipient
+		if(istype(corp))
+			var/obj/machinery/workstation = corp.get_corporate_workstation()
+			destination = workstation?.get_external_import_landing()
+	return destination?.z != z && cyberpunk_overmap_get_map_bounds(destination) ? destination : null
+
+/obj/machinery/cyberpunk_mine_store/proc/cycle_duration()
+	var/datum/cyberpunk_corporation/starlight = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_STARLIGHT)
+	if(subscriber_key && starlight?.offers_cyberpunk_subscription() && starlight.subscribers[subscriber_key])
+		return 1 MINUTES
+	return 3 MINUTES
+
+/obj/machinery/cyberpunk_mine_store/process(seconds_per_tick)
+	if(!ready())
+		return
+	var/has_queued_boulders = FALSE
+	for(var/obj/item/boulder/boulder in contents)
+		has_queued_boulders = TRUE
+		if(queue_processing(boulder))
+			break
+	if(paused)
+		return has_queued_boulders ? null : PROCESS_KILL
+	if(world.time < next_pickup || freight_ref?.resolve())
+		return
+	var/has_cargo = FALSE
+	for(var/obj/item/item in contents)
+		if(ready_to_ship(item))
+			has_cargo = TRUE
+			break
+	if(!has_cargo)
+		return
+	var/obj/effect/landmark/cyberpunk_mine_freight_pad/pad = locate() in GLOB.landmarks_list
+	var/turf/launch = get_turf(pad)
+	if(!launch || launch.z != z || launch.is_blocked_turf())
+		return
+	var/datum/recipient = recipient_ref?.resolve()
+	var/turf/destination = freight_destination(recipient)
+	if(!destination)
+		paused = TRUE
+		pause_reason = "Площадка получателя недоступна."
+		return PROCESS_KILL
+	var/obj/vehicle/sealed/car/cyberpunk/avi/mine_freight/freight = new(launch)
+	var/datum/cyberpunk_business/business = recipient
+	var/datum/cyberpunk_corporation/corp = recipient
+	freight.launch = launch
+	freight.destination = destination
+	freight.recipient_name = freight_recipient_name(recipient)
+	if(istype(business))
+		freight.business_id = business.id
+		LAZYADD(business.inbound_freight, freight)
+	freight.corporation_id = istype(corp) ? corp.id : null
+	freight_ref = WEAKREF(freight)
+	var/duration = cycle_duration()
+	next_pickup = world.time + duration
+	freight.begin_store_delivery(src, duration)
+
+/obj/machinery/cyberpunk_mine_store/proc/pause_on_lost_freight()
+	paused = TRUE
+	pause_reason = "Рейс потерян. Возобновите поставки после проверки площадки."
+
+/obj/machinery/cyberpunk_mine_store/screwdriver_act(mob/living/user, obj/item/tool)
+	return default_deconstruction_screwdriver(user, tool)
+
+/obj/machinery/cyberpunk_mine_store/crowbar_act(mob/living/user, obj/item/tool)
+	if(owner_key && !can_manage(user))
+		return ITEM_INTERACT_BLOCKING
+	return default_deconstruction_crowbar(user, tool)
+
+/obj/structure/closet/crate/cyberpunk_mine_freight
+	name = "грузовой ящик Старлайт"
+	desc = "Груз, собранный хранителем шахты для отправки в город."
+
+/obj/structure/ore_vent/starlight_mine
+	var/mine_export_stage = 0
+	var/datum/weakref/mine_receiver
+	var/datum/weakref/mine_link_store
+
+/obj/structure/ore_vent/starlight_mine/item_interaction(mob/living/user, obj/item/tool, list/modifiers)
+	if(!tapped || istype(src, /obj/structure/ore_vent/starlight_mine/chemical))
+		return ..()
+	var/obj/item/stack/material = tool
+	if(mine_export_stage == 0 && istype(material, /obj/item/stack/sheet/iron))
+		if(!material.use(5))
+			to_chat(user, span_warning("Для каркаса нужно 5 листов железа."))
+			return ITEM_INTERACT_BLOCKING
+		mine_export_stage = 1
+		to_chat(user, span_notice("Каркас установлен. Нужно проложить 3 кабеля."))
+		return ITEM_INTERACT_SUCCESS
+	if(mine_export_stage == 1 && istype(material, /obj/item/stack/cable_coil))
+		if(!material.use(3))
+			to_chat(user, span_warning("Для подключения нужны 3 отрезка кабеля."))
+			return ITEM_INTERACT_BLOCKING
+		mine_export_stage = 2
+		to_chat(user, span_notice("Кабели проложены. Соберите узел гаечным ключом."))
+		return ITEM_INTERACT_SUCCESS
+	return ..()
+
+/obj/structure/ore_vent/starlight_mine/wrench_act(mob/living/user, obj/item/tool)
+	if(mine_export_stage != 2)
+		return ..()
+	return assemble_mine_export(user, tool, 2, "Узел собран. Настройте его отвёрткой.")
+
+/obj/structure/ore_vent/starlight_mine/screwdriver_act(mob/living/user, obj/item/tool)
+	if(mine_export_stage != 3)
+		return ..()
+	return assemble_mine_export(user, tool, 3, "Узел настроен. Запустите его мультитулом.")
+
+/obj/structure/ore_vent/starlight_mine/multitool_act(mob/living/user, obj/item/tool)
+	if(mine_export_stage != 4)
+		return ..()
+	return assemble_mine_export(user, tool, 4, "Передатчик запущен. Свяжите его с БРМ шахтным сканером.")
+
+/obj/structure/ore_vent/starlight_mine/proc/assemble_mine_export(mob/living/user, obj/item/tool, stage, message)
+	if(!tool.use_tool(src, user, 2 SECONDS, volume = 50) || mine_export_stage != stage)
+		return ITEM_INTERACT_BLOCKING
+	mine_export_stage++
+	to_chat(user, span_notice(message))
+	return ITEM_INTERACT_SUCCESS
+
+/obj/item/var/tmp/datum/weakref/cyberpunk_mine_scan_target
+
+/obj/item/mining_scanner/interact_with_atom_secondary(atom/interacting_with, mob/living/user, list/modifiers)
+	. = link_cyberpunk_mine_route(interacting_with, user)
+	if(!.)
+		return ..()
+
+/obj/item/t_scanner/adv_mining_scanner/interact_with_atom_secondary(atom/interacting_with, mob/living/user, list/modifiers)
+	. = link_cyberpunk_mine_route(interacting_with, user)
+	if(!.)
+		return ..()
+
+/obj/item/proc/link_cyberpunk_mine_route(atom/target, mob/living/user)
+	var/obj/structure/ore_vent/starlight_mine/vent = target
+	var/obj/machinery/brm/receiver = target
+	var/obj/machinery/cyberpunk_mine_store/store = target
+	if(istype(vent) && !istype(vent, /obj/structure/ore_vent/starlight_mine/chemical))
+		if(vent.mine_export_stage < 5)
+			to_chat(user, span_warning("Сначала смонтируйте и запустите передатчик на вскрытом венте."))
+			return ITEM_INTERACT_BLOCKING
+		cyberpunk_mine_scan_target = WEAKREF(vent)
+		to_chat(user, span_notice("Вент выбран. Нажмите ПКМ по БРМ."))
+		return ITEM_INTERACT_SUCCESS
+	if(istype(receiver))
+		var/obj/structure/ore_vent/starlight_mine/selected_vent = cyberpunk_mine_scan_target?.resolve()
+		if(istype(selected_vent))
+			var/obj/machinery/cyberpunk_mine_store/receiver_store = receiver.mine_store?.resolve()
+			if(!receiver_store?.can_manage(user) || !receiver_store.Adjacent(receiver))
+				to_chat(user, span_warning("Сначала свяжите БРМ с вашим соседним хранителем."))
+				return ITEM_INTERACT_BLOCKING
+			var/obj/machinery/brm/previous = selected_vent.mine_receiver?.resolve()
+			var/obj/machinery/cyberpunk_mine_store/previous_store = selected_vent.mine_link_store?.resolve()
+			if(!previous_store || previous?.mine_store?.resolve() != previous_store)
+				previous = null
+			if(previous && previous != receiver)
+				to_chat(user, span_warning("Вент уже привязан к другой БРМ."))
+				return ITEM_INTERACT_BLOCKING
+			selected_vent.mine_receiver = previous ? null : WEAKREF(receiver)
+			selected_vent.mine_link_store = previous ? null : WEAKREF(receiver_store)
+			cyberpunk_mine_scan_target = null
+			to_chat(user, span_notice((previous ? "Вент отвязан от БРМ." : "Вент привязан к БРМ.")))
+		else
+			cyberpunk_mine_scan_target = WEAKREF(receiver)
+			to_chat(user, span_notice("БРМ выбрана. Нажмите ПКМ по соседнему хранителю."))
+		return ITEM_INTERACT_SUCCESS
+	if(istype(store))
+		var/obj/machinery/brm/selected_receiver = cyberpunk_mine_scan_target?.resolve()
+		if(!istype(selected_receiver) || !store.Adjacent(selected_receiver) || !store.can_manage(user) || !store.ready())
+			to_chat(user, span_warning("Выберите соседнюю БРМ. Нужен ключ работающего хранителя."))
+			return ITEM_INTERACT_BLOCKING
+		var/obj/machinery/cyberpunk_mine_store/previous = selected_receiver.mine_store?.resolve()
+		if(previous && previous != store)
+			to_chat(user, span_warning("БРМ уже подключена к другому хранителю."))
+			return ITEM_INTERACT_BLOCKING
+		selected_receiver.mine_store = previous ? null : WEAKREF(store)
+		cyberpunk_mine_scan_target = null
+		to_chat(user, span_notice((previous ? "БРМ отключена от хранителя." : "БРМ подключена к хранителю.")))
+		return ITEM_INTERACT_SUCCESS
+	return NONE
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mine_freight/proc/begin_store_delivery(obj/machinery/cyberpunk_mine_store/store, duration)
+	freight_store = WEAKREF(store)
+	set_avi_airborne(TRUE)
+	arrival_deadline = world.time + duration + 30 SECONDS
+	arrival_timer = addtimer(CALLBACK(src, PROC_REF(load_store_delivery), duration - 10 SECONDS), 10 SECONDS, TIMER_STOPPABLE)
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mine_freight/proc/load_store_delivery(travel_time)
+	arrival_timer = null
+	if(avi_falling || avi_altitude_limit() <= 0)
+		start_avi_fall()
+		return
+	var/obj/machinery/cyberpunk_mine_store/store = freight_store?.resolve()
+	if(!store?.ready() || store.paused || !store.cargo_count())
+		managed_freight_finished = TRUE
+		qdel(src)
+		return
+	cargo = new /obj/structure/closet/crate/cyberpunk_mine_freight(src)
+	var/loaded = 0
+	for(var/obj/item/item in store.contents)
+		if(store.ready_to_ship(item) && item.forceMove(cargo))
+			loaded++
+			if(loaded >= 30)
+				break
+	if(!loaded)
+		managed_freight_finished = TRUE
+		QDEL_NULL(cargo)
+		qdel(src)
+		return
+	moveToNullspace()
+	arrival_timer = addtimer(CALLBACK(src, PROC_REF(approach_store_destination)), travel_time, TIMER_STOPPABLE)
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mine_freight/proc/approach_store_destination()
+	arrival_timer = null
+	if(world.time >= arrival_deadline)
+		// A blocked landing leaves the same cargo waiting on the launch pad for recovery.
+		qdel(src)
+		return
+	var/turf/current = get_turf(src)
+	if(current && (avi_falling || avi_altitude_limit() <= 0 || avi_height(current) > avi_altitude_limit()))
+		start_avi_fall()
+		return
+	if(!current)
+		var/turf/arrival = cyberpunk_external_import_cruise_turf(destination)
+		if(!arrival || arrival == destination)
+			for(var/direction in GLOB.cardinals)
+				var/turf/staging_tile = get_step(destination, direction)
+				if(staging_tile && !staging_tile.is_blocked_turf(exclude_mobs = TRUE))
+					arrival = staging_tile
+					break
+		if(arrival && !arrival.is_blocked_turf(exclude_mobs = TRUE))
+			forceMove(arrival)
+	else if(current == destination)
+		try_deliver()
+		return
+	else
+		var/direction = current.z > destination.z ? DOWN : get_dir(current, destination)
+		var/turf/step = get_step_multiz(current, direction)
+		if(step && !step.is_blocked_turf(exclude_mobs = TRUE))
+			if(direction != DOWN)
+				setDir(direction)
+			forceMove(step)
+	arrival_timer = addtimer(CALLBACK(src, PROC_REF(approach_store_destination)), 1.5 SECONDS, TIMER_STOPPABLE)
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mine_freight/start_avi_fall()
+	if(freight_store && arrival_timer)
+		deltimer(arrival_timer)
+		arrival_timer = null
+	return ..()
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mine_freight/advance_avi_fall()
+	. = ..()
+	if(QDELETED(src) || avi_falling || !freight_store)
+		return
+	var/obj/machinery/cyberpunk_mine_store/store = freight_store.resolve()
+	store?.pause_on_lost_freight()
+	freight_store = null
+	if(cargo?.loc == src)
+		cargo.forceMove(drop_location())
+	cargo = null
+	name = "подбитый грузовой АВИ шахты"

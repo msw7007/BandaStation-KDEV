@@ -57,7 +57,7 @@
 	return attack_hand(user, modifiers)
 
 /obj/item/dnainjector/proc/get_analysis_info_bonus(mob/user)
-	var/bonus = max(0, user?.mind?.get_character_skill_level(SKILL_ANALYSIS) * 5)
+	var/bonus = max(0, user?.mind?.get_effective_character_skill_level(SKILL_ANALYSIS) * 5)
 	if(isliving(user))
 		var/mob/living/living_user = user
 		bonus = max(bonus, living_user.get_cyberpunk_skill_perk_bonus(SKILL_ANALYSIS, 2))
@@ -82,7 +82,7 @@
 /obj/item/dnainjector/examine(mob/user)
 	. = ..()
 	var/analysis_info = get_analysis_info_bonus(user)
-	if(analysis_info <= 0 && user?.mind?.get_character_skill_level(SKILL_ANALYSIS) < CHARACTER_SKILL_LEVEL_TRAINED)
+	if(analysis_info <= 0 && user?.mind?.get_effective_character_skill_level(SKILL_ANALYSIS) < CHARACTER_SKILL_LEVEL_TRAINED)
 		return
 	if(length(add_mutations))
 		. += span_notice("Genetic payload: adds [get_mutation_payload_text(add_mutations)].")

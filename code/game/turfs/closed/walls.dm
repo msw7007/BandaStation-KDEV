@@ -30,6 +30,8 @@
 	/// If we added a leaning component to ourselves
 	var/added_leaning = FALSE
 	var/list/dent_decals
+	/// Damage accumulated from vehicle ramming.
+	var/vehicle_impact_damage = 0
 
 	/// The type of sheet this wall requires for construction and drops upon deconstruction.
 	var/sheet_type = /obj/item/stack/sheet/iron
@@ -94,6 +96,20 @@
 
 /turf/closed/wall/attack_tk()
 	return
+
+/turf/closed/wall/proc/take_vehicle_impact(amount, heavy_ram)
+	if(amount <= 0 || (resistance_flags & INDESTRUCTIBLE))
+		return FALSE
+	var/impact_resistance = 80 + 1200 / max(hardness, 1)
+	vehicle_impact_damage += amount
+	// Reinforced wall framing will dent from ordinary vehicles, but resists being opened by them.
+	if(istype(src, /turf/closed/wall/r_wall) && !heavy_ram)
+		vehicle_impact_damage = min(vehicle_impact_damage, impact_resistance * 0.75)
+		return FALSE
+	if(vehicle_impact_damage < impact_resistance)
+		return FALSE
+	dismantle_wall(devastated = TRUE)
+	return TRUE
 
 /turf/closed/wall/proc/dismantle_wall(devastated = FALSE, explode = FALSE)
 	if(devastated)

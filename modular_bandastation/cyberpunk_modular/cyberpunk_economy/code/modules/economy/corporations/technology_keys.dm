@@ -381,6 +381,29 @@
 /obj/machinery/rnd/server
 	var/obj/item/cyberdemon_disk/inserted_corporate_data_disk
 	var/corporate_technology_download_busy = FALSE
+	/// Rekeying detaches only this server from the common manufacturer/area key.
+	var/datum/cyberspace_cryptokey/local_ice_key
+
+/obj/machinery/rnd/server/proc/can_reset_archive_ice(mob/living/user)
+	if(!istype(user) || !is_operational || user.incapacitated || !user.Adjacent(src) || user.is_projected_into_cyberspace())
+		return FALSE
+	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_corporation()
+	if(corporation)
+		return user.has_cyberpunk_crypto_access(cyberpunk_corporation_access_id(corporation.id, "specialist"))
+	return check_cyberpunk_crypto_access(user, "settings", for_role_grant = TRUE)
+
+/obj/machinery/rnd/server/proc/rotate_archive_key(mob/living/user)
+	if(!can_reset_archive_ice(user))
+		return FALSE
+	var/datum/cyberspace_cryptokey/old_key = get_cyberpunk_device_key(src)
+	local_ice_key = new(src, TRUE)
+	if(remove_cyberpunk_crypto_key(old_key))
+		add_cyberpunk_crypto_key(local_ice_key)
+	cyberpunk_crypto_bypass_until = null
+	user.remember_cyberpunk_crypto_key(local_ice_key)
+	cp13_restart_server_ice(src)
+	to_chat(user, span_notice("Сервер сменил криптоключ. Новый ключ записан в память."))
+	return TRUE
 
 /obj/machinery/rnd/server/proc/cyb_can_use_archive(mob/living/user)
 	if(!istype(user))
@@ -408,7 +431,7 @@
 		to_chat(user, span_warning("Для доступа к архиву нужен действующий корпоративный криптоключ."))
 		return ITEM_INTERACT_BLOCKING
 	if(get_cyberpunk_corporation() && istype(attacking_item, /obj/item/disk))
-		to_chat(user, span_warning("В архивный разъём подходит кибердиск (demon disk)."))
+		to_chat(user, span_warning("В архивный разъём подходит щепка."))
 		return ITEM_INTERACT_BLOCKING
 	return ..()
 
@@ -520,6 +543,7 @@
 		"manufacturer" = get_cyberspace_manufacturer(src),
 		"status" = get_status_text(),
 		"working" = working,
+		"canReset" = can_reset_archive_ice(user),
 		"corporation" = null,
 		"disk" = null,
 	)
@@ -545,6 +569,8 @@
 	if(!cyb_can_use_archive(user))
 		return FALSE
 	switch(action)
+		if("reset_ice")
+			return rotate_archive_key(user)
 		if("download_memory")
 			INVOKE_ASYNC(src, PROC_REF(download_corporate_technology_key), user, params["technology_id"], FALSE)
 			return TRUE

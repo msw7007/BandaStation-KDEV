@@ -8,6 +8,7 @@ import { Window } from '../layouts';
 type Position = { x: number; y: number };
 type Cell = Position & {
   city: BooleanLike;
+  mine?: BooleanLike;
   visited: BooleanLike;
   name: string;
   elevation: number;
@@ -488,6 +489,8 @@ export function CyberpunkOvermap() {
                       >
                         {cell.city ? (
                           <CityMarker />
+                        ) : cell.mine ? (
+                          <Icon name="mountain" size={1} color={amber} />
                         ) : (
                           <>
                             {(cell.marks.length > 0 ||

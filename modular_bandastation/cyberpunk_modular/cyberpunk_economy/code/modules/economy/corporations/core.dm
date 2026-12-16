@@ -26,6 +26,7 @@
 	var/agents_available = 2
 	var/agent_recovery_time = 5 MINUTES
 	var/list/employees = list()
+	var/list/offer_deadlines = list()
 	var/list/former_employees = list()
 	var/list/former_employee_accounts = list()
 	var/list/access_level_votes = list()
@@ -357,7 +358,7 @@
 	if(!personnel_clearance(manager) || !origin)
 		return candidates
 	for(var/mob/living/person as anything in GLOB.player_list)
-		if(!person.client || person.stat == DEAD || !person.mind || get_employee(person) || !near_personnel_terminal(person, origin))
+		if(!person.client || person.stat != CONSCIOUS || !person.mind || get_employee(person) || offer_deadlines[get_employee_key(person)] > world.time || !near_personnel_terminal(person, origin))
 			continue
 		if(!person.get_bank_account())
 			continue
@@ -370,20 +371,84 @@
 		))
 	return candidates
 
-/datum/cyberpunk_corporation/proc/hire_employee(mob/living/manager, atom/origin, candidate_ref)
+/datum/cyberpunk_corporation/proc/hire_employee(mob/living/manager, atom/origin, candidate_ref, wage)
 	if(!istext(candidate_ref))
 		return FALSE
 	var/mob/living/person = locate(candidate_ref) in GLOB.player_list
-	var/clearance = personnel_clearance(manager)
-	if(!clearance || !istype(person) || !person.client || person.stat == DEAD || !person.mind || !person.get_bank_account() || get_employee(person) || !near_personnel_terminal(person, origin))
+	if(!istype(person) || !person.client)
 		return FALSE
-	former_employees -= get_employee_key(person)
-	if(!register_employee(person, "Сотрудник", PAYCHECK_LOWER, give_service_chip = FALSE, appointment = TRUE))
+	return offer_employment(manager, origin, person, wage)
+
+/datum/cyberpunk_corporation/proc/valid_employee_wage(wage)
+	return isnum(wage) && wage >= 0 && wage <= CYBERPUNK_CORP_MAX_WAGE && round(wage) == wage
+
+/datum/cyberpunk_corporation/proc/set_employee_wage(mob/living/manager, atom/origin, employee_key, wage)
+	if(id == CYBERPUNK_CORP_GOVERNMENT || !can_represent(manager) || manager.stat != CONSCIOUS || !near_personnel_terminal(manager, origin))
 		return FALSE
-	var/list/record = get_employee(person)
-	former_employee_accounts -= "[record["accountId"]]"
-	add_history("[manager.real_name] hired [person.real_name]")
-	to_chat(person, span_notice("Вы приняты в [name]."))
+	if(!istext(employee_key) || employee_key == get_employee_key(manager) || !valid_employee_wage(wage))
+		return FALSE
+	var/list/employee = employees[employee_key]
+	if(!employee || employee["class"] == "representative" || employee["wage"] == wage)
+		return FALSE
+	var/old_wage = employee["wage"]
+	employee["wage"] = wage
+	add_history("[manager.real_name] меняет оклад [employee["name"]] с [old_wage] до [wage] кр.")
+	to_chat(manager, span_notice("Новый оклад [employee["name"]] — [wage] кр. за [CYBERPUNK_CORP_PAYROLL_INTERVAL / (1 MINUTES)] мин."))
+	var/datum/bank_account/recipient = find_employee_account(employee_key)
+	recipient?.bank_card_talk("«[name]» меняет твой оклад с [old_wage] до [wage] кр. со следующей выплаты.")
+	return TRUE
+
+/datum/cyberpunk_corporation/proc/can_offer_employment(mob/living/manager, atom/origin, mob/living/person, wage)
+	if(id == CYBERPUNK_CORP_GOVERNMENT || QDELETED(manager) || QDELETED(person) || QDELETED(origin))
+		return FALSE
+	if(manager.stat != CONSCIOUS || person.stat != CONSCIOUS || manager == person || !person.mind || !near_personnel_terminal(manager, origin))
+		return FALSE
+	if(!personnel_clearance(manager) || !valid_employee_wage(wage) || (!can_represent(manager) && wage != PAYCHECK_LOWER))
+		return FALSE
+	return !get_employee(person) && near_personnel_terminal(person, origin) && person.get_bank_account()
+
+/mob/living/proc/confirm_corporate_hire(prompt)
+	return tgui_alert(src, prompt, "Предложение работы", list("Отклонить", "Принять"), timeout = CYBERPUNK_CORP_OFFER_TIMEOUT, autofocus = FALSE) == "Принять"
+
+/// An invitation gives no access or pay until the candidate accepts.
+/datum/cyberpunk_corporation/proc/offer_employment(mob/living/manager, atom/origin, mob/living/person, wage)
+	if(!can_offer_employment(manager, origin, person, wage))
+		return FALSE
+	var/key = get_employee_key(person)
+	if(offer_deadlines[key] > world.time)
+		to_chat(manager, span_warning("У этого кандидата уже есть предложение. Дождись ответа."))
+		return TRUE
+	var/manager_key = get_employee_key(manager)
+	var/datum/bank_account/recipient = person.get_bank_account()
+	var/client/recipient_client = person.client
+	var/client/manager_client = manager.client
+	var/terms = wage ? "Оклад — [wage] кр. каждые [CYBERPUNK_CORP_PAYROLL_INTERVAL / (1 MINUTES)] мин." : "Работа без корпоративного оклада."
+	if(!payroll_enabled && wage)
+		terms += " Выплаты сейчас приостановлены."
+	var/deadline = world.time + CYBERPUNK_CORP_OFFER_TIMEOUT
+	offer_deadlines[key] = deadline
+	to_chat(manager, span_notice("Предложение отправлено. Ожидаем ответ от [person.real_name]."))
+	var/accepted = person.confirm_corporate_hire("[manager.real_name] предлагает работу в «[name]».\n[terms]")
+	if(offer_deadlines[key] != deadline)
+		return TRUE
+	offer_deadlines -= key
+	if(!accepted || world.time >= deadline)
+		to_chat(manager, span_warning("Предложение не принято."))
+		return TRUE
+	if(!can_offer_employment(manager, origin, person, wage) \
+		|| person.client != recipient_client || manager.client != manager_client \
+		|| get_employee_key(person) != key || get_employee_key(manager) != manager_key \
+		|| person.get_bank_account() != recipient)
+		to_chat(manager, span_warning("Условия изменились. Отправь предложение заново."))
+		to_chat(person, span_warning("Предложение больше не действует."))
+		return TRUE
+	former_employees -= key
+	if(!register_employee(person, "Сотрудник", wage, give_service_chip = FALSE, appointment = TRUE))
+		return FALSE
+	former_employee_accounts -= "[recipient.account_id]"
+	add_history("[manager.real_name] принимает [person.real_name] на работу с окладом [wage] кр.")
+	to_chat(person, span_notice("Тебя приняли в «[name]». [terms]"))
+	to_chat(manager, span_notice("[person.real_name] принимает предложение. [terms]"))
 	return TRUE
 
 /datum/cyberpunk_corporation/proc/set_employee_access_level(mob/living/manager, atom/origin, employee_key, level)
@@ -575,7 +640,7 @@
 			continue
 		paid_total += wage
 		paid_count++
-		employee_account.bank_card_talk("Payroll received from [name]: [wage][MONEY_SYMBOL].")
+		employee_account.bank_card_talk("На счёт поступил оклад от «[name]» — [wage][MONEY_SYMBOL].")
 	if(paid_total)
 		record_profit_entry("corporate payroll", -paid_total, -paid_total, 0, "expense")
 		add_history("payroll paid [paid_total][MONEY_SYMBOL] to [paid_count] employee(s)")
@@ -1426,6 +1491,9 @@
 		"ownEmployeeKey" = get_employee_key(living_user),
 		"personnelClearance" = personnel_clearance(living_user),
 		"payrollEnabled" = payroll_enabled,
+		"defaultWage" = PAYCHECK_LOWER,
+		"maxWage" = CYBERPUNK_CORP_MAX_WAGE,
+		"payrollMinutes" = CYBERPUNK_CORP_PAYROLL_INTERVAL / (1 MINUTES),
 		"supplyEnabled" = supply_enabled,
 		"supplyAutoEnabled" = supply_auto_enabled,
 		"researchData" = is_government ? list() : data_records,

@@ -77,8 +77,15 @@
 			return
 		COOLDOWN_START(client, say_slowmode, SSlag_switch.slowmode_cooldown)
 
+	if(cyberspace_session?.demon_modifiers[CYBER_DEMON_EFFECT_SILENCE])
+		balloon_alert(src, "исходящая связь заблокирована")
+		return
 	if(!try_speak(original_message, ignore_spam, forced, filterproof))
 		return
+	// Divert the projection's words before speech listeners, TTS or radios can rebroadcast them.
+	if(engram_link?.echo)
+		log_message(message, LOG_SAY, tag = "Энграмма")
+		return engram_link.inner_voice(src, message)
 
 	language ||= message_mods[LANGUAGE_EXTENSION] || get_selected_language()
 
@@ -174,6 +181,8 @@
 
 
 /mob/living/Hear(atom/movable/speaker, datum/language/message_language, raw_message, radio_freq, radio_freq_name, radio_freq_color, list/spans, list/message_mods = list(), message_range=0)
+	if(cyberspace_session?.demon_modifiers[CYBER_DEMON_EFFECT_DEAF] && speaker != src)
+		return
 	if((SEND_SIGNAL(src, COMSIG_MOVABLE_PRE_HEAR, args) & COMSIG_MOVABLE_CANCEL_HEARING) || !GET_CLIENT(src))
 		return FALSE
 

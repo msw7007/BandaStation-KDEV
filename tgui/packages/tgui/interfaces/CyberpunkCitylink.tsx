@@ -80,8 +80,8 @@ export function CyberpunkCitylink() {
               )
             ) : (
               <Box>
-                Связь установлена. Говорите как обычно. Голограмму услышат
-                рядом с собеседником.
+                Связь установлена. Говорите как обычно. Голограмму услышат рядом
+                с собеседником.
               </Box>
             )}
           </Section>
@@ -103,6 +103,12 @@ export function CyberpunkCitylink() {
                 tooltip="Вызов"
                 disabled={!contact.online || !!data.peer}
                 onClick={() => act('call', { key: contact.key })}
+              />
+              <Button
+                icon="file-invoice-dollar"
+                tooltip="HoloPay · Выставить счёт"
+                disabled={!contact.online}
+                onClick={() => act('invoice', { key: contact.key })}
               />
               <Button
                 icon="map-marker-alt"

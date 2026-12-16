@@ -52,6 +52,9 @@
 	var/implant_energy_cost = 0
 	/// This organ's electronic effects have been switched off in the neural interface.
 	var/implant_power_off = FALSE
+	/// ICE overrides are independent of damage and the wearer's power setting.
+	var/cp13_signal_mode
+	var/datum/cyber_neural_contact/cp13_controller
 	/// Temporary minimum overheat maintained by an active organ effect.
 	var/chromity_active_overheat_floor = 0
 	/// Cyberpunk implant behavior flags. Plain organs keep this empty.
@@ -251,7 +254,7 @@ INITIALIZE_IMMEDIATE(/obj/item/organ)
 /obj/item/organ/proc/is_implant_functional()
 	if(!is_implant() || isnull(owner))
 		return FALSE
-	if(owner.stat == DEAD || implant_power_off || is_implant_broken() || is_implant_disabled())
+	if(owner.stat == DEAD || cp13_signal_mode == "off" || implant_power_off || is_implant_broken() || is_implant_disabled())
 		return FALSE
 	if(requires_neural_implant() && !owner.has_neural_implant())
 		return FALSE
@@ -262,12 +265,16 @@ INITIALIZE_IMMEDIATE(/obj/item/organ)
 	return null
 
 /obj/item/organ/proc/can_cp13_switch_power()
-	return is_implant() && !is_neural_interface() && ((implant_flags & IMPLANT_PASSIVE) || !length(actions))
+	return cp13_signal_mode != "off" && is_implant() && !is_neural_interface() && ((implant_flags & IMPLANT_PASSIVE) || !length(actions))
 
 /obj/item/organ/proc/set_cp13_implant_power(mob/living/user, enabled)
 	if(!owner || owner != user || !can_cp13_switch_power() || implant_power_off == !enabled)
 		return FALSE
 	implant_power_off = !enabled
+	apply_cp13_implant_power(enabled)
+	return TRUE
+
+/obj/item/organ/proc/apply_cp13_implant_power(enabled)
 	for(var/trait in organ_traits)
 		if(enabled)
 			ADD_TRAIT(owner, trait, REF(src))
@@ -365,7 +372,7 @@ INITIALIZE_IMMEDIATE(/obj/item/organ)
 	return TRUE
 
 /obj/item/organ/proc/can_use_chrome_effects()
-	if(isnull(owner))
+	if(isnull(owner) || cp13_signal_mode == "off")
 		return FALSE
 	if(is_implant())
 		return is_implant_functional()

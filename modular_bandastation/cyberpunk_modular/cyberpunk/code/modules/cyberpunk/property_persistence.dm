@@ -31,7 +31,7 @@
 
 /obj/structure/cyberpunk_vehicle_parking/examine(mob/user)
 	. = ..()
-	. += span_notice("Vehicles parked on or next to this anchor are included when the linked persistent property is saved.")
+	. += span_notice("Стоянка предприятия. Личный зарегистрированный транспорт сохраняется через терминал гаража.")
 
 /proc/cyberpunk_persistent_read_var(datum/source, var_name, fallback = null)
 	if(!source || !(var_name in source.vars))
@@ -56,7 +56,10 @@
 	return reagent_records
 
 /proc/cyberpunk_persistent_capture_movable(atom/movable/thing, turf/base_turf, turf/center, obj/machinery/active_terminal, depth = 0, allow_vehicle = FALSE)
-	if(!thing || thing == active_terminal || ismob(thing) || istype(thing, /obj/item/cyberpunk_business_delivery_crate) || istype(thing, /obj/vehicle/ridden/cyberpunk/avi/warehouse))
+	if(!thing || thing == active_terminal || istype(thing, /obj/structure/holopay) || istype(thing, /obj/machinery/cyberpunk_garage_terminal) || ismob(thing) || istype(thing, /obj/item/cyberpunk_business_delivery_crate) || istype(thing, /obj/vehicle/ridden/cyberpunk/avi/warehouse))
+		return null
+	// A folded beacon returns to the terminal on restore. Only the deployed pad has a position.
+	if(istype(thing, /obj/item/cyberpunk_business_beacon))
 		return null
 	var/is_persistent_vehicle = allow_vehicle && istype(thing, /obj/vehicle/sealed/car/cyberpunk)
 	if(!(isitem(thing) || istype(thing, /obj/machinery) || istype(thing, /obj/structure) || is_persistent_vehicle))
@@ -116,15 +119,28 @@
 		"cyberpunk_unload_business_name" = cyberpunk_persistent_read_var(thing, "business_name"),
 		"cyberpunk_machine_modules" = machine_module_types,
 		"cyberpunk_vending_stock" = vending_stock,
+		"vending_credits" = istype(vendor) ? vendor.credits_contained : null,
+		"business_bus_issued" = istype(vendor) ? vendor.business_bus_issued : null,
 		"cyberpunk_corporate_markup" = istype(vendor) ? vendor.cyberpunk_corporate_markup_percent : null,
 		"req_access" = islist(req_access) ? req_access.Copy() : null,
 		"req_one_access" = islist(req_one_access) ? req_one_access.Copy() : null,
 	)
+	var/obj/machinery/door/door = thing
+	if(istype(door))
+		var/list/access_keys = list()
+		for(var/datum/cyberpunk_crypto_key/key as anything in door.cyberpunk_crypto_keys)
+			if(key.type == /datum/cyberpunk_crypto_key)
+				access_keys += list(list("name" = key.name, "owner" = key.owner, "code" = key.code))
+		entry["door_access_keys"] = access_keys
+		entry["door_public_access"] = door.cyberpunk_public_access
+		entry["door_requires_device_key"] = door.cyberpunk_requires_device_key
 	var/list/reagent_records = cyberpunk_persistent_capture_reagents(thing)
-	if(length(reagent_records))
+	if(thing.reagents)
 		entry["reagents"] = reagent_records
 	var/obj/item/item = thing
 	if(istype(item))
+		if(isnum(item.custom_price) && item.custom_price > 0)
+			entry["custom_price"] = item.custom_price
 		entry["item_quality"] = item.cyberpunk_quality
 		entry["item_manufacturer"] = item.get_cyberpunk_manufacturer()
 		entry["resource_quality"] = item.resource_quality
@@ -186,6 +202,13 @@
 				content_records += list(content_entry)
 		if(length(content_records))
 			entry["contents"] = content_records
+	var/obj/structure/cable/cable = thing
+	if(istype(cable))
+		entry["cable_layer"] = cable.cable_layer
+		entry["banned_links"] = cable.banned_links
+	var/obj/machinery/power/cyberpunk_generator/corporate_collector/collector = thing
+	if(istype(collector))
+		entry["collector"] = collector.capture_billing()
 	return entry
 
 /proc/cyberpunk_persistent_capture_parked_vehicles(obj/structure/cyberpunk_vehicle_parking/parking, area/target_area, turf/center, obj/machinery/active_terminal, list/captured_vehicles)
@@ -196,7 +219,7 @@
 		if(!nearby_turf || get_area(nearby_turf) != target_area)
 			continue
 		for(var/obj/vehicle/sealed/car/cyberpunk/vehicle as anything in nearby_turf.contents)
-			if(captured_vehicles[vehicle])
+			if(vehicle.registered_owner || captured_vehicles[vehicle])
 				continue
 			var/list/entry = cyberpunk_persistent_capture_movable(vehicle, nearby_turf, center, active_terminal, allow_vehicle = TRUE)
 			if(!entry)
@@ -224,6 +247,8 @@
 	var/obj/item/restored_item = restored_atom
 	if(istype(restored_item) && isnum(entry["item_quality"]))
 		cyberpunk_persistent_restore_item(restored_item, entry)
+	if(istype(restored_item) && isnum(entry["custom_price"]) && entry["custom_price"] > 0)
+		restored_item.custom_price = entry["custom_price"]
 	restored_atom.name = entry["name"] || restored_atom.name
 	restored_atom.desc = entry["desc"] || restored_atom.desc
 	restored_atom.dir = entry["dir"] || SOUTH
@@ -256,6 +281,14 @@
 	var/list/req_one_access = entry["req_one_access"]
 	if(islist(req_one_access))
 		cyberpunk_persistent_write_var(restored_atom, "req_one_access", req_one_access.Copy())
+	var/obj/machinery/door/door = restored_atom
+	if(istype(door) && islist(entry["door_access_keys"]))
+		door.cyberpunk_public_access = !!entry["door_public_access"]
+		door.cyberpunk_requires_device_key = !!entry["door_requires_device_key"]
+		for(var/list/key_record as anything in entry["door_access_keys"])
+			if(!islist(key_record) || !istext(key_record["code"]) || !length(key_record["code"]))
+				continue
+			door.add_cyberpunk_crypto_key(new /datum/cyberpunk_crypto_key(key_record["name"], key_record["owner"], key_record["code"]))
 	if(restored_atom.reagents && islist(entry["reagents"]))
 		restored_atom.reagents.clear_reagents()
 		for(var/list/reagent_entry as anything in entry["reagents"])
@@ -296,6 +329,9 @@
 			restored_machine.set_cyberpunk_failure_state(failure)
 	var/obj/machinery/vending/restored_vendor = restored_atom
 	if(istype(restored_vendor) && islist(entry["cyberpunk_vending_stock"]))
+		if(isnum(entry["vending_credits"]))
+			restored_vendor.credits_contained = max(0, entry["vending_credits"])
+		restored_vendor.business_bus_issued = !!entry["business_bus_issued"]
 		restored_vendor.cyberpunk_corporate_markup_percent = clamp(entry["cyberpunk_corporate_markup"] || 0, -100, 500)
 		for(var/list/stock_entry as anything in entry["cyberpunk_vending_stock"])
 			for(var/datum/data/vending_product/record as anything in restored_vendor.product_records + restored_vendor.coin_records + restored_vendor.hidden_records)
@@ -303,16 +339,28 @@
 					continue
 				if(isnum(stock_entry["amount"]))
 					record.amount = max(0, round(stock_entry["amount"]))
+					if(restored_vendor.cyberpunk_business_id && record.amount > 0)
+						record.cyberpunk_sale_available = TRUE
 				var/list/saved_warehouse_items = stock_entry["warehouse_items"]
 				if(islist(saved_warehouse_items))
 					record.cyberpunk_warehouse_items = saved_warehouse_items.Copy()
 				break
+	var/obj/item/surgery_tray/tray = restored_atom
+	if(istype(tray))
+		// Full trays spawn a kit on creation. The snapshot already contains
+		// the remaining tools, including the case where every tool was removed.
+		for(var/obj/item/tool in tray.contents)
+			qdel(tool)
+		tray.set_tray_mode(!tray.density)
 	if(islist(entry["contents"]))
 		var/obj/machinery/reagentgrinder/grinder = restored_atom
 		var/obj/item/reagent_containers/legacy_beaker
 		var/beaker_candidates = 0
 		for(var/list/content_entry as anything in entry["contents"])
 			var/atom/movable/restored_content = cyberpunk_persistent_restore_movable(content_entry, restored_atom, target_area, center, active_terminal)
+			if(istype(restored_vendor, /obj/machinery/vending/custom) && isitem(restored_content))
+				var/obj/machinery/vending/custom/shop = restored_vendor
+				shop.register_stock_item(restored_content)
 			if(!istype(grinder) || !istype(restored_content, /obj/item/reagent_containers))
 				continue
 			if(content_entry["machine_slot"] == "beaker")
@@ -324,6 +372,8 @@
 			if(!grinder.beaker && beaker_candidates == 1)
 				grinder.beaker = legacy_beaker
 			grinder.update_appearance(UPDATE_OVERLAYS)
+	if(istype(tray))
+		tray.update_appearance()
 	if(istype(vehicle) && islist(vehicle_record))
 		vehicle.cyberpunk_after_persistent_restore(vehicle_record)
 	return restored_atom
@@ -415,6 +465,7 @@
 	if(!target_area || !center)
 		return snapshot
 	var/list/captured_vehicles = list()
+	var/capture_business_vehicles = !cyberpunk_is_apartment_area(target_area)
 	for(var/turf/area_turf as anything in cyberpunk_area_turfs(target_area))
 		snapshot["turfs"] += list(list(
 			"type" = "[area_turf.type]",
@@ -427,12 +478,12 @@
 			if(entry)
 				snapshot["movables"] += list(entry)
 			var/obj/structure/cyberpunk_vehicle_parking/parking = thing
-			if(istype(parking))
+			if(capture_business_vehicles && istype(parking))
 				for(var/list/parked_entry as anything in cyberpunk_persistent_capture_parked_vehicles(parking, target_area, center, active_terminal, captured_vehicles))
 					snapshot["movables"] += list(parked_entry)
 	return snapshot
 
-/proc/cyberpunk_persistent_area_restore(area/target_area, obj/machinery/active_terminal, list/snapshot)
+/proc/cyberpunk_persistent_area_restore(area/target_area, obj/machinery/active_terminal, list/snapshot, mob/living/user)
 	if(!target_area || !active_terminal || !islist(snapshot))
 		return 0
 	var/turf/center = get_turf(active_terminal)
@@ -440,7 +491,10 @@
 		return 0
 	for(var/turf/area_turf as anything in cyberpunk_area_turfs(target_area))
 		for(var/atom/movable/thing as anything in area_turf.contents)
-			if(thing == active_terminal || ismob(thing))
+			if(thing == active_terminal || ismob(thing) || istype(thing, /obj/machinery/cyberpunk_garage_terminal))
+				continue
+			var/obj/vehicle/sealed/car/cyberpunk/vehicle = thing
+			if(istype(vehicle) && vehicle.registered_owner)
 				continue
 			qdel(thing)
 	var/list/turf_entries = snapshot["turfs"]
@@ -454,36 +508,75 @@
 				continue
 			target.ChangeTurf(turf_path, null, CHANGETURF_INHERIT_AIR)
 	var/restored = 0
+	var/list/restored_cables = list()
 	var/list/movable_entries = snapshot["movables"]
 	if(islist(movable_entries))
 		for(var/list/entry as anything in movable_entries)
 			var/movable_path = text2path("[entry["type"]]")
-			if(!ispath(movable_path, /atom/movable))
+			if(!ispath(movable_path, /atom/movable) || ispath(movable_path, /obj/machinery/cyberpunk_garage_terminal))
+				continue
+			var/list/vehicle_record = entry["cyberpunk_vehicle"]
+			if(ispath(movable_path, /obj/vehicle/sealed/car/cyberpunk) && (cyberpunk_is_apartment_area(target_area) || vehicle_record?["registered_owner"]))
 				continue
 			var/turf/target = locate(clamp(center.x + (entry["x"] || 0), 1, world.maxx), clamp(center.y + (entry["y"] || 0), 1, world.maxy), clamp(center.z + (entry["z"] || 0), 1, world.maxz))
 			if(!target || get_area(target) != target_area)
 				continue
-			if(cyberpunk_persistent_restore_movable(entry, target, target_area, center, active_terminal))
-				restored++
+			var/atom/movable/restored_object = cyberpunk_persistent_restore_movable(entry, target, target_area, center, active_terminal)
+			if(!restored_object)
+				continue
+			restored++
+			if(istype(restored_object, /obj/structure/cable))
+				var/obj/structure/cable/cable = restored_object
+				cable.disconnect_cable()
+				cable.linked_dirs = NONE
+				if(isnum(entry["cable_layer"]))
+					cable.cable_layer = entry["cable_layer"]
+				if(isnum(entry["banned_links"]))
+					cable.banned_links = entry["banned_links"]
+				restored_cables += cable
+			else if(istype(restored_object, /obj/machinery/power/cyberpunk_generator/corporate_collector))
+				var/obj/machinery/power/cyberpunk_generator/corporate_collector/collector = restored_object
+				collector.restore_billing(entry["collector"], user, active_terminal)
+	// Machines may precede or follow their cables in the saved room.
+	for(var/obj/structure/cable/cable as anything in restored_cables)
+		cable.connect_cable(TRUE)
+		for(var/dir_check in GLOB.cardinals)
+			if(cable.linked_dirs & dir_check)
+				cable.mergeConnectedNetworks(dir_check)
+		cable.mergeConnectedNetworksOnTurf()
 	return restored
 
 /datum/preferences/proc/cyberpunk_write_persistent_area_records(preference_type, list/records)
 	if(!write_preference(GLOB.preference_entries[preference_type], records))
 		return FALSE
 	recently_updated_keys |= preference_type
-	save_character()
-	save_preferences()
-	return TRUE
+	return save_character() && save_preferences()
 
-/datum/preferences/proc/cyberpunk_store_persistent_area_record(preference_type, list/record)
+/datum/preferences/proc/cyberpunk_store_persistent_area_record(preference_type, list/record, slot = default_slot)
 	if(!islist(record) || !record["id"])
 		return FALSE
+	var/datum/preference/preference = GLOB.preference_entries[preference_type]
+	var/list/slot_data
+	var/list/records
+	if(slot == default_slot)
+		records = read_preference(preference_type)
+	else
+		// The player may have selected a different character after disconnecting.
+		slot_data = savefile?.get_entry("character[slot]")
+		if(!islist(slot_data) || path == DEV_PREFS_PATH)
+			return FALSE
+		records = preference.read(slot_data, src)
 	var/list/result = list()
-	for(var/list/existing as anything in read_preference(preference_type) || list())
-		if(existing["id"] == record["id"])
+	for(var/list/existing as anything in records || list())
+		if(existing["id"] == record["id"] || (existing["owner_key"] == record["owner_key"] && existing["area_type"] == record["area_type"]))
 			continue
 		result += list(existing)
 	result = list(record) + result
+	if(slot != default_slot)
+		if(!preference.write(slot_data, preference.deserialize(result, src), src))
+			return FALSE
+		savefile.save()
+		return TRUE
 	return cyberpunk_write_persistent_area_records(preference_type, result)
 
 /mob/living/proc/cyberpunk_read_persistent_area_records(preference_type)
@@ -508,9 +601,129 @@
 	if(!record_id)
 		return null
 	for(var/list/record as anything in cyberpunk_read_persistent_area_records(preference_type))
-		if(record["id"] == record_id)
+		if(record["id"] == record_id || record_id == "[record["owner_key"]]:[record["area_type"]]")
 			return record
 	return null
+
+/// A transfer uses the existing record format, with the same offsets around the receiving terminal.
+/proc/cyberpunk_property_snapshot_fits(area/premises, turf/anchor, list/snapshot)
+	if(!islist(snapshot))
+		return FALSE
+	var/list/tiles = cyberpunk_area_turfs(premises)
+	var/list/entries = snapshot["turfs"]
+	if(!anchor || !length(tiles) || !islist(entries) || length(entries) != length(tiles))
+		return FALSE
+	var/list/offsets = list()
+	for(var/turf/tile as anything in tiles)
+		offsets["[tile.x - anchor.x],[tile.y - anchor.y],[tile.z - anchor.z]"] = TRUE
+	var/list/seen = list()
+	for(var/list/entry as anything in entries)
+		if(!islist(entry))
+			return FALSE
+		var/offset_key = "[entry["x"]],[entry["y"]],[entry["z"]]"
+		if(!offsets[offset_key] || seen[offset_key] || !ispath(text2path(entry["type"]), /turf))
+			return FALSE
+		seen[offset_key] = TRUE
+	for(var/list/entry as anything in snapshot["movables"])
+		if(!islist(entry) || !offsets["[entry["x"]],[entry["y"]],[entry["z"]]"])
+			return FALSE
+	return TRUE
+
+/datum/controller/subsystem/cyberpunk_property/proc/is_property_address_in_use(area/premises)
+	for(var/record_id in cyberpunk_businesses)
+		var/datum/cyberpunk_business/business = cyberpunk_businesses[record_id]
+		if(business?.get_business_area() == premises)
+			return TRUE
+	for(var/record_id in cyberpunk_apartments)
+		var/datum/cyberpunk_apartment/apartment = cyberpunk_apartments[record_id]
+		if(apartment?.get_apartment_area() == premises)
+			return TRUE
+	return FALSE
+
+/datum/controller/subsystem/cyberpunk_property/proc/can_receive_property_record(mob/living/user, obj/machinery/terminal, area/premises)
+	if(!user?.has_neural_implant() || QDELETED(terminal) || !terminal.is_operational || !terminal.anchored || !terminal.Adjacent(user) || get_area(terminal) != premises)
+		return FALSE
+	if(istype(terminal, /obj/machinery/computer/apartment_terminal))
+		var/obj/machinery/computer/apartment_terminal/home = terminal
+		var/datum/cyberpunk_apartment/apartment = get_cyberpunk_apartment(home.apartment_id)
+		return cyberpunk_is_apartment_area(premises) && apartment?.can_import(user, home)
+	return istype(terminal, /obj/machinery/computer/business_terminal) && cyberpunk_is_business_area(premises) && !is_property_address_in_use(premises)
+
+/datum/controller/subsystem/cyberpunk_property/proc/get_transferable_property_records(mob/living/user, obj/machinery/terminal, area/destination, preference_type, owner_key)
+	var/list/available = list()
+	for(var/list/record as anything in user.cyberpunk_read_persistent_area_records(preference_type))
+		if(record["owner_key"] != owner_key || record["area_type"] == "[destination.type]")
+			continue
+		var/origin_type = text2path(record["area_type"])
+		if(!ispath(origin_type, /area))
+			continue
+		var/area/origin = GLOB.areas_by_type[origin_type]
+		if((origin && is_property_address_in_use(origin)) || !cyberpunk_property_snapshot_fits(destination, get_turf(terminal), record["snapshot"]))
+			continue
+		available["[record["name"]] · [origin?.name || "Городской архив"]"] = record
+	return available
+
+/datum/controller/subsystem/cyberpunk_property/proc/transfer_property_record(mob/living/user, obj/machinery/terminal)
+	var/area/destination = get_area(terminal)
+	var/is_business = istype(terminal, /obj/machinery/computer/business_terminal)
+	if(!destination || !can_receive_property_record(user, terminal, destination))
+		return FALSE
+	var/preference_type = is_business ? /datum/preference/cyberpunk_business_records : /datum/preference/cyberpunk_apartment_records
+	var/owner_key = get_cyberpunk_business_key(user, user.get_bank_account())
+	var/new_id = "[owner_key]:[destination.type]"
+	if(!owner_key || user.cyberpunk_find_persistent_area_record(preference_type, new_id))
+		to_chat(user, span_warning("У этого адреса уже есть своя опись."))
+		return FALSE
+	var/list/options = get_transferable_property_records(user, terminal, destination, preference_type, owner_key)
+	if(!length(options))
+		to_chat(user, span_warning("В городском архиве нет подходящих описей для этого помещения."))
+		return FALSE
+	var/prompt = is_business ? "Какое предприятие открыть здесь? Его имущество заменит обстановку помещения." : "По какой описи восстановить квартиру? Нынешняя обстановка будет заменена."
+	var/choice = tgui_input_list(user, prompt, "Восстановление", options, timeout = 30 SECONDS)
+	if(!choice)
+		return FALSE
+	var/list/chosen_record = options[choice]
+	if(!chosen_record)
+		return FALSE
+	if(!can_receive_property_record(user, terminal, destination) || owner_key != get_cyberpunk_business_key(user, user.get_bank_account()) || user.cyberpunk_find_persistent_area_record(preference_type, new_id))
+		return FALSE
+	var/list/current_options = get_transferable_property_records(user, terminal, destination, preference_type, owner_key)
+	var/list/source = current_options[choice]
+	if(!source || source["id"] != chosen_record["id"] || source["saved_at"] != chosen_record["saved_at"])
+		to_chat(user, span_warning("Опись изменилась. Выбери её заново."))
+		return FALSE
+	var/list/moved_record = source.Copy()
+	var/list/source_meta = source["meta"]
+	var/list/meta = source_meta?.Copy() || list()
+	if(!meta["access_id"])
+		meta["access_id"] = cyberpunk_persistent_access_id(is_business ? "business" : "apartment", owner_key, source["area_type"])
+	if(is_business && !meta["warehouse_trade_id"])
+		meta["warehouse_trade_id"] = "[owner_key]:[source["area_type"]]"
+	moved_record["meta"] = meta
+	moved_record["id"] = new_id
+	moved_record["area_type"] = "[destination.type]"
+	var/datum/cyberpunk_apartment/apartment
+	if(!is_business)
+		var/obj/machinery/computer/apartment_terminal/home = terminal
+		apartment = get_cyberpunk_apartment(home.apartment_id)
+		moved_record["name"] = apartment.name
+	var/list/remaining = list(moved_record)
+	for(var/list/record as anything in user.cyberpunk_read_persistent_area_records(preference_type))
+		if(record["id"] != source["id"])
+			remaining += list(record)
+	if(!user.cyberpunk_write_persistent_area_records(preference_type, remaining))
+		return FALSE
+	if(is_business)
+		var/datum/cyberpunk_business/business = create_cyberpunk_business(user, terminal, list(), moved_record)
+		if(!business || (business.restore_snapshot && !business.load_business(user)))
+			to_chat(user, span_warning("Опись перенесена. Заверши восстановление в бизнес-терминале по новому адресу."))
+			return FALSE
+		to_chat(user, span_notice("Предприятие «[business.name]» восстановлено по адресу «[destination.name]»."))
+	else
+		if(!apartment.hydrate_from_persistent(user) || !apartment.load_apartment(user))
+			return FALSE
+		to_chat(user, span_notice("Обстановка квартиры восстановлена."))
+	return TRUE
 
 /proc/cyberpunk_persistent_access_id(kind, owner_character_key, area_type)
 	return "persistent:[kind]:[owner_character_key]:[area_type]"
@@ -524,6 +737,7 @@
 	return null
 
 /datum/controller/subsystem/cyberpunk_property/proc/autosave_persistent_properties()
+	cyberpunk_autosave_garages()
 	for(var/delivery_id in cyberpunk_business_deliveries)
 		var/datum/cyberpunk_business_delivery/delivery = cyberpunk_business_deliveries[delivery_id]
 		if(delivery?.status == "enroute" && delivery.arrival_time <= world.time)
@@ -534,33 +748,332 @@
 	var/saved = 0
 	for(var/business_id in cyberpunk_businesses)
 		var/datum/cyberpunk_business/business = cyberpunk_businesses[business_id]
-		if(!business?.terminal)
+		if(!business?.terminal || business.restoring || business.restore_snapshot)
 			continue
 		var/area/business_area = business.get_business_area()
 		if(!business_area)
 			continue
 		var/datum/preferences/business_preferences = get_online_owner_preferences(business.owner_ckey)
+		var/owner_online = !!business_preferences
+		if(!owner_online && business.owner_ckey)
+			business_preferences = GLOB.preferences_datums[business.owner_ckey]
 		if(!business_preferences)
 			continue
 		business.saved_snapshot = cyberpunk_persistent_area_capture(business_area, business.terminal)
 		business.saved_at = world.time
-		if(business_preferences.cyberpunk_store_persistent_area_record(/datum/preference/cyberpunk_business_records, business.to_persistent_record()))
+		if(business_preferences.cyberpunk_store_persistent_area_record(/datum/preference/cyberpunk_business_records, business.to_persistent_record(clear_bank_debt = owner_online), business.owner_slot || business_preferences.default_slot))
 			business.add_history("round-end autosave captured [length(business.saved_snapshot["movables"])] object(s) and [length(business.saved_snapshot["turfs"])] turf(s)")
 			saved++
 
 	for(var/apartment_id in cyberpunk_apartments)
 		var/datum/cyberpunk_apartment/apartment = cyberpunk_apartments[apartment_id]
-		if(!apartment?.terminal)
+		if(!apartment?.terminal || apartment.restoring || apartment.restore_pending)
 			continue
 		var/area/apartment_area = apartment.get_apartment_area()
 		if(!apartment_area)
 			continue
 		var/datum/preferences/apartment_preferences = get_online_owner_preferences(apartment.owner_ckey)
+		if(!apartment_preferences && apartment.owner_ckey)
+			apartment_preferences = GLOB.preferences_datums[apartment.owner_ckey]
 		if(!apartment_preferences)
 			continue
 		apartment.saved_snapshot = cyberpunk_persistent_area_capture(apartment_area, apartment.terminal)
 		apartment.saved_at = world.time
-		if(apartment_preferences.cyberpunk_store_persistent_area_record(/datum/preference/cyberpunk_apartment_records, apartment.to_persistent_record()))
+		if(apartment_preferences.cyberpunk_store_persistent_area_record(/datum/preference/cyberpunk_apartment_records, apartment.to_persistent_record(), apartment.owner_slot || apartment_preferences.default_slot))
 			apartment.add_history("round-end autosave captured [length(apartment.saved_snapshot["movables"])] object(s) and [length(apartment.saved_snapshot["turfs"])] turf(s)")
 			saved++
 	return saved
+
+#define CYBERPUNK_GARAGE_CAPACITY 3
+#define CYBERPUNK_GARAGE_REGISTRATION_TIME (10 SECONDS)
+
+GLOBAL_LIST_EMPTY(cyberpunk_registered_vehicles)
+GLOBAL_LIST_EMPTY(cyberpunk_garage_terminals)
+
+/proc/cyberpunk_vehicle_owner_key(mob/living/user)
+	if(ishuman(user) && user.ckey && user.real_name)
+		return "[user.ckey]:[lowertext(trim(user.real_name))]"
+
+/proc/cyberpunk_registered_vehicle(owner_key)
+	var/datum/weakref/registration = GLOB.cyberpunk_registered_vehicles[owner_key]
+	return registration?.resolve()
+
+/obj/vehicle/sealed/car/cyberpunk/proc/set_garage_owner(mob/living/user)
+	registered_owner = registration_key(user)
+	garage_owner_ckey = user.ckey
+	garage_character_key = SScyberpunk_property.get_cyberpunk_business_key(user, user.get_bank_account())
+	garage_owner_body = WEAKREF(user)
+	GLOB.cyberpunk_registered_vehicles[registered_owner] = WEAKREF(src)
+	user.remember_cyberpunk_crypto_key(activate_vehicle_ignition())
+
+/proc/cyberpunk_has_free_garage_slot(mob/living/user, owner_key)
+	var/datum/preferences/preferences = user.client?.prefs
+	if(!preferences)
+		return FALSE
+	var/character_key = SScyberpunk_property.get_cyberpunk_business_key(user, user.get_bank_account())
+	return length(preferences.cyberpunk_garage_slots(owner_key, character_key)) < CYBERPUNK_GARAGE_CAPACITY
+
+/// Store slots by character under the account, so a disconnected owner's savefile remains usable.
+/datum/preferences/proc/cyberpunk_garage_slots(owner_key, character_key)
+	var/list/garages = read_preference(/datum/preference/cyberpunk_garage_records)
+	var/list/previous_slots = garages?[owner_key]
+	if(islist(previous_slots))
+		return previous_slots.Copy(1, min(length(previous_slots), CYBERPUNK_GARAGE_CAPACITY) + 1)
+
+	var/list/slots = list()
+	if(!character_key)
+		return slots
+	// Import earlier parked cars once. Apartment loads can no longer spawn these snapshots directly.
+	for(var/list/apartment as anything in read_preference(/datum/preference/cyberpunk_apartment_records))
+		if(apartment["owner_key"] != character_key)
+			continue
+		var/list/snapshot = apartment["snapshot"]
+		for(var/list/record as anything in snapshot?["movables"])
+			var/list/vehicle = record["cyberpunk_vehicle"]
+			if(!cyberpunk_garage_vehicle_type(record) || (vehicle["registered_owner"] && vehicle["registered_owner"] != owner_key))
+				continue
+			slots += list(record)
+			if(length(slots) >= CYBERPUNK_GARAGE_CAPACITY)
+				return slots
+	return slots
+
+/datum/preferences/proc/cyberpunk_write_garage_slots(owner_key, list/slots)
+	if(!owner_key || !savefile || length(slots) > CYBERPUNK_GARAGE_CAPACITY)
+		return FALSE
+	var/list/garages = read_preference(/datum/preference/cyberpunk_garage_records)
+	garages = garages.Copy()
+	garages[owner_key] = slots
+	if(!write_preference(GLOB.preference_entries[/datum/preference/cyberpunk_garage_records], garages))
+		return FALSE
+	return save_preferences()
+
+/proc/cyberpunk_garage_vehicle_type(list/record)
+	var/obj/vehicle/sealed/car/cyberpunk/vehicle_type = text2path(record?["type"])
+	if(ispath(vehicle_type, /obj/vehicle/sealed/car/cyberpunk) && !initial(vehicle_type.anchored) && islist(record["cyberpunk_vehicle"]))
+		return vehicle_type
+
+/obj/vehicle/sealed/car/cyberpunk/proc/garage_owner_disconnected()
+	var/mob/living/owner = garage_owner_body?.resolve()
+	return owner && owner.stat != DEAD && !owner.client && !owner.player_logged && !GLOB.directory[garage_owner_ckey]
+
+/obj/vehicle/sealed/car/cyberpunk/proc/garage_is_grounded()
+	var/turf/location = get_turf(src)
+	return isturf(loc) && location && !is_space_or_openspace(location)
+
+/obj/vehicle/sealed/car/cyberpunk/avi/garage_is_grounded()
+	return !avi_airborne && !avi_falling && ..()
+
+/obj/vehicle/sealed/car/cyberpunk/proc/store_in_garage(datum/preferences/preferences)
+	if(!preferences || !registered_owner || garage_saved_at_round_end)
+		return FALSE
+	var/list/slots = preferences.cyberpunk_garage_slots(registered_owner, garage_character_key)
+	if(length(slots) >= CYBERPUNK_GARAGE_CAPACITY)
+		return FALSE
+	var/turf/location = get_turf(src)
+	var/list/record = cyberpunk_persistent_capture_movable(src, location, location, null, allow_vehicle = TRUE)
+	if(!record)
+		return FALSE
+	slots += list(record)
+	return preferences.cyberpunk_write_garage_slots(registered_owner, slots)
+
+/proc/cyberpunk_autosave_garages()
+	for(var/owner_key in GLOB.cyberpunk_registered_vehicles)
+		var/obj/vehicle/sealed/car/cyberpunk/car = cyberpunk_registered_vehicle(owner_key)
+		if(!car || car.garage_saved_at_round_end)
+			continue
+		var/parked = FALSE
+		for(var/obj/machinery/cyberpunk_garage_terminal/terminal as anything in GLOB.cyberpunk_garage_terminals)
+			if(terminal.car_in_bay(car))
+				parked = TRUE
+				break
+		if(!parked && !car.garage_owner_disconnected())
+			continue
+		if(car.store_in_garage(GLOB.preferences_datums[car.garage_owner_ckey]))
+			car.garage_saved_at_round_end = TRUE
+
+/obj/machinery/cyberpunk_garage_terminal
+	name = "терминал гаража"
+	desc = "Выдаёт и принимает личный транспорт. Разметка гаража занимает три на три клетки перед терминалом."
+	icon = 'icons/obj/machines/wallmounts.dmi'
+	icon_state = "airlock_control_standby"
+	anchored = TRUE
+	density = FALSE
+	// The public parking terminal uses its own low-power supply.
+	use_power = NO_POWER_USE
+	dir = SOUTH
+	var/tmp/garage_registration_running = FALSE
+
+/obj/machinery/cyberpunk_garage_terminal/Initialize(mapload)
+	. = ..()
+	GLOB.cyberpunk_garage_terminals += src
+
+/obj/machinery/cyberpunk_garage_terminal/Destroy()
+	GLOB.cyberpunk_garage_terminals -= src
+	return ..()
+
+/obj/machinery/cyberpunk_garage_terminal/examine(mob/user)
+	. = ..()
+	. += span_notice("Поставьте машину целиком в размеченную зону и выйдите из салона. Свободную машину можно зарегистрировать, свою — сохранить.")
+
+/obj/machinery/cyberpunk_garage_terminal/proc/bay_center()
+	var/turf/front = get_step(src, dir)
+	return front && get_step(front, dir)
+
+/obj/machinery/cyberpunk_garage_terminal/proc/car_in_bay(obj/vehicle/sealed/car/cyberpunk/car)
+	var/turf/center = bay_center()
+	if(!center || !car.garage_is_grounded() || center.z != car.z || get_dist(car, center) > 1)
+		return FALSE
+	var/rotation_cos = abs(cos(car.cy_visual_current_rotation))
+	var/rotation_sin = abs(sin(car.cy_visual_current_rotation))
+	var/extent_x = rotation_cos * car.cy_collision_half_width + rotation_sin * car.cy_collision_half_height
+	var/extent_y = rotation_sin * car.cy_collision_half_width + rotation_cos * car.cy_collision_half_height
+	return abs(car.cy_world_px - (center.x - 1) * ICON_SIZE_X) + extent_x <= 1.5 * ICON_SIZE_X 		&& abs(car.cy_world_py - (center.y - 1) * ICON_SIZE_Y) + extent_y <= 1.5 * ICON_SIZE_Y
+
+/obj/machinery/cyberpunk_garage_terminal/proc/available_bay()
+	var/turf/center = bay_center()
+	if(!center || center.x <= 1 || center.x >= world.maxx || center.y <= 1 || center.y >= world.maxy)
+		return null
+	for(var/turf/tile as anything in RANGE_TURFS(1, center))
+		if(is_space_or_openspace(tile) || tile.is_blocked_turf(exclude_mobs = FALSE))
+			return null
+	return center
+
+/obj/machinery/cyberpunk_garage_terminal/proc/can_use_garage(mob/living/user)
+	return !(machine_stat & BROKEN) && cyberpunk_vehicle_owner_key(user) && user.client?.prefs 		&& user.can_perform_action(src, NEED_HANDS | FORBID_TELEKINESIS_REACH | SILENT_ADJACENCY)
+
+/obj/machinery/cyberpunk_garage_terminal/proc/car_ready_for_registration(obj/vehicle/sealed/car/cyberpunk/car, mob/living/user)
+	return !QDELETED(src) && !QDELETED(car) && !car.registered_owner && !car.anchored && !car.occupant_amount() && car.cy_get_speed() < 1 && car_in_bay(car) && can_use_garage(user)
+
+/obj/machinery/cyberpunk_garage_terminal/proc/can_register_car(obj/vehicle/sealed/car/cyberpunk/car, mob/living/user)
+	if(!car_ready_for_registration(car, user))
+		return FALSE
+	var/owner_key = cyberpunk_vehicle_owner_key(user)
+	return !cyberpunk_registered_vehicle(owner_key) && cyberpunk_has_free_garage_slot(user, owner_key)
+
+/obj/machinery/cyberpunk_garage_terminal/proc/unregistered_car_in_bay()
+	var/turf/center = bay_center()
+	if(!center)
+		return null
+	for(var/obj/vehicle/sealed/car/cyberpunk/car in range(1, center))
+		if(!car.registered_owner && !car.anchored && car_in_bay(car))
+			return car
+
+/obj/machinery/cyberpunk_garage_terminal/proc/register_parked_car(obj/vehicle/sealed/car/cyberpunk/car, mob/living/user)
+	if(garage_registration_running || !can_register_car(car, user))
+		balloon_alert(user, "нужна свободная машина в зоне и место в гараже")
+		return
+	garage_registration_running = TRUE
+	balloon_alert(user, "регистрация началась")
+	var/finished = do_after(user, CYBERPUNK_GARAGE_REGISTRATION_TIME, target = car, timed_action_flags = IGNORE_SLOWDOWNS | IGNORE_HELD_ITEM | DO_AFTER_DEFER_STAMINA_COST, extra_checks = CALLBACK(src, PROC_REF(car_ready_for_registration), car, user), interaction_key = "cyberpunk_garage_registration")
+	if(QDELETED(src))
+		return
+	garage_registration_running = FALSE
+	if(!finished || !can_register_car(car, user))
+		balloon_alert(user, "регистрация прервана")
+		return
+	car.set_garage_owner(user)
+	balloon_alert(user, "транспорт зарегистрирован")
+
+/obj/machinery/cyberpunk_garage_terminal/attack_hand(mob/user, list/modifiers)
+	if(!can_use_garage(user))
+		return ..()
+	ui_interact(user)
+	return TRUE
+
+/obj/machinery/cyberpunk_garage_terminal/ui_state(mob/user)
+	return GLOB.physical_state
+
+/obj/machinery/cyberpunk_garage_terminal/ui_interact(mob/user, datum/tgui/ui)
+	if(!can_use_garage(user))
+		return
+	ui = SStgui.try_update_ui(user, src, ui)
+	if(!ui)
+		ui = new(user, src, "CyberpunkGarage", name)
+		ui.open()
+
+/obj/machinery/cyberpunk_garage_terminal/ui_data(mob/user)
+	var/owner_key = cyberpunk_vehicle_owner_key(user)
+	var/list/data = list("capacity" = CYBERPUNK_GARAGE_CAPACITY, "slots" = list(), "registrationSeconds" = CYBERPUNK_GARAGE_REGISTRATION_TIME / (1 SECONDS))
+	if(!can_use_garage(user))
+		return data
+	var/mob/living/driver = user
+	var/character_key = SScyberpunk_property.get_cyberpunk_business_key(driver, driver.get_bank_account())
+	var/obj/vehicle/sealed/car/cyberpunk/active = cyberpunk_registered_vehicle(owner_key)
+	var/list/slots = driver.client.prefs.cyberpunk_garage_slots(owner_key, character_key)
+	for(var/index in 1 to length(slots))
+		var/list/record = slots[index]
+		var/list/vehicle_record = record["cyberpunk_vehicle"]
+		data["slots"] += list(list(
+			"index" = index,
+			"name" = record["name"],
+			"integrity" = round(100 * (vehicle_record["integrity"] || 0) / max(1, vehicle_record["max_integrity"] || 1)),
+		))
+	data["active"] = active?.name
+	data["parked"] = active && car_in_bay(active)
+	data["canStore"] = data["parked"] && !active.occupant_amount() && active.cy_get_speed() < 1 && !active.garage_saved_at_round_end && length(slots) < CYBERPUNK_GARAGE_CAPACITY
+	data["canDispatch"] = !active && !!available_bay()
+	var/obj/vehicle/sealed/car/cyberpunk/candidate = unregistered_car_in_bay()
+	data["unregistered"] = candidate?.name
+	data["unregisteredRef"] = candidate ? REF(candidate) : null
+	data["canRegister"] = !garage_registration_running && candidate && can_register_car(candidate, driver)
+	data["registering"] = garage_registration_running
+	return data
+
+/obj/machinery/cyberpunk_garage_terminal/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
+	. = ..()
+	if(. || !can_use_garage(ui.user))
+		return
+	var/mob/living/driver = ui.user
+	var/owner_key = cyberpunk_vehicle_owner_key(driver)
+	var/datum/preferences/preferences = driver.client.prefs
+	var/obj/vehicle/sealed/car/cyberpunk/active = cyberpunk_registered_vehicle(owner_key)
+	switch(action)
+		if("register")
+			var/obj/vehicle/sealed/car/cyberpunk/candidate = unregistered_car_in_bay()
+			if(!candidate || params["car"] != REF(candidate))
+				balloon_alert(driver, "машина в зоне изменилась")
+				return TRUE
+			INVOKE_ASYNC(src, PROC_REF(register_parked_car), candidate, driver)
+			return TRUE
+		if("store")
+			if(!active || !car_in_bay(active) || active.occupant_amount() || active.cy_get_speed() >= 1)
+				balloon_alert(driver, "припаркуйте машину и освободите салон")
+				return TRUE
+			if(!active.store_in_garage(preferences))
+				balloon_alert(driver, "гараж заполнен или сохранение недоступно")
+				return TRUE
+			qdel(active)
+			balloon_alert(driver, "машина сохранена")
+			return TRUE
+		if("dispatch")
+			var/turf/landing = available_bay()
+			if(active || !landing)
+				balloon_alert(driver, "освободите зону выдачи")
+				return TRUE
+			var/index = params["index"]
+			var/character_key = SScyberpunk_property.get_cyberpunk_business_key(driver, driver.get_bank_account())
+			var/list/slots = preferences.cyberpunk_garage_slots(owner_key, character_key)
+			if(!isnum(index) || index != round(index) || index < 1 || index > length(slots))
+				return TRUE
+			var/list/record = slots[index]
+			if(!cyberpunk_garage_vehicle_type(record))
+				return TRUE
+			var/list/remaining = slots.Copy()
+			remaining.Cut(index, index + 1)
+			if(!preferences.cyberpunk_write_garage_slots(owner_key, remaining))
+				return TRUE
+			// Restore at the marked center rather than the vehicle's old sub-tile position.
+			var/list/spawn_record = record.Copy()
+			spawn_record["pixel_x"] = 0
+			spawn_record["pixel_y"] = 0
+			var/obj/vehicle/sealed/car/cyberpunk/car = cyberpunk_persistent_restore_movable(spawn_record, landing, get_area(landing), landing, src)
+			if(!car)
+				preferences.cyberpunk_write_garage_slots(owner_key, slots)
+				balloon_alert(driver, "не удалось выдать машину")
+				return TRUE
+			car.set_garage_owner(driver)
+			balloon_alert(driver, "машина подана")
+			return TRUE
+
+#undef CYBERPUNK_GARAGE_CAPACITY
+#undef CYBERPUNK_GARAGE_REGISTRATION_TIME

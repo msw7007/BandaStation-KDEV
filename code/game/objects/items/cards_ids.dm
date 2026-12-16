@@ -646,7 +646,7 @@
 	if(my_store)
 		my_store.dissipate()
 	var/obj/structure/holopay/new_store = new(projection)
-	if(new_store?.assign_card(projection, src))
+	if(new_store?.assign_card(projection, src, user))
 		COOLDOWN_START(src, last_holopay_projection, HOLOPAY_PROJECTION_INTERVAL)
 		playsound(projection, 'sound/effects/empulse.ogg', 40, TRUE)
 		my_store = new_store

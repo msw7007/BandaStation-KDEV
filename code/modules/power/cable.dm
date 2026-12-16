@@ -688,33 +688,41 @@ GLOBAL_LIST_INIT(wire_node_generating_types, typecacheof(list(
 // Cable laying procedures
 //////////////////////////////////////////////
 
-// called when cable_coil is clicked on a turf
-/obj/item/stack/cable_coil/proc/place_turf(turf/target_turf, mob/user, manual = FALSE)
+/obj/item/stack/cable_coil/proc/can_place_on_turf(turf/target_turf, mob/user)
 	if(!isturf(user.loc))
-		return
+		return FALSE
 
-	if(!isturf(target_turf) || target_turf.underfloor_accessibility < UNDERFLOOR_INTERACTABLE || !target_turf.can_have_cabling())
+	if(!isturf(target_turf) || !target_turf.can_lay_cable())
 		to_chat(user, span_warning("You can only lay cables on catwalks and plating!"))
-		return
+		return FALSE
 
 	if(get_amount() < 1) // Out of cable
 		to_chat(user, span_warning("There is no cable left!"))
-		return
+		return FALSE
 
-	if(get_dist(target_turf,user) > 1) // Too far
+	if(get_dist(target_turf, user) > 1) // Too far
 		to_chat(user, span_warning("You can't lay cable at a place that far away!"))
-		return
+		return FALSE
+	return TRUE
 
+/obj/item/stack/cable_coil/proc/place_turf(turf/target_turf, mob/user, manual = FALSE)
 	if(manual && isliving(user))
+		if(!can_place_on_turf(target_turf, user))
+			return
 		var/mob/living/operator = user
 		var/chosen_layer = target_layer
 		if(!do_after(operator, 2 SECONDS * operator.get_cyberpunk_electrics_time_multiplier(), target = target_turf))
 			return
 		if(QDELETED(src) || QDELETED(target_turf) || !operator.is_holding(src) || !operator.can_perform_action(target_turf) || !isturf(operator.loc))
 			return
-		if(chosen_layer != target_layer || get_amount() < 1 || target_turf.underfloor_accessibility < UNDERFLOOR_INTERACTABLE || !target_turf.can_have_cabling())
+		if(chosen_layer != target_layer)
 			return
+	return place_turf_instant(target_turf, user)
 
+/// Automatic cable layers call this directly from movement signals. Always recheck the tile.
+/obj/item/stack/cable_coil/proc/place_turf_instant(turf/target_turf, mob/user)
+	if(!can_place_on_turf(target_turf, user))
+		return
 	for(var/obj/structure/cable/old_cable in target_turf)
 		if(old_cable.cable_layer & target_layer)
 			to_chat(user, span_warning("There's already a cable at that position!"))

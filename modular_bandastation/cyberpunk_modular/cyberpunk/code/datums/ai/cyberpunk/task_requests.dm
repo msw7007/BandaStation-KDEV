@@ -1115,7 +1115,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	var/datum/cyberpunk_city_staff_slot/staff = npc.cyberpunk_staff_slot
 	if(!staff || npc.client || npc.stat != CONSCIOUS || blackboard[BB_CP_THREAT_TARGET] || blackboard[BB_CP_LAW_CASE])
 		return
-	if(staff.role == "specialist" && istype(npc.loc, /obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining))
+	if(staff.role == "specialist" && istype(npc.loc, /obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/staff_mining))
 		return
 	if(staff.role == "specialist" && istype(get_area(npc), /area/cyberpunk/city/corporate/starlight/staff_mine))
 		return
@@ -1830,6 +1830,98 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		return null
 	return company
 
+/// Jurisdiction for an offense. Corporate public areas can still contain protected equipment.
+/proc/cyb_offense_corporation(atom/location)
+	var/area/cyberpunk/district = get_area(location)
+	if(istype(district))
+		return district.cyberpunk_corporation_id || district.cyberpunk_world_owner
+
+/// A physical offense only identifies the actor to staff who saw the activity. Returns whether police witnessed it.
+/proc/cyb_report_witnessed_offense(mob/living/actor, atom/event_location, reason, corporation_id, turf/actor_position, severity = 2, list/witnesses_seen)
+	if(QDELETED(actor) || !cyberpunk_city_staff_enabled())
+		return
+	var/turf/scene = get_turf(event_location)
+	actor_position ||= get_turf(actor)
+	if(!scene || !actor_position || scene.z != actor_position.z)
+		return
+	for(var/mob/living/carbon/human/witness in view(7, scene))
+		if(witness == actor || witness.stat != CONSCIOUS || witness.is_blind() || witness.see_invisible < actor.invisibility || !can_see(witness, actor_position, 7))
+			continue
+		var/datum/weakref/witness_ref = witnesses_seen && WEAKREF(witness)
+		if(witness_ref && (witness_ref in witnesses_seen))
+			continue
+		var/at_own_company = corporation_id && cyb_offense_corporation(witness) == corporation_id
+		var/mob/living/carbon/human/cyberpunk_npc/npc = witness
+		if(istype(npc) && !npc.client)
+			var/datum/cyberpunk_city_staff_slot/staff = npc.cyberpunk_staff_slot
+			if(staff?.role != "police" && !(at_own_company && staff?.role == "guard" && staff.corporation_id == corporation_id))
+				continue
+			if(npc.ai_controller && cyb_staff_can_detain(npc, actor))
+				npc.ai_controller?.cyb_report_law_case(scene, actor, reason, severity)
+				if(staff.role == "police")
+					. = TRUE
+				if(witness_ref)
+					witnesses_seen += witness_ref
+		else if(witness.client)
+			var/police = witness.has_cyberpunk_crypto_access("city:police")
+			if(!police && !(at_own_company && cyb_is_corporate_agent(witness, corporation_id)))
+				continue
+			to_chat(witness, span_warning("Вы замечаете нарушение. [capitalize(reason)] — [actor.name]."))
+			if(police)
+				. = TRUE
+			if(witness_ref)
+				witnesses_seen += witness_ref
+
+/// One report per vehicle hack, even if several officers spot it over time.
+/datum/cyberpunk_vehicle_intrusion_watch
+	var/next_check = 0
+	var/list/witnesses = list()
+	var/dispatched = FALSE
+
+/datum/cyberpunk_vehicle_intrusion_watch/proc/check(mob/living/actor, atom/vehicle, reason)
+	if(world.time < next_check)
+		return
+	next_check = world.time + 1 SECONDS
+	if(!cyb_report_witnessed_offense(actor, vehicle, reason, witnesses_seen = witnesses) || dispatched)
+		return
+	dispatched = TRUE
+	var/turf/scene = get_turf(vehicle)
+	var/notice = "[capitalize(reason)] · [get_area_name(scene)] ([scene.x], [scene.y], [scene.z])"
+	for(var/mob/living/officer in GLOB.player_list)
+		if(officer.client && officer.has_cyberpunk_crypto_access("city:police"))
+			officer.cyberpunk_show_police_dispatch(notice)
+	for(var/mob/living/carbon/human/cyberpunk_npc/officer in range(12, scene))
+		if(officer.cyberpunk_staff_slot?.role == "police" && officer.stat == CONSCIOUS && !officer.client)
+			officer.ai_controller?.cyb_report_law_case(scene, null, reason, 2)
+
+/proc/cyb_is_corporate_agent(mob/living/person, corporation_id)
+	return corporation_id && person.mind?.assigned_role?.get_cyberpunk_role_class() == "agent" && cyberpunk_faction_of(person) == corporation_id
+
+/mob/living/carbon
+	/// Corporation IDs and the expiry of their latest attributable network intrusion.
+	var/tmp/list/cyb_network_offense_until
+
+/// Entry point for the cyberspace alarm. Report the endpoint and leave identification to a later sighting.
+/proc/cyb_report_network_intrusion(mob/living/source, atom/endpoint)
+	var/turf/scene = get_turf(endpoint)
+	if(!scene || !cyberpunk_city_staff_enabled())
+		return
+	var/corporation_id = cyb_offense_corporation(endpoint)
+	var/mob/living/carbon/suspect = source
+	if(istype(suspect) && corporation_id)
+		LAZYSET(suspect.cyb_network_offense_until, corporation_id, world.time + 2 MINUTES)
+	var/notice = "Сетевой взлом · [get_area_name(scene)] ([scene.x], [scene.y], [scene.z])"
+	for(var/mob/living/officer in GLOB.player_list)
+		if(!officer.client)
+			continue
+		if(officer.has_cyberpunk_crypto_access("city:police"))
+			officer.cyberpunk_show_police_dispatch(notice)
+		else if(cyb_is_corporate_agent(officer, corporation_id))
+			to_chat(officer, span_warning(notice))
+	for(var/mob/living/carbon/human/cyberpunk_npc/officer in range(7, scene))
+		if(officer.cyberpunk_staff_slot?.role == "police" && officer.stat == CONSCIOUS && !officer.client)
+			officer.ai_controller?.cyb_report_law_case(scene, null, "сетевая тревога", 2)
+
 /proc/cyberpunk_city_witness_event(reason, atom/event_location, mob/living/actor, mob/living/victim, audible_range = 0, severity = 2)
 	if(!cyberpunk_city_staff_enabled())
 		return
@@ -2022,6 +2114,9 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		var/turf/position = get_turf(person)
 		if(officer.cyberpunk_staff_slot.role == "guard")
 			var/corp = officer.cyberpunk_corporation_id
+			if(corp && person.cyb_network_offense_until?[corp] > world.time && cyb_offense_corporation(person) == corp)
+				cyb_report_law_case(position, person, "сетевой взлом корпорации", 3)
+				return
 			if(cyberpunk_corporate_area_id(person) == corp && !cyberpunk_living_has_corporate_zone_access(person, corp))
 				var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.cyberpunk_corporations[corp]
 				if(cyb_corporate_guest_is_escorted(person, corporation))
@@ -2099,6 +2194,16 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			return FALSE
 		return cyb_plan_law_z_pursuit(current, officer_turf)
 	current.z_edge = null
+	var/obj/vehicle/sealed/car/cyberpunk/suspect_car = suspect?.loc
+	if(current.reason == "угон транспорта" && istype(suspect_car) && suspect_car.z == officer_turf.z && !officer.is_blind() && can_see(officer, suspect_car, 7))
+		current.observe(get_turf(suspect_car))
+		if(!current.surrender_at)
+			current.surrender_at = world.time
+			officer.say("Полиция. Остановите машину и выйдите из салона.")
+		if(!officer.Adjacent(suspect_car))
+			set_blackboard_key(BB_CP_THREAT_TARGET, suspect_car)
+			queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city/adjacent, BB_CP_THREAT_TARGET)
+		return TRUE
 	if(!istype(suspect) || suspect.z != officer_turf.z || officer.is_blind() || !can_see(officer, suspect, 7))
 		if(get_dist(officer, current.last_seen) <= 1)
 			if(world.time < current.z_follow_until)
@@ -3233,6 +3338,780 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	name = "Шахта Старлайт"
 	cyberpunk_corporate_protected = FALSE
 	requires_power = FALSE
+	outdoors = FALSE
+
+/// Open ground below the mountain. Only this area belongs to the overmap sector.
+/area/cyberpunk/city/corporate/starlight/staff_mine/foothills
+	name = "Предгорья шахты Старлайт"
+	outdoors = TRUE
+
+/area/cyberpunk/city/corporate/starlight/staff_mine/caverns
+	name = "Выработки шахты Старлайт"
+	map_generator = /datum/map_generator/cave_generator/starlight_mine
+	area_flags_mapping = CAVES_ALLOWED
+
+/// Lavaland's BSP and cellular smoothing, restricted to the mapped cavern area.
+/area/cyberpunk/city/corporate/starlight/staff_mine/caverns/lower
+	name = "Нижние выработки Старлайта"
+	map_generator = /datum/map_generator/cave_generator/starlight_mine/lower
+
+/area/cyberpunk/city/corporate/starlight/staff_mine/deep
+	name = "Нижний ярус шахты Старлайт"
+
+/datum/map_generator/cave_generator/starlight_mine
+	name = "Starlight mine cave generator"
+	weighted_open_turf_types = list(/turf/open/misc/asteroid/basalt = 1)
+	weighted_closed_turf_types = list(/turf/closed/mineral/random/high_chance/volcanic/starlight_mine = 1)
+	min_bsp_size = 17
+	corridor_width = 2
+	loop_percent = 22
+	edges_are_alive = FALSE
+
+/datum/map_generator/cave_generator/starlight_mine/lower
+	name = "Starlight lower mine cave generator"
+	min_bsp_size = 12
+	corridor_width = 1
+	room_fill_percent = 44
+	loop_percent = 14
+
+/datum/map_generator/cave_generator/starlight_mine/generate_terrain(list/turfs, area/generate_in)
+	var/list/bounds = GLOB.cyberpunk_city_map_bounds["[generate_in.z]"]
+	if(!bounds)
+		return ..()
+	var/list/interior = list()
+	var/x_phase = rand(0, 359)
+	var/y_phase = rand(0, 359)
+	for(var/turf/tile as anything in turfs)
+		var/x_edge = 4 + round(3 * sin(tile.y * 7 + x_phase) + 2 * cos(tile.y * 19 + x_phase))
+		var/y_edge = 4 + round(3 * sin(tile.x * 9 + y_phase) + 2 * cos(tile.x * 17 + y_phase))
+		if(tile.x < bounds[MAP_MINX] + x_edge || tile.x > bounds[MAP_MAXX] - x_edge || tile.y > bounds[MAP_MAXY] - y_edge || tile.y < bounds[MAP_MINY] + y_edge)
+			new /turf/closed/indestructible/rock(tile)
+		else
+			interior += tile
+		CHECK_TICK
+	return ..(interior, generate_in)
+
+/turf/closed/mineral/random/high_chance/volcanic/starlight_mine
+	turf_type = /turf/open/misc/asteroid/basalt
+	baseturfs = /turf/open/misc/asteroid/basalt
+	initial_gas_mix = OPENTURF_DEFAULT_ATMOS
+
+/obj/machinery/door/airlock/mining/starlight_toll
+	name = "шлюз шахты Старлайт"
+	desc = "Шахта Старлайт. Вход для посетителей стоит 300 кредитов. Сотрудники проходят бесплатно. Выход со стороны выработок свободный."
+	unres_sides = NORTH
+	var/entry_fee = 300
+
+/obj/machinery/door/airlock/mining/starlight_toll/allowed(mob/accessor)
+	if(emergency)
+		return TRUE
+	var/mob/living/person = accessor
+	if(!istype(person))
+		return FALSE
+	var/mob/living/carbon/human/cyberpunk_npc/npc = person
+	if(istype(npc) && npc.cyberpunk_corporation_id == CYBERPUNK_CORP_STARLIGHT)
+		return TRUE
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_STARLIGHT)
+	return !!corporation?.get_employee(person)
+
+/obj/machinery/door/airlock/mining/starlight_toll/check_access(obj/item/card)
+	return FALSE
+
+/obj/machinery/door/airlock/mining/starlight_toll/check_access_list(list/access_list)
+	return FALSE
+
+/obj/machinery/door/airlock/mining/starlight_toll/attack_hand(mob/user, list/modifiers)
+	if(!isliving(user) || modifiers?[RIGHT_CLICK] || !density || allowed(user) || unrestricted_side(user))
+		return ..()
+	request_paid_entry(user)
+	return TRUE
+
+/obj/machinery/door/airlock/mining/starlight_toll/attackby(obj/item/used_item, mob/living/user, list/modifiers, list/attack_modifiers)
+	var/obj/item/card/id/payment_card = used_item
+	if(!istype(payment_card) || user.combat_mode)
+		return ..()
+	if(!density || operating)
+		return TRUE
+	if(allowed(user) || unrestricted_side(user))
+		try_to_activate_door(user)
+	else
+		request_paid_entry(user, payment_card)
+	return TRUE
+
+/obj/machinery/door/airlock/mining/starlight_toll/open(forced = DEFAULT_DOOR_CHECKS)
+	var/was_closed = density
+	. = ..()
+	if(. && was_closed && !QDELETED(src))
+		autoclose_in(5 SECONDS)
+
+/obj/machinery/door/airlock/mining/starlight_toll/proc/can_pay_for_entry(mob/living/user, obj/item/card/id/payment_card)
+	return !QDELETED(src) && !QDELETED(user) && density && !operating && !locked && !welded && !seal && !cycle_pump && try_to_force_door_open(DEFAULT_DOOR_CHECKS) && Adjacent(user) && (!payment_card || (!QDELETED(payment_card) && user.is_holding(payment_card))) && user.can_perform_action(src, NEED_HANDS)
+
+/obj/machinery/door/airlock/mining/starlight_toll/proc/request_paid_entry(mob/living/user, obj/item/card/id/payment_card)
+	if(!can_pay_for_entry(user, payment_card))
+		return
+	var/datum/bank_account/payer = payment_card ? payment_card.registered_account : user.get_bank_account()
+	if(QDELETED(payer))
+		to_chat(user, span_warning("Для оплаты нужен банковский счёт."))
+		return
+	var/choice = tgui_alert(user, "Списать [entry_fee] кредитов со счёта «[payer.account_holder]» за вход в шахту?", name, list("Оплатить", "Отмена"))
+	if(choice != "Оплатить" || !can_pay_for_entry(user, payment_card))
+		return
+	if(allowed(user) || unrestricted_side(user))
+		open()
+		return
+	if(QDELETED(payer) || payer != (payment_card ? payment_card.registered_account : user.get_bank_account()))
+		return
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_STARLIGHT)
+	if(!corporation || !payer.adjust_money(-entry_fee, "Старлайт: вход в шахту"))
+		to_chat(user, span_warning("Платёж не прошёл. Проверьте баланс и доступность банка."))
+		return
+	add_fingerprint(user)
+	if(open() && !QDELETED(src))
+		corporation.add_funds(entry_fee, "Вход в шахту")
+		return
+	payer.adjust_money(entry_fee, "Старлайт: возврат платы за вход")
+	to_chat(user, span_warning("Шлюз не открылся. Плата возвращена."))
+
+/// The outpost and landing area stay safe during a cave gas release.
+/area/cyberpunk/city/corporate/starlight/staff_mine/refuge
+	name = "Шахта Старлайт · герметичный аванпост"
+
+/datum/weather/starlight_mine_gas
+	name = "Токсичный выброс в шахте"
+	desc = "Токсичный туман заполняет выработки. Выйдите в предгорья или укройтесь в развёрнутой герметичной капсуле."
+	area_type = /area/cyberpunk/city/corporate/starlight/staff_mine
+	protected_areas = list(
+		/area/cyberpunk/city/corporate/starlight/staff_mine/foothills,
+		/area/cyberpunk/city/corporate/starlight/staff_mine/refuge,
+	)
+	target_trait = "Starlight mine gas"
+	probability = 100
+	weather_flags = WEATHER_MOBS | WEATHER_INDOORS | WEATHER_BAROMETER
+	telegraph_duration = 45 SECONDS
+	telegraph_message = span_boldwarning("Поднимается токсичный газ. До выброса 45 секунд. Выйдите в предгорья или укройтесь в герметичной капсуле!")
+	telegraph_overlay = "light_ash"
+	weather_message = span_userdanger("Токсичный туман накрыл выработки шахты!")
+	weather_duration_lower = 45 SECONDS
+	weather_duration_upper = 1 MINUTES
+	weather_overlay = "ash_storm"
+	weather_color = "#99b068"
+	weather_alpha = 105
+	use_glow = FALSE
+	end_duration = 8 SECONDS
+	end_overlay = "light_ash"
+	end_message = span_notice("Токсичный туман рассеялся.")
+
+/datum/weather/starlight_mine_gas/can_weather_act_mob(mob/living/victim)
+	return iscarbon(victim) && victim.stat != DEAD && ..()
+
+/datum/weather/starlight_mine_gas/weather_act_mob(mob/living/victim)
+	victim.adjust_tox_loss(1.25)
+	return ..()
+
+/obj/machinery/vending/tool/starlight_mine
+	name = "Снаряжение шахты Старлайт"
+	desc = "Продаёт шахтные сканеры, страховочные крюки и герметичные капсулы."
+	products = list(
+		/obj/item/survivalcapsule = 8,
+		/obj/item/t_scanner/adv_mining_scanner = 6,
+		/obj/item/flashlight = 6,
+		/obj/item/climbing_hook = 12,
+	)
+	contraband = list()
+	premium = list()
+	refill_canister = null
+	default_price = PAYCHECK_COMMAND
+	extra_price = PAYCHECK_COMMAND
+	payment_department = NO_FREEBIES
+
+/// The inner end of the mapped passage leading in from the landing pad.
+/obj/effect/landmark/cyberpunk_mine_entrance
+	name = "вход в шахту Старлайт"
+
+/obj/structure/flora/tree/pine/style_random/starlight_foothills
+	name = "сосна"
+	desc = "Из ствола можно заготовить древесину топором или пилой."
+
+/obj/structure/flora/tree/pine/style_random/starlight_foothills/can_harvest(mob/user, obj/item/harvesting_item)
+	if(..())
+		return TRUE
+	if(!harvesting_item || harvested || !harvestable || (flags_1 & HOLOGRAM_1))
+		return FALSE
+	if(istype(harvesting_item, /obj/item/hatchet) || istype(harvesting_item, /obj/item/fireaxe))
+		return TRUE
+	if(!harvesting_item.cyberpunk_weapon_assembled)
+		return FALSE
+	return !!(locate(/datum/cyberpunk_item_module/melee_axe_element) in harvesting_item.cyberpunk_modules) || !!(locate(/datum/cyberpunk_item_module/melee_twohand_axe_element) in harvesting_item.cyberpunk_modules)
+
+GLOBAL_VAR(cyberpunk_mine_ecology)
+
+/obj/effect/landmark/cyberpunk_mine_ecology
+	name = "логово шахты Старлайт"
+	var/list/mob/living/tracked_fauna = list()
+	var/list/mob/living/ambient_fauna = list()
+	var/list/dens = list()
+	var/lower_z
+	var/next_upper_replenishment
+	var/datum/weakref/boss_ref
+	var/static/list/boss_types = list(
+		/mob/living/basic/mining/goliath/ancient/starlight_boss,
+		/mob/living/simple_animal/hostile/megafauna/bubblegum,
+		/mob/living/simple_animal/hostile/megafauna/dragon,
+		/mob/living/simple_animal/hostile/megafauna/hierophant,
+		/mob/living/simple_animal/hostile/megafauna/colossus,
+		/mob/living/basic/boss/blood_drunk_miner,
+	)
+	var/list/remaining_boss_types
+	var/kills = 0
+	var/boss_timer
+	var/population_timer
+
+/obj/effect/landmark/cyberpunk_mine_ecology/Initialize(mapload)
+	. = ..()
+	return INITIALIZE_HINT_LATELOAD
+
+/obj/effect/landmark/cyberpunk_mine_ecology/LateInitialize()
+	GLOB.cyberpunk_mine_ecology = src
+	var/turf/location = get_turf(src)
+	var/turf/below = GET_TURF_BELOW(location)
+	lower_z = below?.z
+	generate_sites()
+	for(var/level in list(z, lower_z))
+		for(var/obj/structure/starlight_mine_den/den as anything in dens["[level]"])
+			spawn_den_fauna(den)
+			if(level == lower_z)
+				spawn_den_fauna(den)
+	population_timer = addtimer(CALLBACK(src, PROC_REF(check_population)), 25 SECONDS, TIMER_STOPPABLE)
+
+/obj/effect/landmark/cyberpunk_mine_ecology/Destroy()
+	if(GLOB.cyberpunk_mine_ecology == src)
+		GLOB.cyberpunk_mine_ecology = null
+	if(boss_timer)
+		deltimer(boss_timer)
+	if(population_timer)
+		deltimer(population_timer)
+	for(var/mob/living/fauna as anything in tracked_fauna)
+		UnregisterSignal(fauna, list(COMSIG_LIVING_DEATH, COMSIG_QDELETING))
+	var/mob/living/boss = boss_ref?.resolve()
+	if(boss)
+		UnregisterSignal(boss, list(COMSIG_LIVING_DEATH, COMSIG_QDELETING))
+	return ..()
+
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/check_population()
+	var/list/upper_miners = list()
+	var/list/lower_miners = list()
+	for(var/mob/living/miner in GLOB.player_list)
+		if(miner.stat == DEAD || !miner.client || !istype(get_area(miner), /area/cyberpunk/city/corporate/starlight/staff_mine))
+			continue
+		if(miner.z == z)
+			upper_miners += miner
+		else if(miner.z == lower_z)
+			lower_miners += miner
+	if(length(lower_miners))
+		replenish(lower_z, lower_miners)
+	if(length(upper_miners) && world.time >= next_upper_replenishment)
+		next_upper_replenishment = world.time + 50 SECONDS
+		replenish(z, upper_miners)
+	queue_boss()
+	population_timer = addtimer(CALLBACK(src, PROC_REF(check_population)), 25 SECONDS, TIMER_STOPPABLE)
+
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/replenish(level, list/miners)
+	var/list/level_dens = dens["[level]"]
+	if(!length(level_dens))
+		return
+	var/deep = level == lower_z
+	var/active_count = 0
+	for(var/mob/living/fauna as anything in ambient_fauna)
+		if(fauna.z == level)
+			active_count++
+	var/capacity = deep ? min(148, 2 * length(level_dens) + 8 * length(miners)) : min(56, length(level_dens) + 4 * length(miners))
+	var/budget = min(capacity - active_count, (deep ? 3 : 1) * (length(miners) + 1))
+	for(var/obj/structure/starlight_mine_den/den as anything in shuffle(level_dens))
+		if(budget <= 0)
+			break
+		budget -= spawn_den_fauna(den, miners)
+
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/spawn_den_fauna(obj/structure/starlight_mine_den/den, list/miners)
+	if(QDELETED(den))
+		return FALSE
+	var/near_miner = !length(miners)
+	for(var/mob/living/miner as anything in miners)
+		var/distance = get_dist(miner, den)
+		if(distance < 10)
+			return FALSE
+		if(distance <= 55)
+			near_miner = TRUE
+	if(!near_miner)
+		return FALSE
+	var/nearby = 0
+	for(var/mob/living/fauna as anything in ambient_fauna)
+		if(fauna.z == den.z && get_dist(fauna, den) <= 6)
+			nearby++
+	if(nearby >= (den.z == lower_z ? 4 : 2))
+		return FALSE
+	for(var/turf/open/misc/asteroid/basalt/site in spiral_range_turfs(3, den))
+		if(site.is_blocked_turf())
+			continue
+		var/mob/living/created = new den.fauna_type(site)
+		ambient_fauna += created
+		track_fauna(created)
+		return TRUE
+	return FALSE
+
+
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/random_cavern_floor(level, minimum_y = 40, turf/near)
+	var/list/bounds = GLOB.cyberpunk_city_map_bounds["[level]"]
+	if(!bounds)
+		return null
+	var/min_x = near ? max(near.x - 50, bounds[MAP_MINX] + 12) : bounds[MAP_MINX] + 12
+	var/max_x = near ? min(near.x + 50, bounds[MAP_MAXX] - 12) : bounds[MAP_MAXX] - 12
+	var/max_y = near ? min(near.y + 62, bounds[MAP_MAXY] - 12) : bounds[MAP_MAXY] - 12
+	var/turf/tile = locate(rand(min_x, max_x), rand(bounds[MAP_MINY] + minimum_y, max_y), level)
+	if(istype(tile, /turf/open/misc/asteroid/basalt) && istype(get_area(tile), /area/cyberpunk/city/corporate/starlight/staff_mine/caverns) && !tile.is_blocked_turf())
+		return tile
+
+/// Join the mapped passage to the nearest generated cavern through walkable floor or diggable rock.
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/connect_entry(turf/mouth)
+	var/list/passage = list()
+	if(!mouth)
+		return passage
+
+	var/list/frontier = list(mouth)
+	var/list/parents = list()
+	var/list/isolated_floors = list()
+	parents[mouth] = mouth
+	var/turf/destination
+	for(var/index = 1, index <= length(frontier), index++)
+		var/turf/tile = frontier[index]
+		if(tile.y >= mouth.y + 5 && istype(tile, /turf/open/misc/asteroid/basalt) && leads_into_cavern(tile, isolated_floors))
+			destination = tile
+			break
+		for(var/direction in GLOB.cardinals)
+			var/turf/next_tile = get_step(tile, direction)
+			if(!next_tile || next_tile.y < mouth.y || parents[next_tile])
+				continue
+			if(!istype(next_tile, /turf/open/misc/asteroid/basalt) && !istype(next_tile, /turf/closed/mineral/random/high_chance/volcanic/starlight_mine))
+				continue
+			parents[next_tile] = tile
+			frontier += next_tile
+		CHECK_TICK
+
+	if(destination)
+		for(var/turf/open/misc/asteroid/basalt/outlet in RANGE_TURFS(1, destination))
+			passage[outlet] = TRUE
+	while(destination && destination != mouth)
+		var/turf/previous = parents[destination]
+		var/turf/side = get_step(destination, EAST)
+		if(istype(side, /turf/closed/mineral/random/high_chance/volcanic/starlight_mine))
+			side = side.ChangeTurf(/turf/open/misc/asteroid/basalt)
+		if(istype(side, /turf/open/misc/asteroid/basalt))
+			passage[side] = TRUE
+		if(istype(destination, /turf/closed/mineral/random/high_chance/volcanic/starlight_mine))
+			destination = destination.ChangeTurf(/turf/open/misc/asteroid/basalt)
+		passage[destination] = TRUE
+		destination = previous
+	passage[mouth] = TRUE
+	return passage
+
+/// Skip pockets cut off from the larger caverns by the mapped mountain face.
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/leads_into_cavern(turf/entrance, list/isolated_floors)
+	var/area/cavern = get_area(entrance)
+	if(isolated_floors[entrance] || !istype(cavern, /area/cyberpunk/city/corporate/starlight/staff_mine/caverns))
+		return FALSE
+	var/list/floors = list(entrance)
+	var/list/visited = list()
+	visited[entrance] = TRUE
+	for(var/index = 1, index <= length(floors), index++)
+		for(var/direction in GLOB.cardinals)
+			var/turf/neighbor = get_step(floors[index], direction)
+			if(!istype(neighbor, /turf/open/misc/asteroid/basalt) || visited[neighbor] || get_area(neighbor) != cavern)
+				continue
+			visited[neighbor] = TRUE
+			floors += neighbor
+			if(length(floors) >= 128)
+				return TRUE
+	isolated_floors |= visited
+	return FALSE
+
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/generate_sites()
+	var/obj/effect/landmark/cyberpunk_mine_entrance/entrance = locate() in GLOB.landmarks_list
+	var/turf/mouth = get_turf(entrance)
+	if(!mouth || mouth.z != z)
+		return
+	var/list/surface_passage = connect_entry(mouth)
+	connect_entry(get_turf(src))
+	if(!lower_z)
+		return
+	var/list/lower_passage = connect_entry(GET_TURF_BELOW(mouth))
+
+	// Branching swarms of vents. Each new vent has a neighbor in the same stratum.
+	var/vent_budget = rand(52, 60)
+	var/upper_vent_count = rand(18, 22)
+	var/list/vent_sites = list()
+	place_vents(lower_z, vent_budget - upper_vent_count, vent_sites, lower_passage)
+	place_vents(z, upper_vent_count, vent_sites, surface_passage)
+	var/list/chasm_clearance = generate_chasms(mouth, vent_sites, surface_passage)
+	for(var/level in list(z, lower_z))
+		var/count = level == z ? 36 : 58
+		var/min_spacing = level == z ? 20 : 18
+		var/list/level_dens = list()
+		for(var/attempt in 1 to count * 120)
+			var/turf/tile = random_cavern_floor(level, 40, length(level_dens) < 10 ? mouth : null)
+			if(!tile || (level == z && get_dist(tile, src) < 8))
+				continue
+			var/turf/surface = level == z ? tile : GET_TURF_ABOVE(tile)
+			if(chasm_clearance[surface])
+				continue
+			var/too_close = FALSE
+			for(var/obj/structure/starlight_mine_den/den as anything in level_dens)
+				if(get_dist(tile, den) < min_spacing)
+					too_close = TRUE
+					break
+			if(too_close)
+				continue
+			var/list/den_types = list(/obj/structure/starlight_mine_den, /obj/structure/starlight_mine_den/watcher, /obj/structure/starlight_mine_den/hivelord)
+			var/den_type = pick(den_types)
+			var/obj/structure/starlight_mine_den/den = new den_type(tile)
+			level_dens += den
+			if(length(level_dens) >= count)
+				break
+		dens["[level]"] = level_dens
+
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/place_vents(level, count, list/all_sites, list/entry_passage)
+	var/list/level_sites = list()
+	for(var/attempt in 1 to count * 240)
+		var/turf/tile = random_cavern_floor(level)
+		if(!tile || entry_passage[tile])
+			continue
+		var/nearest = INFINITY
+		var/too_close = FALSE
+		for(var/turf/other as anything in all_sites)
+			var/distance = max(abs(tile.x - other.x), abs(tile.y - other.y))
+			if(distance < 20)
+				too_close = TRUE
+				break
+			if(other.z == level)
+				nearest = min(nearest, distance)
+		if(too_close || (length(level_sites) && nearest > 60))
+			continue
+		all_sites += tile
+		level_sites += tile
+		if(length(level_sites) >= count)
+			break
+	if(length(level_sites) < 2)
+		all_sites -= level_sites
+		return
+	var/chemical = prob(50)
+	for(var/turf/tile as anything in level_sites)
+		var/vent_type = chemical ? /obj/structure/ore_vent/starlight_mine/chemical : 			(level == lower_z ? /obj/structure/ore_vent/starlight_mine/deep : /obj/structure/ore_vent/starlight_mine)
+		new vent_type(tile)
+		chemical = !chemical
+
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/generate_chasms(turf/mouth, list/vent_sites, list/entry_passage)
+	var/list/protected_tiles = entry_passage.Copy()
+	for(var/turf/vent_site as anything in vent_sites)
+		var/turf/surface = vent_site.z == z ? vent_site : GET_TURF_ABOVE(vent_site)
+		for(var/turf/near_vent as anything in RANGE_TURFS(2, surface))
+			protected_tiles[near_vent] = TRUE
+	var/list/chasm_clearance = list()
+	var/list/centers = list()
+	// A shaft near the entrance can expand on either side of the main footpath.
+	for(var/turf/entry as anything in shuffle(RANGE_TURFS(2, mouth)))
+		if(entry.x == mouth.x)
+			continue
+		var/turf/new_entry = make_chasm(entry, rand(5, 10), protected_tiles, chasm_clearance, entry_path_x = mouth.x)
+		if(!new_entry)
+			continue
+		centers += new_entry
+		break
+	for(var/attempt in 1 to 4800)
+		var/turf/center = random_cavern_floor(z, 50)
+		if(!center || get_dist(center, src) < 12)
+			continue
+		var/too_close = FALSE
+		for(var/turf/existing as anything in centers)
+			if(get_dist(existing, center) < 20)
+				too_close = TRUE
+				break
+		if(too_close)
+			continue
+		var/turf/new_center = make_chasm(center, rand(5, 18), protected_tiles, chasm_clearance)
+		if(!new_center)
+			continue
+		centers += new_center
+		if(length(centers) >= 32)
+			break
+	return chasm_clearance
+
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/can_cut_chasm(turf/tile, list/protected_tiles, entry_path_x)
+	if(!istype(tile, /turf/open/misc/asteroid/basalt) || protected_tiles[tile] || tile.is_blocked_turf())
+		return FALSE
+	var/turf/below = GET_TURF_BELOW(tile)
+	if(!istype(below, /turf/closed/mineral/random/high_chance/volcanic/starlight_mine) && (!istype(below, /turf/open/misc/asteroid/basalt) || below.is_blocked_turf()))
+		return FALSE
+	if(entry_path_x)
+		return tile.x != entry_path_x && !istype(get_area(tile), /area/cyberpunk/city/corporate/starlight/staff_mine/foothills)
+	// Cut into broad rooms and leave the tight surface corridors intact.
+	for(var/direction in GLOB.cardinals)
+		var/turf/rim = get_step(tile, direction)
+		if(!istype(rim, /turf/open/misc/asteroid/basalt) || rim.is_blocked_turf())
+			return FALSE
+	return TRUE
+
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/make_chasm(turf/center, size, list/protected_tiles, list/chasm_clearance, entry_path_x)
+	// Start over an existing passage. Excavation below the footprint leaves the whole pit connected to it.
+	var/turf/lower_entry = GET_TURF_BELOW(center)
+	if(!istype(lower_entry, /turf/open/misc/asteroid/basalt) || !can_cut_chasm(center, protected_tiles, entry_path_x))
+		return FALSE
+	var/list/tiles = list(center)
+	var/list/frontier = list(center)
+	var/list/checked = list()
+	checked[center] = TRUE
+	while(length(frontier) && length(tiles) < size)
+		var/turf/next = pick(frontier)
+		frontier -= next
+		for(var/direction in shuffle(GLOB.cardinals))
+			var/turf/candidate = get_step(next, direction)
+			if(!candidate || checked[candidate] || get_dist(candidate, center) > 4)
+				continue
+			checked[candidate] = TRUE
+			if(!can_cut_chasm(candidate, protected_tiles, entry_path_x))
+				continue
+			tiles += candidate
+			frontier += candidate
+			if(length(tiles) >= size)
+				break
+	if(length(tiles) < size)
+		return FALSE
+	var/has_exit = FALSE
+	for(var/turf/opening as anything in tiles)
+		for(var/direction in GLOB.cardinals)
+			var/turf/rim = get_step(opening, direction)
+			if(istype(rim, /turf/open/misc/asteroid/basalt) && !(rim in tiles) && !rim.is_blocked_turf())
+				has_exit = TRUE
+				break
+		if(has_exit)
+			break
+	if(!has_exit)
+		return FALSE
+	var/turf/chasm_center
+	for(var/turf/tile as anything in tiles)
+		var/turf/below = GET_TURF_BELOW(tile)
+		if(istype(below, /turf/closed/mineral))
+			below.ChangeTurf(/turf/open/misc/asteroid/basalt)
+		var/is_center = tile == center
+		var/turf/opening = tile.ChangeTurf(/turf/open/chasm/starlight_mine)
+		if(is_center)
+			chasm_center = opening
+		for(var/turf/near_chasm as anything in RANGE_TURFS(2, opening))
+			chasm_clearance[near_chasm] = TRUE
+	return chasm_center
+
+/turf/open/chasm/starlight_mine
+	name = "провал в нижние выработки"
+	desc = "Под уступом виден нижний ярус. Чтобы выбраться снизу, встаньте под краем провала и примените страховочный крюк."
+	initial_gas_mix = OPENTURF_DEFAULT_ATMOS
+
+/obj/structure/starlight_mine_den
+	name = "нора голиафов"
+	desc = "В глубине осыпавшейся породы слышно движение."
+	icon = 'icons/mob/simple/lavaland/nest.dmi'
+	icon_state = "ash_walker_nest"
+	anchored = TRUE
+	density = FALSE
+	color = "#987b61"
+	var/fauna_type = /mob/living/basic/mining/goliath
+
+/obj/structure/starlight_mine_den/watcher
+	name = "гнездо наблюдателей"
+	color = "#8d6d7d"
+	fauna_type = /mob/living/basic/mining/watcher
+
+/obj/structure/starlight_mine_den/hivelord
+	name = "нора роя"
+	color = "#8c754e"
+	fauna_type = /mob/living/basic/mining/hivelord
+
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/track_fauna(mob/living/fauna)
+	if((fauna.z != z && fauna.z != lower_z) || (fauna in tracked_fauna))
+		return
+	tracked_fauna += fauna
+	RegisterSignal(fauna, COMSIG_LIVING_DEATH, PROC_REF(fauna_killed))
+	RegisterSignal(fauna, COMSIG_QDELETING, PROC_REF(forget_fauna))
+
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/forget_fauna(mob/living/fauna)
+	SIGNAL_HANDLER
+	tracked_fauna -= fauna
+	ambient_fauna -= fauna
+	UnregisterSignal(fauna, list(COMSIG_LIVING_DEATH, COMSIG_QDELETING))
+
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/fauna_killed(mob/living/fauna, gibbed)
+	SIGNAL_HANDLER
+	forget_fauna(fauna)
+	if(!istype(get_area(fauna), /area/cyberpunk/city/corporate/starlight/staff_mine))
+		return
+	kills++
+	queue_boss()
+
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/queue_boss()
+	if(kills < 50 || boss_timer || boss_ref?.resolve())
+		return
+	for(var/mob/living/miner in GLOB.player_list)
+		if(miner.z == z || miner.z == lower_z)
+			to_chat(miner, span_boldwarning("В дальних штреках слышится грохот. Просыпается обитатель логова."))
+	boss_timer = addtimer(CALLBACK(src, PROC_REF(spawn_boss)), 12 SECONDS, TIMER_STOPPABLE)
+
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/spawn_boss()
+	boss_timer = null
+	if(kills < 50 || boss_ref?.resolve())
+		return FALSE
+	for(var/turf/site in spiral_range_turfs(2, src))
+		if(!istype(site, /turf/open/misc/asteroid/basalt) || site.is_blocked_turf())
+			continue
+		if(!length(remaining_boss_types))
+			remaining_boss_types = boss_types.Copy()
+		var/boss_type = pick(remaining_boss_types)
+		var/mob/living/boss = new boss_type(site)
+		remaining_boss_types -= boss_type
+		boss_ref = WEAKREF(boss)
+		kills -= 50
+		RegisterSignal(boss, COMSIG_LIVING_DEATH, PROC_REF(boss_removed))
+		RegisterSignal(boss, COMSIG_QDELETING, PROC_REF(boss_removed))
+		for(var/mob/living/miner in GLOB.player_list)
+			if(miner.z == z || miner.z == lower_z)
+				to_chat(miner, span_boldwarning("В логове замечен босс — [boss.name]."))
+		return TRUE
+	return FALSE
+
+/obj/effect/landmark/cyberpunk_mine_ecology/proc/boss_removed(mob/living/boss)
+	SIGNAL_HANDLER
+	UnregisterSignal(boss, list(COMSIG_LIVING_DEATH, COMSIG_QDELETING))
+	boss_ref = null
+	queue_boss()
+
+/mob/living/basic/mining/goliath/ancient/starlight_boss
+	name = "старший голиаф"
+	desc = "Огромный голиаф с панцирем, покрытым осколками руды."
+	maxHealth = 650
+	health = 650
+	melee_damage_lower = 35
+	melee_damage_upper = 40
+	guaranteed_butcher_results = list(
+		/obj/item/stack/sheet/animalhide/goliath_hide = 3,
+		/obj/item/stack/ore/diamond = 5,
+	)
+
+/obj/structure/ore_vent/starlight_mine
+	name = "рудный вент Старлайт"
+	desc = "Держа шахтный сканер в руке, нажмите на вент. Второе нажатие устанавливает бурового дрона после подтверждения. Защитите дрона, чтобы открыть добычу."
+	excavation_warning = "Начать вскрытие вента? Придётся защищать дрона от пещерных существ."
+	unique_vent = TRUE
+	artifact_chance = 0
+	defending_mobs = list(
+		/mob/living/basic/mining/goliath,
+		/mob/living/basic/mining/watcher,
+		/mob/living/basic/mining/hivelord,
+	)
+	mineral_breakdown = list(/datum/material/iron = 5, /datum/material/glass = 3, /datum/material/silver = 2)
+
+/obj/structure/ore_vent/starlight_mine/deep
+	boulder_size = BOULDER_SIZE_MEDIUM
+	wave_timer = WAVE_DURATION_MEDIUM
+	mineral_breakdown = list(/datum/material/plasma = 4, /datum/material/gold = 3, /datum/material/titanium = 2)
+
+/obj/structure/ore_vent/starlight_mine/examine(mob/user)
+	. = ..()
+	if(node)
+		. += span_warning("Буровой дрон работает. Защищайте его до конца волн.")
+	else if(tapped)
+		. += span_notice("Вент сам выдаёт валуны. Их можно обработать киркой или настроить автоподачу на БРМ.")
+		if(!istype(src, /obj/structure/ore_vent/starlight_mine/chemical))
+			var/static/list/export_instructions = list(
+				"Установите каркас из 5 листов железа.",
+				"Проложите 3 кабеля.",
+				"Соберите узел гаечным ключом.",
+				"Настройте узел отвёрткой.",
+				"Запустите узел мультитулом.",
+				"Передатчик работает. Связь с БРМ настраивается шахтным сканером через ПКМ.",
+			)
+			. += span_notice(export_instructions[mine_export_stage + 1])
+	else if(discovered)
+		. += span_notice("Вент просканирован. Нажмите на него сканером ещё раз и подтвердите установку дрона.")
+
+/obj/structure/ore_vent/starlight_mine/chemical
+	name = "химический вент Старлайт"
+	desc = "Дважды примените шахтный сканер и защитите дрона. После вскрытия нажимайте пустой рукой, чтобы забирать пробы."
+	var/reagent_type
+	COOLDOWN_DECLARE(chemical_extraction)
+
+/obj/structure/ore_vent/starlight_mine/chemical/Initialize(mapload)
+	. = ..()
+	reagent_type = pick(/datum/reagent/lithium, /datum/reagent/silicon, /datum/reagent/phosphorus, /datum/reagent/sulfur)
+
+/obj/structure/ore_vent/starlight_mine/chemical/initiate_wave_win(forced = FALSE)
+	. = ..()
+	SSore_generation.processed_vents -= src
+
+/obj/structure/ore_vent/starlight_mine/chemical/produce_boulder(apply_cooldown = FALSE)
+	return null
+
+/obj/structure/ore_vent/starlight_mine/chemical/examine(mob/user)
+	. = list(span_notice(desc))
+	if(discovered)
+		var/datum/reagent/reagent = GLOB.chemical_reagents_list[reagent_type]
+		. += span_notice("Месторождение: [reagent?.name].")
+	if(tapped)
+		. += span_notice("Добыча открыта. Можно забирать один флакон каждые 30 секунд.")
+	else if(node)
+		. += span_warning("Дрон работает. Защищайте его до конца волн.")
+
+/obj/structure/ore_vent/starlight_mine/chemical/attack_hand(mob/living/user, list/modifiers)
+	if(!tapped)
+		balloon_alert(user, "сначала вскройте вент сканером")
+		return TRUE
+	if(!COOLDOWN_FINISHED(src, chemical_extraction))
+		balloon_alert(user, "проба ещё набирается")
+		return TRUE
+	if(!user.can_perform_action(src, NEED_HANDS | FORBID_TELEKINESIS_REACH) || !length(user.get_empty_held_indexes()))
+		balloon_alert(user, "нужна свободная рука")
+		return TRUE
+	var/obj/item/reagent_containers/cup/bottle/starlight_sample/sample = new(drop_location())
+	sample.reagents.add_reagent(reagent_type, 30)
+	var/datum/reagent/reagent = GLOB.chemical_reagents_list[reagent_type]
+	sample.name = "проба · [reagent?.name]"
+	user.put_in_hands(sample)
+	COOLDOWN_START(src, chemical_extraction, 30 SECONDS)
+	return TRUE
+
+/obj/item/reagent_containers/cup/bottle/starlight_sample
+	name = "флакон шахтной пробы"
+	desc = "Проба из химического вента. Для отправки в город уложите заполненный флакон в ящик для проб."
+
+/obj/structure/closet/crate/starlight_chemical
+	name = "ящик для шахтных проб"
+	desc = "Ящик для флаконов из химических вентов. Закройте его и перетащите на терминал отгрузки."
+
+/obj/structure/ore_vent/starlight_mine/start_wave_defense()
+	var/datum/component/spawner/old_spawner = GetComponent(/datum/component/spawner)
+	if(old_spawner)
+		qdel(old_spawner)
+	. = ..()
+	var/datum/component/spawner/wave_spawner = GetComponent(/datum/component/spawner)
+	if(wave_spawner)
+		wave_spawner.spawn_callback = CALLBACK(src, PROC_REF(on_wave_mob_spawned))
+
+/obj/structure/ore_vent/starlight_mine/proc/on_wave_mob_spawned(mob/living/created)
+	log_mob_spawned(src, created)
+
+/obj/structure/ore_vent/starlight_mine/log_mob_spawned(datum/source, mob/living/created)
+	. = ..()
+	var/obj/effect/landmark/cyberpunk_mine_ecology/ecology = GLOB.cyberpunk_mine_ecology
+	ecology?.track_fauna(created)
+
+/obj/structure/ore_vent/starlight_mine/log_mob_killed(mob/living/killed, gibbed)
+	log_game("Starlight vent-spawned mob [key_name_and_tag(killed)] was killed")
+	SSblackbox.record_feedback("tally", "ore_vent_mobs_killed", 1, killed.type)
 
 /obj/effect/landmark/cyberpunk_city_point/staff_mine
 	purpose = "staff_mine"
@@ -3253,7 +4132,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 	return reference?.resolve()
 
 /obj/effect/landmark/cyberpunk_city_point/staff_mining_pad/proc/get_or_start_flight()
-	var/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/shuttle = cyberpunk_get_staff_mining_shuttle()
+	var/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/staff_mining/shuttle = cyberpunk_get_staff_mining_shuttle()
 	if(shuttle)
 		return shuttle
 	var/obj/effect/landmark/cyberpunk_city_point/mine = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_mine", src)
@@ -3268,55 +4147,76 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 	shuttle.boarding_deadline = world.time + 3 MINUTES
 	shuttle.avi_state = "city_boarding"
 	GLOB.cyberpunk_staff_mining_shuttle = WEAKREF(shuttle)
-	START_PROCESSING(SSobj, shuttle)
 	return shuttle
 
 /obj/effect/landmark/cyberpunk_city_point/staff_mining_pad/proc/board_mining_flight(mob/living/carbon/human/cyberpunk_npc/npc)
-	var/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/shuttle = get_or_start_flight()
+	var/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/staff_mining/shuttle = get_or_start_flight()
 	if(shuttle?.avi_state != "city_boarding")
 		return FALSE
 	return shuttle.board_miner(npc, crew = TRUE)
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/mining_shuttle
-	cyberpunk_staff_flight = TRUE
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle
+	anchored = TRUE
+	max_drivers = 0
+	var/avi_state
 	var/turf/city_landing
 	var/turf/mine_landing
 	var/depart_at
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/mining_shuttle/attack_hand(mob/user, list/modifiers)
-	var/mob/living/passenger = user
-	if(istype(passenger) && board_miner(passenger))
-		return TRUE
-	to_chat(user, span_warning("Посадка на шахтный АВИ сейчас недоступна."))
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/attack_hand(mob/living/user, list/modifiers)
+	if(!mob_try_enter(user))
+		var/reason = boarding_block_reason(user) || "Свободные места зарезервированы за экипажем."
+		to_chat(user, span_warning(reason))
 	return TRUE
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/mining_shuttle/container_resist_act(mob/living/user)
-	if(user.loc == src && (avi_state in list("city_boarding", "mine_boarding")))
-		avi_cargo -= user
-		user.forceMove(get_turf(src))
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/mob_try_enter(mob/rider)
+	return board_miner(rider)
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/mining_shuttle/proc/board_miner(mob/living/passenger, crew = FALSE)
-	if(!istype(passenger) || !(avi_state in list("city_boarding", "mine_boarding")) || !isturf(passenger.loc) || passenger.stat != CONSCIOUS || passenger.buckled || passenger.anchored || !Adjacent(passenger) || length(avi_cargo) >= 8)
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/proc/boarding_block_reason(mob/living/passenger)
+	if(avi_airborne)
+		return "АВИ в пути. Посадка закрыта."
+	if(!(avi_state in list("city_boarding", "mine_boarding")))
+		return "Посадка откроется перед отправлением."
+	if(!isturf(passenger.loc) || !passenger.Adjacent(src))
+		return "Подойдите к борту АВИ."
+	if(passenger.stat != CONSCIOUS || passenger.buckled || passenger.anchored)
+		return "Вы не можете занять место в салоне."
+	if(!enter_checks(passenger))
+		return "В салоне нет свободных мест."
+	return null
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/proc/board_miner(mob/living/passenger, crew = FALSE)
+	if(!istype(passenger) || boarding_block_reason(passenger))
 		return FALSE
-	avi_cargo |= passenger
-	passenger.forceMove(src)
+	return mob_enter(passenger)
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/proc/start_flight()
+	visible_message(span_notice("[src] отправляется."))
+	set_avi_airborne(TRUE)
+	var/z_move_flags = ZMOVE_ALLOW_ANCHORED | ZMOVE_CHECK_PULLS
+	var/turf/above = avi_altitude_destination(UP, z_move_flags)
+	if(above)
+		zMove(UP, above, z_move_flags)
+	depart_at = world.time + 15 SECONDS
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/proc/land_at(turf/landing)
+	if(!avi_can_land_at(landing))
+		depart_at = world.time + 5 SECONDS
+		return FALSE
+	forceMove(landing)
+	set_avi_airborne(FALSE)
+	for(var/mob/passenger as anything in occupants?.Copy())
+		mob_exit(passenger, silent = TRUE)
 	return TRUE
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/mining_shuttle/proc/land_at(turf/landing)
-	forceMove(landing)
-	avi_dropoff_turf = landing
-	cyberpunk_avi_unload_cargo()
-
-/obj/vehicle/ridden/cyberpunk/avi/automated/mining_shuttle/Destroy()
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/Destroy()
 	city_landing = null
 	mine_landing = null
 	return ..()
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining
-	parent_type = /obj/vehicle/ridden/cyberpunk/avi/automated/mining_shuttle
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/staff_mining
 	name = "шахтный АВИ Старлайт"
 	desc = "Ведёт рейсы между городом и шахтой. Нажмите на АВИ у площадки, чтобы сесть на борт."
-	cyberpunk_route_corporation_id = CYBERPUNK_CORP_STARLIGHT
 	var/boarding_deadline
 	var/next_mining_at
 	var/mining_ends_at
@@ -3324,30 +4224,35 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 	var/list/datum/weakref/mining_crew = list()
 	var/list/datum/weakref/mined_ore = list()
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/container_resist_act(mob/living/user)
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/staff_mining/mob_try_exit(mob/passenger, mob/user, silent = FALSE)
 	. = ..()
-	if(user.loc != src)
-		mining_crew -= WEAKREF(user)
+	if(.)
+		mining_crew -= WEAKREF(passenger)
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/board_miner(mob/living/passenger, crew = FALSE)
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/staff_mining/board_miner(mob/living/passenger, crew = FALSE)
 	if(crew)
 		var/mob/living/carbon/human/cyberpunk_npc/npc = passenger
 		if(!istype(npc) || npc.cyberpunk_corporation_id != CYBERPUNK_CORP_STARLIGHT || npc.cyberpunk_staff_slot?.role != "specialist")
 			return FALSE
-	else if(!manual_dispatch && avi_state == "city_boarding" && length(avi_cargo) - length(mining_crew) >= 6)
-		return FALSE
+	else if(!manual_dispatch && avi_state == "city_boarding")
+		var/crew_aboard = 0
+		for(var/mob/occupant as anything in occupants)
+			if(WEAKREF(occupant) in mining_crew)
+				crew_aboard++
+		if(occupant_amount() - crew_aboard >= max_occupants - 2)
+			return FALSE
 	. = ..()
 	if(. && crew)
 		mining_crew |= WEAKREF(passenger)
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/proc/request_departure()
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/staff_mining/proc/request_departure()
 	if(avi_state != "city_boarding" || manual_dispatch)
 		return FALSE
 	manual_dispatch = TRUE
 	depart_at = max(depart_at, world.time + 12 SECONDS)
 	return TRUE
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/process(seconds_per_tick)
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/staff_mining/process(seconds_per_tick)
 	switch(avi_state)
 		if("city_boarding")
 			var/ready_crew = 0
@@ -3357,13 +4262,11 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 					ready_crew++
 			if((manual_dispatch || ready_crew >= 2) && world.time >= depart_at)
 				avi_state = "outbound"
-				depart_at = world.time + 15 SECONDS
-				visible_message(span_notice("[src] отправляется на шахту."))
+				start_flight()
 			else if(!manual_dispatch && world.time >= boarding_deadline)
 				qdel(src)
 		if("outbound")
-			if(world.time >= depart_at)
-				land_at(mine_landing)
+			if(world.time >= depart_at && land_at(mine_landing))
 				avi_state = "mining"
 				next_mining_at = world.time + 30 SECONDS
 				mining_ends_at = world.time + 15 MINUTES
@@ -3380,14 +4283,12 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 				return
 			for(var/datum/weakref/reference as anything in mining_crew)
 				var/mob/living/miner = reference.resolve()
-				if(miner && miner.z == z && get_dist(miner, src) <= 2 && miner.stat == CONSCIOUS && !miner.buckled && miner.loc != src)
-					avi_cargo |= miner
-					miner.forceMove(src)
+				if(miner && isturf(miner.loc) && miner.z == z && get_dist(miner, src) <= 2 && miner.stat == CONSCIOUS && !miner.buckled && !miner.anchored && enter_checks(miner))
+					mob_enter(miner, silent = TRUE)
 			avi_state = "returning"
-			depart_at = world.time + 15 SECONDS
+			start_flight()
 		if("returning")
-			if(world.time >= depart_at)
-				land_at(city_landing)
+			if(world.time >= depart_at && land_at(city_landing))
 				for(var/datum/weakref/reference as anything in mined_ore)
 					var/obj/item/stack/ore/ore = reference.resolve()
 					var/mob/living/miner = ore?.loc
@@ -3396,7 +4297,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 						ore.merge_with_loc()
 				qdel(src)
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/proc/collect_mining_ore()
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/staff_mining/proc/collect_mining_ore()
 	var/static/list/ore_types = list(
 		/obj/item/stack/ore/iron,
 		/obj/item/stack/ore/glass,
@@ -3420,7 +4321,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 			mined_ore += WEAKREF(batch)
 		miner.ai_controller?.cyberpunk_staff_activity("mining", "Собираю руду на выработке.")
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/staff_mining/Destroy()
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/staff_mining/Destroy()
 	mining_crew = null
 	mined_ore = null
 	return ..()
@@ -3441,8 +4342,9 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 
 /obj/structure/sign/cyberpunk_mining_stop/examine(mob/user)
 	. = ..()
-	var/obj/vehicle/ridden/cyberpunk/avi/automated/mining_bus/shuttle = shuttle_ref?.resolve()
-	. += span_notice(shuttle ? shuttle.departure_message(get_turf(src)) : "Рейс пока недоступен.")
+	var/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/mining_bus/shuttle = shuttle_ref?.resolve()
+	var/status = shuttle ? shuttle.departure_message(get_turf(src)) : "Рейс пока недоступен."
+	. += span_notice(status)
 
 /obj/structure/sign/cyberpunk_mining_stop/city
 	name = "остановка АВИ · Парковка"
@@ -3466,7 +4368,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 	if(city_pad.is_blocked_turf(exclude_mobs = TRUE))
 		addtimer(CALLBACK(src, PROC_REF(start_service)), 5 SECONDS, TIMER_UNIQUE)
 		return
-	var/obj/vehicle/ridden/cyberpunk/avi/automated/mining_bus/shuttle = new(city_pad)
+	var/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/mining_bus/shuttle = new(city_pad)
 	shuttle.city_stop = WEAKREF(src)
 	shuttle.city_landing = city_pad
 	shuttle.mine_landing = mine_pad
@@ -3474,43 +4376,58 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 	shuttle.depart_at = world.time + 45 SECONDS
 	shuttle_ref = WEAKREF(shuttle)
 	other_stop.shuttle_ref = shuttle_ref
-	START_PROCESSING(SSobj, shuttle)
 
 /obj/structure/sign/cyberpunk_mining_stop/mine
 	name = "остановка АВИ · Шахта"
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/mining_bus
-	parent_type = /obj/vehicle/ridden/cyberpunk/avi/automated/mining_shuttle
+/obj/structure/sign/cyberpunk_mining_stop/mine/Initialize(mapload)
+	. = ..()
+	return INITIALIZE_HINT_LATELOAD
+
+/obj/structure/sign/cyberpunk_mining_stop/mine/LateInitialize()
+	// The common mine can be loaded by city maps without a civilian route.
+	if(!(locate(/obj/structure/sign/cyberpunk_mining_stop/city) in GLOB.cyberpunk_mining_bus_stops))
+		qdel(src)
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/mining_bus
 	name = "гражданский АВИ · Парковка — Шахта"
 	desc = "Рейсовый АВИ. Нажмите для посадки или перетащите на борт один рудный ящик."
 	var/datum/weakref/city_stop
 	var/datum/weakref/ore_box_ref
 	var/landing_delayed = FALSE
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/mining_bus/Destroy()
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/mining_bus/Destroy()
+	var/obj/structure/ore_box/box = ore_box_ref?.resolve()
+	if(box?.loc == src)
+		box.forceMove(drop_location())
 	var/obj/structure/sign/cyberpunk_mining_stop/city/stop = city_stop?.resolve()
 	if(stop)
 		addtimer(CALLBACK(stop, TYPE_PROC_REF(/obj/structure/sign/cyberpunk_mining_stop/city, start_service)), 45 SECONDS, TIMER_UNIQUE)
 	return ..()
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/mining_bus/examine(mob/user)
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/mining_bus/examine(mob/user)
 	. = ..()
 	. += span_notice(departure_message(get_turf(src)))
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/mining_bus/mouse_drop_receive(atom/dropping, mob/living/user, params)
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/mining_bus/mouse_drop_receive(atom/dropping, mob/user, params)
 	var/obj/structure/ore_box/box = dropping
 	if(!istype(box))
 		return ..()
 	var/obj/structure/ore_box/loaded = ore_box_ref?.resolve()
-	if(!(avi_state in list("city_boarding", "mine_boarding")) || box.anchored || !isturf(box.loc) || (loaded?.loc == src) || !Adjacent(box) || !user?.Adjacent(box) || !user?.can_perform_action(src, NEED_HANDS) || length(avi_cargo) >= 8)
+	if(!isliving(user) || avi_airborne || !(avi_state in list("city_boarding", "mine_boarding")) || box.anchored || !isturf(box.loc) || loaded?.loc == src || !Adjacent(box) || !user.Adjacent(box) || !user.can_perform_action(src, NEED_HANDS))
 		return FALSE
-	avi_cargo += box
 	box.forceMove(src)
 	ore_box_ref = WEAKREF(box)
 	balloon_alert(user, "ящик на борту")
 	return TRUE
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/mining_bus/proc/departure_message(turf/stop)
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/mining_bus/boarding_block_reason(mob/living/passenger)
+	if(avi_airborne)
+		var/turf/departure_stop = avi_state == "outbound" ? city_landing : mine_landing
+		return "АВИ в пути. [departure_message(departure_stop)]"
+	return ..()
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/mining_bus/proc/departure_message(turf/stop)
 	if(landing_delayed)
 		return "Рейс задержан, посадочная площадка занята."
 	var/seconds = max(0, CEILING((depart_at - world.time) / (1 SECONDS), 1))
@@ -3522,31 +4439,30 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 		seconds += 60
 	return "Следующее прибытие через [seconds] сек."
 
-/obj/vehicle/ridden/cyberpunk/avi/automated/mining_bus/process(seconds_per_tick)
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/mining_bus/process(seconds_per_tick)
 	if(world.time < depart_at)
 		return
 	switch(avi_state)
 		if("city_boarding", "mine_boarding")
 			avi_state = avi_state == "city_boarding" ? "outbound" : "returning"
-			depart_at = world.time + 15 SECONDS
-			visible_message(span_notice("[src] отправляется."))
+			start_flight()
 		if("outbound", "returning")
 			var/turf/landing = avi_state == "outbound" ? mine_landing : city_landing
 			var/obj/structure/ore_box/box = ore_box_ref?.resolve()
 			var/has_box = box?.loc == src
 			var/turf/box_dropoff = has_box && landing ? cyberpunk_external_import_crate_turf(landing) : null
-			if(!landing || landing.is_blocked_turf(exclude_mobs = TRUE) || (has_box && !box_dropoff))
+			if(has_box && !box_dropoff)
 				landing_delayed = TRUE
 				depart_at = world.time + 5 SECONDS
 				return
-			landing_delayed = FALSE
+			landing_delayed = !land_at(landing)
+			if(landing_delayed)
+				return
 			avi_state = avi_state == "outbound" ? "mine_boarding" : "city_boarding"
 			depart_at = world.time + 45 SECONDS
 			if(has_box)
-				avi_cargo -= box
-			land_at(landing)
-			if(has_box)
 				box.forceMove(box_dropoff)
+			ore_box_ref = null
 
 /obj/effect/landmark/cyberpunk_city_point/custody
 	purpose = "custody"
@@ -4747,9 +5663,13 @@ GLOBAL_LIST_EMPTY(cyberpunk_starlight_beacons)
 /obj/vehicle/ridden/cyberpunk/avi/logistics_test
 	parent_type = /obj/vehicle/ridden/cyberpunk/avi/automated
 	name = "АВИ испытательной службы"
+	animate_movement = SLIDE_STEPS
+	freight_step_delay = 0.7 SECONDS
 	cyberpunk_route_corporation_id = CYBERPUNK_CORP_STARLIGHT
 	avi_timeout = 100 SECONDS
 	var/datum/weakref/test_route
+	var/test_airborne = FALSE
+	var/test_takeoff_pending = FALSE
 
 /obj/vehicle/ridden/cyberpunk/avi/logistics_test/cyberpunk_avi_find_exit_turf(turf/origin)
 	return null
@@ -4757,6 +5677,32 @@ GLOBAL_LIST_EMPTY(cyberpunk_starlight_beacons)
 /obj/vehicle/ridden/cyberpunk/avi/logistics_test/process(seconds_per_tick)
 	if(avi_state == "despawn")
 		avi_state = null
+	return ..()
+
+/obj/vehicle/ridden/cyberpunk/avi/logistics_test/advance_avi_route(turf/target)
+	if(throwing || !target)
+		return ..()
+	var/turf/current = get_turf(src)
+	if(current == target)
+		if(!test_airborne)
+			return ..()
+		test_airborne = FALSE
+		test_takeoff_pending = FALSE
+		animate(src, pixel_z = 0, time = 0.6 SECONDS)
+		return TRUE
+	if(!test_airborne)
+		if(!can_operate_cyberpunk_vehicle(null, altitude_change = TRUE))
+			return TRUE
+		test_airborne = TRUE
+		test_takeoff_pending = TRUE
+		animate(src, pixel_z = 12, time = 0.6 SECONDS)
+		return TRUE
+	if(test_takeoff_pending)
+		test_takeoff_pending = FALSE
+		if(current.z < target.z)
+			var/turf/above = get_step_multiz(current, UP)
+			if(cyberpunk_avi_can_occupy(above) && can_z_move(UP, current, above, z_move_flags = ZMOVE_FLIGHT_FLAGS) && zMove(UP, above, z_move_flags = ZMOVE_FLIGHT_FLAGS))
+				return TRUE
 	return ..()
 
 /obj/vehicle/ridden/cyberpunk/avi/logistics_test/cyberpunk_avi_unload_cargo()
@@ -4843,7 +5789,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_starlight_beacons)
 	if(site.is_blocked_turf())
 		addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(cyberpunk_regrow_starlight_ore), x, y, z), 1 MINUTES)
 		return
-	site.ChangeTurf(/turf/closed/mineral/random/high_chance/volcanic)
+	site.ChangeTurf(/turf/closed/mineral/random/high_chance/volcanic/starlight_mine)
 
 
 /// The city carries departmental traffic on a single relay across its public floors.

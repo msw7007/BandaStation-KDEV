@@ -71,7 +71,7 @@
 
 	var/datum/gas_mixture/breath
 
-	if(lungs?.organ_flags & ORGAN_FAILING)
+	if((lungs?.organ_flags & ORGAN_FAILING) || lungs?.cp13_controller?.controls(lungs, "breath"))
 		losebreath++
 	else if(!can_breathe_tube())
 		if(pulledby?.grab_state >= GRAB_KILL)
@@ -97,7 +97,7 @@
 			failed_last_breath = TRUE
 			adjust_oxy_loss(CARBON_MISSED_BREATH_OXYLOSS_RATE * seconds_per_tick, forced = TRUE)
 			if(prob(10))
-				emote("gasp")
+				INVOKE_ASYNC(src, PROC_REF(emote), "gasp")
 			return
 		failed_last_breath = !area_breath_success
 		if(area_breath_success && get_oxy_loss())
@@ -109,7 +109,7 @@
 		losebreath--
 		adjust_oxy_loss(CARBON_MISSED_BREATH_OXYLOSS_RATE * seconds_per_tick, forced = TRUE)
 		if(prob(10))
-			emote("gasp")
+			INVOKE_ASYNC(src, PROC_REF(emote), "gasp")
 		if(isobj(loc))
 			var/obj/loc_as_obj = loc
 			loc_as_obj.handle_internal_lifeform(src,0)
@@ -287,7 +287,7 @@
 		// CO2 side-effects.
 		// Give the mob a chance to notice.
 		if(prob(20))
-			emote("cough")
+			INVOKE_ASYNC(src, PROC_REF(emote), "cough")
 		// If it's the first breath with too much CO2 in it, lets start a counter, then have them pass out after 12s or so.
 		if(!co2overloadtime)
 			co2overloadtime = world.time
@@ -382,7 +382,7 @@
 		// No alert for small amounts, but the mob randomly feels euphoric.
 		if(prob(20))
 			n2o_euphoria = EUPHORIA_ACTIVE
-			emote(pick("giggle","laugh"))
+			INVOKE_ASYNC(src, PROC_REF(emote), pick("giggle", "laugh"))
 		else
 			n2o_euphoria = EUPHORIA_INACTIVE
 	else
@@ -423,7 +423,7 @@
 	failed_last_breath = TRUE
 	// Give them a chance to notice something is wrong.
 	if(prob(20))
-		emote("gasp")
+		INVOKE_ASYNC(src, PROC_REF(emote), "gasp")
 	// Mob is at critical health, check if they can be damaged further.
 	if(health < crit_threshold)
 		// Mob is immune to damage at critical health.

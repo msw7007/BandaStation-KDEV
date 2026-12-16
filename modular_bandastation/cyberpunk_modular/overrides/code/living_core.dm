@@ -939,30 +939,34 @@
 /mob/living/mob_sleep()
 	set name = "Sleep"
 	set category = "IC"
+	set hidden = FALSE
 
-	if(IsSleeping())
-		to_chat(src, span_warning("You are already asleep!"))
+	if(IsSleeping() || HAS_TRAIT(src, TRAIT_KNOCKEDOUT))
+		return
+	if(HAS_TRAIT(src, TRAIT_SLEEPIMMUNE))
+		to_chat(src, span_warning("Вам не удаётся уснуть."))
 		return
 	if(cyberpunk_sleep_preparing)
-		to_chat(src, span_warning("You are already preparing to sleep."))
+		to_chat(src, span_notice("Вы уже пытаетесь уснуть."))
 		return
-	if(tgui_alert(usr, "Are you sure you want to sleep for a while?", "Sleep", list("Yes", "No")) != "Yes")
-		return
-	var/sleep_prepare_time = get_cyberpunk_sleep_prepare_time()
+
 	cyberpunk_sleep_preparing = TRUE
-	to_chat(src, span_notice("You prepare to sleep."))
-	if(!do_after(src, sleep_prepare_time, target = src))
+	if(!confirm_cyberpunk_sleep() || HAS_TRAIT(src, TRAIT_INCAPACITATED) || HAS_TRAIT(src, TRAIT_SLEEPIMMUNE))
 		cyberpunk_sleep_preparing = FALSE
-		to_chat(src, span_warning("You stop trying to fall asleep."))
 		return
+
+	to_chat(src, span_notice("Вы закрываете глаза и пытаетесь уснуть."))
+	var/finished = do_after(src, get_cyberpunk_sleep_prepare_time(), target = src, stamina_cost_per_second = 0)
 	cyberpunk_sleep_preparing = FALSE
 	if(IsSleeping())
 		return
-	to_chat(src, span_notice("You fall asleep."))
-	SetSleeping(400) //Short nap
-	return
+	if(!finished || HAS_TRAIT(src, TRAIT_SLEEPIMMUNE) || !SetSleeping(40 SECONDS))
+		to_chat(src, span_warning("Вам не удалось уснуть."))
+		return
+	to_chat(src, span_notice("Вы засыпаете."))
 
-
+/mob/living/proc/confirm_cyberpunk_sleep()
+	return tgui_alert(src, "Немного поспать?", "Сон", list("Уснуть", "Отмена")) == "Уснуть"
 
 /mob/get_contents()
 
@@ -998,10 +1002,13 @@
 		return
 	return held_item.GetID()
 
-//Returns the bank account of an ID the user may be holding.
+/datum/mind/var/datum/weakref/cyberpunk_personal_bank_account
+
 /mob/living/get_bank_account()
 	RETURN_TYPE(/datum/bank_account)
-	var/datum/bank_account/account
+	var/datum/bank_account/account = mind?.cyberpunk_personal_bank_account?.resolve()
+	if(account && can_use_cyberpunk_crypto_memory())
+		return account
 	var/obj/item/card/id/I = get_idcard()
 
 	if(I?.registered_account)
@@ -2077,6 +2084,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 #define CYBERPUNK_CUSTOM_HAIR_RAW_SAVE_KEY "cyberpunk_custom_hair_designs_raw"
 
 /mob/living/proc/cyberpunk_prefs()
+	RETURN_TYPE(/datum/preferences)
 	return client?.prefs
 
 /datum/preferences/proc/cyberpunk_read_custom_hair_designs()
@@ -2536,15 +2544,74 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		directions[key] = copytext_char("[params[key] || ""]", 1, CYBERPUNK_STYLE_DESIGNER_MAX_PAYLOAD)
 	return directions
 
+/obj/proc/can_use_cyberpunk_wardrobe(mob/living/user)
+	return isliving(user) && user.can_perform_action(src, NEED_HANDS | FORBID_TELEKINESIS_REACH | SILENT_ADJACENCY)
+
+/obj/proc/cyberpunk_wardrobe_menu(mob/living/user)
+	if(!can_use_cyberpunk_wardrobe(user))
+		return FALSE
+	var/choice = tgui_input_list(user, "Выберите действие", name, list("Хранилище предметов", "Гардероб"))
+	switch(choice)
+		if("Хранилище предметов")
+			cyberpunk_open_property_storage(user)
+		if("Гардероб")
+			cyberpunk_open_property_wardrobe(user)
+	return TRUE
+
+/obj/proc/cyberpunk_open_property_storage(mob/living/user)
+	if(!can_use_cyberpunk_wardrobe(user))
+		return FALSE
+	var/obj/item/storage/cyberpunk_property_compartment/compartment = locate() in contents
+	compartment ||= new(src)
+	compartment.atom_storage.open_storage(user)
+	return TRUE
+
+/obj/proc/cyberpunk_open_property_wardrobe(mob/living/user, deposit = FALSE)
+	if(!can_use_cyberpunk_wardrobe(user))
+		return FALSE
+	var/datum/cyberpunk_style_designer_ui/interface = new(CYBERPUNK_STYLE_DESIGNER_WARDROBE, src)
+	if(deposit && istype(user.get_active_held_item(), /obj/item/clothing))
+		interface.last_message = user.cyberpunk_store_active_clothing_in_wardrobe()
+	interface.ui_interact(user)
+	return TRUE
+
+/// Separate from occupants and installed machines, and saved through normal container persistence.
+/obj/item/storage/cyberpunk_property_compartment
+	name = "хранилище предметов"
+	storage_type = /datum/storage/duffel/cyberpunk_property
+	item_flags = ABSTRACT
+
+/datum/storage/duffel/cyberpunk_property
+	// Match the grid used by a zip duffel as well as its size and weight limits.
+	cyberpunk_grid_width = 4
+	cyberpunk_grid_height = 8
+
+/datum/storage/duffel/cyberpunk_property/open_storage(mob/living/to_show)
+	return can_be_reached_by(to_show) && ..()
+
+/datum/storage/duffel/cyberpunk_property/can_insert(obj/item/to_insert, mob/user, messages, force)
+	return (!user || can_be_reached_by(user)) && ..()
+
+/datum/storage/duffel/cyberpunk_property/remove_single(mob/removing, obj/item/thing, atom/remove_to_loc, silent)
+	return (!removing || can_be_reached_by(removing)) && ..()
+
 /datum/cyberpunk_style_designer_ui
 	var/mode = CYBERPUNK_STYLE_DESIGNER_HAIR
 	var/last_message
+	var/datum/weakref/property_fixture
 
-/datum/cyberpunk_style_designer_ui/New(new_mode)
+/datum/cyberpunk_style_designer_ui/New(new_mode, obj/fixture)
 	mode = new_mode || CYBERPUNK_STYLE_DESIGNER_HAIR
+	property_fixture = WEAKREF(fixture)
 
 /datum/cyberpunk_style_designer_ui/ui_state(mob/user)
-	return GLOB.always_state
+	return property_fixture ? GLOB.cyberpunk_property_wardrobe_state : GLOB.always_state
+
+GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_property_wardrobe, new)
+
+/datum/ui_state/cyberpunk_property_wardrobe/can_use_topic(datum/cyberpunk_style_designer_ui/designer, mob/user)
+	var/obj/fixture = designer.property_fixture?.resolve()
+	return fixture?.can_use_cyberpunk_wardrobe(user) ? UI_INTERACTIVE : UI_CLOSE
 
 /datum/cyberpunk_style_designer_ui/ui_interact(mob/user, datum/tgui/ui)
 	ui = SStgui.try_update_ui(user, src, ui)
@@ -2870,10 +2937,10 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		return FALSE
 
 	var/atom/movable/screen/sleep/sleep_icon = hud_used.screen_objects[HUD_MOB_SLEEP]
-	if(!sleep_icon || HAS_TRAIT(src, TRAIT_SLEEPIMMUNE))
+	if(!sleep_icon)
 		return TRUE
 
-	if(resting || HAS_TRAIT(src, TRAIT_FLOORED))
+	if(!HAS_TRAIT(src, TRAIT_SLEEPIMMUNE) && (resting || body_position == LYING_DOWN || HAS_TRAIT(src, TRAIT_FLOORED)))
 		sleep_icon.RemoveInvisibility(INVISIBILITY_SOURCE_SLEEP_HUD_BUTTON)
 	else
 		sleep_icon.SetInvisibility(INVISIBILITY_ABSTRACT, INVISIBILITY_SOURCE_SLEEP_HUD_BUTTON)
@@ -4498,6 +4565,8 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		end_look()
 		return
 	if(!can_look_up())
+		if(stat == CONSCIOUS && IsParalyzed() && isturf(loc) && istype(get_step_multiz(src, UP), /turf/open/chasm/starlight_mine))
+			balloon_alert(src, "сначала придите в себя")
 		return
 	changeNext_move(CLICK_CD_LOOK_UP)
 	var/turf/above_turf = get_looking_turf(UP)
@@ -4508,22 +4577,30 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	reset_perspective(looking_holder)
 	on_looking_z_level_change(get_turf(src), above_turf)
 
+/// Manual observation only. Mine shafts must stay dense for pathfinding and keep their own fall handling.
+/proc/cp13_can_look_through_floor(turf/tile)
+	if(!tile)
+		return FALSE
+	if(istype(tile, /turf/open/chasm/starlight_mine))
+		return !HAS_TRAIT(tile, TRAIT_CHASM_STOPPED) && GET_TURF_BELOW(tile)
+	return istransparentturf(tile)
+
 /mob/living/get_looking_turf(direction)
 	//down needs to check this floor
 	var/turf/check_turf = get_step_multiz(src, direction == DOWN ? NONE : direction)
 	if(!get_step_multiz(src, direction)) //We are at the edge z-level.
 		to_chat(src, span_warning("[direction == DOWN ? "Снизу" : "Сверху"] нет ничего интересного."))
 		return
-	else if(!istransparentturf(check_turf)) //There is no turf we can look through above us
+	else if(!cp13_can_look_through_floor(check_turf)) //There is no turf we can look through above us
 		var/turf/front_hole = get_step(check_turf, dir)
-		if(istransparentturf(front_hole))
+		if(cp13_can_look_through_floor(front_hole))
 			check_turf = front_hole
 		else
 			for(var/turf/checkhole in TURF_NEIGHBORS(check_turf))
-				if(istransparentturf(checkhole))
+				if(cp13_can_look_through_floor(checkhole))
 					check_turf = checkhole
 					break
-		if(!istransparentturf(check_turf))
+		if(!cp13_can_look_through_floor(check_turf))
 			to_chat(src, span_warning("Вы не можете смотреть через пол [direction == DOWN ? "под" : "над"] вами."))
 			return
 	return direction == DOWN ? get_step_multiz(check_turf, DOWN) : check_turf
@@ -4547,7 +4624,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	if(!below_turf)
 		return
 	looking_vertically = DOWN
-	looking_holder = new(get_looking_turf(DOWN), src, DOWN)
+	looking_holder = new(below_turf, src, DOWN)
 	reset_perspective(looking_holder)
 
 /mob/living/set_stat(new_stat)

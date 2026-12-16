@@ -241,9 +241,9 @@
 		if(!coil)
 			return
 
-		coil.place_turf(the_turf, user)
-		delta_cable(1, decrement = TRUE)
-		update_appearance(UPDATE_ICON_STATE)
+		if(coil.place_turf_instant(the_turf, user))
+			delta_cable(1, decrement = TRUE)
+			update_appearance(UPDATE_ICON_STATE)
 
 	// pick up any stray cable pieces lying on the floor
 	for(var/obj/item/stack/cable_coil/cable_piece in the_turf)

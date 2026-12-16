@@ -6,6 +6,8 @@ export const multiz_performance: Feature<number> = {
   description: 'Уровень детализации мульти-Z. Влияет на производительность.',
   component: createDropdownInput({
     [-1]: 'Стандартная',
+    4: '4 уровня вниз',
+    3: '3 уровня вниз',
     2: 'Высокая',
     1: 'Средняя',
     0: 'Низкая',

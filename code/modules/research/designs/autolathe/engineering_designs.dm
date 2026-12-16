@@ -238,3 +238,16 @@
 		RND_CATEGORY_TOOLS + RND_SUBCATEGORY_TOOLS_ATMOSPHERICS,
 	)
 	departmental_flags = DEPARTMENT_BITFLAG_ENGINEERING
+
+/datum/design/cyberpunk_alarm_trigger
+	name = "Триггер тревоги"
+	desc = "Модуль оповещения Ситилинка о тревоге доступа."
+	id = "cyberpunk_alarm_trigger"
+	build_type = AUTOLATHE
+	materials = list(
+		/datum/material/iron = SHEET_MATERIAL_AMOUNT,
+		/datum/material/glass = SHEET_MATERIAL_AMOUNT,
+	)
+	build_path = /obj/item/cyberpunk_alarm_trigger
+	category = list(RND_CATEGORY_INITIAL, RND_CATEGORY_EQUIPMENT + RND_SUBCATEGORY_EQUIPMENT_ENGINEERING)
+	departmental_flags = DEPARTMENT_BITFLAG_ENGINEERING

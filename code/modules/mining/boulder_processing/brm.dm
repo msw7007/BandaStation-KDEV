@@ -27,6 +27,7 @@
 	var/toggled_on = FALSE
 	///Have we finished processing a full batch of boulders
 	var/batch_processing = FALSE
+	var/datum/weakref/mine_store
 
 	/// Cooldown used for left click teleportation.
 	COOLDOWN_DECLARE(manual_teleport_cooldown)
@@ -279,22 +280,27 @@
 		batch_processing = FALSE
 		return TURF_BLOCKED_BY_BOULDER
 
-	//no more boulders
-	if(!SSore_generation.available_boulders.len)
+	var/obj/machinery/cyberpunk_mine_store/store = mine_store?.resolve()
+	var/obj/item/boulder/random_boulder = pick_mine_boulder(store)
+	if(!random_boulder)
 		if(feedback)
 			playsound(loc, 'sound/machines/synth/synth_no.ogg', 30 , TRUE)
 			balloon_alert_to_viewers("no boulders to collect!")
 		batch_processing = FALSE
 		return FALSE
 
-	//pick & spawn the boulder
+	if(store)
+		if(!route_mine_boulder(random_boulder, store))
+			batch_processing = FALSE
+			return FALSE
+	else
+		random_boulder.forceMove(drop_location())
+		random_boulder.pixel_x = rand(-2, 2)
+		random_boulder.pixel_y = rand(-2, 2)
+
 	flick("brm-flash", src)
 	playsound(src, toggled_on ? AUTO_TELEPORT_SOUND : MANUAL_TELEPORT_SOUND, 50, TRUE, SHORT_RANGE_SOUND_EXTRARANGE)
-	var/obj/item/boulder/random_boulder = pick(SSore_generation.available_boulders)
 	SSore_generation.available_boulders -= random_boulder
-	random_boulder.forceMove(drop_location())
-	random_boulder.pixel_x = rand(-2, 2)
-	random_boulder.pixel_y = rand(-2, 2)
 	balloon_alert_to_viewers("boulder appears!")
 	use_energy(active_power_usage)
 
@@ -312,3 +318,23 @@
 #undef TELEPORTATION_TIME
 #undef BATCH_COOLDOWN
 #undef TURF_BLOCKED_BY_BOULDER
+
+/obj/machinery/brm/proc/pick_mine_boulder(obj/machinery/cyberpunk_mine_store/store)
+	if(!store && !cyberpunk_uses_city_comms())
+		return length(SSore_generation.available_boulders) ? pick(SSore_generation.available_boulders) : null
+	var/list/available = list()
+	for(var/obj/item/boulder/boulder as anything in SSore_generation.available_boulders)
+		if(QDELETED(boulder) || !isturf(boulder.loc))
+			continue
+		var/obj/structure/ore_vent/starlight_mine/vent = locate() in boulder.loc
+		var/obj/machinery/brm/receiver = vent?.mine_receiver?.resolve()
+		var/obj/machinery/cyberpunk_mine_store/linked_store = vent?.mine_link_store?.resolve()
+		var/linked = linked_store && receiver?.mine_store?.resolve() == linked_store
+		if(store ? linked && receiver == src && store == linked_store : !linked)
+			available += boulder
+	return length(available) ? pick(available) : null
+
+/obj/machinery/brm/proc/route_mine_boulder(obj/item/boulder/boulder, obj/machinery/cyberpunk_mine_store/store)
+	if(!store.ready() || !store.Adjacent(src))
+		return FALSE
+	return store.queue_processing(boulder) || store.receive_resource(boulder)

@@ -30,6 +30,99 @@ const MemoryQuality = (props) => {
   return <Button icon="brain" color="transparent" tooltip="Memory" />;
 };
 
+const memoryGroups = {
+  identity: 'Кого видел и в чём',
+  cryptokey: 'Криптоключи',
+  demon: 'Демоны в нейроимпланте',
+  citylink: 'Номера Ситилинка',
+  note: 'Свои заметки',
+  story: 'События',
+};
+
+const MemoryWriter = ({ disk, choices, act }) => {
+  const [checked, setChecked] = useState(new Set());
+  const selected = choices.filter((entry) => checked.has(entry.id));
+  const update = (entries, enabled) => {
+    setChecked((previous) => {
+      const next = new Set(previous);
+      for (const entry of entries) {
+        if (enabled) {
+          next.add(entry.id);
+        } else {
+          next.delete(entry.id);
+        }
+      }
+      return next;
+    });
+  };
+
+  return (
+    <Window title="Записать данные" width={700} height={620}>
+      <Window.Content scrollable className="CyberpunkPanel">
+        <Section
+          title={disk.name}
+          buttons={
+            <Button icon="arrow-left" onClick={() => act('cancel_memory_write')}>
+              К памяти
+            </Button>
+          }
+        >
+          <Button
+            icon="save"
+            disabled={!selected.length}
+            onClick={() =>
+              act('write_memory_data', {
+                disk: disk.ref,
+                entries: selected.map((entry) => entry.id),
+              })
+            }
+          >
+            Записать выбранное ({selected.length})
+          </Button>
+        </Section>
+        {!choices.length && <Section>В памяти нет записей для переноса.</Section>}
+        {Object.entries(memoryGroups).map(([kind, title]) => {
+          const group = choices.filter((entry) => entry.kind === kind);
+          if (!group.length) {
+            return null;
+          }
+          const allChecked = group.every((entry) => checked.has(entry.id));
+          return (
+            <Section
+              key={kind}
+              title={title}
+              buttons={
+                <Button.Checkbox checked={allChecked} onClick={() => update(group, !allChecked)}>
+                  Весь раздел
+                </Button.Checkbox>
+              }
+            >
+              <Stack vertical>
+                {group.map((entry) => (
+                  <Stack.Item key={entry.id}>
+                    <Button.Checkbox
+                      checked={checked.has(entry.id)}
+                      tooltip={entry.preview}
+                      onClick={() => update([entry], !checked.has(entry.id))}
+                    >
+                      {entry.label}
+                    </Button.Checkbox>
+                    {!!entry.detail && (
+                      <Box inline ml={1} className="CyberpunkPanel__Muted">
+                        {entry.detail}
+                      </Box>
+                    )}
+                  </Stack.Item>
+                ))}
+              </Stack>
+            </Section>
+          );
+        })}
+      </Window.Content>
+    </Window>
+  );
+};
+
 export const MemoryPanel = () => {
   const { act, data } = useBackend();
   const [, copyToClipboard] = useCopyToClipboard();
@@ -43,9 +136,27 @@ export const MemoryPanel = () => {
   const [keyOwner, setKeyOwner] = useState('');
   const [keyCode, setKeyCode] = useState('');
 
+  if (data.memoryDisk && data.memoryChoices) {
+    return (
+      <MemoryWriter
+        key={data.memoryDisk.ref}
+        disk={data.memoryDisk}
+        choices={data.memoryChoices}
+        act={act}
+      />
+    );
+  }
+
   return (
-    <Window title="Memory" width={700} height={620}>
+    <Window title="Память" width={700} height={620}>
       <Window.Content scrollable className="CyberpunkPanel">
+        {data.memoryDisk && (
+          <Section title={data.memoryDisk.name}>
+            <Button icon="save" onClick={() => act('select_memory_data')}>
+              Записать данные
+            </Button>
+          </Section>
+        )}
         {data.citylinkKey && (
           <Section title="Мой ключ Ситилинка">
             <Stack align="center">
@@ -63,6 +174,28 @@ export const MemoryPanel = () => {
             </Stack>
           </Section>
         )}
+        {!!data.contacts?.length && (
+          <Section title="Контакты Ситилинка">
+            {data.contacts.map((contact) => (
+              <Stack key={contact.address} align="center">
+                <Stack.Item grow>{contact.name}</Stack.Item>
+                <Stack.Item className="CyberpunkPanel__Mono">{contact.address}</Stack.Item>
+                <Stack.Item>
+                  <Button icon="copy" onClick={() => copyToClipboard(contact.address)}>
+                    Скопировать
+                  </Button>
+                </Stack.Item>
+              </Stack>
+            ))}
+          </Section>
+        )}
+        {!!data.directDemons?.length && (
+          <Section title="Демоны в нейроимпланте">
+            {data.directDemons.map((demon, index) => (
+              <Box key={index}>{demon.name} · {demon.memory} ед. памяти</Box>
+            ))}
+          </Section>
+        )}
         <Section title="Add information">
           <Stack vertical>
             <Stack.Item>
@@ -76,7 +209,7 @@ export const MemoryPanel = () => {
                 </Stack.Item>
                 <Stack.Item grow>
                   <Box className="CyberpunkPanel__Muted">
-                    Store character-known information in this body memory.
+                    Добавьте собственную заметку или известный персонажу ключ.
                   </Box>
                 </Stack.Item>
               </Stack>
@@ -234,8 +367,8 @@ export const MemoryPanel = () => {
                 <Table.Cell collapsing>Kind</Table.Cell>
                 <Table.Cell>Name</Table.Cell>
               </Table.Row>
-              {memories.map((memory) => (
-                <Table.Row key={memory.name}>
+              {memories.map((memory, index) => (
+                <Table.Row key={index}>
                   <Table.Cell collapsing>
                     <MemoryQuality quality={memory.quality} />
                   </Table.Cell>

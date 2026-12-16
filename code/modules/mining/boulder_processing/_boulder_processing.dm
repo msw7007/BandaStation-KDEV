@@ -363,6 +363,10 @@
 		if(length(reagents.reagent_list))
 			check_for_boosts() //Handles the mineral boosting, as well as creating waste. Must have reagents in the machine.
 
+		var/obj/machinery/cyberpunk_mine_store/store = chosen_boulder.mine_export_store?.resolve()
+		if(!store?.ready() || !store.uses_processor(src))
+			store = null
+
 		//here we loop through the boulder's ores
 		var/list/rejected_mats = list()
 		for(var/datum/material/possible_mat as anything in chosen_boulder.custom_materials)
@@ -371,8 +375,9 @@
 				rejected_mats[possible_mat] = quantity
 				continue
 			points_held += round(quantity * possible_mat.points_per_boulder_unit) // put point total here into machine
-			if(isnull(silo_materials.silo) || !silo_materials.mat_container.insert_amount_mat(quantity, possible_mat))
-				new possible_mat.sheet_type(drop_location(), floor(quantity / SHEET_MATERIAL_AMOUNT))
+			if(store || isnull(silo_materials.silo) || !silo_materials.mat_container.insert_amount_mat(quantity, possible_mat))
+				var/atom/output_location = store || drop_location()
+				new possible_mat.sheet_type(output_location, floor(quantity / SHEET_MATERIAL_AMOUNT))
 
 		//puts back materials that couldn't be processed
 		chosen_boulder.set_custom_materials(rejected_mats, refining_efficiency)
@@ -426,6 +431,16 @@
 
 	if(QDELETED(specific_boulder))
 		return TRUE
+	var/obj/machinery/cyberpunk_mine_store/store = specific_boulder.mine_export_store?.resolve()
+	if(store?.ready() && store.uses_processor(src) && length(specific_boulder.custom_materials))
+		specific_boulder.processed_by = null
+		for(var/obj/machinery/bouldertech/refinery/processor in range(1, store))
+			if(processor != src && store.uses_processor(processor) && processor.accept_mine_delivery(specific_boulder))
+				return TRUE
+		specific_boulder.release_mine_export()
+		if(store.receive_resource(specific_boulder))
+			return TRUE
+	specific_boulder.release_mine_export()
 	if(locate(/obj/item/boulder) in loc) //There is an boulder in our loc. it has be removed so we don't clog up our loc with even more boulders
 		return FALSE
 	if(!length(specific_boulder.custom_materials))
@@ -444,3 +459,12 @@
 	playsound(loc, 'sound/machines/ping.ogg', 50, FALSE)
 
 	return TRUE
+
+/obj/machinery/bouldertech/proc/can_refine_mine_material(obj/item/boulder/boulder)
+	for(var/datum/material/material as anything in boulder.custom_materials)
+		if(can_process_material(material))
+			return TRUE
+	return FALSE
+
+/obj/machinery/bouldertech/proc/accept_mine_delivery(obj/item/boulder/boulder)
+	return can_refine_mine_material(boulder) && accept_boulder(boulder)

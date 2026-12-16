@@ -662,6 +662,7 @@
 	blood_regeneration_multiplier = 0
 
 /obj/item/organ/heart/cp13_ipc_battery/update_icon_state()
+	. = ..()
 	icon_state = initial(icon_state)
 
 /obj/item/organ/heart/cp13_ipc_battery/biogenic_can_implant(mob/living/carbon/receiver)

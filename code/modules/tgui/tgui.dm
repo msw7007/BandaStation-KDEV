@@ -396,4 +396,8 @@
 	if(QDELETED(src) || QDELETED(src_object))
 		return
 	if(src_object.ui_act(act_type, payload, src, state))
+		// A confirmed action spends a local one-use pass. Rendering and access probes do not.
+		var/obj/machinery/machine = src_object
+		if(istype(machine) && machine.cyberpunk_crypto_bypass_until && isliving(user))
+			machine.consume_cyberpunk_crypto_bypass(user)
 		SStgui.update_uis(src_object)

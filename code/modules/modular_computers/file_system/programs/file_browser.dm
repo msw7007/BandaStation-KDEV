@@ -154,7 +154,7 @@ GLOBAL_LIST_INIT(print_types, init_print_types())
 			var/datum/computer_file/F = computer.find_file_by_name(params["name"], computer.inserted_disk)
 			if(!F || !istype(F))
 				return
-			if(!computer.can_store_file(F))
+			if(!computer.can_store_file(F, ui.user))
 				return FALSE
 			var/datum/computer_file/C = F.clone(FALSE)
 			computer.store_file(C, usr)

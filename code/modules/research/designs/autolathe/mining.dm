@@ -30,3 +30,16 @@
 		RND_CATEGORY_MACHINE + RND_SUBCATEGORY_MACHINE_CARGO,
 	)
 	departmental_flags = DEPARTMENT_BITFLAG_CARGO
+
+/datum/design/board/cyberpunk_mine_store
+	name = "Плата хранителя руды"
+	desc = "Плата складского блока рудной линии Старлайт."
+	id = "b_cyberpunk_mine_store"
+	build_type = AUTOLATHE
+	materials = list(
+		/datum/material/glass = SHEET_MATERIAL_AMOUNT,
+		/datum/material/iron = SHEET_MATERIAL_AMOUNT,
+	)
+	build_path = /obj/item/circuitboard/machine/cyberpunk_mine_store
+	category = list(RND_CATEGORY_INITIAL, RND_CATEGORY_MACHINE + RND_SUBCATEGORY_MACHINE_CARGO)
+	departmental_flags = DEPARTMENT_BITFLAG_CARGO

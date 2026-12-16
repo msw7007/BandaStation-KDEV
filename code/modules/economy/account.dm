@@ -59,7 +59,7 @@
 	if(add_to_accounts)
 		var/list/bank_registry = SSeconomy.get_bank_accounts()
 		bank_registry -= "[account_id]"
-		SSeconomy.bank_accounts_by_job[account_job.type] -= src
+		update_account_job_lists(null, account_job)
 	QDEL_LIST(redeemed_coupons)
 	return ..()
 
@@ -115,7 +115,8 @@
 			else
 				var/list/bank_registry = SSeconomy.get_bank_accounts()
 				bank_registry -= "[account_id]"
-				SSeconomy.bank_accounts_by_job[account_job.type] -= src
+				if(account_job)
+					SSeconomy.bank_accounts_by_job[account_job.type] -= src
 		if(NAMEOF(src, account_balance))
 			add_log_to_history(var_value - old_balance, "Nanotrasen: Moderator Action")
 
@@ -393,14 +394,6 @@
 /datum/controller/subsystem/cyberpunk_property/proc/get_cyberpunk_apartment(apartment_id)
 	return cyberpunk_apartments["[apartment_id]"]
 
-/datum/controller/subsystem/cyberpunk_property/proc/get_cyberpunk_apartments_for_user(mob/living/user)
-	var/list/apartments = list()
-	for(var/apartment_id in cyberpunk_apartments)
-		var/datum/cyberpunk_apartment/apartment = cyberpunk_apartments[apartment_id]
-		if(apartment?.can_view(user))
-			apartments += apartment
-	return apartments
-
 /datum/controller/subsystem/cyberpunk_property/proc/create_cyberpunk_apartment(mob/living/owner, obj/machinery/computer/apartment_terminal/terminal, list/params)
 	if(!owner || !terminal)
 		return null
@@ -416,16 +409,18 @@
 	var/datum/bank_account/owner_account = owner.get_bank_account()
 	var/name = reject_bad_text(params["name"], max_length = 48, ascii_only = FALSE)
 	if(!name)
-		name = "[owner.real_name || owner.name]'s apartment"
+		name = "Квартира «[owner.real_name || owner.name]»"
 	var/datum/cyberpunk_apartment/apartment = new
 	apartment.id = next_cyberpunk_apartment_id++
 	apartment.name = name
 	apartment.owner_ckey = owner.ckey
+	apartment.owner_slot = owner.cyberpunk_prefs()?.default_slot
 	apartment.owner_name = owner.real_name || owner.name
 	apartment.owner_character_key = get_cyberpunk_business_key(owner, owner_account)
 	apartment.terminal = terminal
 	apartment.apartment_area_type = apartment_area.type
-	apartment.hydrate_from_persistent(owner)
+	if(!apartment.hydrate_from_persistent(owner))
+		apartment.access_id = "persistent:apartment:[generate_cyberpunk_crypto_code()]"
 	apartment.add_history("created by [apartment.owner_name] at [apartment_area.name]")
 	cyberpunk_apartments["[apartment.id]"] = apartment
 	terminal.apartment_id = apartment.id
@@ -436,6 +431,7 @@
 	var/id = 0
 	var/name = "Apartment"
 	var/owner_ckey
+	var/owner_slot
 	var/owner_name
 	var/owner_character_key
 	var/obj/machinery/computer/apartment_terminal/terminal
@@ -445,6 +441,8 @@
 	var/saved_at = 0
 	var/loaded_this_round = FALSE
 	var/saved_this_round = FALSE
+	var/restore_pending = FALSE
+	var/restoring = FALSE
 	var/list/history = list()
 
 /datum/cyberpunk_apartment/proc/user_key(mob/living/user)
@@ -471,10 +469,18 @@
 	return cyberpunk_area_turfs(apartment_area)
 
 /datum/cyberpunk_apartment/proc/can_view(mob/living/user)
-	return user_key(user) == owner_character_key
+	return user && owner_character_key && (!owner_ckey || user.ckey == owner_ckey) && user_key(user) == owner_character_key
 
 /datum/cyberpunk_apartment/proc/can_save_load(mob/living/user)
 	return can_view(user) && user.has_neural_implant()
+
+/// A terminal is bound by registration. Selecting an ID in a UI never grants control.
+/datum/cyberpunk_apartment/proc/is_local_owner(mob/living/user, obj/machinery/computer/apartment_terminal/source)
+	var/area/address = get_area(source)
+	return address && terminal == source && id == source.apartment_id && apartment_area_type == address.type && can_view(user)
+
+/datum/cyberpunk_apartment/proc/can_import(mob/living/user, obj/machinery/computer/apartment_terminal/source)
+	return is_local_owner(user, source) && user.has_neural_implant() && !restoring && !loaded_this_round && !saved_this_round && !restore_pending && !saved_at
 
 /datum/cyberpunk_apartment/proc/persistent_record_id()
 	return "[owner_character_key]:[apartment_area_type]"
@@ -524,36 +530,41 @@
 		access_id = meta["access_id"] || access_id
 	if(islist(record["snapshot"]))
 		saved_snapshot = record["snapshot"]
+		restore_pending = length(saved_snapshot["turfs"]) > 0
 		saved_at = world.time
 	add_history("persistent apartment record loaded")
 	return TRUE
 
 /datum/cyberpunk_apartment/proc/save_apartment(mob/living/user)
-	if(!can_save_load(user) || !terminal)
+	if(!can_save_load(user) || !is_local_owner(user, terminal) || restoring || restore_pending)
 		return FALSE
 	var/area/apartment_area = get_apartment_area()
 	if(!apartment_area)
 		return FALSE
 	saved_snapshot = cyberpunk_persistent_area_capture(apartment_area, terminal)
+	if(!user.cyberpunk_store_persistent_area_record(/datum/preference/cyberpunk_apartment_records, to_persistent_record()))
+		return FALSE
 	saved_this_round = TRUE
 	saved_at = world.time
-	user.cyberpunk_store_persistent_area_record(/datum/preference/cyberpunk_apartment_records, to_persistent_record())
 	add_history("[user.real_name || user.name] saved [length(saved_snapshot["movables"])] object(s) and [length(saved_snapshot["turfs"])] turf(s)")
 	return TRUE
 
 /datum/cyberpunk_apartment/proc/load_apartment(mob/living/user)
-	if(!can_save_load(user) || !terminal || loaded_this_round || saved_this_round || !length(saved_snapshot))
+	if(!can_save_load(user) || !is_local_owner(user, terminal) || !restore_pending || restoring || loaded_this_round || saved_this_round || !length(saved_snapshot["turfs"]))
 		return FALSE
 	var/area/apartment_area = get_apartment_area()
-	if(!apartment_area)
+	if(!apartment_area || !cyberpunk_property_snapshot_fits(apartment_area, get_turf(terminal), saved_snapshot))
 		return FALSE
-	var/restored = cyberpunk_persistent_area_restore(apartment_area, terminal, saved_snapshot)
+	restoring = TRUE
+	var/restored = cyberpunk_persistent_area_restore(apartment_area, terminal, saved_snapshot, user)
+	restoring = FALSE
+	restore_pending = FALSE
 	loaded_this_round = TRUE
 	apply_generated_access(user)
 	add_history("[user.real_name || user.name] loaded [restored] object(s); area overwritten")
 	return TRUE
 
-/datum/cyberpunk_apartment/proc/to_ui_data(mob/living/user, include_history = FALSE)
+/datum/cyberpunk_apartment/proc/to_ui_data(mob/living/user)
 	return list(
 		"id" = id,
 		"name" = name,
@@ -563,9 +574,9 @@
 		"savedObjects" = islist(saved_snapshot) && islist(saved_snapshot["movables"]) ? length(saved_snapshot["movables"]) : 0,
 		"savedAt" = saved_at ? DisplayTimeText(world.time - saved_at) : null,
 		"loadedThisRound" = loaded_this_round,
-		"canRestore" = can_save_load(user) && !loaded_this_round && !saved_this_round && length(saved_snapshot) > 0,
-		"canSaveLoad" = can_save_load(user),
-		"history" = include_history ? history : null,
+		"canRestore" = can_save_load(user) && !restoring && !loaded_this_round && !saved_this_round && length(saved_snapshot["turfs"]) > 0,
+		"canSaveLoad" = can_save_load(user) && !restoring && !restore_pending,
+		"restorePending" = restore_pending,
 	)
 
 #undef DUMPTIME

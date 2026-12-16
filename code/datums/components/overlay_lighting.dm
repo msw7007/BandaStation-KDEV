@@ -68,6 +68,10 @@
 	var/currently_displaying = FALSE
 	///Current tracked direction for the directional cast behaviour
 	var/current_direction
+	/// Optional clockwise bearing for holders that render a continuous rotation.
+	var/directional_heading
+	/// Distance from the holder's center to the emitter, in pixels.
+	var/directional_origin_offset = 0
 	///Tracks current directional x offset so we don't update unnecessarily
 	var/directional_offset_x
 	///Tracks current directional y offset so we don't update unnecessarily
@@ -519,6 +523,9 @@
 
 ///Here we append the behavior associated to changing lum_power.
 /datum/component/overlay_lighting/proc/cast_directional_light()
+	if(!isnull(directional_heading))
+		cast_light_at_heading()
+		return
 	var/final_distance = cast_range
 	//Lower the distance by 1 if we're not looking at a cardinal direction, and we're not a short cast
 	if(final_distance > SHORT_CAST && !(ALL_CARDINALS & current_direction))
@@ -564,6 +571,43 @@
 		transform.Translate(translate_x, translate_y)
 		visible_mask.transform = transform
 
+	show_to_holder()
+
+/// Set a heading in degrees independently of the holder's sprite direction.
+/datum/component/overlay_lighting/proc/set_directional_heading(heading, origin_offset)
+	if(!directional || (directional_heading == heading && directional_origin_offset == origin_offset))
+		return
+	directional_heading = heading
+	directional_origin_offset = origin_offset
+	if(overlay_lighting_flags & LIGHTING_ON)
+		cast_directional_light()
+
+/datum/component/overlay_lighting/proc/cast_light_at_heading()
+	var/turf/origin = get_turf(current_holder)
+	if(!origin)
+		return
+
+	var/forward_x = sin(directional_heading)
+	var/forward_y = cos(directional_heading)
+	var/distance = cast_range
+	for(var/step_index in 1 to cast_range)
+		var/turf/next_turf = locate(origin.x + round(forward_x * step_index, 1), origin.y + round(forward_y * step_index, 1), origin.z)
+		if(!next_turf || IS_OPAQUE_TURF(next_turf))
+			distance = step_index
+			break
+
+	hide_from_holder()
+	var/mask_padding = (range - 1) * ICON_SIZE_X
+	var/mask_distance = distance * ICON_SIZE_X
+	visible_mask.transform = matrix().Translate(forward_x * mask_distance - mask_padding, forward_y * mask_distance - mask_padding)
+
+	// Rotate the north-facing frame around its center, then place it at the emitter.
+	cone.dir = NORTH
+	var/cone_padding = ICON_SIZE_X
+	var/matrix/cone_transform = matrix()
+	cone_transform.Turn(directional_heading)
+	cone_transform.Translate(forward_x * directional_origin_offset - cone_padding, forward_y * directional_origin_offset - cone_padding)
+	cone.transform = cone_transform
 	show_to_holder()
 
 ///Called when current_holder changes loc.

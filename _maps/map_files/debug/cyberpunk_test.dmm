@@ -3822,8 +3822,8 @@
 "ky" = (
 /obj/effect/turf_decal/stripes/white/box,
 /obj/structure/cyberpunk_business_unload_zone{
-	name = "СДАТЬ / ПОЛУЧИТЬ · центр разгрузки 3×3";
-	desc = "Положи образец сюда. Нажми «Сдать с пола 3×3» на терминале. Кнопка «Выдать на площадку» вернёт предмет на белый квадрат."
+	name = "Грузовая площадка";
+	desc = "Здесь курьеры принимают и оставляют товар."
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/business/lot_10/test_shop)
@@ -3848,16 +3848,16 @@
 /turf/open/floor/iron,
 /area/cyberpunk/city/business/lot_09/test_warehouse)
 "nt" = (
-/obj/machinery/computer/business_terminal/cyberpunk_test{
-	name = "ТЕСТ 2 · Склад поставщика";
+/obj/machinery/computer/business_terminal{
+	name = "Бизнес-терминал склада";
 	density = 0;
 	pixel_y = -8;
-	desc = "Открой терминал и нажми «Подготовить стенд». Склад, площадка и автомат будут привязаны к твоему бизнесу."
+	desc = "Городская служба регистрации предприятий и управления складом."
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/business/lot_09/test_warehouse)
 "nP" = (
-/obj/machinery/computer/apartment_terminal/cyberpunk_test_receiver,
+/obj/machinery/computer/apartment_terminal,
 /turf/open/floor/iron,
 /area/cyberpunk/city/housing/apartment/unit_02/test_receiver)
 "oy" = (
@@ -4069,8 +4069,8 @@
 "Lm" = (
 /obj/structure/sign/departments/cargo{
 	dir = 4;
-	name = "Квартира Б · загрузить снимок";
-	desc = "Пустая квартира за этой дверью. Терминал внутри загрузит снимок квартиры А из прошлого раунда."
+	name = "Квартира Б · восстановить обстановку";
+	desc = "Зарегистрируй квартиру в терминале. В разделе «Обстановка» можно выбрать подходящую опись из архива."
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/starlight)
@@ -4223,7 +4223,7 @@
 /obj/structure/sign/departments/cargo{
 	name = "Квартира А · сохранить";
 	dir = 8;
-	desc = "Здесь сохраняют снимок. Для загрузки выйди в коридор, пройди вдоль западной стены до двери в ресторан и сверни налево, к двери квартиры Б напротив."
+	desc = "Зарегистрируй квартиру и сохрани обстановку в городском архиве."
 	},
 /obj/structure/cable,
 /turf/open/floor/iron,
@@ -4240,11 +4240,11 @@
 /turf/open/floor/wood,
 /area/cyberpunk/city/housing/apartment/unit_01/test_apartment)
 "WA" = (
-/obj/machinery/computer/business_terminal/cyberpunk_test{
-	name = "ТЕСТ 1 · Бизнес на рынке";
+/obj/machinery/computer/business_terminal{
+	name = "Бизнес-терминал рынка";
 	density = 0;
 	pixel_y = -8;
-	desc = "Открой терминал и нажми «Подготовить стенд». Склад, площадка и автомат будут привязаны к твоему бизнесу."
+	desc = "Городская служба регистрации предприятий и управления складом."
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/business/lot_10/test_shop)
@@ -4275,8 +4275,8 @@
 "Xr" = (
 /obj/effect/turf_decal/stripes/white/box,
 /obj/structure/cyberpunk_business_unload_zone{
-	name = "СДАТЬ / ПОЛУЧИТЬ · центр разгрузки 3×3";
-	desc = "Положи образец сюда. Нажми «Сдать с пола 3×3» на терминале. Кнопка «Выдать на площадку» вернёт предмет на белый квадрат."
+	name = "Грузовая площадка";
+	desc = "Здесь курьеры принимают и оставляют товар."
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/business/lot_09/test_warehouse)
@@ -4299,7 +4299,7 @@
 /area/cyberpunk/city/housing/apartment/unit_01/test_apartment)
 "YQ" = (
 /obj/machinery/door/airlock/glass{
-	name = "Квартира Б · загрузить снимок"
+	name = "Квартира Б · восстановить обстановку"
 	},
 /obj/structure/cable,
 /turf/open/floor/iron,
@@ -6098,7 +6098,7 @@
 /obj/structure/sign/departments/cargo{
 	name = "Квартира А · сохранить";
 	dir = 8;
-	desc = "Здесь сохраняют снимок. Для загрузки выйди в коридор, пройди вдоль западной стены до двери в ресторан и сверни налево, к двери квартиры Б напротив."
+	desc = "Зарегистрируй квартиру и сохрани обстановку в городском архиве."
 	},
 /obj/structure/cable,
 /turf/open/floor/iron,
@@ -6164,8 +6164,8 @@
 "oP" = (
 /obj/structure/sign/departments/cargo{
 	dir = 4;
-	name = "Квартира Б · загрузить снимок";
-	desc = "Пустая квартира за этой дверью. Терминал внутри загрузит снимок квартиры А из прошлого раунда."
+	name = "Квартира Б · восстановить обстановку";
+	desc = "Зарегистрируй квартиру в терминале. В разделе «Обстановка» можно выбрать подходящую опись из архива."
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/trans_travel)
@@ -6202,7 +6202,7 @@
 /area/cyberpunk/city/corporate/field_medical)
 "oU" = (
 /obj/machinery/door/airlock/glass{
-	name = "Квартира Б · загрузить снимок"
+	name = "Квартира Б · восстановить обстановку"
 	},
 /obj/structure/cable,
 /turf/open/floor/iron,
@@ -7993,8 +7993,12 @@
 /area/cyberpunk/city/government)
 "sB" = (
 /obj/structure/cable,
-/obj/vehicle/sealed/car/cyberpunk/standard_car{
-	dir = 2
+/obj/vehicle/sealed/car/cyberpunk/coupe{
+	dir = 2;
+	public_ignition = 1
+	},
+/obj/item/cyberpunk_vehicle_digital_key{
+	pixel_x = -24
 	},
 /obj/structure/cyberpunk_vehicle_parking,
 /turf/open/floor/iron/white/textured,
@@ -8674,7 +8678,7 @@
 /area/cyberpunk/city/housing/apartment/unit_02/test_receiver)
 "uG" = (
 /obj/structure/cable,
-/obj/machinery/computer/apartment_terminal/cyberpunk_test_receiver,
+/obj/machinery/computer/apartment_terminal,
 /turf/open/floor/iron,
 /area/cyberpunk/city/housing/apartment/unit_02/test_receiver)
 "uH" = (
@@ -9127,11 +9131,11 @@
 /area/cyberpunk/city/corporate/field_medical)
 "wh" = (
 /obj/structure/cable,
-/obj/machinery/computer/business_terminal/cyberpunk_test{
-	name = "ТЕСТ 1 · Бизнес на рынке";
+/obj/machinery/computer/business_terminal{
+	name = "Бизнес-терминал рынка";
 	density = 0;
 	pixel_y = -8;
-	desc = "Открой терминал и нажми «Подготовить стенд». Склад, площадка и автомат будут привязаны к твоему бизнесу."
+	desc = "Городская служба регистрации предприятий и управления складом."
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/business/lot_10/test_shop)
@@ -9154,8 +9158,8 @@
 /obj/structure/cable,
 /obj/effect/turf_decal/stripes/white/box,
 /obj/structure/cyberpunk_business_unload_zone{
-	name = "СДАТЬ / ПОЛУЧИТЬ · центр разгрузки 3×3";
-	desc = "Положи образец сюда. Нажми «Сдать с пола 3×3» на терминале. Кнопка «Выдать на площадку» вернёт предмет на белый квадрат."
+	name = "Грузовая площадка";
+	desc = "Здесь курьеры принимают и оставляют товар."
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/business/lot_10/test_shop)
@@ -9324,11 +9328,11 @@
 /area/cyberpunk/city/corporate/field_medical)
 "wM" = (
 /obj/structure/cable,
-/obj/machinery/computer/business_terminal/cyberpunk_test{
-	name = "ТЕСТ 2 · Склад поставщика";
+/obj/machinery/computer/business_terminal{
+	name = "Бизнес-терминал склада";
 	density = 0;
 	pixel_y = -8;
-	desc = "Открой терминал и нажми «Подготовить стенд». Склад, площадка и автомат будут привязаны к твоему бизнесу."
+	desc = "Городская служба регистрации предприятий и управления складом."
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/business/lot_09/test_warehouse)
@@ -9401,8 +9405,8 @@
 "xa" = (
 /obj/structure/cable,
 /obj/structure/cyberpunk_business_unload_zone{
-	name = "СДАТЬ / ПОЛУЧИТЬ · центр разгрузки 3×3";
-	desc = "Положи образец сюда. Нажми «Сдать с пола 3×3» на терминале. Кнопка «Выдать на площадку» вернёт предмет на белый квадрат."
+	name = "Грузовая площадка";
+	desc = "Здесь курьеры принимают и оставляют товар."
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/business/lot_09/test_warehouse)
@@ -9779,6 +9783,75 @@
 /obj/structure/sign/cyberpunk_mining_stop/city,
 /turf/open/floor/iron/white/textured,
 /area/cyberpunk/city/infrastructure/parking)
+
+"AC" = (
+/obj/vehicle/sealed/car/cyberpunk/avi,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"AN" = (
+/obj/vehicle/sealed/car/cyberpunk/grav_car,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+
+"xW" = (
+/obj/effect/turf_decal/siding/yellow/corner{
+	dir = 10
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/parking)
+"xX" = (
+/obj/effect/turf_decal/siding/yellow{
+	dir = 2
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/parking)
+"xY" = (
+/obj/effect/turf_decal/siding/yellow/corner{
+	dir = 6
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/parking)
+"xZ" = (
+/obj/effect/turf_decal/siding/yellow{
+	dir = 8
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/parking)
+"ya" = (
+/obj/effect/turf_decal/siding/yellow{
+	dir = 4
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/parking)
+"yb" = (
+/obj/effect/turf_decal/siding/yellow/corner{
+	dir = 9
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/parking)
+"yc" = (
+/obj/effect/turf_decal/siding/yellow{
+	dir = 1
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/parking)
+"yd" = (
+/obj/effect/turf_decal/siding/yellow/corner{
+	dir = 5
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/infrastructure/parking)
+"ye" = (
+/obj/machinery/cyberpunk_garage_terminal{
+	pixel_y = 12
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"yf" = (
+/obj/structure/stairs/cyberpunk_auto/north,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/infrastructure/transit_hub/skyway)
 
 (1,1,1) = {"
 aa
@@ -12576,7 +12649,7 @@ sc
 sc
 dE
 dE
-dE
+AC
 dP
 dP
 dP
@@ -12661,9 +12734,9 @@ sc
 dE
 dE
 dE
-dP
-dP
-dP
+yb
+xZ
+xW
 dP
 rY
 se
@@ -12702,10 +12775,10 @@ sK
 sc
 dE
 dE
-dE
+ye
+yc
 dP
-dP
-dP
+xX
 dP
 rY
 se
@@ -12745,9 +12818,9 @@ sc
 dE
 dE
 dE
-dP
-dP
-dP
+yd
+ya
+xY
 sP
 rY
 se
@@ -12786,7 +12859,7 @@ sF
 sc
 dL
 dE
-dE
+AN
 dP
 eo
 dP
@@ -15644,7 +15717,7 @@ gi
 xT
 xs
 tP
-tP
+yf
 xx
 tP
 tP

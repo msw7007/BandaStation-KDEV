@@ -86,7 +86,10 @@
 			modifiers["cyberpunk_charged_intent"] = charged_intent
 	if(isliving(src))
 		var/mob/living/living_user = src
-		if(living_user.combat_mode && LAZYACCESS(modifiers, ALT_CLICK) && !LAZYACCESS(modifiers, SHIFT_CLICK) && !LAZYACCESS(modifiers, CTRL_CLICK) && !LAZYACCESS(modifiers, MIDDLE_CLICK))
+		// Shift+RMB belongs to the client menu. Let the usual Alt+RMB item handler run even in Fight.
+		var/obj/item/inspected_item = A
+		var/item_inspection = LAZYACCESS(modifiers, ALT_CLICK) && LAZYACCESS(modifiers, RIGHT_CLICK) && istype(inspected_item) && inspected_item.has_cyberpunk_technical_report()
+		if(!item_inspection && living_user.combat_mode && LAZYACCESS(modifiers, ALT_CLICK) && !LAZYACCESS(modifiers, SHIFT_CLICK) && !LAZYACCESS(modifiers, CTRL_CLICK) && !LAZYACCESS(modifiers, MIDDLE_CLICK))
 			var/click_button = LAZYACCESS(modifiers, BUTTON)
 			var/is_secondary_alt_attack = click_button ? (click_button == RIGHT_CLICK) : LAZYACCESS(modifiers, RIGHT_CLICK)
 			modifiers[ALT_CLICK] = null
@@ -126,11 +129,6 @@
 		if (LAZYACCESS(modifiers, ALT_CLICK))
 			alt_shift_click_on(A)
 			return
-		if(LAZYACCESS(modifiers, RIGHT_CLICK) && isliving(src) && isitem(A))
-			var/obj/item/item = A
-			var/mob/living/inspector = src
-			if(item.try_show_cyberpunk_technical_report(inspector))
-				return
 		ShiftClickOn(A)
 		return
 	if(LAZYACCESS(modifiers, ALT_CLICK) && LAZYACCESS(modifiers, MIDDLE_CLICK))

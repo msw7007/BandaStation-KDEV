@@ -95,6 +95,30 @@
     margin-top: 0.65rem;
   }
 
+  .CorporateInterface__staffLine {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 10rem 21rem;
+    align-items: center;
+    gap: 0.6rem;
+
+    input {
+      padding-right: 0.4rem;
+      text-align: right;
+    }
+
+    > span {
+      text-align: right;
+    }
+  }
+
+  .CorporateInterface__dismiss {
+    justify-self: end;
+  }
+
+  .CorporateInterface__staffNote {
+    color: #9ec5d1;
+  }
+
   .CorporateInterface__researchControls {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 5.8rem max-content max-content;

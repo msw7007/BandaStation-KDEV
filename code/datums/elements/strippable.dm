@@ -324,7 +324,7 @@
 	if (!ismob(source))
 		return FALSE
 
-	if (!do_after(user, get_equip_delay(equipping), source))
+	if (!do_after(user, get_equip_delay(equipping), source, stamina_cost_per_second = 0))
 		return FALSE
 
 	if (!equipping.mob_can_equip(source, item_slot, disable_warning = TRUE, bypass_equip_delay_self = TRUE))
@@ -392,7 +392,7 @@
 /// A utility function for `/datum/strippable_item`s to start unequipping an item from a mob.
 /proc/start_unequip_mob(obj/item/item, mob/source, mob/user, strip_delay, hidden = FALSE)
 	var/final_strip_delay = strip_delay || item.strip_delay
-	var/timed_action_flags = istype(item, /obj/item/mod/control) ? DO_AFTER_DEFER_STAMINA_COST : NONE
+	var/timed_action_flags = NONE
 	if(isliving(user) && !is_cyberpunk_theft_exempt(item))
 		var/mob/living/living_user = user
 		var/theft_speed_bonus = living_user.get_cyberpunk_skill_perk_bonus(SKILL_THEFT, 4)
@@ -403,7 +403,7 @@
 		var/hidden_chance = living_user.get_cyberpunk_skill_perk_bonus(SKILL_THEFT, 2) + living_user.get_cyberpunk_skill_perk_bonus(SKILL_THEFT, 3)
 		if(hidden_chance > 0 && prob(min(hidden_chance, 95)))
 			hidden = TRUE
-	if (!do_after(user, final_strip_delay, source, timed_action_flags = timed_action_flags, interaction_key = REF(item), hidden = hidden))
+	if (!do_after(user, final_strip_delay, source, timed_action_flags = timed_action_flags, interaction_key = REF(item), hidden = hidden, stamina_cost_per_second = 0))
 		return FALSE
 
 	return TRUE

@@ -58,6 +58,13 @@ type SkillInterfaceData = {
   canWriteCryptoKey?: BooleanLike;
   cryptoKeyTarget?: string;
   levelPoints: number;
+  demonModifiers?: {
+    id: string;
+    name: string;
+    amount: number;
+    seconds: number;
+    value: number;
+  }[];
   hasAllocationDraft: BooleanLike;
   canConfirmAllocation: BooleanLike;
   skillPoints: number;
@@ -390,6 +397,21 @@ export const CyberpunkSkillInterface = () => {
               Синхронизировать ID
             </Button>
           </div>
+          {!!data.demonModifiers?.length && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
+              <b>Демоны</b>
+              {data.demonModifiers.map((mod) => (
+                <span key={mod.id}>
+                  {attributeNames[mod.name.toLowerCase()] || mod.name}{' '}
+                  <b style={{ color: mod.amount > 0 ? 'var(--cy-cyan)' : 'var(--cy-red)' }}>
+                    {mod.amount > 0 ? '+' : ''}
+                    {mod.amount}
+                  </b>
+                  {' · '}{mod.seconds} с · сейчас {mod.value}
+                </span>
+              ))}
+            </div>
+          )}
           <div className="SkillInterface__generalXp">
             <div className="SkillInterface__generalXpLabel">
               <b>Общий опыт · превращается в очки при засыпании</b>
@@ -506,12 +528,12 @@ export const CyberpunkSkillInterface = () => {
                   disabled={!data.canWriteCryptoKey}
                   tooltip={
                     data.cryptoKeyTarget
-                      ? `Записать ключи на ${data.cryptoKeyTarget}`
+                      ? `Записать ключ на ${data.cryptoKeyTarget}`
                       : 'Нужна нейропамять и карта/диск/чип в руке'
                   }
                   onClick={() => act('write_crypto_key')}
                 >
-                  Записать ключи
+                  Записать ключ
                 </Button>
               </div>
               <div className="SkillInterface__implantList">

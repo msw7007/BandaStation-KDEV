@@ -18,4 +18,6 @@
 	name = "veil"
 	desc = "A red unstable cyberspace edge where normal protections thin out."
 	color = "#8f1020"
-	light_color = "#ff334a"
+	// The layer is ambient-lit. A point light on every veil turf scales with the entire world.
+	light_range = 0
+	light_on = FALSE

@@ -8,7 +8,7 @@
 /obj/item/modular_computer/proc/store_file(datum/computer_file/file_storing, mob/user)
 	if(!file_storing || !istype(file_storing))
 		return FALSE
-	if(!can_store_file(file_storing))
+	if(!can_store_file(file_storing, user))
 		return FALSE
 
 	// This file is already stored. Don't store it again.
@@ -50,7 +50,7 @@
  * Checks if a computer can store a file, as computers can only store unique files.
  * returns TRUE if possible, FALSE otherwise.
  */
-/obj/item/modular_computer/proc/can_store_file(datum/computer_file/file)
+/obj/item/modular_computer/proc/can_store_file(datum/computer_file/file, mob/user)
 	if(!file || !istype(file))
 		return FALSE
 	if(file in stored_files)
@@ -63,7 +63,7 @@
 		return FALSE
 	if((used_capacity + file.size) > max_capacity)
 		return FALSE
-	if(!file.can_store_file(src))
+	if(!file.can_store_file(src, user))
 		return FALSE
 
 	return TRUE

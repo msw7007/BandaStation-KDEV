@@ -107,6 +107,8 @@
 		"ejectpai",
 	)
 	var/mob/living/basic/bot/basic_bot = locate(params["robot"]) in GLOB.bots_list
+	if(((action in standard_actions) || (action in MULE_actions) || action == "summon") && (!basic_bot || (!basic_bot.allowed(current_user) && !basic_bot.check_access(id_card))))
+		return FALSE
 	if (action in standard_actions)
 		basic_bot.bot_control(action, current_user, id_card?.GetAccess())
 	if (action in MULE_actions)
@@ -124,14 +126,14 @@
 			else
 				playsound(get_turf(computer.ui_host()) , 'sound/machines/buzz/buzz-sigh.ogg', 25, FALSE)
 		if("changedroneaccess")
-			if(!computer || !computer.stored_id || !id_card)
-				to_chat(current_user, span_notice("No ID found, authorization failed."))
+			if(!computer)
 				return
 			if(isdrone(current_user))
 				to_chat(current_user, span_notice("You can't free yourself."))
 				return
-			if(!id_card.has_cyberpunk_crypto_access(ACCESS_CE))
-				to_chat(current_user, span_notice("Required access not found on ID."))
+			var/mob/living/operator = current_user
+			if(!(istype(operator) && operator.has_cyberpunk_crypto_access(ACCESS_CE)) && !id_card?.has_cyberpunk_crypto_access(ACCESS_CE))
+				to_chat(current_user, span_notice("Required access not found."))
 				return
 			GLOB.drone_machine_blacklist_enabled = !GLOB.drone_machine_blacklist_enabled
 		if("ping_drones")

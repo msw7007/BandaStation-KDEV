@@ -147,6 +147,7 @@
 	circuit = /obj/item/circuitboard/machine/cyberpunk_corporate_collector
 	var/provider_corporation_id = CYBERPUNK_CORP_RYAZNOV
 	var/customer_account_id = null
+	var/customer_business_id
 	var/subscription_enabled = FALSE
 	var/subscription_until = 0
 	var/subscription_price = 750
@@ -160,6 +161,10 @@
 /obj/machinery/power/cyberpunk_generator/corporate_collector/process_generator(seconds_per_tick)
 	if(!customer_account_id)
 		return FALSE
+	if(customer_business_id)
+		var/datum/cyberpunk_business/company = SScyberpunk_property.get_cyberpunk_business(customer_business_id)
+		if(!company?.contains_atom(src) || company.account_id != customer_account_id || company.restoring || company.restore_snapshot)
+			return FALSE
 	var/energy = power_to_energy(get_effective_power_gen())
 	var/datum/cyberpunk_corporation/provider = SScyberpunk_corporations.get_cyberpunk_corporation(provider_corporation_id)
 	if(!provider || energy <= 0 || provider.cyberpunk_energy_reserve < energy)
@@ -182,22 +187,82 @@
 
 /obj/machinery/power/cyberpunk_generator/corporate_collector/proc/can_manage_energy_account(mob/user)
 	var/mob/living/customer = user
-	return customer_account_id && istype(customer) && customer.get_bank_account()?.account_id == customer_account_id
+	if(!customer_account_id || !istype(customer))
+		return FALSE
+	if(customer_business_id)
+		var/datum/cyberpunk_business/company = SScyberpunk_property.get_cyberpunk_business(customer_business_id)
+		return company?.account_id == customer_account_id && company.has_access(customer, CYBERPUNK_BUSINESS_ACCESS_FINANCE)
+	return customer.get_bank_account()?.account_id == customer_account_id
+
+/obj/machinery/power/cyberpunk_generator/corporate_collector/proc/local_business(mob/user)
+	RETURN_TYPE(/datum/cyberpunk_business)
+	if(!isliving(user))
+		return null
+	for(var/id in SScyberpunk_property.cyberpunk_businesses)
+		var/datum/cyberpunk_business/company = SScyberpunk_property.get_cyberpunk_business(id)
+		if(company?.contains_atom(src) && company.has_access(user, CYBERPUNK_BUSINESS_ACCESS_FINANCE))
+			return company
+	return null
+
+/obj/machinery/power/cyberpunk_generator/corporate_collector/proc/link_payer(mob/living/user, datum/bank_account/account)
+	if(!istype(user) || !account || (customer_account_id && !can_manage_energy_account(user)))
+		return FALSE
+	// Resolve business cards on the server, including cards used as the active ID.
+	var/datum/cyberpunk_business/payer
+	for(var/id in SScyberpunk_property.cyberpunk_businesses)
+		var/datum/cyberpunk_business/company = SScyberpunk_property.get_cyberpunk_business(id)
+		if(company?.account_id == account.account_id)
+			if(!company.contains_atom(src) || !company.has_access(user, CYBERPUNK_BUSINESS_ACCESS_FINANCE))
+				return FALSE
+			payer = company
+			break
+	if(!payer && user.get_bank_account() != account)
+		return FALSE
+	if(customer_account_id == account.account_id)
+		return TRUE
+	set_active(FALSE)
+	customer_account_id = account.account_id
+	customer_business_id = payer?.id
+	subscription_enabled = FALSE
+	subscription_until = 0
+	return TRUE
+
+/obj/machinery/power/cyberpunk_generator/corporate_collector/proc/capture_billing()
+	var/list/settings = list("provider" = provider_corporation_id, "subscription" = subscription_enabled)
+	if(customer_business_id)
+		var/datum/cyberpunk_business/company = SScyberpunk_property.get_cyberpunk_business(customer_business_id)
+		if(company?.contains_atom(src))
+			settings["business"] = company.get_access_id()
+	else if(customer_account_id)
+		var/datum/bank_account/account = SSeconomy.get_bank_accounts()["[customer_account_id]"]
+		if(account)
+			settings["personal"] = SSeconomy.get_cyberpunk_contract_participant_key(null, account)
+	return settings
+
+/obj/machinery/power/cyberpunk_generator/corporate_collector/proc/restore_billing(list/settings, mob/living/user, obj/machinery/computer/business_terminal/terminal)
+	if(!islist(settings))
+		return
+	set_active(FALSE)
+	if(SScyberpunk_corporations.get_cyberpunk_corporation(settings["provider"]))
+		provider_corporation_id = settings["provider"]
+	if(!user)
+		return
+	// Account IDs and paid intervals expire at round end. Rebind only the verified payer.
+	var/datum/bank_account/account
+	if(settings["business"] && istype(terminal))
+		var/datum/cyberpunk_business/company = SScyberpunk_property.get_cyberpunk_business(terminal.business_id)
+		if(company && company.terminal == terminal && company.get_access_id() == settings["business"])
+			account = company.get_account()
+	else if(settings["personal"] && settings["personal"] == SSeconomy.get_cyberpunk_contract_participant_key(user, user.get_bank_account()))
+		account = user.get_bank_account()
+	if(link_payer(user, account))
+		subscription_enabled = !!settings["subscription"]
 
 /obj/machinery/power/cyberpunk_generator/corporate_collector/attackby(obj/item/item, mob/user, list/modifiers, list/attack_modifiers)
 	if(istype(item, /obj/item/card/id))
 		var/obj/item/card/id/card = item
-		var/account_id = card.registered_account?.account_id
-		if(account_id && customer_account_id != account_id)
-			if(subscription_enabled && !can_manage_energy_account(user))
-				balloon_alert(user, "сначала отключите подписку")
-				return
-			set_active(FALSE)
-			customer_account_id = account_id
-			subscription_enabled = FALSE
-			subscription_until = 0
-			balloon_alert(user, "счёт привязан")
-			return
+		balloon_alert(user, link_payer(user, card.registered_account) ? "счёт привязан" : "нет доступа к счёту")
+		return
 	return ..()
 
 /obj/machinery/power/cyberpunk_generator/corporate_collector/examine(mob/user)
@@ -216,6 +281,8 @@
 		"reserve_kj" = round((provider?.cyberpunk_energy_reserve || 0) / (1 KILO JOULES)),
 		"reserve_limit_kj" = round((provider?.cyberpunk_energy_reserve_limit || 0) / (1 KILO JOULES)),
 		"customer_account_id" = customer_account_id,
+		"available_business" = local_business(user)?.name,
+		"payer_business" = customer_business_id ? SScyberpunk_property.get_cyberpunk_business(customer_business_id)?.name : null,
 		"estimated_price" = provider ? round(provider.get_cyberpunk_energy_price(power_to_energy(get_effective_power_gen())), 0.01) : 0,
 		"subscription_enabled" = subscription_enabled,
 		"subscription_price" = subscription_price,
@@ -225,12 +292,20 @@
 	)
 
 /obj/machinery/power/cyberpunk_generator/corporate_collector/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
-	if(action == "toggle" && !active && subscription_enabled && !can_manage_energy_account(ui.user))
+	if(action == "toggle" && !can_manage_energy_account(ui.user))
 		return FALSE
 	return ..()
 
 /obj/machinery/power/cyberpunk_generator/corporate_collector/handle_cyberpunk_power_ui_act(action, list/params, mob/user)
+	if(customer_account_id && !can_manage_energy_account(user))
+		return FALSE
 	switch(action)
+		if("link_business")
+			var/datum/cyberpunk_business/company = local_business(user)
+			return link_payer(user, company?.get_account())
+		if("link_personal")
+			var/mob/living/customer = user
+			return istype(customer) && link_payer(customer, customer.get_bank_account())
 		if("set_provider")
 			if(subscription_enabled || subscription_until > world.time)
 				return FALSE
@@ -239,8 +314,7 @@
 				provider_corporation_id = new_provider
 				return TRUE
 		if("clear_account")
-			if(subscription_enabled && !can_manage_energy_account(user))
-				return FALSE
+			customer_business_id = null
 			customer_account_id = null
 			subscription_enabled = FALSE
 			subscription_until = 0

@@ -8187,6 +8187,67 @@
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/benn)
 
+"aga" = (
+/obj/effect/turf_decal/siding/yellow/corner{
+	dir = 10
+	},
+/turf/open/floor/asphalt,
+/area/cyberpunk/city/road)
+"age" = (
+/obj/effect/turf_decal/siding/yellow{
+	dir = 2
+	},
+/turf/open/floor/asphalt,
+/area/cyberpunk/city/road)
+"agg" = (
+/obj/effect/turf_decal/siding/yellow/corner{
+	dir = 6
+	},
+/obj/effect/turf_decal/stripes/white/line{
+	dir = 4
+	},
+/turf/open/floor/asphalt,
+/area/cyberpunk/city/road)
+"agh" = (
+/obj/effect/turf_decal/siding/yellow{
+	dir = 8
+	},
+/turf/open/floor/asphalt,
+/area/cyberpunk/city/road)
+"agi" = (
+/obj/effect/turf_decal/siding/yellow{
+	dir = 4
+	},
+/turf/open/floor/asphalt,
+/area/cyberpunk/city/road)
+"agj" = (
+/obj/effect/turf_decal/siding/yellow/corner{
+	dir = 9
+	},
+/turf/open/floor/asphalt,
+/area/cyberpunk/city/road)
+"agk" = (
+/obj/effect/turf_decal/siding/yellow{
+	dir = 1
+	},
+/turf/open/floor/asphalt,
+/area/cyberpunk/city/road)
+"ago" = (
+/obj/effect/turf_decal/siding/yellow/corner{
+	dir = 5
+	},
+/turf/open/floor/asphalt,
+/area/cyberpunk/city/road)
+"agp" = (
+/obj/machinery/cyberpunk_garage_terminal{
+	pixel_y = 12
+	},
+/obj/structure/railing{
+	dir = 1
+	},
+/turf/open/floor/asphalt,
+/area/cyberpunk/city/road)
+
 (1,1,1) = {"
 aaa
 aaa
@@ -260765,9 +260826,9 @@ alY
 yjE
 yjE
 anL
-acM
-acM
-acM
+agj
+agh
+aga
 acM
 acM
 anM
@@ -261082,10 +261143,10 @@ amf
 alY
 yjE
 yjE
-anL
+agp
+agk
 acM
-acM
-acM
+age
 acM
 acM
 anM
@@ -261401,9 +261462,9 @@ alY
 yjE
 yjE
 anL
-acM
-acM
-rdT
+ago
+agi
+agg
 acM
 acM
 anM

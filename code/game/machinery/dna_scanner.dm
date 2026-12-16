@@ -34,11 +34,11 @@
 	. = ..()
 	if(in_range(user, src) || isobserver(user))
 		. += span_notice("The status display reads: Radiation pulse accuracy increased by factor <b>[precision_coeff**2]</b>.<br>Radiation pulse damage decreased by factor <b>[damage_coeff**2]</b>.")
-		var/analysis_info = max(0, user?.mind?.get_character_skill_level(SKILL_ANALYSIS) * 5)
+		var/analysis_info = max(0, user?.mind?.get_effective_character_skill_level(SKILL_ANALYSIS) * 5)
 		if(isliving(user))
 			var/mob/living/living_user = user
 			analysis_info = max(analysis_info, living_user.get_cyberpunk_skill_perk_bonus(SKILL_ANALYSIS, 2))
-		if(analysis_info >= 20 || user?.mind?.get_character_skill_level(SKILL_ANALYSIS) >= CHARACTER_SKILL_LEVEL_SKILLED)
+		if(analysis_info >= 20 || user?.mind?.get_effective_character_skill_level(SKILL_ANALYSIS) >= CHARACTER_SKILL_LEVEL_SKILLED)
 			if(linked_console)
 				. += span_notice("Analysis: linked to [linked_console].")
 			else

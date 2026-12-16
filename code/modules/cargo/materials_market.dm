@@ -111,12 +111,8 @@
 	. = list()
 
 	//can this player use cargo budget
-	var/can_buy_via_budget = FALSE
-	var/obj/item/card/id/used_id_card
-	if(isliving(user))
-		var/mob/living/living_user = user
-		used_id_card = living_user.get_idcard(TRUE)
-		can_buy_via_budget = used_id_card?.has_cyberpunk_crypto_access(ACCESS_CARGO)
+	var/mob/living/living_user = user
+	var/can_buy_via_budget = istype(living_user) && living_user.has_cyberpunk_crypto_access(ACCESS_CARGO)
 
 	//if no cargo access then force private purchase
 	var/is_ordering_private = ordering_private || !can_buy_via_budget
@@ -191,12 +187,13 @@
 
 	//get account balance
 	var/balance = 0
-	if(!ordering_private)
+	if(!is_ordering_private)
 		var/datum/bank_account/dept = SSeconomy.get_dep_account(ACCOUNT_CAR)
 		if(dept)
 			balance = dept.account_balance
 	else
-		balance = used_id_card?.registered_account?.account_balance
+		var/datum/bank_account/account = istype(living_user) ? living_user.get_bank_account() : null
+		balance = account?.account_balance || 0
 
 	//is market crashing
 	var/market_crashing = FALSE
@@ -222,13 +219,10 @@
 	if(.)
 		return
 
-	//You must have an ID to be able to do something
 	var/mob/living/living_user = ui.user
-	var/obj/item/card/id/used_id_card = living_user.get_idcard(TRUE)
-	if(isnull(used_id_card))
-		say("No ID Found")
+	if(!istype(living_user))
 		return
-	var/can_buy_via_budget = used_id_card.has_cyberpunk_crypto_access(ACCESS_CARGO)
+	var/can_buy_via_budget = living_user.has_cyberpunk_crypto_access(ACCESS_CARGO)
 
 	//if multiple users open the UI some of them may not have the required access so we recheck
 	var/is_ordering_private = ordering_private
@@ -256,7 +250,7 @@
 			//get available bank account for purchasing
 			var/datum/bank_account/account_payable
 			if(is_ordering_private)
-				account_payable = used_id_card.registered_account
+				account_payable = living_user.get_bank_account()
 			else if(can_buy_via_budget)
 				account_payable = SSeconomy.get_dep_account(ACCOUNT_CAR)
 			if(!account_payable)

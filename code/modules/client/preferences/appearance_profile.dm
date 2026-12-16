@@ -142,7 +142,7 @@
 			continue
 		var/list/record = entry
 		var/list/sanitized = list()
-		sanitized["id"] = copytext_char("[record["id"] || "[world.realtime]-[rand(1000, 9999)]"]", 1, 96)
+		sanitized["id"] = copytext_char("[record["id"] || "[world.realtime]-[rand(1000, 9999)]"]", 1, 278)
 		sanitized["name"] = copytext_char(trim("[record["name"] || "persistent area"]"), 1, MAX_NAME_LEN)
 		sanitized["owner_key"] = copytext_char(trim("[record["owner_key"] || ""]"), 1, 96)
 		sanitized["area_type"] = copytext_char(trim("[record["area_type"] || ""]"), 1, 180)
@@ -591,6 +591,25 @@
 	return
 
 /datum/preference/cyberpunk_business_records/is_valid(value, datum/preferences/preferences)
+	return islist(value)
+
+/// Keyed by the registered character. Kept at account scope so selecting a different
+/// character slot doesn't change which character receives an offline garage return.
+/datum/preference/cyberpunk_garage_records
+	savefile_key = "cyberpunk_garage_records"
+	savefile_identifier = PREFERENCE_PLAYER
+	category = PREFERENCE_CATEGORY_MANUALLY_RENDERED
+	priority = PREFERENCE_PRIORITY_LOADOUT
+	can_randomize = FALSE
+	should_update_preview = FALSE
+
+/datum/preference/cyberpunk_garage_records/create_default_value()
+	return list()
+
+/datum/preference/cyberpunk_garage_records/deserialize(input, datum/preferences/preferences)
+	return islist(input) ? input : list()
+
+/datum/preference/cyberpunk_garage_records/is_valid(value, datum/preferences/preferences)
 	return islist(value)
 
 /datum/preference/cyberpunk_apartment_records

@@ -11,9 +11,13 @@ import {
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { VehicleCabin } from './common/VehicleCabin';
 
 export const CyberpunkVehicle = () => {
   const { act, data } = useBackend();
+  if (data.cabin) {
+    return <VehicleCabin />;
+  }
   const {
     name,
     integrity,
@@ -117,7 +121,10 @@ export const CyberpunkVehicle = () => {
                         value={part.health}
                         ranges={{
                           good: [part.maxHealth * 0.6, part.maxHealth],
-                          average: [part.maxHealth * 0.25, part.maxHealth * 0.6],
+                          average: [
+                            part.maxHealth * 0.25,
+                            part.maxHealth * 0.6,
+                          ],
                           bad: [0, part.maxHealth * 0.25],
                         }}
                       >
@@ -147,7 +154,9 @@ export const CyberpunkVehicle = () => {
           <Stack.Item>
             <Section title="Mounted mechanisms">
               {!mechanismData.length && (
-                <Box className="CyberpunkPanel__Muted">No mechanisms mounted.</Box>
+                <Box className="CyberpunkPanel__Muted">
+                  No mechanisms mounted.
+                </Box>
               )}
               {!!mechanismData.length && (
                 <Table>

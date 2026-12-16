@@ -1737,9 +1737,6 @@ GLOBAL_DATUM_INIT(operations, /datum/operation_holder, new)
 /datum/cp13_surgery_field/observation/ui_status(mob/user, datum/ui_state/state)
 	return can_observe(user) ? UI_INTERACTIVE : UI_CLOSE
 
-/datum/cp13_surgery_field/observation/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
-	return FALSE
-
 /datum/cp13_surgery_field/observation/ui_data(mob/user)
 	if(!can_observe(user))
 		return list()
@@ -1777,7 +1774,9 @@ GLOBAL_DATUM_INIT(operations, /datum/operation_holder, new)
 	return TRUE
 
 /datum/cp13_surgery_field/proc/get_held_surgery_tool()
-	return surgeon.get_active_held_item()?.get_proxy_attacker_for(patient, surgeon)
+	RETURN_TYPE(/obj/item)
+	var/obj/item/held_item = surgeon.get_active_held_item()
+	return held_item?.get_proxy_attacker_for(patient, surgeon)
 
 /datum/cp13_surgery_field/proc/refresh_operations(list/available)
 	var/obj/item/tool = get_held_surgery_tool()
@@ -2324,7 +2323,8 @@ GLOBAL_DATUM_INIT(operations, /datum/operation_holder, new)
 		refresh_operations()
 		return
 	var/datum/surgery_operation/operation = fresh[1]
-	var/list/operation_args = fresh[3].Copy()
+	var/list/fresh_args = fresh[3]
+	var/list/operation_args = fresh_args.Copy()
 	zone = target_zone
 	limb = patient.get_bodypart(deprecise_zone(zone), include_stumps = TRUE)
 	var/list/site = option["site"]
@@ -2474,7 +2474,7 @@ GLOBAL_DATUM_INIT(operations, /datum/operation_holder, new)
 		/datum/surgery_operation/basic/revival = "shock",
 		/datum/surgery_operation/cyberpunk_cpr = "press",
 	)
-	for(var/operation_type = operation.type; ispath(operation_type, /datum/surgery_operation); operation_type = operation_type::parent_type)
+	for(var/datum/surgery_operation/operation_type = operation.type; ispath(operation_type, /datum/surgery_operation); operation_type = operation_type::parent_type)
 		if(motion_by_operation[operation_type])
 			return motion_by_operation[operation_type]
 	return null
@@ -2593,7 +2593,7 @@ GLOBAL_DATUM_INIT(operations, /datum/operation_holder, new)
 		"r_foot" = list("Правая стопа", 437, 923, 0.77),
 	)
 	var/site_id = sites_by_slot[organ?.slot]
-	for(var/operation_type = operation.type; !site_id && ispath(operation_type, /datum/surgery_operation); operation_type = operation_type::parent_type)
+	for(var/datum/surgery_operation/operation_type = operation.type; !site_id && ispath(operation_type, /datum/surgery_operation); operation_type = operation_type::parent_type)
 		site_id = specialized_sites[operation_type]
 	if(!site_id)
 		// An insertable implant can be placed in either limb. Use the actual chosen limb.

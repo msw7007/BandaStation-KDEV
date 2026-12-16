@@ -60,6 +60,8 @@
 	return ..()
 
 /obj/item/organ/stomach/proc/handle_reagent_digestion(seconds_per_tick)
+	if(cp13_signal_mode == "off")
+		return
 	if(!owner)
 		return
 

@@ -75,8 +75,17 @@
 	if(!can_unarmed_attack())
 		return FALSE
 
+	var/right_click = LAZYACCESS(modifiers, RIGHT_CLICK)
+	if(combat_mode && right_click && !is_cyberpunk_kick)
+		var/obj/vehicle/sealed/car/cyberpunk/car = attack_target
+		if(istype(car) && (car.try_pull_driver(src) || car.try_reconnect_ignition(src)))
+			return TRUE
+
 	var/apply_cyberpunk_combat_cooldown = combat_mode || isliving(attack_target)
-	if(combat_mode || isliving(attack_target))
+	var/obj/item/pickup_target = attack_target
+	var/picking_up = !is_cyberpunk_kick && !right_click && istype(pickup_target) && !pickup_target.anchored \
+		&& (pickup_target.interaction_flags_item & INTERACT_ITEM_ATTACK_HAND_PICKUP)
+	if(apply_cyberpunk_combat_cooldown && !picking_up)
 		if(is_cyberpunk_kick || !consume_cyberpunk_fast_unarmed_free_hand_attack())
 			spend_stamina(STAMINA_COST_ATTACK, "attack", TRUE)
 			if(LAZYACCESS(modifiers, "cyberpunk_defense_break"))

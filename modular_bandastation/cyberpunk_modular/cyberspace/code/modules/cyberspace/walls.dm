@@ -40,7 +40,10 @@
 	return ..()
 
 /obj/effect/cyberspace_wall_shell/Click(location, control, params)
-	attack_hand(usr, params2list(params))
+	var/list/modifiers = params2list(params)
+	if(LAZYACCESS(modifiers, MIDDLE_CLICK))
+		return ..()
+	attack_hand(usr, modifiers)
 	return TRUE
 
 /obj/effect/cyberspace_wall_shell/attack_hand(mob/user, list/modifiers)

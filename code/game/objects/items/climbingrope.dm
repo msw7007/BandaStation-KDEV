@@ -20,9 +20,24 @@
 
 /obj/item/climbing_hook/examine(mob/user)
 	. = ..()
-	var/list/look_binds = user.client.prefs.key_bindings["look up"]
-	. += span_notice("Firstly, look upwards by holding <b>[english_list(look_binds, nothing_text = "(nothing bound)", and_text = " or ", comma_text = ", or ")]!</b>")
-	. += span_notice("Then, click solid ground (or lattice/catwalk) adjacent to the hole above you.")
+	var/list/look_binds = user.client?.prefs.key_bindings["look up"]
+	var/key_hint = length(look_binds) ? " или удерживайте <b>[look_binds.Join(" / ")]</b>" : ""
+	. += span_notice("Чтобы посмотреть вверх, нажмите ПКМ по стрелке вверх[key_hint]. Кликните крюком по твёрдой поверхности у края проёма.")
+	. += span_notice("В шахте Старлайт можно просто встать под краем провала и активировать крюк в руке.")
+
+/obj/item/climbing_hook/attack_self(mob/living/user, modifiers)
+	var/turf/open/chasm/starlight_mine/opening = get_step_multiz(user, UP)
+	if(!istype(opening))
+		return ..()
+	var/turf/landing = get_step(opening, user.dir)
+	if(!target_blocked(landing, opening))
+		return ranged_interact_with_atom(landing, user, modifiers)
+	for(var/direction in GLOB.cardinals)
+		landing = get_step(opening, direction)
+		if(!target_blocked(landing, opening))
+			return ranged_interact_with_atom(landing, user, modifiers)
+	balloon_alert(user, HAS_TRAIT(opening, TRAIT_CHASM_STOPPED) ? "провал перекрыт" : "встаньте под краем провала")
+	return ITEM_INTERACT_BLOCKING
 
 /obj/item/climbing_hook/interact_with_atom(atom/interacting_with, mob/living/user, list/modifiers)
 	if(HAS_TRAIT(interacting_with, TRAIT_COMBAT_MODE_SKIP_INTERACTION))
@@ -63,7 +78,9 @@
 
 	var/final_climb_time = (climb_time - fitness_level) * misc_multiplier
 
-	if(do_after(user, final_climb_time, interacting_with))
+	if(do_after(user, final_climb_time, interacting_with) && !target_blocked(interacting_with, trans_vertical))
+		if(user.looking_vertically)
+			user.end_look()
 		user.forceMove(interacting_with)
 		user.mind?.adjust_experience(/datum/skill/athletics, round((ATHLETICS_SKILL_MISC_EXP)/(fitness_level || 1), 1)) //get some experience for our trouble, especially since this costs us a climbing rope use
 
@@ -73,7 +90,13 @@
 // didnt want to mess up is_blocked_turf_ignore_climbable
 /// checks if our target is blocked, also checks for border objects facing the above turf and climbable stuff
 /obj/item/climbing_hook/proc/target_blocked(turf/target, turf/trans_vertical)
-	if(target.density || (isopenspaceturf(target) && target.zPassOut(DOWN)) || !trans_vertical.zPassOut(DOWN) || trans_vertical.density) // we check if we would fall down from it additionally
+	if(!target || !trans_vertical || target.density || (isopenspaceturf(target) && target.zPassOut(DOWN)))
+		return TRUE
+	// These chasms remain dense to keep pathfinding out. The chasm component handles the actual fall.
+	if(istype(trans_vertical, /turf/open/chasm/starlight_mine))
+		if(HAS_TRAIT(trans_vertical, TRAIT_CHASM_STOPPED))
+			return TRUE
+	else if(!trans_vertical.zPassOut(DOWN) || trans_vertical.density)
 		return TRUE
 
 	for(var/atom/movable/atom_content as anything in target.contents)

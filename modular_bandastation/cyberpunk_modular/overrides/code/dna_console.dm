@@ -232,7 +232,7 @@
 
 //CYBERPUNK BUILD - rebuild and delete before release
 /obj/machinery/computer/dna_console/proc/get_analysis_level(mob/user)
-	return user?.mind?.get_character_skill_level(SKILL_ANALYSIS) || CHARACTER_SKILL_LEVEL_NONE
+	return user?.mind?.get_effective_character_skill_level(SKILL_ANALYSIS) || CHARACTER_SKILL_LEVEL_NONE
 
 /obj/machinery/computer/dna_console/proc/get_analysis_speed_multiplier(mob/user)
 	var/level = get_analysis_level(user)

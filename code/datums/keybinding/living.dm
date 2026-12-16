@@ -34,7 +34,7 @@
 	hotkey_keys = list("P") // BANDASTATION EDIT
 	name = "look up"
 	full_name = "Посмотреть вверх"
-	description = "Посмотреть на нижний Z-уровень. Возможно только если над вами свободное пространство."
+	description = "Удерживайте клавишу, чтобы увидеть верхний этаж через проём или провал над головой."
 	keybind_signal = COMSIG_KB_LIVING_LOOKUP_DOWN
 
 /datum/keybinding/living/look_up/down(client/user, turf/target, mousepos_x, mousepos_y)

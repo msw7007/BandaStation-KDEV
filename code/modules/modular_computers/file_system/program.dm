@@ -147,12 +147,11 @@
 
 /**
  * Checks if the user can run program. Only humans and silicons can operate computer. Automatically called in on_start()
- * ID must be inserted into a card slot to be read. If the program is not currently installed (as is the case when
- * NT Software Hub is checking available software), a list can be given to be used instead.
+ * Accepts personal cryptokeys, an inserted credential, or the access list supplied by the software hub.
  * Args:
  * user is a ref of the mob using the device.
  * loud is a bool deciding if this proc should use to_chats
- * access_to_check is an access level that will be checked against the ID
+ * access_to_check lists the credentials the program accepts.
  * downloading: Boolean on whether it's downloading the app or not. If it is, it will check download_access instead of run_access.
  * access can contain a list of access numbers to check against. If access is not empty, it will be used istead of checking any inserted ID.
  */
@@ -174,6 +173,10 @@
 	if(!length(access_to_check)) // No access requirements, allow it.
 		return TRUE
 
+	var/mob/living/operator = user
+	if(istype(operator) && operator.has_any_cyberpunk_crypto_access(access_to_check))
+		return TRUE
+
 	if(!length(access))
 		var/obj/item/card/id/accesscard
 		if(computer)
@@ -181,7 +184,7 @@
 
 		if(!accesscard)
 			if(loud && user)
-				to_chat(user, span_danger("\The [computer] flashes an \"RFID Error - Unable to scan ID\" warning."))
+				to_chat(user, span_danger("\The [computer] flashes an \"Access credential not found\" warning."))
 			return FALSE
 		if(accesscard.has_any_cyberpunk_crypto_access(access_to_check))
 			return TRUE

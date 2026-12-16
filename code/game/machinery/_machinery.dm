@@ -107,6 +107,16 @@
 		owner = key_owner
 	code = key_code || generate_cyberpunk_crypto_code()
 
+/// Reuse the issued rights instead of minting a full-access copy from a typed code.
+/proc/cyberpunk_key_from_code(key_code, key_name, key_owner)
+	if(!istext(key_code) || length_char(key_code) != CYBERPUNK_CRYPTO_KEY_LENGTH)
+		return null
+	var/datum/weakref/issued_ref = GLOB.cyberpunk_network_keys_by_code[key_code]
+	var/datum/cyberpunk_crypto_key/issued = issued_ref?.resolve()
+	if(issued)
+		return issued.code == key_code ? issued : null
+	return new /datum/cyberpunk_crypto_key(key_name || "Ключ", key_owner || "Ручной ввод", key_code)
+
 /datum/cyberpunk_crypto_key/proc/matches(datum/cyberpunk_crypto_key/other_key)
 	return !isnull(other_key) && code == other_key.code
 
@@ -123,14 +133,19 @@
 	var/start_index = ((segment_index - 1) * CYBERPUNK_CRYPTO_SEGMENT_LENGTH) + 1
 	return copytext_char(code, start_index, start_index + CYBERPUNK_CRYPTO_SEGMENT_LENGTH)
 
-/mob/living
+/datum/mind
+	/// Credentials known by this identity, including through body and engram transfers.
 	var/list/datum/cyberpunk_crypto_key/cyberpunk_crypto_memory
 	var/list/cyberpunk_memory_notes
 
-/mob/living/proc/get_cyberpunk_crypto_identity()
-	return ckey("[mind?.name || real_name || key || name]")
-
 /mob/living/proc/remember_cyberpunk_crypto_key(datum/cyberpunk_crypto_key/key_datum)
+	if(!key_datum)
+		return FALSE
+	if(!mind)
+		mind_initialize()
+	return mind?.remember_cyberpunk_crypto_key(key_datum)
+
+/datum/mind/proc/remember_cyberpunk_crypto_key(datum/cyberpunk_crypto_key/key_datum)
 	if(!key_datum)
 		return FALSE
 	LAZYINITLIST(cyberpunk_crypto_memory)
@@ -140,13 +155,26 @@
 	cyberpunk_crypto_memory += key_datum
 	return TRUE
 
-/mob/living/proc/has_cyberpunk_crypto_key(datum/cyberpunk_crypto_key/key_datum, required_right)
-	if(!key_datum)
-		return TRUE
-	if(!has_neural_implant())
+/mob/living/proc/can_use_cyberpunk_crypto_memory()
+	if(!mind || mind.current != src)
 		return FALSE
+	if(has_neural_implant() || (cyberspace_session?.active && cyberspace_session.engram_mind_ref?.resolve() == mind))
+		return TRUE
+	var/obj/item/organ/brain/cybernetic/ai/uplink = get_organ_slot(ORGAN_SLOT_BRAIN)
+	if(!istype(uplink))
+		return FALSE
+	var/datum/cyberspace_session/session = uplink.engram_session_ref?.resolve()
+	return !!(session?.active && session.uplink_shell == src && session.uplink_pilot == mind)
+
+/mob/living/proc/get_cyberpunk_crypto_memory()
+	return can_use_cyberpunk_crypto_memory() ? mind.cyberpunk_crypto_memory : null
+
+/mob/living/proc/has_cyberpunk_crypto_key(datum/cyberpunk_crypto_key/key_datum, required_right)
+	return !key_datum || (can_use_cyberpunk_crypto_memory() && mind.knows_cyberpunk_crypto_key(key_datum, required_right))
+
+/datum/mind/proc/knows_cyberpunk_crypto_key(datum/cyberpunk_crypto_key/key_datum, required_right)
 	for(var/datum/cyberpunk_crypto_key/stored_key as anything in cyberpunk_crypto_memory)
-		if(stored_key.matches(key_datum) && stored_key.authorizes(required_right))
+		if(stored_key.matches(key_datum) && stored_key.authorizes(required_right) && key_datum.authorizes(required_right))
 			return TRUE
 	return FALSE
 
@@ -177,7 +205,7 @@
 	return worn_id?.has_cyberpunk_crypto_key(key_datum, required_right)
 
 /mob/living/proc/sync_cyberpunk_access_card_to_neural_interface(obj/item/card/id/card)
-	if(!has_neural_implant())
+	if(!can_use_cyberpunk_crypto_memory())
 		return "Your body has no functional neural interface."
 	if(!card)
 		card = get_cyberpunk_access_card()
@@ -190,36 +218,49 @@
 			synced_keys++
 	return "Synchronized [synced_keys] cryptokey[synced_keys == 1 ? "" : "s"] from [card]."
 
-/mob/living/proc/write_cyberpunk_crypto_memory_to_item(obj/item/target)
-	if(!has_neural_implant())
-		return "Your body has no functional neural interface."
-	if(!target)
-		return "Insert or hold a card, disk or chip to write cryptokeys onto it."
-	if(!length(cyberpunk_crypto_memory))
-		return "No cryptokeys stored in neural memory."
-	var/written_keys = 0
-	for(var/datum/cyberpunk_crypto_key/key_datum as anything in cyberpunk_crypto_memory)
-		if(target.has_cyberpunk_crypto_key(key_datum))
-			continue
-		if(target.store_cyberpunk_crypto_key(key_datum))
-			written_keys++
-	if(!written_keys)
-		return "All neural cryptokeys are already stored on [target]."
-	return "Wrote [written_keys] cryptokey[written_keys == 1 ? "" : "s"] to [target]."
+/mob/living/proc/write_cyberpunk_crypto_memory_to_item(obj/item/target, obj/item/modular_computer/computer)
+	if(!can_use_cyberpunk_crypto_memory())
+		return "Нейроинтерфейс недоступен."
+	if(!istype(target, /obj/item/card/id) && !istype(target, /obj/item/disk/computer) && !istype(target, /obj/item/cyberdemon_disk))
+		return "Нужна карта, диск или Щепка."
+	var/list/choices = list()
+	for(var/datum/cyberpunk_crypto_key/known as anything in get_cyberpunk_crypto_memory())
+		choices["[length(choices) + 1]. [known.name] · [known.owner] · …[copytext(known.code, -5)]"] = known
+	if(!length(choices))
+		return "В памяти нет криптоключей."
+	var/selection = tgui_input_list(src, "Какой ключ записать на [target]?", "Криптоключи", choices)
+	if(!selection)
+		return null
+	var/datum/cyberpunk_crypto_key/selected = choices[selection]
+	if(QDELETED(src) || QDELETED(target) || incapacitated || !selected || !(selected in get_cyberpunk_crypto_memory()))
+		return "Запись прервана."
+	if(computer)
+		if(QDELETED(computer) || computer.get_cyberpunk_crypto_write_target() != target || (!is_holding(computer) && !Adjacent(computer)))
+			return "Соединение с носителем потеряно."
+	else if(target != get_active_held_item() && target != get_cyberpunk_access_card())
+		return "Носитель извлечён."
+	if(!target.store_cyberpunk_crypto_key(selected))
+		return "Запись не удалась. Проверьте свободное место и наличие копии."
+	return "Ключ «[selected.name]» записан на [target]."
 
 //CYBERPUNK BUILD - rebuild and delete before release
+#ifdef TESTING
 /mob/living/verb/test_cyberpunk_crypto_hack()
 	set name = "Test cryptokey"
-	set category = "IC"
+	set category = "Debug"
 
+	if(!client || !check_rights_for(client, R_DEBUG))
+		return
 	var/datum/cyberpunk_crypto_key/test_key = new("test service key", "independent")
 	var/datum/cyberpunk_crypto_hack_session/session = new(src, null, test_key)
 	session.ui_interact(src)
 
 /mob/living/verb/create_cyberpunk_access_backup_cards()
 	set name = "Create Test Access Cards"
-	set category = "IC"
+	set category = "Debug"
 
+	if(!client || !check_rights_for(client, R_DEBUG))
+		return
 	var/turf/drop_turf = get_turf(src)
 	if(!drop_turf)
 		return
@@ -230,35 +271,24 @@
 	new /obj/item/card/id/cyberpunk_access/police(drop_turf)
 	new /obj/item/card/id/cyberpunk_access/corporate_heads(drop_turf)
 	new /obj/item/card/id/cyberpunk_access/government(drop_turf)
+#endif
 
 /mob/living/proc/show_cyberpunk_crypto_memory()
-	if(!length(cyberpunk_crypto_memory))
+	var/list/known_keys = get_cyberpunk_crypto_memory()
+	if(!length(known_keys))
 		to_chat(src, span_notice("No cryptokeys stored in memory."))
 		return
 	to_chat(src, span_notice("Stored cryptokeys:"))
-	for(var/datum/cyberpunk_crypto_key/key_datum as anything in cyberpunk_crypto_memory)
+	for(var/datum/cyberpunk_crypto_key/key_datum as anything in known_keys)
 		to_chat(src, span_notice("- [key_datum.name] / [key_datum.owner]: [key_datum.code]"))
 
 /mob/living/verb/write_cyberpunk_crypto_key_to_held_item()
-	set name = "Write Cryptokey To Held Item"
+	set name = "Записать криптоключ на носитель"
 	set category = "IC"
 
-	var/obj/item/held_item = get_active_held_item()
-	if(!held_item)
-		to_chat(src, span_warning("Hold a card, disk or device to write a cryptokey onto it."))
-		return
-	if(!length(cyberpunk_crypto_memory))
-		to_chat(src, span_warning("No cryptokeys stored in memory."))
-		return
-	var/list/key_choices = list()
-	for(var/datum/cyberpunk_crypto_key/key_datum as anything in cyberpunk_crypto_memory)
-		key_choices["[key_datum.name] / [key_datum.owner]"] = key_datum
-	var/choice = tgui_input_list(src, "Select a cryptokey to write to [held_item].", "Cryptokey memory", key_choices)
-	if(!choice)
-		return
-	var/datum/cyberpunk_crypto_key/selected_key = key_choices[choice]
-	if(held_item.store_cyberpunk_crypto_key(selected_key))
-		to_chat(src, span_notice("You write [selected_key.name] to [held_item]."))
+	var/result = write_cyberpunk_crypto_memory_to_item(get_active_held_item())
+	if(result)
+		to_chat(src, span_notice(result))
 //CYBERPUNK BUILD - rebuild and delete before release
 
 /obj/item/proc/store_cyberpunk_crypto_key(datum/cyberpunk_crypto_key/key_datum)
@@ -275,7 +305,7 @@
 	if(!key_datum)
 		return TRUE
 	for(var/datum/cyberpunk_crypto_key/stored_key as anything in cyberpunk_crypto_keys)
-		if(stored_key.matches(key_datum) && stored_key.authorizes(required_right))
+		if(stored_key.matches(key_datum) && stored_key.authorizes(required_right) && key_datum.authorizes(required_right))
 			return TRUE
 	return FALSE
 
@@ -307,50 +337,57 @@
 	var/list/cyberpunk_crypto_bypass_until
 
 /obj/machinery/proc/get_or_create_cyberpunk_crypto_key()
-	var/datum/cyberspace_cryptokey/device_key = get_cyberpunk_device_key(src)
-	if(!length(req_access) && !length(req_one_access) && !length(cyberpunk_crypto_keys))
-		add_cyberpunk_crypto_key(device_key)
-	return device_key
+	// Inspecting an unsecured machine must not install a lock.
+	return get_cyberpunk_device_key(src)
 
 /obj/machinery/proc/has_cyberpunk_crypto_access(mob/living/user, required_right = "use")
 	return cyberpunk_public_access || check_cyberpunk_crypto_access(user, required_right)
 
 /obj/machinery/proc/has_cyberpunk_crypto_bypass(mob/living/user)
-	if(!user || !cyberpunk_crypto_bypass_until)
+	if(!cyberpunk_crypto_bypass_until || !user?.mind || user.mind.current != user || !user.Adjacent(src))
 		return FALSE
-	var/identity = user.get_cyberpunk_crypto_identity()
-	return (cyberpunk_crypto_bypass_until[identity] || 0) > world.time
+	return (cyberpunk_crypto_bypass_until[WEAKREF(user.mind)] || 0) > world.time
 
 /obj/machinery/proc/grant_cyberpunk_crypto_bypass(mob/living/user, duration = CYBERPUNK_CRYPTO_BYPASS_DURATION)
-	if(!user)
+	if(!user?.mind)
 		return FALSE
 	LAZYINITLIST(cyberpunk_crypto_bypass_until)
-	cyberpunk_crypto_bypass_until[user.get_cyberpunk_crypto_identity()] = world.time + duration
+	for(var/datum/weakref/identity as anything in cyberpunk_crypto_bypass_until)
+		if(cyberpunk_crypto_bypass_until[identity] <= world.time || !identity.resolve())
+			cyberpunk_crypto_bypass_until -= identity
+	cyberpunk_crypto_bypass_until[WEAKREF(user.mind)] = world.time + duration
 	return TRUE
 
 /obj/machinery/proc/consume_cyberpunk_crypto_bypass(mob/living/user)
-	if(!has_cyberpunk_crypto_bypass(user))
+	if(!user?.mind || !cyberpunk_crypto_bypass_until)
 		return FALSE
-	cyberpunk_crypto_bypass_until -= user.get_cyberpunk_crypto_identity()
-	return TRUE
+	var/datum/weakref/identity = WEAKREF(user.mind)
+	if(!(identity in cyberpunk_crypto_bypass_until))
+		return FALSE
+	var/valid = cyberpunk_crypto_bypass_until[identity] > world.time
+	LAZYREMOVE(cyberpunk_crypto_bypass_until, identity)
+	return valid
 
-/obj/machinery/proc/open_cyberpunk_crypto_hack(mob/living/user)
-	if(!user)
+/obj/machinery/proc/open_cyberpunk_crypto_hack(mob/living/user, obj/item/tool)
+	if(!user || !tool || !panel_open || !user.is_holding(tool) || !user.Adjacent(src))
 		return FALSE
-	var/datum/cyberpunk_crypto_hack_session/session = new(user, src, get_or_create_cyberpunk_crypto_key())
+	var/datum/cyberpunk_crypto_hack_session/session = new(user, src, get_or_create_cyberpunk_crypto_key(), tool)
 	session.ui_interact(user)
 	return TRUE
 
 /obj/machinery/multitool_act(mob/living/user, obj/item/tool)
 	if(panel_open)
 		tool?.play_tool_sound(src)
-		open_cyberpunk_crypto_hack(user)
+		open_cyberpunk_crypto_hack(user, tool)
 		return TRUE
 	return ..()
 
 /datum/cyberpunk_crypto_hack_session
 	var/mob/living/user
-	var/obj/machinery/target
+	var/atom/movable/target
+	var/datum/weakref/multitool_ref
+	var/next_witness_check = 0
+	var/list/witnesses_seen
 	var/datum/cyberpunk_crypto_key/key_datum
 	var/list/columns = list()
 	var/list/selections = list()
@@ -362,8 +399,10 @@
 	var/last_error_count = 0
 	var/closed = FALSE
 
-/datum/cyberpunk_crypto_hack_session/New(mob/living/new_user, obj/machinery/new_target, datum/cyberpunk_crypto_key/new_key)
+/datum/cyberpunk_crypto_hack_session/New(mob/living/new_user, atom/movable/new_target, datum/cyberpunk_crypto_key/new_key, obj/item/tool)
 	. = ..()
+	if(tool)
+		multitool_ref = WEAKREF(tool)
 	user = new_user
 	target = new_target
 	key_datum = new_key || new /datum/cyberpunk_crypto_key()
@@ -447,12 +486,6 @@
 		return "****"
 	return options[selections[column_index]]
 
-/datum/cyberpunk_crypto_hack_session/proc/is_aligned()
-	for(var/column_index in 1 to CYBERPUNK_CRYPTO_COLUMNS)
-		if(selected_segment(column_index) != get_cyberpunk_crypto_segment(key_datum.code, column_index))
-			return FALSE
-	return TRUE
-
 /datum/cyberpunk_crypto_hack_session/proc/get_masked_key()
 	update_timed_reveals()
 	. = ""
@@ -491,6 +524,13 @@
 		"options" = option_data,
 	)
 
+/datum/cyberpunk_crypto_hack_session/proc/check_for_witnesses()
+	if(QDELETED(user) || QDELETED(target) || world.time < next_witness_check || !user.Adjacent(target))
+		return
+	next_witness_check = world.time + 3 SECONDS
+	LAZYINITLIST(witnesses_seen)
+	cyb_report_witnessed_offense(user, target, "взлом криптоключа", cyb_offense_corporation(target), witnesses_seen = witnesses_seen)
+
 /datum/cyberpunk_crypto_hack_session/proc/complete_alignment()
 	var/error_count = 0
 	for(var/column_index in 1 to CYBERPUNK_CRYPTO_COLUMNS)
@@ -506,31 +546,64 @@
 		if(prob(alarm_chance))
 			to_chat(user, span_danger("The target access controller raises an alarm."))
 			target?.visible_message(span_warning("[target] emits a sharp access alarm."))
+			cyberpunk_notify_installed_alarm(target, user)
 		return TRUE
-	user?.remember_cyberpunk_crypto_key(key_datum)
-	target?.grant_cyberpunk_crypto_bypass(user)
-	to_chat(user, span_notice("Cryptokey reconstructed and stored in memory."))
+	return finish_breach(remember_key = TRUE)
+
+/datum/cyberpunk_crypto_hack_session/proc/submit_code(code)
+	if(!can_pick_key(user))
+		return FALSE
+	if(!istext(code) || length_char(code) != CYBERPUNK_CRYPTO_KEY_LENGTH)
+		to_chat(user, span_warning("Введите все 20 символов криптоключа."))
+		return FALSE
+	if(code != key_datum.code)
+		to_chat(user, span_danger("Incorrect cryptokey. The target access controller raises an alarm."))
+		target?.visible_message(span_warning("[target] emits a sharp access alarm."))
+		cyberpunk_notify_installed_alarm(target, user)
+		return TRUE
+	return finish_breach(remember_key = FALSE)
+
+/datum/cyberpunk_crypto_hack_session/proc/finish_breach(remember_key)
+	if(!can_pick_key(user))
+		return FALSE
+	if(remember_key)
+		if(!user.remember_cyberpunk_crypto_key(key_datum))
+			return FALSE
+	else
+		var/obj/machinery/machine = target
+		if(!istype(machine) || !key_datum.authorizes("use") || !machine.grant_cyberpunk_crypto_bypass(user))
+			to_chat(user, span_warning("Этот ключ не даёт права на активацию."))
+			return FALSE
+	var/message = remember_key ? "Криптоключ восстановлен и записан в память." : "Код принят. Одно действие в течение 30 секунд."
+	to_chat(user, span_notice(message))
 	closed = TRUE
 	SStgui.close_uis(src)
 	qdel(src)
 	return TRUE
 
-/datum/cyberpunk_crypto_hack_session/proc/submit_code(code)
-	if(code != key_datum.code)
-		to_chat(user, span_danger("Incorrect cryptokey. The target access controller raises an alarm."))
-		target?.visible_message(span_warning("[target] emits a sharp access alarm."))
-		return TRUE
-	target?.grant_cyberpunk_crypto_bypass(user)
-	to_chat(user, span_notice("Cryptokey accepted for one activation. It is not stored in memory."))
-	closed = TRUE
-	SStgui.close_uis(src)
-	qdel(src)
-	return TRUE
+/datum/cyberpunk_crypto_hack_session/proc/can_pick_key(mob/living/operator)
+	if(closed || QDELETED(operator) || operator != user || operator.incapacitated)
+		return FALSE
+#ifdef TESTING
+	if(!target && !multitool_ref)
+		return operator.client && check_rights_for(operator.client, R_DEBUG)
+#endif
+	var/obj/machinery/machine = target
+	var/obj/item/tool = multitool_ref?.resolve()
+	return istype(machine) && !QDELETED(machine) && machine.panel_open && operator.Adjacent(machine) \
+		&& tool?.tool_behaviour == TOOL_MULTITOOL && operator.is_holding(tool) \
+		&& key_datum == machine.get_or_create_cyberpunk_crypto_key()
+
+/datum/cyberpunk_crypto_hack_session/ui_status(mob/user, datum/ui_state/state)
+	if(!can_pick_key(user))
+		return UI_CLOSE
+	return ..()
 
 /datum/cyberpunk_crypto_hack_session/ui_state(mob/user)
 	return GLOB.always_state
 
 /datum/cyberpunk_crypto_hack_session/ui_interact(mob/user, datum/tgui/ui)
+	check_for_witnesses()
 	ui = SStgui.try_update_ui(user, src, ui)
 	if(!ui)
 		ui = new(user, src, "CyberpunkCryptoHack", "Cryptokey breach")
@@ -542,6 +615,7 @@
 	qdel(src)
 
 /datum/cyberpunk_crypto_hack_session/ui_data(mob/user)
+	check_for_witnesses()
 	update_timed_reveals()
 	var/list/column_data = list()
 	for(var/column_index in 1 to CYBERPUNK_CRYPTO_COLUMNS)
@@ -556,7 +630,6 @@
 		"hackingSkill" = src.user?.get_character_skill_level(SKILL_HACKING) || 0,
 		"intelligence" = src.user?.get_attribute_value(ATTRIBUTE_INTELLIGENCE) || 0,
 		"columns" = column_data,
-		"aligned" = is_aligned(),
 		"revealTimer" = hidden_count > 0 ? max(0, round((next_reveal - world.time) / 10, 0.1)) : 0,
 		"revealDelay" = round(reveal_delay / 10, 0.1),
 		"revealedCount" = length(revealed_positions),
@@ -567,16 +640,21 @@
 	. = ..()
 	if(.)
 		return .
+	if(!can_pick_key(ui.user))
+		return FALSE
 	switch(action)
 		if("select_segment")
+			check_for_witnesses()
 			var/column_index = clamp(text2num(params["column"]), 1, CYBERPUNK_CRYPTO_COLUMNS)
 			var/option_index = clamp(text2num(params["option"]), 1, CYBERPUNK_CRYPTO_OPTIONS)
 			selections[column_index] = option_index
 			column_results["[column_index]"] = null
 			return TRUE
 		if("attempt_alignment")
+			check_for_witnesses()
 			return complete_alignment()
 		if("submit_code")
+			check_for_witnesses()
 			return submit_code(params["code"])
 	return FALSE
 
@@ -2053,16 +2131,20 @@
 	return module.can_install(src, user)
 
 /obj/machinery/proc/install_cyberpunk_module(datum/cyberpunk_machine_module/module, mob/living/user, obj/item/cyberpunk_machine_module/source_item)
-	if(!can_install_cyberpunk_module(module, user))
-		return FALSE
 	if(source_item)
-		if(QDELETED(user))
+		if(QDELETED(user) || !can_install_cyberpunk_module(module, user))
 			return FALSE
 		var/install_delay = 6 SECONDS * user.get_cyberpunk_structure_time_multiplier(src, "module")
 		if(!do_after(user, install_delay, target = src))
 			return FALSE
-		if(QDELETED(src) || QDELETED(module) || QDELETED(source_item) || !panel_open || !user.is_holding(source_item) || !user.can_perform_action(src) || !can_install_cyberpunk_module(module, user))
+		if(QDELETED(src) || QDELETED(module) || QDELETED(source_item) || !panel_open || !user.is_holding(source_item) || !user.can_perform_action(src))
 			return FALSE
+	return apply_cyberpunk_module(module, user)
+
+/// Shared by factory-installed modules during Initialize and completed manual installations.
+/obj/machinery/proc/apply_cyberpunk_module(datum/cyberpunk_machine_module/module, mob/living/user)
+	if(!can_install_cyberpunk_module(module, user))
+		return FALSE
 	LAZYADD(cyberpunk_machine_modules, module)
 	module.on_install(src, user)
 	user?.reward_cyberpunk_structure_tool_experience(src, "module")

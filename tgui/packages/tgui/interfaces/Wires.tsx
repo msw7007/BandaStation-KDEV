@@ -1,10 +1,10 @@
 import {
   Box,
   Button,
-  LabeledList,
   NoticeBox,
   Section,
   Stack,
+  Table,
 } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
 
@@ -61,57 +61,40 @@ export const Wires = (props) => {
   );
 };
 
-/** Returns a labeled list of wires */
-const WireMap = (props) => {
+const WireMap = () => {
   const { act, data } = useBackend<Data>();
-  const { wires } = data;
 
   return (
-    <LabeledList>
-      {wires.map((wire) => (
-        <LabeledList.Item
-          key={wire.color}
-          className="candystripe"
-          label={wire.shownColor}
-          labelColor={wire.shownColor.replace(' ', '')}
-          color={wire.shownColor.replace(' ', '')}
-          onMouseEnter={() =>
-            act('inspect_wire', {
-              wire: wire.color,
-            })
-          }
-          buttons={
-            <>
+    <Table>
+      {data.wires?.map((wire) => {
+        const color = wire.shownColor.replace(' ', '');
+        const params = { wire: wire.color };
+        return (
+          <Table.Row
+            key={wire.color}
+            className="candystripe"
+            onMouseEnter={() => act('inspect_wire', params)}
+          >
+            <Table.Cell collapsing color={color}>
+              {wire.shownColor}
+            </Table.Cell>
+            <Table.Cell color={color}>
+              {!!wire.wire && <i>({wire.wire})</i>}
+            </Table.Cell>
+            <Table.Cell collapsing textAlign="right" py={0.25}>
               <Button
                 content={wire.cut ? 'Mend' : 'Cut'}
-                onClick={() =>
-                  act('cut', {
-                    wire: wire.color,
-                  })
-                }
+                onClick={() => act('cut', params)}
               />
-              <Button
-                content="Pulse"
-                onClick={() =>
-                  act('pulse', {
-                    wire: wire.color,
-                  })
-                }
-              />
+              <Button content="Pulse" onClick={() => act('pulse', params)} />
               <Button
                 content={wire.attached ? 'Detach' : 'Attach'}
-                onClick={() =>
-                  act('attach', {
-                    wire: wire.color,
-                  })
-                }
+                onClick={() => act('attach', params)}
               />
-            </>
-          }
-        >
-          {!!wire.wire && <i>({wire.wire})</i>}
-        </LabeledList.Item>
-      ))}
-    </LabeledList>
+            </Table.Cell>
+          </Table.Row>
+        );
+      })}
+    </Table>
   );
 };

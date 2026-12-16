@@ -12,10 +12,12 @@
 /datum/mind/proc/add_cyberdemon_attribute_modifier(attribute_id, amount, duration, source_name = "demon")
 	if(!attribute_id || !amount || duration <= 0)
 		return null
-	var/modifier_key = "[source_name]-[attribute_id]-[world.time]-[rand(1, 99999)]"
+	var/static/next_modifier_id = 0
+	var/modifier_key = "[++next_modifier_id]"
 	cyberdemon_attribute_modifiers[modifier_key] = list(
 		"attribute" = attribute_id,
 		"amount" = amount,
+		"expires" = world.time + duration,
 	)
 	addtimer(CALLBACK(src, PROC_REF(remove_cyberdemon_attribute_modifier), modifier_key), duration)
 	return modifier_key
@@ -172,7 +174,7 @@
 	return mind?.reward_character_check_experience(skill_key, difficulty, attribute_limited, action_multiplier) || 0
 
 /mob/living/proc/get_character_skill_level(skill)
-	return mind?.get_character_skill_level(skill) || CHARACTER_SKILL_LEVEL_NONE
+	return mind?.get_effective_character_skill_level(skill) || CHARACTER_SKILL_LEVEL_NONE
 
 /mob/living/proc/set_character_skill_level(skill, new_level, free = FALSE, require_experience = FALSE)
 	return mind?.set_character_skill_level(skill, new_level, free, require_experience) || FALSE

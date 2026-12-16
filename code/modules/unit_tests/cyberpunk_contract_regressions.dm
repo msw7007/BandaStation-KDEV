@@ -322,6 +322,433 @@
 	var/obj/item/vending_refill/youtool/refill = allocate(__IMPLIED_TYPE__)
 	TEST_ASSERT(vendor.restock(refill) > 0, "An ordinary refill must work when both optional categories are absent.")
 
+/datum/unit_test/cyberpunk_business_pending_order/Run()
+	var/datum/cyberpunk_business/business = allocate(__IMPLIED_TYPE__)
+	var/datum/job/job = SSjob.get_job_type(/datum/job/cyberpunk/city_worker)
+	var/datum/bank_account/account = allocate(__IMPLIED_TYPE__, "QA Business", job)
+	business.account_id = account.account_id
+	business.tax_debt = 11
+	business.access_id = "test-business"
+	account.account_debt = 353
+	var/datum/cyberpunk_business_delivery/pending = allocate(__IMPLIED_TYPE__)
+	pending.cost = 456
+	pending.financed = 333
+	business.deliveries += pending
+	for(var/repeat in 1 to 2)
+		var/list/record = business.to_persistent_record()
+		var/list/meta = record["meta"]
+		TEST_ASSERT_EQUAL(meta["account_balance"], 123, "Only the paid portion of an unfulfilled order is refundable.")
+		TEST_ASSERT_EQUAL(meta["account_debt"], 20, "Existing bank debt survives a mid-round or disconnected save.")
+		TEST_ASSERT_EQUAL(account.account_balance, 0, "Saving must never credit the live account.")
+		TEST_ASSERT_EQUAL(account.account_debt, 353, "Saving must never reduce live debt.")
+		TEST_ASSERT_EQUAL(pending.status, "enroute", "The shipment must remain live.")
+	var/list/final_record = business.to_persistent_record(clear_bank_debt = TRUE)
+	TEST_ASSERT_EQUAL(final_record["meta"]["account_balance"], 123, "Forgiven debt must never be converted to cash.")
+	TEST_ASSERT_EQUAL(final_record["meta"]["account_debt"], 0, "Online round-end settlement clears the residual bank debt.")
+	TEST_ASSERT_EQUAL(final_record["meta"]["tax_debt"], 11, "Taxes are independent of the bank loan.")
+	pending.status = "completed"
+	var/list/complete_record = business.to_persistent_record()
+	TEST_ASSERT_EQUAL(complete_record["meta"]["account_balance"], 0, "Delivered orders must not be refunded.")
+	TEST_ASSERT_EQUAL(complete_record["meta"]["account_debt"], 353, "Delivered orders remain due.")
+
+/datum/unit_test/cyberpunk_business_staff_permissions/Run()
+	var/datum/cyberpunk_business/business = allocate(__IMPLIED_TYPE__)
+	business.terminal = allocate(/obj/machinery/computer/business_terminal, run_loc_floor_bottom_left)
+	business.access_id = "test-business"
+	var/mob/living/carbon/human/consistent/owner = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/mob/living/carbon/human/consistent/worker = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	owner.real_name = "Business Owner"
+	business.owner_character_key = business.user_key(owner)
+	worker.real_name = "Иван Сергеев"
+	TEST_ASSERT(!business.can_view(worker), "A public terminal cannot grant access to the business.")
+	TEST_ASSERT(business.add_employee(owner, worker.real_name, 55), "A Cyrillic name must be accepted.")
+	var/list/invitation = business.to_ui_data(worker)
+	TEST_ASSERT(invitation["canAcceptEmployment"] && invitation["offeredWage"] == 55 && !length(business.employees), "The candidate sees the wage before accepting.")
+	TEST_ASSERT(!("balance" in invitation) && !("warehouse" in invitation), "A job offer must not disclose business records.")
+	TEST_ASSERT(!business.answer_employee_invite(worker, 60, TRUE), "An outdated offer cannot be accepted at another rate.")
+	TEST_ASSERT(business.answer_employee_invite(worker, 55, FALSE), "The candidate can decline.")
+	TEST_ASSERT(!length(business.employees) && !business.can_view(worker), "Refusal grants neither employment nor access.")
+	TEST_ASSERT(business.add_employee(owner, worker.real_name, 55), "The owner can send another invitation.")
+	TEST_ASSERT(business.answer_employee_invite(worker, 55, TRUE), "The worker must be able to claim the invitation.")
+	TEST_ASSERT(business.toggle_employee_access(owner, worker.real_name, CYBERPUNK_BUSINESS_ACCESS_STAFF), "Grant personnel access.")
+	TEST_ASSERT(!business.set_employee_wage(worker, worker.real_name, 95), "Personnel access does not confer wage authority.")
+	TEST_ASSERT(!business.remove_employee(worker, worker.real_name), "Personnel access does not confer dismissal rights.")
+	TEST_ASSERT(!business.set_employee_wage(owner, worker.real_name, -15), "The owner cannot set an invalid wage.")
+	TEST_ASSERT(business.set_employee_wage(owner, worker.real_name, 35), "The owner can reduce a wage.")
+	TEST_ASSERT(business.set_employee_wage(owner, worker.real_name, 95), "The owner can raise a wage without a second invitation.")
+	var/datum/bank_account/funds = allocate(__IMPLIED_TYPE__, "Employer", null)
+	var/datum/bank_account/personal = allocate(__IMPLIED_TYPE__, worker.real_name, null)
+	business.account_id = funds.account_id
+	funds.account_balance = 300
+	personal.account_balance = 0
+	business.last_payroll_at = world.time - CYBERPUNK_BUSINESS_PAYROLL_INTERVAL
+	TEST_ASSERT(business.process_payroll() && personal.account_balance == 95 && funds.account_balance == 205, "The next payroll must use the latest wage.")
+	TEST_ASSERT(!business.has_access(worker, CYBERPUNK_BUSINESS_ACCESS_FINANCE), "A new employee cannot withdraw funds.")
+	TEST_ASSERT(!business.set_auto_pay_taxes(worker, TRUE), "Automatic payments require finance permission.")
+	TEST_ASSERT(business.toggle_employee_access(owner, worker.real_name, CYBERPUNK_BUSINESS_ACCESS_STOCK), "Grant stock permission.")
+	TEST_ASSERT(business.has_access(worker, CYBERPUNK_BUSINESS_ACCESS_STOCK), "The new permission must take effect.")
+	TEST_ASSERT(!business.set_settings(worker, list("name" = "Unapproved")), "Access to the terminal cannot change the registration.")
+	var/list/worker_view = business.to_ui_data(worker)
+	TEST_ASSERT(worker_view["canStock"] && !worker_view["canFinance"] && !worker_view["isOwner"], "The terminal must show only the worker's actual permissions.")
+	var/list/owner_view = business.to_ui_data(owner)
+	TEST_ASSERT(owner_view["canEdit"] && owner_view["isOwner"], "The owner must be able to edit the registration.")
+	var/obj/machinery/computer/business_terminal/mapped/fixed_terminal = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	business.id = -1
+	SScyberpunk_property.cyberpunk_businesses["[business.id]"] = business
+	var/list/fixed_view = fixed_terminal.ui_data(worker)
+	SScyberpunk_property.cyberpunk_businesses -= "[business.id]"
+	TEST_ASSERT(fixed_view["fixedBusiness"] && !fixed_view["business"] && !length(fixed_view["businesses"]), "A fixed terminal must never fall back to another employer.")
+	TEST_ASSERT(business.remove_employee(owner, worker.real_name), "Remove the employee.")
+	TEST_ASSERT(!business.set_employee_wage(owner, worker.real_name, 50), "A dismissed employee cannot be paid via a stale action.")
+	business.last_payroll_at = world.time - CYBERPUNK_BUSINESS_PAYROLL_INTERVAL
+	TEST_ASSERT(!business.process_payroll() && personal.account_balance == 95, "Payroll stops immediately after dismissal.")
+	TEST_ASSERT(!business.has_access(worker, CYBERPUNK_BUSINESS_ACCESS_STOCK), "A former employee cannot manage the warehouse.")
+
+/datum/unit_test/cyberpunk_holopay_commission/Run()
+	var/datum/cyberpunk_business/business = allocate(__IMPLIED_TYPE__)
+	business.terminal = allocate(/obj/machinery/computer/business_terminal, run_loc_floor_bottom_left)
+	var/mob/living/carbon/human/consistent/owner = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/mob/living/carbon/human/consistent/worker = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	owner.real_name = "Shop Owner"
+	worker.real_name = "Водитель такси"
+	business.owner_character_key = business.user_key(owner)
+	var/datum/bank_account/funds = allocate(__IMPLIED_TYPE__, "Taxi", null)
+	var/datum/bank_account/personal = allocate(__IMPLIED_TYPE__, worker.real_name, null)
+	var/datum/bank_account/payer = allocate(__IMPLIED_TYPE__, "Customer", null)
+	var/obj/item/card/id/advanced/badge = allocate(__IMPLIED_TYPE__)
+	badge.registered_account = personal
+	worker.equip_to_slot(badge, ITEM_SLOT_ID)
+	business.account_id = funds.account_id
+	funds.account_balance = 0
+	personal.account_balance = 0
+	payer.account_balance = 110
+	TEST_ASSERT(business.add_employee(owner, worker.real_name, 10) && business.answer_employee_invite(worker, 10, TRUE), "Hire the cashier.")
+	var/employee_key = SSeconomy.get_cyberpunk_contract_participant_key(worker, personal)
+	TEST_ASSERT(!business.set_commission_limit(worker, employee_key, 100), "A cashier cannot raise their own limit.")
+	TEST_ASSERT(business.set_commission_limit(owner, employee_key, 40), "The owner sets a maximum.")
+	TEST_ASSERT(!business.set_commission(worker, 41) && business.set_commission(worker, 30), "The cashier may reduce their share within the limit.")
+	var/list/preset = business.register_settings(worker)
+	preset["name"] = "Cab"
+	preset["fee"] = 101
+	var/datum/cyberpunk_business/restored = allocate(__IMPLIED_TYPE__)
+	restored.hydrate_from_persistent(list("name" = "Taxi", "meta" = list("employees" = business.employees.Copy())))
+	TEST_ASSERT(restored.register_settings(worker)["fee"] == 101 && restored.commission(worker) == 30, "Restored registers use the employee's last preset.")
+	TEST_ASSERT(holopay_transaction(payer, personal, 101, "Service", business, worker), "Accept an odd total.")
+	TEST_ASSERT(funds.account_balance == 71 && personal.account_balance == 30 && payer.account_balance == 9, "No rounding loss.")
+	TEST_ASSERT(!holopay_transaction(payer, personal, 10, "Service", business, worker), "Do not split a declined payment.")
+	TEST_ASSERT(holopay_transaction(payer, personal, 8, "Service", business, worker, TRUE), "Accept a tip.")
+	TEST_ASSERT(funds.account_balance == 71 && personal.account_balance == 38 && payer.account_balance == 1, "The tip goes only to the cashier.")
+	TEST_ASSERT(business.remove_employee(owner, employee_key), "Dismiss the cashier.")
+	TEST_ASSERT(!holopay_transaction(payer, personal, 1, "Service", business, worker) && payer.account_balance == 1, "Old register sessions cannot charge after dismissal.")
+
+/datum/unit_test/cyberpunk_taxi_passengers/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/obj/vehicle/sealed/car/cyberpunk/car = allocate(__IMPLIED_TYPE__, start)
+	STOP_PROCESSING(SSfastprocess, car)
+	var/obj/item/cyberpunk_vehicle_part/taximeter/module = allocate(__IMPLIED_TYPE__)
+	car.install_vehicle_part(module.build_part_datum())
+	var/list/seats = list()
+	for(var/index in 1 to 3)
+		var/mob/living/carbon/human/consistent/rider = allocate(__IMPLIED_TYPE__, get_step(start, NORTH))
+		var/obj/item/card/id/advanced/badge = allocate(__IMPLIED_TYPE__)
+		badge.registered_account = allocate(/datum/bank_account, "Rider [index]", null)
+		badge.registered_account.account_balance = 100
+		rider.equip_to_slot(badge, ITEM_SLOT_ID)
+		seats += rider
+	var/mob/living/driver = seats[1]
+	var/mob/living/first = seats[2]
+	var/mob/living/second = seats[3]
+	TEST_ASSERT(car.mob_enter(driver, TRUE) && car.is_driver(driver), "The first rider can drive an unpaired car.")
+	TEST_ASSERT(car.cabin_action(driver, "lock", list()) && !car.enter_checks(first), "A locked door rejects entry.")
+	TEST_ASSERT(car.cabin_action(driver, "lock", list()) && car.mob_enter(first, TRUE), "Unlock and board.")
+	TEST_ASSERT(!car.cabin_action(first, "lock", list()), "Only the driver controls the doors.")
+	TEST_ASSERT(car.cabin_action(driver, "startTaxi", list()), "Start the meter.")
+	var/datum/cyberpunk_taxi_trip/trip = car.taxi_trip
+	TEST_ASSERT(!car.cabin_action(first, "acceptFare", list("trip" = car.taxi_sequence - 1)), "A confirmation for a previous ride is invalid.")
+	TEST_ASSERT(!trip.accept(driver) && car.cabin_action(first, "acceptFare", list("trip" = car.taxi_sequence)), "Passengers must opt in independently.")
+	TEST_ASSERT(!car.cabin_action(driver, "setTariff", list("base" = 500, "distance" = 20, "wait" = 50)), "Never change an accepted fare.")
+	trip.pixels += 10 * ICON_SIZE_X
+	TEST_ASSERT(car.mob_enter(second, TRUE) && !trip.fare(second), "Late boarders are not charged automatically.")
+	TEST_ASSERT(trip.accept(second) && !trip.accept(first), "Accepting twice cannot reset the initial fare.")
+	trip.wait_time += 1 MINUTES
+	TEST_ASSERT(trip.fare(first) == 17 && trip.fare(second) == 15, "Bill only the distance and waiting time since acceptance.")
+	car.mob_exit(first, TRUE)
+	TEST_ASSERT(first.get_bank_account().account_balance == 83 && !trip.settle(first), "Exit charges once.")
+	trip.pixels += 10 * ICON_SIZE_X
+	car.mob_exit(driver, TRUE)
+	TEST_ASSERT(!car.taxi_trip && second.get_bank_account().account_balance == 83 && driver.get_bank_account().account_balance == 134, "Driver exit settles remaining passengers once.")
+	var/list/record = car.cyberpunk_to_persistent_record()
+	car.cyberpunk_apply_persistent_record(record)
+	var/datum/cyberpunk_vehicle_part/restored = car.get_vehicle_part("taximeter")
+	TEST_ASSERT(restored?.taxi_settings?["wait"] == 5 && !car.taxi_trip, "The garage keeps the device, never passenger debts.")
+
+/datum/unit_test/cyberpunk_business_bay/Run()
+	var/turf/base = run_loc_floor_bottom_left
+	var/turf/center = locate(base.x + 3, base.y + 3, base.z)
+	var/mob/living/carbon/human/consistent/owner = allocate(__IMPLIED_TYPE__, base)
+	owner.real_name = "Warehouse Owner"
+	var/datum/cyberpunk_business/business = allocate(__IMPLIED_TYPE__)
+	business.id = -11
+	business.terminal = allocate(/obj/machinery/computer/business_terminal, base)
+	business.owner_character_key = business.user_key(owner)
+	business.legal = FALSE
+	business.premises_valid = TRUE
+	business.warehouse_enabled = TRUE
+	var/obj/structure/cyberpunk_business_unload_zone/marked = allocate(__IMPLIED_TYPE__, center)
+	TEST_ASSERT(business.validate_warehouse(owner), "A new warehouse should connect its marked bay.")
+	TEST_ASSERT_EQUAL(business.get_unload_zone(), marked, "Use the existing bay, not the operator's position.")
+	TEST_ASSERT(business.set_warehouse(owner, list("enabled" = "1", "unload_zone" = "1,1,1", "buy_links" = "2, 4")), "Warehouse configuration failed.")
+	TEST_ASSERT_EQUAL(business.get_unload_zone(), marked, "Changing warehouse settings must not relocate the bay.")
+	TEST_ASSERT_EQUAL(length(business.warehouse_buy_links), 2, "Two selected suppliers should be stored.")
+	var/list/record = business.to_ui_data(owner, TRUE)
+	TEST_ASSERT(!("unloadZone" in record["warehouse"]), "Coordinates are not a terminal control.")
+	TEST_ASSERT(!("registeredTo" in record), "Registration is managed by the city.")
+	business.registered_to = CYBERPUNK_CORP_STARLIGHT
+	business.set_settings(owner, list("name" = "Market", "legal" = "0", "registered_to" = "city"))
+	TEST_ASSERT_EQUAL(business.registered_to, CYBERPUNK_CORP_STARLIGHT, "Editing a shop cannot redirect its taxes.")
+	var/datum/cyberpunk_business/second = allocate(__IMPLIED_TYPE__)
+	second.id = -12
+	second.terminal = business.terminal
+	second.legal = FALSE
+	second.owner_character_key = business.owner_character_key
+	second.premises_valid = TRUE
+	second.warehouse_enabled = TRUE
+	TEST_ASSERT(!second.validate_warehouse(owner) && !second.get_unload_zone() && marked.business_id == business.id, "An occupied beacon must not be taken.")
+	var/obj/machinery/autolathe/lathe = allocate(__IMPLIED_TYPE__, center)
+	var/list/available = business.get_warehouse_equipment()
+	TEST_ASSERT(available["unlinkedFabricators"] > 0, "A new lathe should be available for supply.")
+	TEST_ASSERT(business.link_nearby_production_machines(owner), "A lathe can draw materials from its own warehouse.")
+	TEST_ASSERT_EQUAL(lathe.cyberpunk_business_id, business.id, "The lathe was not linked to the warehouse.")
+	var/list/linked = business.get_warehouse_equipment()
+	TEST_ASSERT_EQUAL(linked["unlinkedFabricators"], 0, "No repeated link button after connecting the machines.")
+	second.link_nearby_production_machines(owner)
+	TEST_ASSERT_EQUAL(lathe.cyberpunk_business_id, business.id, "Another warehouse cannot claim a linked lathe.")
+	TEST_ASSERT(business.set_buyer_adjustment(owner, "civilian", -5), "The available customer group must be selectable.")
+	SScyberpunk_property.cyberpunk_businesses["[business.id]"] = business
+	var/list/view_data = cyberpunk_business_terminal_ui_data(owner, business.id, business.terminal)
+	SScyberpunk_property.cyberpunk_businesses -= "[business.id]"
+	TEST_ASSERT(!view_data["canRegisterHere"] && !view_data["canTransferHere"], "No duplicate registration at an occupied terminal.")
+	TEST_ASSERT_EQUAL(view_data["adjustments"]?["civilian"], -5, "Displayed price adjustment must match saved terms.")
+
+/// Isolate the destructive room replacement from test landmarks and other fixtures.
+/area/cp13_archive_fixture
+	name = "Archive fixture"
+	requires_power = FALSE
+	static_lighting = FALSE
+	cyberpunk_world_tags = list("apartment", "business")
+
+/// In-memory character archive. Unit tests never read or replace a player's preferences.
+/mob/living/carbon/human/consistent/property_owner
+	var/list/property_records = list()
+
+/mob/living/carbon/human/consistent/property_owner/cyberpunk_read_persistent_area_records(preference_type)
+	return property_records[preference_type] || list()
+
+/datum/unit_test/cyberpunk_apartment_registration/Run()
+	var/turf/base = get_step(run_loc_floor_bottom_left, NORTHEAST)
+	var/area/previous = get_area(base)
+	var/area/address = new /area/cp13_archive_fixture
+	base.change_area(previous, address)
+	previous.get_zlevel_turf_lists()
+	var/mob/living/carbon/human/consistent/property_owner/owner = allocate(__IMPLIED_TYPE__, base)
+	owner.real_name = "Apartment Owner"
+	if(!owner.has_neural_implant())
+		var/obj/item/organ/cyberimp/brain/neural_interface/interface = allocate(__IMPLIED_TYPE__)
+		interface.Insert(owner, special = TRUE)
+	var/obj/machinery/computer/apartment_terminal/home = allocate(__IMPLIED_TYPE__, base)
+	var/obj/machinery/computer/apartment_terminal/other = allocate(__IMPLIED_TYPE__, get_step(base, EAST))
+	home.set_is_operational(TRUE)
+	other.set_is_operational(TRUE)
+	var/owner_key = SScyberpunk_property.get_cyberpunk_business_key(owner, owner.get_bank_account())
+	owner.property_records[/datum/preference/cyberpunk_apartment_records] = list(list(
+		"id" = "[owner_key]:[address.type]", "owner_key" = owner_key, "area_type" = "[address.type]",
+		"name" = "Home", "snapshot" = cyberpunk_persistent_area_capture(address, home),
+	))
+	var/list/before = home.ui_data(owner)
+	var/skipped = SScyberpunk_property.transfer_property_record(owner, home)
+	var/bypassed = cyberpunk_apartment_terminal_ui_act("load", list("id" = 1), owner, home)
+	cyberpunk_apartment_terminal_ui_act("create", list("name" = "Home"), owner, home)
+	var/datum/cyberpunk_apartment/apartment = SScyberpunk_property.get_cyberpunk_apartment(home.apartment_id)
+	var/list/registered = home.ui_data(owner)
+	other.apartment_id = home.apartment_id
+	var/list/remote = other.ui_data(owner)
+	var/foreign_load = cyberpunk_apartment_terminal_ui_act("load", list("id" = home.apartment_id), owner, other)
+	var/transfer = SScyberpunk_property.transfer_property_record(owner, home)
+	var/overwritten = apartment?.save_apartment(owner)
+	var/first_restore = apartment?.load_apartment(owner)
+	var/second_restore = apartment?.load_apartment(owner)
+	base.change_area(address, previous)
+	qdel(address)
+	SScyberpunk_property.cyberpunk_apartments -= "[home.apartment_id]"
+	TEST_ASSERT(before["canBindHere"] && !before["apartment"] && !skipped && !bypassed, "An archive cannot bind an unregistered apartment.")
+	TEST_ASSERT(apartment && registered["apartment"]?["canRestore"] && !registered["apartment"]["loadedThisRound"], "Only registration unlocks an explicit restore.")
+	TEST_ASSERT(!registered["apartments"] && !registered["apartment"]["history"], "Only the local property is sent to its terminal.")
+	TEST_ASSERT(!foreign_load && !remote["apartment"] && !transfer, "Neither a second terminal nor an import may overwrite the pending archive.")
+	TEST_ASSERT(!overwritten && first_restore && !second_restore && !apartment.restore_pending, "A pending archive must be protected and load exactly once.")
+	qdel(apartment)
+
+/datum/unit_test/cyberpunk_business_registration/Run()
+	var/turf/base = get_step(run_loc_floor_bottom_left, NORTHEAST)
+	var/area/previous = get_area(base)
+	var/area/address = new /area/cp13_archive_fixture
+	base.change_area(previous, address)
+	previous.get_zlevel_turf_lists()
+	var/mob/living/carbon/human/consistent/property_owner/owner = allocate(__IMPLIED_TYPE__, base)
+	owner.real_name = "Business Owner"
+	if(!owner.has_neural_implant())
+		var/obj/item/organ/cyberimp/brain/neural_interface/interface = allocate(__IMPLIED_TYPE__)
+		interface.Insert(owner, special = TRUE)
+	var/obj/machinery/computer/business_terminal/terminal = allocate(__IMPLIED_TYPE__, base)
+	terminal.set_is_operational(TRUE)
+	var/owner_key = SScyberpunk_property.get_cyberpunk_business_key(owner, owner.get_bank_account())
+	var/obj/structure/chair/chair = allocate(__IMPLIED_TYPE__, base)
+	var/list/record = list(
+		"id" = "[owner_key]:[address.type]", "owner_key" = owner_key, "area_type" = "[address.type]", "saved_at" = 123,
+		"name" = "Old Shop", "meta" = list("account_balance" = 777, "tax_debt" = 15, "warehouse_enabled" = TRUE),
+		"snapshot" = cyberpunk_persistent_area_capture(address, terminal),
+	)
+	qdel(chair)
+	owner.property_records[/datum/preference/cyberpunk_business_records] = list(record)
+	var/list/form = list("name" = "New Shop", "legal" = "0")
+	cyberpunk_business_terminal_ui_act("create", form, owner, terminal)
+	var/stale_accepted = terminal.business_id
+	form["archiveVersion"] = "123"
+	cyberpunk_business_terminal_ui_act("create", form, owner, terminal)
+	var/datum/cyberpunk_business/fresh = SScyberpunk_property.get_cyberpunk_business(terminal.business_id)
+	var/can_equip = fresh?.can_collect_equipment(owner, terminal)
+	if(fresh)
+		cyberpunk_business_terminal_ui_act("set_auto_pay_taxes", list("id" = fresh.id, "enabled" = 1), owner, terminal)
+	SScyberpunk_property.cyberpunk_businesses -= "[terminal.business_id]"
+	terminal.business_id = null
+	cyberpunk_business_terminal_ui_act("resume", form, owner, terminal)
+	var/datum/cyberpunk_business/resumed = SScyberpunk_property.get_cyberpunk_business(terminal.business_id)
+	SScyberpunk_property.cyberpunk_businesses -= "[terminal.business_id]"
+	var/restored_furniture = locate(/obj/structure/chair) in base
+	base.change_area(address, previous)
+	qdel(address)
+	TEST_ASSERT(!stale_accepted, "Stale registration must not overwrite an existing archive.")
+	TEST_ASSERT(fresh && fresh.name == "New Shop" && !fresh.restore_snapshot && !fresh.tax_debt, "A new registration must not hydrate the old business.")
+	TEST_ASSERT(can_equip && fresh.auto_pay_taxes, "A new business can use its warehouse equipment and switch on automatic payments.")
+	qdel(fresh.get_account())
+	qdel(fresh)
+	TEST_ASSERT(resumed && resumed.name == "Old Shop" && resumed.tax_debt == 15 && resumed.get_account()?.account_balance == 777, "Explicit resumption returns the saved account and taxes.")
+	TEST_ASSERT(restored_furniture && resumed.loaded_this_round && !resumed.restore_snapshot && resumed.can_collect_equipment(owner, terminal), "Resuming restores furniture and makes equipment available immediately.")
+	qdel(resumed.get_account())
+	qdel(resumed)
+
+/datum/unit_test/cyberpunk_business_equipment/Run()
+	var/turf/base = run_loc_floor_bottom_left
+	var/turf/center = locate(base.x + 3, base.y + 3, base.z)
+	var/mob/living/carbon/human/consistent/owner = allocate(__IMPLIED_TYPE__, base)
+	owner.real_name = "Business Equipment Owner"
+	var/mob/living/carbon/human/consistent/visitor = allocate(__IMPLIED_TYPE__, base)
+	visitor.real_name = "Other Shop"
+	var/obj/machinery/computer/business_terminal/terminal = allocate(__IMPLIED_TYPE__, base)
+	terminal.set_is_operational(TRUE)
+	var/datum/cyberpunk_business/business = allocate(__IMPLIED_TYPE__)
+	business.id = -15
+	business.terminal = terminal
+	business.owner_character_key = business.user_key(owner)
+	business.legal = FALSE
+	business.premises_valid = TRUE
+	business.warehouse_enabled = TRUE
+	TEST_ASSERT(!business.validate_warehouse(owner), "An empty room must keep its beacon at the terminal.")
+	TEST_ASSERT(!business.collect_beacon(owner, null), "Remote programs cannot dispense hardware.")
+	TEST_ASSERT(!business.collect_beacon(visitor, terminal), "A visitor cannot take a beacon.")
+	TEST_ASSERT(business.collect_beacon(owner, terminal), "The warehouse manager can take the folded beacon.")
+	var/obj/item/cyberpunk_business_beacon/beacon = business.portable_beacon?.resolve()
+	TEST_ASSERT(beacon && owner.is_holding(beacon), "The beacon should be issued in hand.")
+	TEST_ASSERT(!business.collect_beacon(owner, terminal), "Cannot issue another beacon while the first one exists.")
+	TEST_ASSERT(!business.deploy_beacon(owner, beacon, base) && owner.is_holding(beacon), "A blocked tile must not consume the beacon.")
+	TEST_ASSERT_NULL(cyberpunk_persistent_capture_movable(beacon, base, base, terminal), "A portable beacon cannot be duplicated by snapshots.")
+	TEST_ASSERT(beacon.interact_with_atom(terminal, owner, list()) == ITEM_INTERACT_SUCCESS && QDELETED(beacon), "Return the beacon to its own terminal.")
+	TEST_ASSERT(business.collect_beacon(owner, terminal), "Returned equipment is available for pickup.")
+	beacon = business.portable_beacon?.resolve()
+	owner.forceMove(center)
+	beacon.attack_self(owner)
+	var/obj/structure/cyberpunk_business_unload_zone/zone = business.get_unload_zone()
+	TEST_ASSERT(zone && get_turf(zone) == center && business.warehouse_valid, "Deployment should activate the warehouse at the chosen center.")
+	var/datum/cyberpunk_business_delivery/job = allocate(__IMPLIED_TYPE__)
+	business.deliveries += job
+	TEST_ASSERT(!business.fold_beacon(owner, zone), "A delivery needs a stable landing point.")
+	job.status = "completed"
+	SScyberpunk_property.cyberpunk_businesses["[business.id]"] = business
+	zone.attack_hand(owner, list())
+	SScyberpunk_property.cyberpunk_businesses -= "[business.id]"
+	TEST_ASSERT(QDELETED(zone) && !business.warehouse_valid, "Folding should pause deliveries.")
+	TEST_ASSERT(!business.validate_warehouse(owner) && !business.get_unload_zone(), "Warehouse updates cannot replace an issued beacon.")
+	beacon = business.portable_beacon?.resolve()
+	// The eastern neighbor borders the wall of the 5x5 test room. Only the western footprint fits.
+	TEST_ASSERT(!business.deploy_beacon(owner, beacon, get_step(center, EAST)) && owner.is_holding(beacon), "All nine tiles must fit before deploying.")
+	var/turf/next = get_step(center, WEST)
+	TEST_ASSERT_EQUAL(beacon.interact_with_atom(next, owner, list()), ITEM_INTERACT_SUCCESS, "A moved beacon should be reusable.")
+	zone = business.get_unload_zone()
+	TEST_ASSERT_EQUAL(get_turf(zone), next, "Moved warehouse must use the new destination.")
+	var/list/saved = cyberpunk_persistent_capture_movable(zone, next, base, terminal)
+	TEST_ASSERT_EQUAL(saved["cyberpunk_unload_business_id"], business.id, "The deployed pad must survive a save.")
+	TEST_ASSERT_EQUAL(saved["x"], next.x - base.x, "Store the new pad relative to the terminal.")
+	qdel(zone)
+
+	owner.forceMove(base)
+	var/obj/machinery/vending/tool/vendor = allocate(__IMPLIED_TYPE__, center)
+	TEST_ASSERT(!business.collect_vendor_module(visitor, terminal), "Only stock managers may request a module.")
+	TEST_ASSERT(business.collect_vendor_module(owner, terminal), "Dispense a business bus for an unequipped vendor.")
+	var/obj/item/cyberpunk_machine_module/business_vending_bus/bus = locate() in owner
+	TEST_ASSERT(bus && vendor.business_bus_issued, "The terminal must issue a real vending bus.")
+	TEST_ASSERT(!business.collect_vendor_module(owner, terminal), "One machine cannot dispense unlimited modules.")
+	var/list/vendor_entry = cyberpunk_persistent_capture_movable(vendor, center, base, terminal)
+	TEST_ASSERT(vendor_entry["business_bus_issued"], "Saving must remember issued modules.")
+	TEST_ASSERT(vendor.apply_cyberpunk_module(bus.create_module_datum(), owner), "The issued module must fit the vendor.")
+	qdel(bus)
+	TEST_ASSERT(business.link_nearby_vendors(owner) && vendor.cyberpunk_business_id == business.id, "Equipped vendor can link to business.")
+	TEST_ASSERT(vendor.remove_cyberpunk_module("business_vending_bus", owner) && !vendor.cyberpunk_business_id, "Extracting the link module disconnects the vendor.")
+
+/datum/unit_test/cyberpunk_business_offers/Run()
+	var/datum/cyberpunk_business/seller = allocate(__IMPLIED_TYPE__)
+	var/datum/cyberpunk_business/buyer = allocate(__IMPLIED_TYPE__)
+	var/turf/base = run_loc_floor_bottom_left
+	var/turf/center = locate(base.x + 3, base.y + 3, base.z)
+	seller.id = -13
+	buyer.id = -14
+	seller.terminal = allocate(/obj/machinery/computer/business_terminal, base)
+	seller.legal = FALSE
+	seller.warehouse_enabled = TRUE
+	seller.warehouse_valid = TRUE
+	var/obj/structure/cyberpunk_business_unload_zone/zone = allocate(__IMPLIED_TYPE__, center)
+	zone.bind_business(seller)
+	var/datum/bank_account/account = allocate(__IMPLIED_TYPE__, "Warehouse", SSjob.get_job_type(/datum/job/cyberpunk/city_worker))
+	seller.account_id = account.account_id
+	seller.add_stock("cable", 11)
+	seller.set_stock_item_type("cable", /obj/item/stack/cable_coil)
+	seller.warehouse_prices["cable"] = 20
+	seller.warehouse_buyer_adjustments["civilian"] = -10
+	seller.warehouse_surplus_percent = 50
+	SScyberpunk_property.cyberpunk_businesses["[seller.id]"] = seller
+	var/list/quoted = SScyberpunk_property.get_cyberpunk_business_warehouse_options(buyer)
+	seller.warehouse_sell_links = list("42")
+	var/list/restricted = SScyberpunk_property.get_cyberpunk_business_warehouse_options(buyer)
+	SScyberpunk_property.cyberpunk_businesses -= "[seller.id]"
+	var/list/offer
+	for(var/list/partner as anything in quoted)
+		if(partner["id"] == seller.id && length(partner["offers"]))
+			offer = partner["offers"][1]
+	TEST_ASSERT_NOTNULL(offer, "Available partner goods must be selectable.")
+	TEST_ASSERT_EQUAL(offer["amount"], 5, "Only sellable units should be offered.")
+	TEST_ASSERT_EQUAL(offer["price"], 18, "The order form must quote the buyer's actual price.")
+	for(var/list/partner as anything in restricted)
+		if(partner["id"] == seller.id)
+			TEST_ASSERT(!length(partner["offers"]), "A restricted seller must not expose goods to this buyer.")
+
+/datum/unit_test/cyberpunk_human_ai_missing_department/Run()
+	if(HAS_TRAIT(SSstation, STATION_TRAIT_HUMAN_AI))
+		return
+	var/datum/station_trait/job/human_ai/trait = allocate(__IMPLIED_TYPE__)
+	var/list/previous = SSjob.joinable_departments_by_type
+	SSjob.joinable_departments_by_type = list()
+	trait.remove_ai_job(SSjob)
+	SSjob.joinable_departments_by_type = previous
+	TEST_ASSERT(QDELETED(trait), "A roster without silicon must disable the Human AI replacement.")
+
 /datum/unit_test/cyberpunk_warehouse_surplus_limit/Run()
 	var/datum/cyberpunk_business/business = allocate(__IMPLIED_TYPE__)
 	business.add_stock("cable", 11)
@@ -332,6 +759,42 @@
 	TEST_ASSERT_EQUAL(business.get_sellable_stock_amount("cable"), 5, "A fractional unit must not exceed the sale limit.")
 	business.warehouse_surplus_percent = 100
 	TEST_ASSERT_EQUAL(business.get_sellable_stock_amount("cable"), 11, "A full listing may offer all units.")
+
+/datum/unit_test/cyberpunk_shop_contents/Run()
+	var/turf/floor_tile = run_loc_floor_bottom_left
+	var/obj/item/reagent_containers/cup/glass/bottle/vodka/bottle = allocate(__IMPLIED_TYPE__, floor_tile)
+	var/list/catalog = cyberpunk_business_import_catalog()
+	TEST_ASSERT_EQUAL(catalog[lowertext(bottle.name)], bottle.type, "The warehouse should be able to import bar supplies.")
+	TEST_ASSERT_NULL(cyberpunk_business_export_type(bottle.name), "A bottle alone must not qualify as a full drink for export.")
+	bottle.reagents.clear_reagents()
+	var/list/snapshot = cyberpunk_persistent_capture_movable(bottle, floor_tile, floor_tile, null)
+	var/obj/item/reagent_containers/cup/glass/bottle/vodka/empty = cyberpunk_persistent_restore_movable(snapshot, floor_tile, null, floor_tile, null)
+	TEST_ASSERT_EQUAL(empty.reagents.total_volume, 0, "Restoring an empty bottle must not create another drink.")
+	qdel(empty)
+
+	var/obj/machinery/vending/custom/shop = allocate(__IMPLIED_TYPE__, floor_tile)
+	shop.credits_contained = 40
+	bottle.custom_price = 95
+	bottle.forceMove(shop)
+	shop.register_stock_item(bottle)
+	snapshot = cyberpunk_persistent_capture_movable(shop, floor_tile, floor_tile, null)
+	var/obj/machinery/vending/custom/reopened = cyberpunk_persistent_restore_movable(snapshot, floor_tile, null, floor_tile, null)
+	var/obj/item/reagent_containers/cup/glass/bottle/vodka/listing = locate() in reopened
+	TEST_ASSERT_EQUAL(reopened.credits_contained, 40, "The till must survive restoration.")
+	TEST_ASSERT_EQUAL(length(reopened.products), 1, "The restored bottle must appear exactly once.")
+	TEST_ASSERT_EQUAL(listing?.custom_price, 95, "The restored product lost its price.")
+	qdel(reopened)
+
+	var/obj/item/surgery_tray/full/tray = allocate(__IMPLIED_TYPE__, floor_tile)
+	tray.set_tray_mode(FALSE)
+	var/obj/item/scalpel/removed = locate() in tray
+	removed.forceMove(floor_tile)
+	snapshot = cyberpunk_persistent_capture_movable(tray, floor_tile, floor_tile, null)
+	var/obj/item/surgery_tray/full/cart = cyberpunk_persistent_restore_movable(snapshot, floor_tile, null, floor_tile, null)
+	TEST_ASSERT(!cart.is_portable && cart.density, "A deployed surgical cart must remain deployed.")
+	TEST_ASSERT_NULL(locate(/obj/item/scalpel) in cart, "The factory kit must not replace a missing tool.")
+	TEST_ASSERT_EQUAL(length(cart.contents), length(tray.contents), "Restoring a cart must not duplicate tools.")
+	qdel(cart)
 
 /datum/unit_test/cyberpunk_machine_part_persistence/Run()
 	var/turf/test_floor = run_loc_floor_bottom_left
@@ -495,6 +958,159 @@
 	TEST_ASSERT(vest.remove_cyberpunk_module(bus, wearer), "The active module must be removable.")
 	TEST_ASSERT(QDELETED(action) && !(action in wearer.actions), "Removing the module must delete its action.")
 
+
+/mob/living/carbon/human/consistent/cp13_sleeper
+	var/accept_sleep = FALSE
+
+/mob/living/carbon/human/consistent/cp13_sleeper/confirm_cyberpunk_sleep()
+	return accept_sleep
+
+/datum/unit_test/cyberpunk_voluntary_sleep/Run()
+	var/mob/living/carbon/human/consistent/cp13_sleeper/sleeper = allocate(__IMPLIED_TYPE__)
+	sleeper.mind_initialize()
+	sleeper.set_hud_used(new /datum/hud/human(sleeper))
+	var/atom/movable/screen/sleep/cp13/button = sleeper.hud_used.screen_objects[HUD_MOB_SLEEP]
+	TEST_ASSERT(istype(button) && button.cp13_frame, "The human HUD should use the voluntary sleep control.")
+	sleeper.set_body_position(LYING_DOWN)
+	TEST_ASSERT(!button.invisibility && !button.cp13_frame.invisibility, "Lying down without toggling rest must expose the sleep control and its frame.")
+	sleeper.mob_sleep()
+	TEST_ASSERT(!sleeper.IsSleeping() && !sleeper.cyberpunk_sleep_preparing, "Cancelling sleep must leave the next attempt available.")
+	sleeper.accept_sleep = TRUE
+	ADD_TRAIT(sleeper, TRAIT_SLEEPIMMUNE, TRAIT_SOURCE_UNIT_TESTS)
+	sleeper.mob_sleep()
+	REMOVE_TRAIT(sleeper, TRAIT_SLEEPIMMUNE, TRAIT_SOURCE_UNIT_TESTS)
+	TEST_ASSERT(!sleeper.IsSleeping(), "Sleep immunity must not queue a nap for later.")
+
+	sleeper.cached_multiplicative_actions_slowdown = 0.025
+	addtimer(CALLBACK(sleeper, TYPE_PROC_REF(/atom/movable, forceMove), get_step(sleeper, EAST)), 0.3 SECONDS)
+	sleeper.mob_sleep()
+	TEST_ASSERT(!sleeper.IsSleeping() && !sleeper.cyberpunk_sleep_preparing, "Moving during preparation must cancel sleep and allow a retry.")
+
+	// Cover at least one full progress tick with no stamina available.
+	sleeper.stamina = 0
+	sleeper.last_stamina_spend = world.time
+	var/start = world.time
+	sleeper.cached_multiplicative_actions_slowdown = 0.025
+	sleeper.mob_sleep()
+	TEST_ASSERT(world.time >= start + 1 SECONDS, "Voluntary sleep must still take time.")
+	TEST_ASSERT_EQUAL(sleeper.last_stamina_spend, start, "Falling asleep must not consume stamina.")
+	TEST_ASSERT(sleeper.IsSleeping() && !sleeper.cyberpunk_sleep_preparing, "An exhausted character must be able to fall asleep.")
+
+/datum/unit_test/cyberpunk_mine_chasm/Run()
+	if(SSmapping.current_map.map_name != "Cyberpunk Test")
+		return
+	var/obj/effect/landmark/cyberpunk_mine_ecology/mine = GLOB.cyberpunk_mine_ecology
+	TEST_ASSERT(mine?.lower_z, "The mine needs two linked levels.")
+	var/turf/open/chasm/starlight_mine/opening
+	var/turf/open/misc/asteroid/basalt/rim
+	for(var/turf/open/chasm/starlight_mine/shaft in block(locate(1, 1, mine.z), locate(world.maxx, world.maxy, mine.z)))
+		for(var/direction in GLOB.cardinals)
+			var/turf/edge = get_step(shaft, direction)
+			if(istype(edge, /turf/open/misc/asteroid/basalt) && !edge.is_blocked_turf())
+				opening = shaft
+				rim = edge
+				break
+		if(opening)
+			break
+	TEST_ASSERT(opening && rim, "No generated shaft with an accessible rim found.")
+	var/turf/bottom = GET_TURF_BELOW(opening)
+	TEST_ASSERT(bottom?.z == mine.lower_z && !bottom.density, "The shaft must lead to the lower mine.")
+	ADD_TRAIT(opening, TRAIT_CHASM_STOPPED, TRAIT_SOURCE_UNIT_TESTS)
+	var/covered_visible = cp13_can_look_through_floor(opening)
+	REMOVE_TRAIT(opening, TRAIT_CHASM_STOPPED, TRAIT_SOURCE_UNIT_TESTS)
+	TEST_ASSERT(!covered_visible && !cp13_can_look_through_floor(rim), "Covered shafts and solid floors must not reveal the next level.")
+
+	for(var/hook_type in list(/obj/item/climbing_hook, /obj/item/climbing_hook/cp13_grapple))
+		var/mob/living/carbon/human/consistent/miner = allocate(__IMPLIED_TYPE__, rim)
+		miner.mind_initialize()
+		miner.setDir(get_dir(rim, opening))
+		TEST_ASSERT_EQUAL(miner.get_looking_turf(DOWN), bottom, "The lower mine must be visible from the edge.")
+		miner.forceMove(opening)
+		TEST_ASSERT_EQUAL(get_turf(miner), bottom, "Looking through a shaft must not disable falling.")
+		TEST_ASSERT(miner.IsParalyzed(), "Falling must still incapacitate the miner.")
+		miner.look_up()
+		TEST_ASSERT(!miner.looking_vertically, "Looking up must remain blocked until the miner recovers from the fall.")
+		miner.SetParalyzed(0)
+		miner.next_move = 0
+		miner.look_up()
+		TEST_ASSERT(miner.looking_vertically == UP && get_turf(miner.looking_holder) == opening, "Looking up must show the upper shaft and its rim.")
+		var/obj/item/climbing_hook/hook = allocate(hook_type, bottom)
+		TEST_ASSERT(miner.put_in_active_hand(hook), "The miner must be able to equip the hook.")
+		miner.setDir(get_dir(opening, rim))
+		miner.next_move = 0
+		miner.ClickOn(hook_type == /obj/item/climbing_hook ? rim : hook, "left=1;button=left")
+		TEST_ASSERT_EQUAL(get_turf(miner), rim, "[hook_type] must pull the miner onto solid ground.")
+		TEST_ASSERT(!miner.looking_vertically && !miner.looking_holder, "Climbing must return the view to the miner.")
+
+/// Script only the recipient's reply. Run the normal offer, registration and payroll paths.
+/mob/living/carbon/human/consistent/corporate_candidate
+	var/accept_terms = FALSE
+	var/last_offer
+
+/mob/living/carbon/human/consistent/corporate_candidate/confirm_corporate_hire(prompt)
+	last_offer = prompt
+	return accept_terms
+
+/datum/unit_test/cyberpunk_corporate_terms/Run()
+	var/turf/location = run_loc_floor_bottom_left
+	var/datum/cyberpunk_corporation/company = allocate(__IMPLIED_TYPE__, CYBERPUNK_CORP_BENN)
+	var/mob/living/carbon/human/consistent/manager = allocate(__IMPLIED_TYPE__, location)
+	var/mob/living/carbon/human/consistent/corporate_candidate/worker = allocate(__IMPLIED_TYPE__, location)
+	manager.mind_initialize()
+	worker.mind_initialize()
+	manager.real_name = "Company representative"
+	worker.real_name = "Company candidate"
+	var/datum/bank_account/funds = allocate(__IMPLIED_TYPE__, company.name, null)
+	var/datum/bank_account/personal = allocate(__IMPLIED_TYPE__, worker.real_name, null)
+	var/obj/item/card/id/advanced/badge = allocate(__IMPLIED_TYPE__)
+	badge.registered_account = personal
+	worker.equip_to_slot(badge, ITEM_SLOT_ID)
+	company.account_id = funds.account_id
+	funds.account_balance = 500
+	personal.account_balance = 0
+	TEST_ASSERT(company.register_employee(manager, give_service_chip = FALSE, appointment = TRUE), "Manager must have a staff record.")
+	var/list/manager_record = company.get_employee(manager)
+	manager_record["class"] = "agent"
+	manager_record["clearance"] = CYBERPUNK_CORP_VISIT | CYBERPUNK_CORP_GUEST | CYBERPUNK_CORP_TECHNICAL
+	TEST_ASSERT(!company.offer_employment(manager, manager, worker, 75), "An agent cannot set a custom starting salary.")
+	TEST_ASSERT(company.offer_employment(manager, manager, worker, PAYCHECK_LOWER), "An agent can invite at the standard rate.")
+	TEST_ASSERT(!company.get_employee(worker), "A declined offer must not grant access or create a payroll record.")
+	manager_record["class"] = "representative"
+	manager_record["clearance"] = CYBERPUNK_CORP_ALL_ACCESS
+	TEST_ASSERT(!company.offer_employment(manager, manager, worker, -1), "Reject a negative salary.")
+	TEST_ASSERT(!company.offer_employment(manager, manager, worker, 2.5), "Reject fractional credits.")
+	TEST_ASSERT(!company.offer_employment(manager, manager, worker, CYBERPUNK_CORP_MAX_WAGE + 1), "Reject out-of-range amounts.")
+	worker.accept_terms = TRUE
+	TEST_ASSERT(company.offer_employment(manager, manager, worker, 75), "A candidate may accept a custom offer.")
+	var/list/record = company.get_employee(worker)
+	TEST_ASSERT(record && record["wage"] == 75 && findtext(worker.last_offer, "75") && findtext(worker.last_offer, company.name), "The offered salary and employer must match the new record.")
+	var/worker_key = company.get_employee_key(worker)
+	worker.last_offer = null
+	worker.accept_terms = FALSE
+	manager_record["class"] = "agent"
+	TEST_ASSERT(!company.set_employee_wage(manager, manager, worker_key, 90), "An agent cannot change the wage of a current employee.")
+	TEST_ASSERT(!company.remove_employee(worker_key, manager), "An agent cannot dismiss an employee.")
+	manager_record["class"] = "representative"
+	TEST_ASSERT(!company.set_employee_wage(manager, manager, company.get_employee_key(manager), 200), "No self-assigned wages.")
+	TEST_ASSERT(!company.set_employee_wage(manager, manager, worker_key, -1), "Invalid salary changes must be rejected.")
+	TEST_ASSERT(company.set_employee_wage(manager, manager, worker_key, 15), "The representative can lower an existing wage.")
+	TEST_ASSERT_EQUAL(record["wage"], 15, "A pay cut takes effect without a new contract.")
+	TEST_ASSERT(company.set_employee_wage(manager, manager, worker_key, 120), "The representative can raise an existing wage.")
+	TEST_ASSERT_EQUAL(record["wage"], 120, "An offline worker's wage changes immediately.")
+	TEST_ASSERT_EQUAL(personal.account_balance, 0, "A wage change must not trigger an immediate bonus.")
+	company.last_payroll_at = world.time - CYBERPUNK_CORP_PAYROLL_INTERVAL
+	TEST_ASSERT(company.process_payroll(), "The new wage is due in the next payroll.")
+	TEST_ASSERT_EQUAL(personal.account_balance, 120, "The employee receives the new amount.")
+	TEST_ASSERT_EQUAL(funds.account_balance, 380, "The corporate account pays for it.")
+	TEST_ASSERT(!company.process_payroll(), "The same payroll period cannot pay twice.")
+	TEST_ASSERT(company.remove_employee(worker_key, manager), "The representative can dismiss the employee.")
+	TEST_ASSERT(!worker.last_offer, "Only hiring prompts the employee.")
+	TEST_ASSERT(!company.set_employee_wage(manager, manager, worker_key, 150), "A stale action cannot pay a dismissed worker.")
+	company.offer_employment(manager, manager, worker, 80)
+	TEST_ASSERT(company.former_employee_accounts["[personal.account_id]"] && !company.get_employee(worker), "A declined invitation preserves the dismissal.")
+	worker.accept_terms = TRUE
+	company.offer_employment(manager, manager, worker, 80)
+	TEST_ASSERT(!company.former_employee_accounts["[personal.account_id]"] && company.get_employee(worker)?["wage"] == 80, "Only an accepted new offer clears dismissal.")
 
 /datum/unit_test/cyberpunk_corporate_dismissal/Run()
 	var/datum/cyberpunk_corporation/corporation = allocate(__IMPLIED_TYPE__, CYBERPUNK_CORP_BENN)
@@ -1238,6 +1854,18 @@
 	TEST_ASSERT_EQUAL(account.account_balance, next_cost, "A repeated request cannot charge the company.")
 	TEST_ASSERT(corporation.choose_edict("benn_med_report"), "The new level unlocks its edicts.")
 
+/datum/unit_test/cyberpunk_city_station_areas/Run()
+	if(SSmapping.current_map.map_name != "Cyberpunk Test")
+		return
+	TEST_ASSERT(/area/cyberpunk/city/business/lot_12/property_test/west in GLOB.the_station_areas, "The mapped business must be a station area.")
+	TEST_ASSERT(/area/cyberpunk/city/housing/apartment/property_test/unit_a in GLOB.the_station_areas, "The mapped apartment must be a station area.")
+	TEST_ASSERT(!(/area/cyberpunk/debug/test_ground in GLOB.the_station_areas), "The test range must stay outside the city registry.")
+	for(var/area_type as anything in GLOB.the_station_areas)
+		var/area/registered = GLOB.areas_by_type[area_type]
+		TEST_ASSERT(registered && (registered.area_flags_mapping & UNIQUE_AREA), "[area_type] must be a unique mapped area.")
+		TEST_ASSERT(is_station_level(registered.z), "[area_type] must be on a station level.")
+		TEST_ASSERT(!istype(registered, /area/cyberpunk/city/corporate/starlight/staff_mine), "Mining levels must not receive station events.")
+
 /datum/unit_test/cyberpunk_reorganized_test_map/Run()
 	if(!cyberpunk_reorganized_corporations())
 		return
@@ -1315,6 +1943,8 @@
 	data = program.ui_data(representative)
 	TEST_ASSERT(data["selected"]?["canManage"], "The program must let the representative adopt edicts.")
 	TEST_ASSERT(data["canManageSupply"], "The representative must be able to manage supply.")
+	TEST_ASSERT_NOTNULL(data["hireCandidates"], "Personnel tools must also be reachable in the management app.")
+	TEST_ASSERT_EQUAL(data["selected"]["defaultWage"], PAYCHECK_LOWER, "The terminal must display the real starting wage.")
 	TEST_ASSERT_NOTNULL(data["staffDispatch"], "The representative must be able to dispatch.")
 
 	var/list/agent_record = corporation.get_employee(agent)
@@ -1513,3 +2143,1096 @@
 	TEST_ASSERT(!user.pull_cyberpunk_object_by_hand(tray), "The user pulled an object with both hands occupied")
 	TEST_ASSERT_NULL(user.pulling, "A rejected pull left the object attached")
 	TEST_ASSERT_EQUAL(user.get_active_held_item(), retractor, "The rejected pull displaced an existing item")
+
+/datum/unit_test/cp13_ice_paths/Run()
+	var/datum/cyber_ice/ice = allocate(__IMPLIED_TYPE__)
+	var/datum/cyber_ice_hack_session/attempt = allocate(__IMPLIED_TYPE__, null, ice, null)
+	for(var/size in NEURAL_INTERFACE_MIN_GRID to NEURAL_INTERFACE_MAX_GRID)
+		attempt.grid_size = size
+		for(var/steps in NEURAL_INTERFACE_MIN_SEQUENCE to NEURAL_INTERFACE_MAX_SEQUENCE)
+			var/list/path = ice.generate_trace(size, steps)
+			TEST_ASSERT_EQUAL(length(path), steps, "A generated ICE path was truncated.")
+			attempt.reset_selection(FALSE)
+			TEST_ASSERT(!attempt.is_valid_next_cell(size + 1), "First selection must be on the top row.")
+			var/list/seen = list()
+			for(var/index in path)
+				TEST_ASSERT(!(index in seen), "A generated path reused a cell.")
+				TEST_ASSERT(attempt.is_valid_next_cell(index), "A generated path violated the input rules.")
+				seen += index
+				attempt.last_index = index
+				attempt.next_axis = ice.trace_axis(length(seen))
+				TEST_ASSERT_EQUAL(attempt.next_axis, (length(seen) % 2) ? "horizontal" : "vertical", "Incorrect direction.")
+	attempt.grid_size = 5
+	attempt.grid_values = list("AA", "BB", "CC", "DD", "EE", "AA", "FF")
+	attempt.sequences = list(list("AA", "BB", "FF"))
+	attempt.reset_selection(FALSE)
+	attempt.last_index = 6
+	attempt.next_axis = "horizontal"
+	TEST_ASSERT_EQUAL(attempt.advance_sequences_with_value("AA"), 0, "A duplicate symbol below row one must not start a sequence.")
+	attempt.reset_selection(FALSE)
+	for(var/cell in list(1, 2, 7))
+		TEST_ASSERT(attempt.select_cell(cell), "Legal path rejected.")
+	TEST_ASSERT_EQUAL(attempt.get_completed_sequence_count(), 1, "The sequence was not recognized.")
+	attempt.reset_selection(FALSE)
+	TEST_ASSERT_EQUAL(attempt.get_completed_sequence_count(), 1, "Starting another path must retain completed chains.")
+	TEST_ASSERT(!attempt.is_valid_next_cell(7), "A new path must start on top.")
+	attempt.started_at = world.time - attempt.time_limit - 1
+	var/reserve = ice.current_reserve
+	attempt.confirm_sequences()
+	TEST_ASSERT(ice.alarm_triggered && QDELETED(attempt), "A timeout must eject the player even with a complete sequence.")
+	TEST_ASSERT_EQUAL(ice.current_reserve, reserve, "An expired submission damaged the ICE.")
+	var/datum/cyber_ice_hack_session/invalid = allocate(__IMPLIED_TYPE__, null, ice, null)
+	invalid.select_cell(invalid.grid_size + 1)
+	TEST_ASSERT(ice.alarm_triggered && QDELETED(invalid), "Invalid first click must end the attempt.")
+
+/datum/unit_test/cp13_ice_neural_exposure/Run()
+	var/mob/living/carbon/human/consistent/patient = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/obj/item/organ/cyberimp/brain/neural_interface/interface = patient.get_neural_interface()
+	if(!interface)
+		interface = allocate(__IMPLIED_TYPE__)
+		interface.Insert(patient, special = TRUE)
+	var/datum/cyber_ice/ice = interface.get_ice()
+	var/datum/cyberspace_node/node = allocate(__IMPLIED_TYPE__, patient)
+	node.add_object(patient)
+	TEST_ASSERT_EQUAL(node.get_object_ice(patient), ice, "A linked body must use its own neural firewall.")
+	node.get_ice().apply_reserve_damage(100)
+	TEST_ASSERT(!node.has_object_access(null, patient), "A breached node must not bypass personal ICE.")
+	TEST_ASSERT(!ice.expose_brain(), "An intact firewall must protect the brain.")
+	ice.apply_reserve_damage(ice.get_max_reserve())
+	TEST_ASSERT(!ice.neural_exposed, "A breach alone must not double demon attacks.")
+	TEST_ASSERT(ice.expose_brain() && !ice.expose_brain(), "Exposure must not stack.")
+	ice.set_even_distribution(ice.get_total_points())
+	ice.restore_reserve(1)
+	TEST_ASSERT(ice.is_breached(), "Tuning or reserve repair closed a breach.")
+	var/datum/cyberspace_demon/demon = allocate(__IMPLIED_TYPE__)
+	demon.effect = CYBER_DEMON_EFFECT_OVERHEAT
+	var/list/application = list()
+	TEST_ASSERT(demon.apply_primary_effect(null, patient, 3, TRUE, FALSE, application), "Hostile effect failed.")
+	TEST_ASSERT_EQUAL(application["power"], 6, "Hostile demon power must double.")
+	demon.apply_primary_effect(null, patient, -2, TRUE, FALSE, application)
+	TEST_ASSERT_EQUAL(application["power"], -2, "Cooling must not double.")
+	var/obj/effect/cyberspace_imprint_shell/imprint = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left, patient)
+	demon.effect = CYBER_DEMON_EFFECT_BLOCK_DEMONS
+	demon.duration = 2 SECONDS
+	TEST_ASSERT(demon.apply_primary_effect(null, imprint, 1, FALSE, FALSE), "Network attack did not reach the implant.")
+	TEST_ASSERT_EQUAL(patient.cyberdemon_block_demons_until, world.time + 4 SECONDS, "Fixed-duration debuffs must last twice as long.")
+	demon.effect = CYBER_DEMON_EFFECT_OVERHEAT
+	var/mob/living/carbon/human/consistent/runner = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/datum/cyberspace_session/connection = allocate(__IMPLIED_TYPE__, runner)
+	connection.avatar = new(run_loc_floor_bottom_left)
+	connection.active = TRUE
+	runner.cyberspace_session = connection
+	TEST_ASSERT_EQUAL(cp13_neural_target_ice(runner, patient, imprint), ice, "The imprint must open the patient's neural ICE.")
+	var/datum/cyber_neural_contact/contact = allocate(__IMPLIED_TYPE__, runner, patient, imprint, ice)
+	TEST_ASSERT_EQUAL(contact.ui_status(runner, GLOB.always_state), UI_INTERACTIVE, "Breached imprint should accept the runner.")
+	var/datum/cyberspace_session/dive = allocate(__IMPLIED_TYPE__, patient)
+	dive.avatar = new(run_loc_floor_bottom_left)
+	dive.avatar.body_ref = WEAKREF(patient)
+	dive.avatar.session = dive
+	dive.active = TRUE
+	patient.cyberspace_session = dive
+	TEST_ASSERT_EQUAL(contact.ui_status(runner, GLOB.always_state), UI_CLOSE, "A stale imprint must disconnect.")
+	TEST_ASSERT_EQUAL(cp13_neural_target_ice(runner, patient, dive.avatar), ice, "Avatar must keep the same ICE after a dive.")
+	var/datum/cyber_neural_contact/avatar_contact = allocate(__IMPLIED_TYPE__, runner, patient, dive.avatar, ice)
+	interface.restart_neural_ice()
+	TEST_ASSERT(!demon.apply_primary_effect(null, dive.avatar, 3, FALSE, FALSE), "Rebooted ICE must reject a network attack.")
+	TEST_ASSERT(!ice.neural_exposed && !ice.is_breached() && !ice.alarm_triggered, "Reboot did not restore protection.")
+	demon.apply_primary_effect(null, patient, 3, TRUE, FALSE, application)
+	TEST_ASSERT_EQUAL(application["power"], 3, "Exposure survived reboot.")
+	ice.apply_reserve_damage(100)
+	TEST_ASSERT(QDELETED(avatar_contact) || avatar_contact.ui_status(runner, GLOB.always_state) == UI_CLOSE, "An old contact must not revive after a second breach.")
+
+/datum/unit_test/cp13_ice_interference/Run()
+	var/mob/living/carbon/human/consistent/patient = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/mob/living/carbon/human/consistent/runner = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	patient.mind_initialize()
+	runner.mind_initialize()
+	var/obj/item/organ/cyberimp/brain/neural_interface/interface = patient.get_neural_interface()
+	if(!interface)
+		interface = allocate(__IMPLIED_TYPE__)
+		interface.Insert(patient, special = TRUE)
+	var/datum/cyber_ice/ice = interface.get_ice()
+	ice.apply_reserve_damage(ice.get_max_reserve())
+	var/obj/effect/cyberspace_imprint_shell/imprint = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left, patient)
+	var/datum/cyberspace_session/connection = allocate(__IMPLIED_TYPE__, runner)
+	connection.avatar = new(run_loc_floor_bottom_left)
+	connection.active = TRUE
+	runner.cyberspace_session = connection
+	var/datum/cyber_neural_contact/contact = allocate(__IMPLIED_TYPE__, runner, patient, imprint, ice)
+	var/obj/item/organ/cyberimp/leg/silent_step/gait = allocate(__IMPLIED_TYPE__)
+	gait.Insert(patient, special = TRUE)
+	TEST_ASSERT(HAS_TRAIT(patient, TRAIT_CP13_GAIT_SUPPRESSOR), "Gait implant did not engage.")
+	TEST_ASSERT(!contact.issue_command(patient.get_organ_slot(ORGAN_SLOT_LUNGS), "breath"), "Organic lungs accepted a command.")
+	TEST_ASSERT(!contact.issue_command(gait, "inject"), "A forged command was accepted.")
+	TEST_ASSERT(contact.issue_command(gait, "off"), "Suppression failed.")
+	TEST_ASSERT(!gait.is_implant_functional() && !HAS_TRAIT(patient, TRAIT_CP13_GAIT_SUPPRESSOR), "A suppressed implant still grants its passive trait.")
+	var/obj/item/organ/ears/cybernetic/ears = allocate(__IMPLIED_TYPE__)
+	ears.Insert(patient, special = TRUE)
+	TEST_ASSERT(contact.issue_command(ears, "deaf") && HAS_TRAIT(patient, TRAIT_DEAF), "Live control did not start.")
+	SEND_SIGNAL(patient, COMSIG_LIVING_RESIST, patient)
+	TEST_ASSERT(!HAS_TRAIT(patient, TRAIT_DEAF) && !gait.is_implant_functional(), "Stopping a stream must leave persistent suppression alone.")
+	contact.show_memory = TRUE
+	var/datum/cyberpunk_crypto_key/key = allocate(__IMPLIED_TYPE__, "Test key", "Test issuer")
+	patient.remember_cyberpunk_crypto_key(key)
+	var/list/key_request = list("id" = "cryptokey:[md5(key.code)]")
+	TEST_ASSERT(contact.memory_action("copy", key_request) && (key in runner.mind.cyberpunk_crypto_memory), "A copied key must reach the runner's mind.")
+	TEST_ASSERT(key in patient.mind.cyberpunk_crypto_memory, "A copied key must stay in the original owner's memory.")
+	var/note = "Испытание памяти"
+	LAZYADD(patient.mind.cyberpunk_memory_notes, note)
+	var/list/request = list("id" = "note:[md5(note)]")
+	TEST_ASSERT(contact.memory_action("copy", request) && (note in runner.mind.cyberpunk_memory_notes), "Record did not reach the runner's mind.")
+	TEST_ASSERT(!contact.memory_action("erase", request), "A breach alone allowed erasure.")
+	contact.memory_permission = CYBER_DEMON_EFFECT_ERASE_MEMORY
+	contact.memory_until = world.time + 30 SECONDS
+	TEST_ASSERT(!contact.memory_action("erase", key_request) && contact.memory_permission, "Memory erasure must leave cryptokeys untouched.")
+	TEST_ASSERT(contact.memory_action("erase", request) && !contact.memory_permission && !length(patient.mind.cyberpunk_memory_notes), "Erasure did not consume exactly one edit.")
+	TEST_ASSERT(!contact.memory_action("plant", list("text" = note)), "A spent edit granted write access.")
+	contact.memory_permission = CYBER_DEMON_EFFECT_PLANT_MEMORY
+	contact.memory_until = world.time + 30 SECONDS
+	TEST_ASSERT(contact.memory_action("plant", list("text" = note)) && length(patient.mind.cyberpunk_archived_stories), "Planting a memory failed.")
+	TEST_ASSERT(contact.issue_command(ears, "deaf"), "Second stream did not start.")
+	ice.restart()
+	TEST_ASSERT(!HAS_TRAIT(patient, TRAIT_DEAF) && !ears.cp13_controller, "A live stream survived ICE restart.")
+	TEST_ASSERT(gait.is_implant_functional() && HAS_TRAIT(patient, TRAIT_CP13_GAIT_SUPPRESSOR), "Reboot did not restore the implant.")
+	ice.apply_reserve_damage(ice.get_max_reserve())
+	ice.override_organ(gait, "off")
+	gait.Remove(patient, special = TRUE)
+	TEST_ASSERT(!gait.cp13_signal_mode && !length(ice.overridden_organs), "A removed implant retained the previous owner's override.")
+
+/datum/unit_test/cp13_server_ice/Run()
+	var/obj/machinery/rnd/server/server = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/obj/machinery/rnd/server/neighbor = allocate(__IMPLIED_TYPE__, get_step(run_loc_floor_bottom_left, EAST))
+	var/datum/cyberspace_node/node = allocate(__IMPLIED_TYPE__, server)
+	node.add_object(server)
+	node.add_object(neighbor)
+	var/datum/cyberspace_cryptokey/old_key = get_cyberpunk_device_key(server)
+	var/datum/cyberspace_cryptokey/neighbor_key = get_cyberpunk_device_key(neighbor)
+	node.get_ice().apply_reserve_damage(100)
+	node.get_object_ice(server).apply_reserve_damage(100)
+	node.get_object_ice(neighbor).apply_reserve_damage(100)
+	node.restart_server_ice(server)
+	TEST_ASSERT(!node.get_ice().is_breached() && !node.get_object_ice(server).is_breached(), "Server reboot must close both entry points.")
+	TEST_ASSERT(node.get_object_ice(neighbor).is_breached(), "Rebooting one server must leave other devices alone.")
+	TEST_ASSERT_EQUAL(get_cyberpunk_device_key(server), old_key, "A reset chip must preserve the server key.")
+	var/mob/living/carbon/human/consistent/operator = allocate(__IMPLIED_TYPE__, get_step(run_loc_floor_bottom_left, NORTH))
+	server.set_is_operational(TRUE)
+	server.req_access = list()
+	server.req_one_access = list()
+	server.cyberpunk_crypto_keys = list()
+	server.grant_cyberpunk_crypto_bypass(operator)
+	TEST_ASSERT(server.rotate_archive_key(operator), "A local administrator could not rotate the server key.")
+	TEST_ASSERT(!old_key.matches(get_cyberpunk_device_key(server)), "The old key is still valid.")
+	TEST_ASSERT(!server.has_cyberpunk_crypto_bypass(operator), "A temporary bypass survived rekeying.")
+	TEST_ASSERT_EQUAL(get_cyberpunk_device_key(neighbor), neighbor_key, "Rekeying affected a second server.")
+	node.restart_server_ice(server)
+	TEST_ASSERT(get_cyberpunk_device_key(server) in node.cryptokeys, "Node still advertises stale credentials.")
+
+/datum/unit_test/cp13_cryptokey_export/Run()
+	var/mob/living/carbon/human/consistent/runner = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	runner.mind_initialize()
+	if(!runner.has_neural_implant())
+		var/obj/item/organ/cyberimp/brain/neural_interface/interface = allocate(__IMPLIED_TYPE__)
+		interface.Insert(runner, special = TRUE)
+	var/obj/machinery/rnd/server/server = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/obj/machinery/engrammator/other = allocate(__IMPLIED_TYPE__, get_step(run_loc_floor_bottom_left, EAST))
+	var/obj/machinery/cyberpunk_mine_store/foreign = allocate(__IMPLIED_TYPE__, run_loc_floor_top_right)
+	var/datum/cyberspace_node/node = allocate(__IMPLIED_TYPE__, server)
+	node.add_object(server)
+	node.add_object(other)
+	var/datum/cyberspace_cryptokey/server_key = get_cyberpunk_device_key(server)
+	var/datum/cyberspace_cryptokey/other_key = get_cyberpunk_device_key(other)
+	var/datum/cyberpunk_crypto_key/service_pass = server.create_and_add_cyberpunk_crypto_key()
+	server.cyberpunk_requires_device_key = FALSE
+	runner.remember_cyberpunk_crypto_key(service_pass)
+	TEST_ASSERT(node.has_object_access(runner, server), "The operator's service pass should allow viewing the server.")
+	node.extract_net_data(runner)
+	TEST_ASSERT(!runner.has_cyberpunk_crypto_key(server_key), "A service pass became a permanent device key.")
+	var/datum/computer_file/program/app_cracker/app = allocate(__IMPLIED_TYPE__)
+	app.connected_node = node
+	app.run_key(runner)
+	TEST_ASSERT(!runner.has_cyberpunk_crypto_key(other_key), "The program copied the neighbour's key through a partial grant.")
+	TEST_ASSERT(!findtext(jointext(app.terminal_log, " "), other_key.code), "An unrelated device code leaked into the shared terminal log.")
+	var/datum/cyberspace_session/link = allocate(__IMPLIED_TYPE__, runner)
+	runner.cyberspace_session = link
+	link.active = TRUE
+	link.connected_node_ref = WEAKREF(node)
+	var/obj/effect/cyberspace_object_trace/trace = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left, server, node)
+	var/datum/cyberspace_demon/copier = allocate(__IMPLIED_TYPE__)
+	copier.effect = CYBER_DEMON_EFFECT_CRYPTOKEY
+	TEST_ASSERT(!copier.can_target(runner, trace, 1, FALSE), "Protected key accepted before payment.")
+	TEST_ASSERT(!copier.apply_primary_effect(runner, trace, 1, FALSE, FALSE), "The demon copied a protected key.")
+	node.get_object_ice(server).apply_reserve_damage(1000)
+	TEST_ASSERT_EQUAL(node.copy_breached_keys(runner, other), 0, "An object breach leaked to its neighbour.")
+	link.connected_node_ref = null
+	TEST_ASSERT(!copier.apply_primary_effect(runner, trace, 1, FALSE, FALSE), "The demon worked after disconnecting.")
+	link.connected_node_ref = WEAKREF(node)
+	TEST_ASSERT(copier.can_target(runner, trace, 1, FALSE) && !runner.has_cyberpunk_crypto_key(server_key), "Key preview must be read only.")
+	TEST_ASSERT(copier.apply_primary_effect(runner, trace, 1, FALSE, FALSE), "The connected demon could not copy a breached device.")
+	TEST_ASSERT(runner.has_cyberpunk_crypto_key(server_key) && !runner.has_cyberpunk_crypto_key(other_key), "A trace must yield only its own key.")
+	node.get_ice().apply_reserve_damage(1000)
+	TEST_ASSERT_EQUAL(node.copy_breached_keys(runner, server), 1, "A trace expanded to the entire open node.")
+	TEST_ASSERT(!node.has_object_access(runner, foreign) && !node.copy_breached_keys(runner, foreign), "A different node accepted a stale object.")
+	app.selected_object = foreign
+	app.run_key(runner)
+	TEST_ASSERT(!runner.has_cyberpunk_crypto_key(other_key), "A stale selection expanded to the new node.")
+	app.selected_object = null
+	app.run_key(runner)
+	TEST_ASSERT(runner.has_cyberpunk_crypto_key(other_key), "An open node did not transfer the other key to the operator.")
+	TEST_ASSERT(!findtext(jointext(app.terminal_log, " "), other_key.code), "The program left a raw code on a shared terminal.")
+
+/datum/unit_test/cp13_cryptokey_scope/Run()
+	var/obj/machinery/door/airlock/cyberpunk_corporate/guest/visitor = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/obj/machinery/door/airlock/cyberpunk_corporate/technical = allocate(__IMPLIED_TYPE__, get_step(run_loc_floor_bottom_left, EAST))
+	TEST_ASSERT(!get_cyberpunk_device_key(visitor).matches(get_cyberpunk_device_key(technical)), "Guest and technical doors share a device key.")
+	var/obj/machinery/cyberpunk_mine_store/store = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/obj/machinery/cyberpunk_mine_store/other = allocate(__IMPLIED_TYPE__, get_step(run_loc_floor_bottom_left, EAST))
+	store.owner_key = allocate(/datum/cyberpunk_crypto_key)
+	var/datum/cyberpunk_crypto_key/local_key = store.get_or_create_cyberpunk_crypto_key()
+	TEST_ASSERT(!local_key.matches(store.owner_key) && !local_key.matches(get_cyberpunk_device_key(other)), "A controller disclosed its owner's key or shared a neighbour's key.")
+	var/datum/cyberspace_cryptokey/limited = allocate(__IMPLIED_TYPE__)
+	limited.rights = list("view")
+	var/datum/cyberpunk_crypto_key/typed = cyberpunk_key_from_code(limited.code, "Copy", "Test")
+	TEST_ASSERT(typed?.authorizes("view") && !typed.authorizes("settings"), "Manual input escalated a read-only credential.")
+	var/obj/item/cyberdemon_disk/chip = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(chip.store_cyberpunk_crypto_key(typed), "The held-item command cannot write a chip.")
+	TEST_ASSERT_EQUAL(chip.stored_cryptokeys[typed.code], limited, "The chip's importer cannot find the key written by the held-item command.")
+
+/datum/unit_test/cp13_cryptokey_local_session/Run()
+	var/mob/living/carbon/human/consistent/operator = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/mob/living/carbon/human/consistent/namesake = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	operator.mind_initialize()
+	namesake.mind_initialize()
+	namesake.mind.name = operator.mind.name
+	var/obj/machinery/engrammator/machine = allocate(__IMPLIED_TYPE__, get_step(run_loc_floor_bottom_left, EAST))
+	var/obj/item/multitool/tool = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	TEST_ASSERT(operator.put_in_active_hand(tool), "Could not equip the tool.")
+	machine.panel_open = TRUE
+	var/key_count = length(machine.cyberpunk_crypto_keys)
+	var/datum/cyberpunk_crypto_key/key = machine.get_or_create_cyberpunk_crypto_key()
+	TEST_ASSERT_EQUAL(length(machine.cyberpunk_crypto_keys), key_count, "Inspecting a panel changed its access requirements.")
+	var/datum/cyberpunk_crypto_hack_session/attempt = allocate(__IMPLIED_TYPE__, operator, machine, key, tool)
+	TEST_ASSERT(attempt.can_pick_key(operator), "Valid panel interaction refused.")
+	TEST_ASSERT(!attempt.submit_code("") && !attempt.submit_code("1234"), "An empty or partial code entered the alarm path.")
+	machine.panel_open = FALSE
+	TEST_ASSERT(!attempt.can_pick_key(operator), "Closing the panel must interrupt the attempt.")
+	machine.panel_open = TRUE
+	operator.dropItemToGround(tool)
+	TEST_ASSERT(!attempt.can_pick_key(operator), "Dropping the multitool must interrupt the attempt.")
+	machine.cyberpunk_requires_device_key = TRUE
+	TEST_ASSERT(machine.grant_cyberpunk_crypto_bypass(operator), "A local pass could not be issued.")
+	TEST_ASSERT(!machine.has_cyberpunk_crypto_bypass(namesake), "A namesake shared the local pass.")
+	TEST_ASSERT(!machine.check_cyberpunk_crypto_access(operator, "settings"), "A local pass granted administrative access.")
+	TEST_ASSERT(machine.check_cyberpunk_crypto_access(operator) && machine.has_cyberpunk_crypto_bypass(operator), "A read-only access probe spent the pass.")
+	TEST_ASSERT(machine.consume_cyberpunk_crypto_bypass(operator) && !machine.consume_cyberpunk_crypto_bypass(operator), "A single-use pass was reusable.")
+
+/datum/unit_test/cp13_cryptokey_node_connection/Run()
+	var/mob/living/carbon/human/consistent/runner = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/obj/machinery/rnd/server/server = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/datum/cyberspace_node/node = allocate(__IMPLIED_TYPE__, server)
+	node.add_object(server)
+	var/datum/cyberspace_session/link = allocate(__IMPLIED_TYPE__, runner)
+	runner.cyberspace_session = link
+	link.active = TRUE
+	link.avatar = allocate(/mob/eye/cyberspace_avatar, run_loc_floor_bottom_left)
+	var/obj/effect/cyberspace_node_shell/shell = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left, node)
+	var/datum/cyber_ice_hack_session/attempt = allocate(__IMPLIED_TYPE__, runner, node.get_ice(), server, 0, TRUE, 1)
+	attempt.bind_node(node, shell)
+	TEST_ASSERT(attempt.valid_neural_link(), "The nearby avatar should reach the projected node.")
+	link.avatar.forceMove(run_loc_floor_top_right)
+	TEST_ASSERT(!attempt.valid_neural_link(), "The puzzle remained connected outside projection range.")
+	link.avatar.forceMove(run_loc_floor_bottom_left)
+	link.active = FALSE
+	TEST_ASSERT(!attempt.valid_neural_link(), "The puzzle remained connected after leaving cyberspace.")
+
+/// Exercise the same projection, compiler and timed modifiers used by player casts.
+/datum/unit_test/proc/cp13_demon_subject()
+	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	person.mind_initialize()
+	if(!person.get_neural_interface())
+		var/obj/item/organ/cyberimp/brain/neural_interface/implant = allocate(__IMPLIED_TYPE__)
+		implant.Insert(person, special = TRUE)
+	return person
+
+/datum/unit_test/cp13_demon_stats/Run()
+	var/mob/living/carbon/human/person = cp13_demon_subject()
+	var/obj/effect/cyberspace_imprint_shell/imprint = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left, person)
+	var/datum/cyber_ice/ice = person.get_neural_interface().get_ice()
+	var/datum/cyberspace_demon/program = allocate(__IMPLIED_TYPE__)
+	program.effect = CYBER_DEMON_EFFECT_SKILL
+	program.target_skill = SKILL_HACKING
+	program.duration = 2 SECONDS
+	var/learned = person.mind.get_character_skill_level(SKILL_HACKING)
+	var/check = person.mind.get_character_skill_check_value(SKILL_HACKING, apply_body_penalty = FALSE)
+	TEST_ASSERT(program.apply_primary_effect(null, imprint, 2, FALSE, FALSE), "Friendly skill buff failed on a protected imprint.")
+	TEST_ASSERT_EQUAL(person.get_cyber_hacking_skill(), learned + 2, "ICE ignores the temporary skill.")
+	TEST_ASSERT_EQUAL(person.mind.get_character_skill_level(SKILL_HACKING), learned, "Learned level changed.")
+	TEST_ASSERT_EQUAL(person.mind.get_character_skill_check_value(SKILL_HACKING, apply_body_penalty = FALSE), check + 20, "Skill bonus missing or counted twice.")
+	TEST_ASSERT(!program.apply_primary_effect(null, imprint, -1, FALSE, FALSE), "Debuff bypassed ICE.")
+	ice.apply_reserve_damage(ice.get_max_reserve())
+	TEST_ASSERT(program.apply_primary_effect(null, imprint, -1, FALSE, FALSE), "Debuff did not reach breached imprint.")
+	TEST_ASSERT_EQUAL(person.get_cyber_hacking_skill(), learned + 1, "Overlapping skill effects did not combine.")
+	program.effect = CYBER_DEMON_EFFECT_ATTRIBUTE
+	program.target_attribute = ATTRIBUTE_INTELLIGENCE
+	person.mind.set_attribute_value(ATTRIBUTE_INTELLIGENCE, 6)
+	var/base = person.mind.get_attribute_base_value(ATTRIBUTE_INTELLIGENCE)
+	TEST_ASSERT(program.apply_primary_effect(null, imprint, 2, FALSE, FALSE), "Attribute boost did not reach body.")
+	ice.expose_brain()
+	TEST_ASSERT(program.apply_primary_effect(null, imprint, -1, FALSE, FALSE), "Attribute debuff failed.")
+	TEST_ASSERT_EQUAL(person.get_attribute_value(ATTRIBUTE_INTELLIGENCE), base, "Exposed debuff did not cancel +2.")
+	program.effect = CYBER_DEMON_EFFECT_BUFF
+	program.affects_attribute = TRUE
+	var/datum/cyberspace_demon/copied = program.copy()
+	TEST_ASSERT(copied.affects_attribute && copied.target_attribute == ATTRIBUTE_INTELLIGENCE, "Stat choice lost in copy.")
+	qdel(copied)
+	TEST_ASSERT(program.apply_primary_effect(null, person, 20, TRUE, FALSE), "Combined buff rejected.")
+	TEST_ASSERT_EQUAL(person.get_attribute_value(ATTRIBUTE_INTELLIGENCE), base + 2, "Combined buff affected the wrong stat.")
+	TEST_ASSERT_EQUAL(person.mind.get_attribute_base_value(ATTRIBUTE_INTELLIGENCE), base, "Temporary change entered allocation.")
+	program.effect = CYBER_DEMON_EFFECT_DEBUFF
+	program.affects_attribute = FALSE
+	TEST_ASSERT(!program.apply_primary_effect(null, run_loc_floor_bottom_left, 10, TRUE, FALSE), "Empty tile accepted a debuff.")
+	var/list/shown = cyberpunk_skill_interface_demon_modifiers(person)
+	TEST_ASSERT_EQUAL(length(shown), 5, "Skill screen lost an overlapping effect.")
+	for(var/list/modifier as anything in shown)
+		TEST_ASSERT(length(modifier["name"]) && modifier["seconds"] > 0, "Missing stat label or expiry.")
+	var/heat_before = person.chromity_overheat
+	TEST_ASSERT(program.apply_primary_effect(null, imprint, 10, FALSE, FALSE), "Combined debuff rejected.")
+	TEST_ASSERT_EQUAL(person.mind.get_cyberdemon_skill_modifier(SKILL_HACKING), -1, "Exposed debuff did not subtract two skill points.")
+	TEST_ASSERT_EQUAL(person.chromity_overheat - heat_before, 40, "Exposed debuff applied the wrong heat.")
+	sleep(2.5 SECONDS)
+	TEST_ASSERT(!length(cyberpunk_skill_interface_demon_modifiers(person)), "Expired effects still displayed.")
+	TEST_ASSERT_EQUAL(person.get_cyber_hacking_skill(), learned, "Skill modifier did not expire.")
+	TEST_ASSERT_EQUAL(person.get_attribute_value(ATTRIBUTE_INTELLIGENCE), base, "Attribute modifier did not expire.")
+
+/datum/unit_test/cp13_demon_compiler/Run()
+	var/list/params = list("effect" = CYBER_DEMON_EFFECT_SKILL, "power" = -2, "target_skill" = "[SKILL_HACKING]", "duration" = 5, "frequency" = 8, "cast_time" = 0, "stamina_cost" = 0, "specials" = list(CYBER_DEMON_SPECIAL_MASS))
+	var/datum/cyberspace_demon/program = create_custom_cyberdemon_from_params(params)
+	TEST_ASSERT(program && program.target_skill == SKILL_HACKING && program.effect_power == -2, "Signed skill choice lost.")
+	TEST_ASSERT_EQUAL(program.effect_frequency, 1, "Inapplicable frequency charged.")
+	TEST_ASSERT(!program.stamina_cost && !program.cast_time, "Zero preparation or stamina replaced.")
+	qdel(program)
+	params["duration"] = 0
+	TEST_ASSERT(!create_custom_cyberdemon_from_params(params), "Zero duration stat accepted.")
+	params["effect"] = CYBER_DEMON_EFFECT_BLOCK_DEMONS
+	params["power"] = 90
+	TEST_ASSERT(!create_custom_cyberdemon_from_params(params), "Duration bypass accepted.")
+	params["effect"] = CYBER_DEMON_EFFECT_PLANT_MEMORY
+	TEST_ASSERT(!create_custom_cyberdemon_from_params(params), "Mass memory editor accepted.")
+	params["effect"] = CYBER_DEMON_EFFECT_MOVEMENT
+	params["specials"] = list(CYBER_DEMON_SPECIAL_REPEAT)
+	TEST_ASSERT(!create_custom_cyberdemon_from_params(params), "Delayed teleport allowed.")
+	params["effect"] = CYBER_DEMON_EFFECT_DAMAGE
+	params["specials"] = list(CYBER_DEMON_SPECIAL_EMP_LIGHT, CYBER_DEMON_SPECIAL_EMP_HEAVY)
+	TEST_ASSERT(!create_custom_cyberdemon_from_params(params), "Two EMP intensities accepted.")
+	var/obj/item/clothing/gloves/cyberdeck/advanced/deck = allocate(__IMPLIED_TYPE__)
+	program = allocate(/datum/cyberspace_demon/custom)
+	program.memory_cost = CYBER_DEMON_MAX_COMPILED_MEMORY + 1
+	var/mob/living/person = cp13_demon_subject()
+	TEST_ASSERT(!deck.store_demon(program, person), "Disk bypassed the size limit.")
+	var/datum/cyberspace_demon/wall/wall = new
+	TEST_ASSERT(deck.store_demon(wall, person), "Stock program failed to load.")
+	TEST_ASSERT(delete_cyberdemon_from_list(deck.demons, 1, person, deck), "Stock copy trapped in deck.")
+
+/datum/unit_test/cp13_demon_projection/Run()
+	var/mob/living/carbon/human/runner = cp13_demon_subject()
+	var/datum/cyberspace_session/link = allocate(__IMPLIED_TYPE__, runner)
+	runner.cyberspace_session = link
+	link.active = TRUE
+	link.avatar = new(run_loc_floor_bottom_left)
+	link.avatar.session = link
+	link.avatar.body_ref = WEAKREF(runner)
+	var/mob/eye/cyberspace_avatar/eye = link.avatar
+	var/turf/destination = get_step(run_loc_floor_bottom_left, NORTH)
+	var/obj/effect/cyberspace_wall_shell/barrier = allocate(__IMPLIED_TYPE__, destination)
+	barrier.build_wall(100)
+	var/datum/cyberspace_demon/blink/blink = allocate(__IMPLIED_TYPE__)
+	eye.relaymove(runner, NORTH)
+	TEST_ASSERT_EQUAL(get_turf(eye), run_loc_floor_bottom_left, "Avatar walked through a finished wall.")
+	TEST_ASSERT(!blink.apply_primary_effect(runner, destination, 1, FALSE, FALSE), "Blink landed inside wall.")
+	var/datum/cyberspace_demon/strike = allocate(__IMPLIED_TYPE__)
+	strike.effect = CYBER_DEMON_EFFECT_DAMAGE
+	TEST_ASSERT(strike.apply_primary_effect(runner, barrier, 5, FALSE, FALSE), "Nonlethal wall hit reported failure.")
+	TEST_ASSERT_EQUAL(barrier.wall_data.integrity, 95, "Wrong wall damage.")
+	barrier.wall_data.build_progress = 50
+	eye.relaymove(runner, NORTH)
+	TEST_ASSERT_EQUAL(get_turf(eye), destination, "Incomplete wall stopped movement.")
+	TEST_ASSERT(eye.last_moved >= world.time + 5, "Wall slowdown lost.")
+	eye.stun_from_cyberdemon(5 SECONDS)
+	TEST_ASSERT(!blink.apply_primary_effect(runner, run_loc_floor_bottom_left, 1, FALSE, FALSE), "Stun allowed blink.")
+	var/datum/weakref/old_link = WEAKREF(link)
+	link.end_session(FALSE)
+	TEST_ASSERT(!blink.activate_deployment(WEAKREF(runner), WEAKREF(destination), 1, FALSE, old_link), "Disconnected blink activated.")
+	TEST_ASSERT(!blink.apply_repeat_effect(WEAKREF(runner), WEAKREF(destination), 1, FALSE, 1), "Movement repeated after disconnect.")
+	TEST_ASSERT_EQUAL(get_turf(runner), run_loc_floor_bottom_left, "Blink moved the physical body.")
+
+/datum/unit_test/cp13_demon_secondary/Run()
+	var/mob/living/carbon/human/person = cp13_demon_subject()
+	var/mob/living/carbon/human/runner = cp13_demon_subject()
+	var/obj/effect/cyberspace_imprint_shell/imprint = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left, person)
+	var/datum/cyberspace_session/link = allocate(__IMPLIED_TYPE__, person)
+	person.cyberspace_session = link
+	link.active = TRUE
+	link.avatar = new(run_loc_floor_bottom_left)
+	link.avatar.session = link
+	link.avatar.body_ref = WEAKREF(person)
+	link.avatar.update_avatar_shell()
+	var/datum/cyberspace_demon/program = allocate(__IMPLIED_TYPE__)
+	program.effect = CYBER_DEMON_EFFECT_SKILL
+	program.target_skill = SKILL_HACKING
+	program.duration = 4 SECONDS
+	TEST_ASSERT(program.can_apply_secondary_effect(runner, link.avatar.avatar_shell, list(runner), 1, FALSE), "Avatar shell excluded.")
+	TEST_ASSERT(!program.can_apply_secondary_effect(runner, link.avatar, list(person), 1, FALSE), "Duplicate avatar accepted.")
+	TEST_ASSERT(program.apply_mass_effect(runner, run_loc_floor_bottom_left, 1, FALSE), "Mass failed on projections.")
+	TEST_ASSERT_EQUAL(person.mind.get_cyberdemon_skill_modifier(SKILL_HACKING), 1, "Duplicate mass application.")
+	TEST_ASSERT(!program.can_apply_secondary_effect(runner, imprint, list(runner), -1, FALSE), "ICE bypassed on secondary.")
+	program.effect = CYBER_DEMON_EFFECT_MOVE_SPEED
+	TEST_ASSERT(program.can_apply_secondary_effect(runner, link.avatar, list(runner), 5, FALSE), "Missing movement secondary.")
+	program.effect = CYBER_DEMON_EFFECT_PROTECTION
+	TEST_ASSERT(!program.can_apply_secondary_effect(runner, link.avatar, list(runner), -1, FALSE), "Reserve targeted avatar.")
+	program.effect = CYBER_DEMON_EFFECT_EMP
+	TEST_ASSERT(!program.can_target(runner, run_loc_floor_bottom_left, 1, TRUE), "Empty tile accepted EMP.")
+	program.effect = CYBER_DEMON_EFFECT_BURN
+	TEST_ASSERT_EQUAL(program.periodic_hit_count(5 SECONDS), 5, "1 Hz is not periodic.")
+	program.effect_frequency = 6
+	TEST_ASSERT_EQUAL(program.periodic_hit_count(5 SECONDS), 30, "6 Hz count.")
+	TEST_ASSERT_EQUAL(program.periodic_hit_count(60 SECONDS), CYBER_DEMON_MAX_PERIODIC_TICKS, "Pulse limit ignored.")
+	var/alpha_before = link.avatar.alpha
+	program.apply_visibility_alpha(link.avatar, CYBER_DEMON_CLOAK_ALPHA, 1 SECONDS)
+	TEST_ASSERT_EQUAL(link.avatar.avatar_shell.alpha, CYBER_DEMON_CLOAK_ALPHA, "Stationary shell still visible.")
+	program.apply_visibility_alpha(link.avatar, CYBER_DEMON_VANISH_ALPHA, 2 SECONDS)
+	sleep(1.3 SECONDS)
+	TEST_ASSERT_EQUAL(link.avatar.avatar_shell.alpha, 0, "Vanish removed early.")
+	sleep(1 SECONDS)
+	TEST_ASSERT_EQUAL(link.avatar.avatar_shell.alpha, alpha_before, "Stale cloak restored.")
+
+/datum/unit_test/cp13_demon_matrix/Run()
+	var/list/effects = get_cyberdemon_effect_choices()
+	var/list/modifiers = get_cyberdemon_special_choices()
+	var/list/params = list("power" = 2, "duration" = 2, "cast_time" = 12, "target_skill" = "[SKILL_HACKING]", "target_attribute" = ATTRIBUTE_INTELLIGENCE)
+	var/list/variants = list(list())
+	for(var/first in 1 to length(modifiers))
+		var/primary = modifiers[modifiers[first]]
+		variants += list(list(primary))
+		for(var/second in (first + 1) to length(modifiers))
+			variants += list(list(primary, modifiers[modifiers[second]]))
+	for(var/label in effects)
+		var/effect_id = effects[label]
+		params["effect"] = effect_id
+		var/list/rules = cyberdemon_design_rules(effect_id)
+		for(var/list/variant as anything in variants)
+			params["specials"] = variant
+			var/valid = !length(variant - rules["allowed"]) && !cyberdemon_conflicting_specials(variant)
+			var/datum/cyberspace_demon/program = create_custom_cyberdemon_from_params(params)
+			TEST_ASSERT_EQUAL(!!program, valid, "Unexpected modifier acceptance for [label] ([jointext(variant, ", ")]).")
+			if(!program)
+				continue
+			TEST_ASSERT_EQUAL(program.effect, effect_id, "Effect changed at compile time.")
+			TEST_ASSERT(program.net_data_cost >= 1 && program.memory_cost >= rules["base_memory"], "Missing tariff for [label].")
+			if(!length(variant))
+				TEST_ASSERT(program.memory_cost <= CYBER_DECK_DEFAULT_MEMORY, "[label] cannot fit a standard deck at baseline.")
+			var/list/alternate = params.Copy()
+			alternate["mode"] = "physical"
+			var/datum/cyberspace_demon/physical = create_custom_cyberdemon_from_params(alternate)
+			TEST_ASSERT(physical && !physical.profile_for(FALSE), "Invalid standalone physical profile for [label].")
+			alternate["physical_profile"] = params
+			alternate["mode"] = "both"
+			var/datum/cyberspace_demon/dual = create_custom_cyberdemon_from_params(alternate)
+			TEST_ASSERT(dual?.physical_profile, "Missing dual profile for [label].")
+			TEST_ASSERT_EQUAL(dual.memory_cost, max(program.memory_cost, physical.memory_cost) + 1, "Dual memory for [label].")
+			TEST_ASSERT_EQUAL(dual.net_data_cost, CEILING(max(program.net_data_cost, physical.net_data_cost) * 1.25, 1), "Dual price for [label].")
+			qdel(physical)
+			qdel(dual)
+			TEST_ASSERT_EQUAL(length(program.special_effects), length(variant), "Modifier lost.")
+			TEST_ASSERT_EQUAL(program.cooldown, rules["cooldown"] SECONDS, "Cooldown changed at compile time.")
+			qdel(program)
+	var/list/catalog = get_cyberdemon_catalog()
+	for(var/label in catalog)
+		var/program_type = catalog[label]
+		var/datum/cyberspace_demon/stock = new program_type()
+		if(stock.effect != CYBER_DEMON_EFFECT_PREBUILT)
+			var/list/rules = cyberdemon_design_rules(stock.effect)
+			TEST_ASSERT_EQUAL(stock.cooldown, rules["cooldown"] SECONDS, "Cooldown bypass when editing [label].")
+		qdel(stock)
+
+/datum/unit_test/cp13_demon_preparation/Run()
+	var/mob/living/runner = cp13_demon_subject()
+	var/obj/item/clothing/gloves/cyberdeck/advanced/deck = allocate(__IMPLIED_TYPE__)
+	var/datum/cyberspace_demon/program = allocate(__IMPLIED_TYPE__)
+	program.effect = CYBER_DEMON_EFFECT_SKILL
+	program.target_skill = SKILL_HACKING
+	program.duration = 1 SECONDS
+	program.cast_time = 0
+	program.effect_power = 1
+	program.activation_delay = 0
+	program.special_effects = list(CYBER_DEMON_SPECIAL_STEALTH)
+	TEST_ASSERT(deck.store_demon(program, runner), "Could not load a skill demon.")
+	runner.cyberdemon_next_power_multiplier = 2
+	runner.cyberdemon_next_prepare_multiplier = 0.5
+	var/list/pending = runner.cyberdemon_pending_bonuses()
+	TEST_ASSERT(deck.prepare_selected_demon(runner, program, runner), "Preparation refused.")
+	deck.clear_prepared_demon()
+	TEST_ASSERT_EQUAL(runner.cyberdemon_next_power_multiplier, 2, "Cancelled prep spent next power.")
+	TEST_ASSERT(!program.apply(runner, run_loc_floor_bottom_left, deck), "Invalid target accepted.")
+	TEST_ASSERT_EQUAL(runner.cyberdemon_next_prepare_multiplier, 0.5, "Invalid target spent next prep.")
+	TEST_ASSERT(program.apply(runner, runner, deck), "Legal cast failed.")
+	TEST_ASSERT(!runner.cyberdemon_pending_bonuses(), "Spent bonuses still available.")
+	TEST_ASSERT(!program.release_prepared(runner, runner, deck, 2, TRUE, bonuses = pending), "Second deck reused a bonus.")
+
+/datum/unit_test/cp13_demon_timers/Run()
+	var/mob/living/person = cp13_demon_subject()
+	var/datum/cyberspace_demon/program = allocate(__IMPLIED_TYPE__)
+	for(var/status in list(CYBER_DEMON_EFFECT_DEAF, CYBER_DEMON_EFFECT_SILENCE, CYBER_DEMON_EFFECT_MOVE_SPEED, CYBER_DEMON_EFFECT_INTERACTION_SPEED))
+		program.effect = status
+		program.duration = 1 SECONDS
+		TEST_ASSERT(program.apply_primary_effect(null, person, 5, TRUE, FALSE), "First [status] failed.")
+		program.duration = 3 SECONDS
+		TEST_ASSERT(program.apply_primary_effect(null, person, 10, TRUE, FALSE), "Second [status] failed.")
+	sleep(1.5 SECONDS)
+	TEST_ASSERT(HAS_TRAIT(person, TRAIT_DEAF) && HAS_TRAIT(person, TRAIT_MUTE), "Earlier timer ended a newer status.")
+	TEST_ASSERT(person.has_movespeed_modifier(/datum/movespeed_modifier/cyberdemon), "Movement effect ended early.")
+	TEST_ASSERT(person.has_actionspeed_modifier(/datum/actionspeed_modifier/cyberdemon), "Action effect ended early.")
+	sleep(2 SECONDS)
+	TEST_ASSERT(!HAS_TRAIT(person, TRAIT_DEAF) && !HAS_TRAIT(person, TRAIT_MUTE), "Statuses stuck.")
+	TEST_ASSERT(!person.has_movespeed_modifier(/datum/movespeed_modifier/cyberdemon), "Movement modifier stuck.")
+	TEST_ASSERT(!person.has_actionspeed_modifier(/datum/actionspeed_modifier/cyberdemon), "Action modifier stuck.")
+
+/datum/unit_test/cp13_demon_shield/Run()
+	var/mob/living/carbon/human/person = cp13_demon_subject()
+	var/mob/living/runner = cp13_demon_subject()
+	var/obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice/shield = allocate(__IMPLIED_TYPE__)
+	shield.Insert(person, special = TRUE)
+	person.energy_pool = 100
+	var/obj/effect/cyberspace_imprint_shell/imprint = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left, person)
+	var/datum/cyber_ice/ice = person.get_neural_interface().get_ice()
+	var/datum/cyberspace_demon/program = allocate(__IMPLIED_TYPE__)
+	program.effect = CYBER_DEMON_EFFECT_BLOCK_DEMONS
+	program.duration = 2 SECONDS
+	TEST_ASSERT(!program.apply_secondary_hit(runner, imprint, 0, FALSE), "Intact ICE did not block a secondary hit.")
+	TEST_ASSERT(COOLDOWN_FINISHED(shield, shield_recharge), "Intact ICE spent the shield.")
+	ice.apply_reserve_damage(ice.get_max_reserve())
+	TEST_ASSERT(!program.apply_secondary_hit(runner, imprint, 0, FALSE), "Secondary hit bypassed Self-ICE.")
+	TEST_ASSERT(!COOLDOWN_FINISHED(shield, shield_recharge) && !person.cyberdemon_demons_blocked(), "Shield failed to intercept.")
+	TEST_ASSERT(program.apply_secondary_hit(runner, imprint, 0, FALSE) && person.cyberdemon_demons_blocked(), "Recharging shield intercepted a second hit.")
+
+/datum/unit_test/cp13_demon_pulses/Run()
+	var/mob/living/runner = cp13_demon_subject()
+	var/obj/machinery/rnd/server/server = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/datum/cyberspace_node/node = allocate(__IMPLIED_TYPE__, server)
+	node.add_object(server)
+	var/obj/effect/cyberspace_object_trace/trace = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left, server, node)
+	var/datum/cyber_ice/device_ice = node.get_object_ice(server)
+	var/device_reserve = device_ice.current_reserve
+	var/node_reserve = node.get_ice().current_reserve
+	var/datum/cyberspace_demon/program = allocate(__IMPLIED_TYPE__)
+	program.effect = CYBER_DEMON_EFFECT_BURN
+	program.duration = 3 SECONDS
+	program.effect_frequency = 1
+	TEST_ASSERT(program.apply_secondary_hit(runner, trace, 2, FALSE), "Device refused a periodic hit.")
+	TEST_ASSERT_EQUAL(device_ice.current_reserve, device_reserve - 2, "Wrong initial pulse.")
+	sleep(2.5 SECONDS)
+	TEST_ASSERT_EQUAL(device_ice.current_reserve, device_reserve - 6, "Expected exactly three 1 Hz pulses.")
+	TEST_ASSERT_EQUAL(node.get_ice().current_reserve, node_reserve, "Pulses damaged the entire node.")
+
+/datum/unit_test/cp13_demon_prices/Run()
+	var/list/params = list("cast_time" = 2, "stamina_cost" = 10, "power" = 1, "duration" = 5, "target_skill" = "[SKILL_HACKING]", "effect" = CYBER_DEMON_EFFECT_SKILL)
+	var/datum/cyberspace_demon/program = create_custom_cyberdemon_from_params(params)
+	TEST_ASSERT_EQUAL(program.net_data_cost, 4, "Single skill point priced incorrectly.")
+	qdel(program)
+	params["power"] = -6
+	program = create_custom_cyberdemon_from_params(params)
+	TEST_ASSERT_EQUAL(program.net_data_cost, 18, "Large debuff priced incorrectly.")
+	qdel(program)
+	params["effect"] = CYBER_DEMON_EFFECT_BURN
+	params["power"] = 10
+	program = create_custom_cyberdemon_from_params(params)
+	TEST_ASSERT_EQUAL(program.net_data_cost, 6, "Unexpected cost for five hits.")
+	qdel(program)
+	params["frequency"] = 10
+	program = create_custom_cyberdemon_from_params(params)
+	TEST_ASSERT_EQUAL(program.net_data_cost, 30, "Fifty hits should cost more than five.")
+	TEST_ASSERT_EQUAL(program.memory_cost, 7, "Wrong footprint for fifty hits.")
+	qdel(program)
+	params["cast_time"] = 60
+	params["activation_delay"] = 120
+	program = create_custom_cyberdemon_from_params(params)
+	TEST_ASSERT_EQUAL(program.net_data_cost, 18, "Waiting saved more than forty percent.")
+	TEST_ASSERT_EQUAL(program.memory_cost, 7, "Delayed deployment compressed memory.")
+	qdel(program)
+	params["cast_time"] = 2
+	params["activation_delay"] = 0
+	params["effect"] = CYBER_DEMON_EFFECT_WALL
+	params["power"] = 100
+	program = create_custom_cyberdemon_from_params(params)
+	TEST_ASSERT_EQUAL(program.memory_cost, 6, "Full wall priced as 100 damage.")
+	qdel(program)
+	params["effect"] = CYBER_DEMON_EFFECT_ERASE_MEMORY
+	params["physical_range"] = 20
+	program = create_custom_cyberdemon_from_params(params)
+	TEST_ASSERT_EQUAL(program.net_data_cost, 20, "Network-only editor charged for physical range or power.")
+	qdel(program)
+	params["effect"] = CYBER_DEMON_EFFECT_EMP
+	params["mode"] = "physical"
+	params["physical_range"] = 6
+	params["specials"] = list(CYBER_DEMON_SPECIAL_MASS, CYBER_DEMON_SPECIAL_STEALTH)
+	program = create_custom_cyberdemon_from_params(params)
+	TEST_ASSERT_EQUAL(program.net_data_cost, 32, "Modifier multipliers must be applied together.")
+	TEST_ASSERT_EQUAL(program.memory_cost, 6, "Modifier memory costs must add.")
+	qdel(program)
+	params["specials"] = list(CYBER_DEMON_SPECIAL_STEALTH, CYBER_DEMON_SPECIAL_MASS)
+	program = create_custom_cyberdemon_from_params(params)
+	TEST_ASSERT_EQUAL(program.net_data_cost, 32, "Selection order changed price.")
+	qdel(program)
+	params["network_range"] = 30
+	params["stamina_cost"] = 0
+	program = create_custom_cyberdemon_from_params(params)
+	TEST_ASSERT(program.net_data_cost > 32 && program.memory_cost > 6, "Extra range and zero stamina had no cost.")
+	qdel(program)
+
+/datum/unit_test/cp13_demon_payments/Run()
+	var/mob/living/runner = cp13_demon_subject()
+	var/obj/item/clothing/gloves/cyberdeck/advanced/deck = allocate(__IMPLIED_TYPE__)
+	var/obj/item/cyberdemon_disk/disk = allocate(__IMPLIED_TYPE__)
+	var/obj/machinery/cyberdemon_terminal/terminal = allocate(__IMPLIED_TYPE__, run_loc_floor_top_right)
+	terminal.set_machine_stat(0)
+	var/list/params = list("effect" = CYBER_DEMON_EFFECT_EMP, "mode" = "physical", "cast_time" = 2, "net_data_cost" = 0, "memory" = 1, "compile_discount" = 100)
+	var/datum/cyberspace_demon/program = create_custom_cyberdemon_from_params(params, runner)
+	TEST_ASSERT(program, "An EMP must compile without a target skill or attribute.")
+	TEST_ASSERT_EQUAL(program.physical_range, 6, "EMP lost its physical range.")
+	TEST_ASSERT_EQUAL(program.compile_price(runner), 10, "Client price override accepted.")
+	runner.mind.cyber_net_data = 9
+	TEST_ASSERT(!program.compile_to_deck(runner, deck), "Insufficient balance accepted.")
+	TEST_ASSERT(!program.compile_to_disk(runner, disk), "Disk bypassed balance check.")
+	TEST_ASSERT(!terminal.store_compiled_demon(program, runner), "Terminal bypassed balance check.")
+	TEST_ASSERT_EQUAL(runner.mind.cyber_net_data, 9, "Rejected order debited.")
+	runner.mind.grant_character_giga_perk(ATTRIBUTE_INTELLIGENCE)
+	runner.mind.add_cyberdemon_skill_modifier(SKILL_HACKING, 1, 10 SECONDS)
+	TEST_ASSERT_EQUAL(program.compile_price(runner), 9, "Botanist bonus not applied.")
+	runner.mind.cyber_net_data = 27
+	TEST_ASSERT(program.compile_to_deck(runner, deck), "Could not compile on deck.")
+	TEST_ASSERT_EQUAL(runner.mind.cyber_net_data, 18, "Wrong deck debit.")
+	TEST_ASSERT(program.compile_to_disk(runner, disk), "Could not write disk.")
+	TEST_ASSERT_EQUAL(runner.mind.cyber_net_data, 9, "Wrong disk debit.")
+	TEST_ASSERT(terminal.store_compiled_demon(program, runner), "Could not compile on terminal.")
+	TEST_ASSERT_EQUAL(runner.mind.cyber_net_data, 0, "Wrong terminal debit.")
+	var/datum/cyberspace_demon/stored = deck.demons[1]
+	TEST_ASSERT_EQUAL(stored.net_data_cost, 10, "Personal discount persisted in a copy.")
+	program.net_data_cost = 1
+	TEST_ASSERT_EQUAL(program.compile_price(runner), 1, "Botanist made a program free.")
+	qdel(program)
+	var/obj/item/clothing/gloves/cyberdeck/advanced/empty = allocate(__IMPLIED_TYPE__)
+	params = list("effect" = CYBER_DEMON_EFFECT_BURN, "power" = 10, "duration" = 10, "frequency" = 10, "cast_time" = 2)
+	program = create_custom_cyberdemon_from_params(params, runner)
+	TEST_ASSERT(program, "A periodic burn must compile without a target skill or attribute.")
+	TEST_ASSERT_EQUAL(program.memory_cost, 12, "High-end configuration changed.")
+	runner.mind.cyber_net_data = 500
+	TEST_ASSERT(!program.compile_to_disk(runner, disk), "Full disk accepted a program.")
+	TEST_ASSERT_EQUAL(runner.mind.cyber_net_data, 500, "Failed write charged the user.")
+	TEST_ASSERT(program.compile_to_deck(runner, empty), "Advanced deck refused a twelve-unit program.")
+	TEST_ASSERT_EQUAL(empty.get_free_memory(), 0, "High-end program left unexpected memory.")
+	qdel(program)
+
+/datum/unit_test/cp13_demon_modes/Run()
+	var/list/physical = list("power" = 10, "duration" = 5, "frequency" = 1, "cast_time" = 2, "effect" = CYBER_DEMON_EFFECT_ERASE_MEMORY)
+	var/list/params = list("effect" = CYBER_DEMON_EFFECT_BURN, "power" = 2, "cast_time" = 2, "mode" = "both", "physical_profile" = physical)
+	var/datum/cyberspace_demon/program = create_custom_cyberdemon_from_params(params)
+	TEST_ASSERT(program?.physical_profile, "Dual compiler failed.")
+	TEST_ASSERT_EQUAL(program.profile_for(FALSE).effect_power, 2, "Network power lost.")
+	TEST_ASSERT_EQUAL(program.profile_for(TRUE).effect_power, 10, "Physical power lost.")
+	TEST_ASSERT_EQUAL(program.profile_for(TRUE).effect, CYBER_DEMON_EFFECT_BURN, "Second effect injected.")
+	TEST_ASSERT_EQUAL(program.memory_cost, 4, "Dual memory should be max + 1.")
+	TEST_ASSERT_EQUAL(program.net_data_cost, 8, "Dual data should be ceil(max * 1.25).")
+	var/datum/cyberspace_demon/duplicate = program.copy()
+	qdel(program)
+	TEST_ASSERT_EQUAL(duplicate.physical_profile.parent_program.resolve(), duplicate, "Profile still points at original.")
+	qdel(duplicate)
+	params["mode"] = "network"
+	program = create_custom_cyberdemon_from_params(params)
+	TEST_ASSERT(!program.profile_for(TRUE), "Single profile worked in the other world.")
+	qdel(program)
+	params["mode"] = "forged"
+	TEST_ASSERT(!create_custom_cyberdemon_from_params(params), "Invalid mode accepted.")
+	program = create_custom_cyberdemon_from_params(list("effect" = CYBER_DEMON_EFFECT_STIM, "mode" = "physical", "power" = 10, "duration" = 5, "frequency" = 1, "cast_time" = 2))
+	TEST_ASSERT_EQUAL(program.periodic_hit_count(program.duration), 5, "Physical stimulant lost ticks.")
+	TEST_ASSERT_EQUAL(program.net_data_cost, 6, "Physical stimulant priced as one tick.")
+	qdel(program)
+	TEST_ASSERT_EQUAL(length(get_cyberdemon_effect_choices()), 25, "Unexpected number of effects.")
+	TEST_ASSERT(!is_valid_cyberdemon_effect(CYBER_DEMON_EFFECT_TOX) && !is_valid_cyberdemon_effect(CYBER_DEMON_EFFECT_ACID), "Retired effects remain editable.")
+	var/mob/living/carbon/human/person = cp13_demon_subject()
+	var/mob/living/carbon/human/runner = cp13_demon_subject()
+	var/datum/cyberspace_session/link = allocate(__IMPLIED_TYPE__, person)
+	person.cyberspace_session = link
+	link.active = TRUE
+	link.avatar = new(run_loc_floor_bottom_left)
+	link.avatar.session = link
+	link.avatar.body_ref = WEAKREF(person)
+	var/datum/cyberspace_demon/mask = allocate(/datum/cyberspace_demon/vanish)
+	var/initial_alpha = person.alpha
+	TEST_ASSERT(mask.apply_primary_effect(runner, link.avatar, 1, FALSE, TRUE), "No digital concealment.")
+	TEST_ASSERT_EQUAL(link.avatar.alpha, 0, "Avatar visible.")
+	TEST_ASSERT_EQUAL(person.alpha, initial_alpha, "Network cloak hid physical body.")
+	TEST_ASSERT(mask.apply_primary_effect(runner, person, 1, TRUE, TRUE), "No physical camouflage.")
+	TEST_ASSERT_EQUAL(person.alpha, CYBER_DEMON_CLOAK_ALPHA, "Body fully vanished.")
+	var/datum/cyberspace_demon/lock = allocate(__IMPLIED_TYPE__)
+	lock.effect = CYBER_DEMON_EFFECT_BLOCK_DEMONS
+	lock.duration = 2 SECONDS
+	TEST_ASSERT(lock.apply_primary_effect(runner, person, 0, TRUE, FALSE), "Physical block failed.")
+	TEST_ASSERT(person.cyberdemon_implants_blocked() && !person.cyberdemon_demons_blocked(), "Wrong physical block.")
+	var/turf/destination = get_step(run_loc_floor_bottom_left, NORTH)
+	var/obj/structure/barricade/blocker = allocate(__IMPLIED_TYPE__, destination)
+	blocker.density = TRUE
+	var/datum/cyberspace_demon/blink/dash = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(!dash.move_caster_projection(runner, get_step(destination, NORTH), TRUE, FALSE), "Dash crossed a physical obstacle.")
+	var/obj/item/clothing/gloves/cyberdeck/advanced/deck = allocate(__IMPLIED_TYPE__)
+	program = create_custom_cyberdemon_from_params(list("effect" = CYBER_DEMON_EFFECT_VANISH, "duration" = 3, "mode" = "both", "physical_profile" = list("duration" = 5)))
+	TEST_ASSERT(program.apply(runner, runner, deck), "The current world did not select the physical profile.")
+	TEST_ASSERT(program.next_use > world.time && program.next_use == program.physical_profile.next_use, "Profiles failed to share cooldown.")
+	qdel(program)
+
+/datum/unit_test/cp13_demon_engram/Run()
+	var/mob/living/carbon/human/host = cp13_demon_subject()
+	var/mob/living/carbon/human/guest = cp13_demon_subject()
+	var/datum/mind/resident = host.mind
+	var/datum/mind/visitor = guest.mind
+	resident.set_original_character(host)
+	visitor.set_original_character(guest)
+	var/obj/machinery/cyberpunk_mine_store/store = allocate(__IMPLIED_TYPE__, run_loc_floor_top_right)
+	var/datum/cyberpunk_crypto_key/pass = store.create_and_add_cyberpunk_crypto_key()
+	guest.remember_cyberpunk_crypto_key(pass)
+	var/obj/item/cyberspace_engram_chip/chip = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(chip.bind_body(guest, guest), "Chip binding failed.")
+	host.put_in_hands(chip)
+	TEST_ASSERT(chip.connect_host(host), "Chip installation failed.")
+	TEST_ASSERT_EQUAL(host.get_neural_interface().engram_chip, chip, "No port association.")
+	TEST_ASSERT(chip.echo && guest.remote_control == chip.echo, "Private projection missing.")
+	guest.cyberspace_transition_blocked_until = world.time + 5 MINUTES
+	TEST_ASSERT(chip.switch_plane(), "Could not enter the Net from an installed chip.")
+	TEST_ASSERT(guest.cyberspace_session?.get_engram_anchor() == chip && !chip.echo, "Wrong anchor on entering the Net.")
+	TEST_ASSERT(!chip.switch_plane(), "Plane transition cooldown bypassed.")
+	chip.next_shift = 0
+	TEST_ASSERT(guest.stop_cyberspace_session() && chip.echo && guest.remote_control == chip.echo && !guest.cyberspace_session, "Did not return to the carrier.")
+	TEST_ASSERT(!chip.start_takeover(), "Initial resistance ignored.")
+	TEST_ASSERT(!host.has_cyberpunk_crypto_key(pass), "Host received a visitor key during installation.")
+	chip.resistance_until = 0
+	TEST_ASSERT(chip.start_takeover() && !chip.take_control(), "Warning window skipped.")
+	chip.takeover_at = world.time - 1
+	TEST_ASSERT(chip.take_control(), "Takeover failed.")
+	TEST_ASSERT(host.mind == visitor && chip.passenger.mind == resident, "Mind lost during takeover.")
+	TEST_ASSERT(host.has_cyberpunk_crypto_key(pass), "Visitor's key did not follow their mind.")
+	host.reagents.add_reagent(/datum/reagent/medicine/cp13_alpha_blocker, 3)
+	chip.check_link()
+	TEST_ASSERT(host.mind == resident && guest.mind == visitor && !chip.passenger, "Blocker failed to return both minds.")
+	chip.resistance_until = 0
+	TEST_ASSERT(!chip.start_takeover(), "Takeover bypassed blocker.")
+	TEST_ASSERT(guest.has_cyberpunk_crypto_key(pass) && !host.has_cyberpunk_crypto_key(pass), "Identity keys leaked across minds.")
+	TEST_ASSERT(resident.original_character?.resolve() == host && visitor.original_character?.resolve() == guest, "Lost original character after takeover.")
+	host.reagents.del_reagent(/datum/reagent/medicine/cp13_alpha_blocker)
+	TEST_ASSERT(chip.start_takeover(), "Could not attempt takeover after blocker cleared.")
+	chip.takeover_at = world.time - 1
+	TEST_ASSERT(chip.take_control(), "Second takeover failed.")
+	chip.release_at = world.time - 1
+	chip.check_link()
+	TEST_ASSERT(host.mind == resident && guest.mind == visitor && chip.echo, "Expired takeover left the host displaced.")
+	chip.resistance_until = 0
+	TEST_ASSERT(chip.start_takeover(), "Third takeover failed to start.")
+	chip.takeover_at = world.time - 1
+	TEST_ASSERT(chip.take_control(), "Third takeover failed.")
+	chip.disconnect_host()
+	TEST_ASSERT(!guest.remote_control && !guest.engram_link && !host.get_neural_interface().engram_chip, "Stale connection after removal.")
+	TEST_ASSERT(host.mind == resident && guest.mind == visitor, "Emergency removal lost a mind.")
+
+/datum/unit_test/cp13_cyber_trace/Run()
+	var/mob/living/carbon/human/operator = cp13_demon_subject()
+	var/turf/near = get_step(run_loc_floor_bottom_left, NORTH)
+	var/obj/machinery/engrammator/device = allocate(__IMPLIED_TYPE__, near)
+	var/datum/cyberspace_node/node = allocate(__IMPLIED_TYPE__, device)
+	node.add_object(device)
+	var/datum/cyberspace_session/link = allocate(__IMPLIED_TYPE__, operator)
+	operator.cyberspace_session = link
+	link.active = TRUE
+	link.avatar = allocate(/mob/eye/cyberspace_avatar, run_loc_floor_top_right)
+	link.avatar.body_ref = WEAKREF(operator)
+	var/obj/effect/cyberspace_object_trace/projection = allocate(__IMPLIED_TYPE__, get_step(run_loc_floor_top_right, SOUTH), device, node)
+	var/datum/cyber_ice/defense = node.get_object_ice(device)
+	var/datum/cyber_ice_hack_session/attempt = allocate(__IMPLIED_TYPE__, operator, defense, device)
+	attempt.bind_node(node, projection)
+	TEST_ASSERT(attempt.valid_neural_link(), "Missing projection before ICE timeout.")
+	attempt.time_limit = 1
+	attempt.started_at = world.time - 2
+	TEST_ASSERT(!attempt.check_time_alarm() && QDELETED(attempt), "Timeout did not eject the intruder.")
+	TEST_ASSERT_EQUAL(length(operator.cyberspace_intrusion_traces), 2, "ICE must expose both endpoints after closing the puzzle.")
+	var/datum/beam/cyberspace_trace/digital = operator.cyberspace_intrusion_traces[1]
+	var/datum/beam/cyberspace_trace/physical = operator.cyberspace_intrusion_traces[2]
+	TEST_ASSERT(digital.origin == link.avatar && digital.target == projection && length(digital.elements), "Wrong network endpoint.")
+	TEST_ASSERT(physical.origin == operator && physical.target == device && length(physical.elements), "Wrong physical endpoint.")
+	TEST_ASSERT(!defense.trigger_alarm(operator, projection, physical_target = device), "Repeat alarm sent a second dispatch.")
+	TEST_ASSERT(QDELETED(physical) && QDELETED(digital) && length(operator.cyberspace_intrusion_traces) == 2, "Duplicate beams after renewed alarm.")
+	physical = operator.cyberspace_intrusion_traces[2]
+	operator.forceMove(run_loc_floor_top_right)
+	TEST_ASSERT(physical.last_origin_x == operator.x && physical.last_origin_y == operator.y, "Beam did not follow player.")
+	qdel(projection)
+	TEST_ASSERT_EQUAL(length(operator.cyberspace_intrusion_traces), 1, "Removed network object left a beam or erased the physical trace.")
+	sleep(9 SECONDS)
+	TEST_ASSERT(!QDELETED(physical), "Physical beam ended before 10 seconds.")
+	sleep(1 SECONDS + 2 * world.tick_lag)
+	TEST_ASSERT(QDELETED(physical) && !length(operator.cyberspace_intrusion_traces), "Physical beam outlived alarm.")
+
+/datum/unit_test/cp13_cyber_node_levels/Run()
+	var/mob/living/carbon/human/operator = cp13_demon_subject()
+	var/obj/machinery/door/airlock/door = allocate(__IMPLIED_TYPE__, get_step(run_loc_floor_bottom_left, NORTH))
+	var/datum/cyberspace_node/node = allocate(__IMPLIED_TYPE__, door)
+	node.add_object(door)
+	var/datum/cyber_ice/defense = node.get_object_ice(door)
+	defense.max_reserve_override = 100
+	for(var/level in list(100, 71, 70, 41, 40, 11, 10, 1, 0))
+		defense.current_reserve = level
+		var/list/row = cyberspace_node_object_ui_data(door, 1, node, operator)
+		var/list/rights = row["permissions"]
+		TEST_ASSERT_EQUAL(!!rights["emag_activate"], level <= 70, "EMAG at [level]%.")
+		TEST_ASSERT_EQUAL(!!rights["emp_activate"], level <= 40, "EMP at [level]%.")
+		TEST_ASSERT_EQUAL(!!rights["bolt_toggle"], level <= 40, "Bolts at [level]%.")
+		TEST_ASSERT_EQUAL(!!rights["electrify_toggle"], level <= 40, "Electrification at [level]%.")
+		TEST_ASSERT_EQUAL(!!rights["shutdown"], level <= 10, "Shutdown at [level]%.")
+		TEST_ASSERT_EQUAL(!!rights["door_toggle"], !level, "Door at [level]%.")
+		TEST_ASSERT_EQUAL(!!rights["panel_toggle"], !level, "Panel at [level]%.")
+		for(var/action in rights)
+			TEST_ASSERT_EQUAL(rights[action], node.can_use_control_function(operator, action, door), "Button [action] disagrees with server.")
+	defense.restart()
+	var/datum/cyberspace_cryptokey/device_key = get_cyberpunk_device_key(door)
+	var/list/original_rights = device_key.rights
+	device_key.rights = list("view")
+	operator.remember_cyberpunk_crypto_key(device_key)
+	var/list/view_only = cyberspace_node_object_ui_data(door, 1, node, operator)
+	device_key.rights = original_rights
+	TEST_ASSERT(view_only["access"] && !view_only["permissions"]["door_toggle"] && !view_only["permissions"]["panel_toggle"], "Read-only key exposed controls.")
+	node.get_ice().apply_reserve_damage(10000)
+	TEST_ASSERT(node.can_use_control_function(operator, "shutdown", door), "A breached node did not release its device.")
+	TEST_ASSERT(!node.can_use_control_function(operator, "unknown_action", door), "Unknown action accepted.")
+	var/obj/item/inert = allocate(/obj/item, run_loc_floor_bottom_left)
+	TEST_ASSERT(!length(cyberspace_target_functions(inert)), "Inherited stubs advertised as commands.")
+	TEST_ASSERT(!node.run_control_mode(operator, inert, "power_toggle"), "Unlinked object accepted.")
+	var/obj/machinery/computer/old/old_console = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	TEST_ASSERT(!("interface" in cyberspace_target_functions(old_console)), "A power-only ui_interact advertised an interface.")
+	TEST_ASSERT("interface" in cyberspace_target_functions(door), "Airlock interface was lost.")
+	var/obj/machinery/light/lamp = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/list/lamp_functions = cyberspace_target_functions(lamp)
+	TEST_ASSERT(("light_toggle" in lamp_functions) && !("interface" in lamp_functions), "Lamp should expose light control without a console.")
+
+/datum/unit_test/cp13_cyber_node_routes/Run()
+	var/mob/living/carbon/human/operator = cp13_demon_subject()
+	var/turf/near = get_step(run_loc_floor_bottom_left, NORTH)
+	var/obj/machinery/rnd/server/server = allocate(__IMPLIED_TYPE__, near)
+	var/obj/machinery/camera/camera = allocate(__IMPLIED_TYPE__, get_step(near, EAST))
+	var/datum/cyberspace_node/node = allocate(__IMPLIED_TYPE__, server)
+	node.add_object(server)
+	node.add_object(camera)
+	var/datum/cyberspace_session/link = allocate(__IMPLIED_TYPE__, operator)
+	operator.cyberspace_session = link
+	link.active = TRUE
+	link.avatar = allocate(/mob/eye/cyberspace_avatar, run_loc_floor_top_right)
+	link.avatar.body_ref = WEAKREF(operator)
+	var/turf/projection_tile = get_step(run_loc_floor_top_right, SOUTH)
+	var/obj/effect/cyberspace_node_shell/shell = allocate(__IMPLIED_TYPE__, projection_tile, node)
+	var/obj/effect/cyberspace_object_trace/trace = allocate(__IMPLIED_TYPE__, projection_tile, server, node)
+	var/list/selected = list("target_ref" = REF(server))
+	var/list/neighbor = list("target_ref" = REF(camera))
+	var/list/trace_data = trace.ui_data(operator)
+	TEST_ASSERT_EQUAL(length(trace_data["objects"]), 1, "TRACE disclosed other devices.")
+	TEST_ASSERT_EQUAL(length(shell.ui_data(operator)["objects"]), 2, "NODE lost a member.")
+	TEST_ASSERT(!cyberspace_node_ui_act("ice", selected, null, operator, node, trace, trace.name), "TRACE opened whole-node ICE.")
+	TEST_ASSERT(!cyberspace_node_ui_act("device_toggle", selected, null, operator, node, trace, trace.name), "Protected server accepted a command.")
+	node.get_ice().apply_reserve_damage(10000)
+	TEST_ASSERT(!cyberspace_node_ui_act("camera_rotate", neighbor, null, operator, node, trace, trace.name), "TRACE affected its neighbor.")
+	TEST_ASSERT(!cyberspace_node_ui_act("door_toggle", selected, null, operator, node, trace, trace.name), "Unimplemented command reported success.")
+	TEST_ASSERT(!cyberspace_node_ui_act("bad_action", selected, null, operator, node, shell, shell.name), "Unknown command reported success.")
+	TEST_ASSERT(cyberspace_node_ui_act("refresh", null, null, operator, node, trace, trace.name), "Refresh failed.")
+	var/previous_state = server.research_disabled
+	TEST_ASSERT(cyberspace_node_ui_act("device_toggle", selected, null, operator, node, trace, trace.name) && previous_state != server.research_disabled, "TRACE did not toggle research.")
+	var/old_dir = camera.dir
+	TEST_ASSERT(cyberspace_node_ui_act("camera_inspect", neighbor, null, operator, node, shell, shell.name), "Camera report unavailable.")
+	TEST_ASSERT(cyberspace_node_ui_act("camera_rotate", neighbor, null, operator, node, shell, shell.name) && camera.dir != old_dir, "Camera did not turn.")
+	TEST_ASSERT(!cyberspace_node_ui_act("extract", null, null, operator, node, trace, trace.name), "Offline extraction succeeded.")
+	TEST_ASSERT(link.connect_to_node(node, trace), "Could not connect.")
+	cyberspace_node_ui_act("extract", null, null, operator, node, trace, trace.name)
+	TEST_ASSERT(node.extracted_object_refs[REF(server)] && !node.extracted_object_refs[REF(camera)], "TRACE extracted from a second object.")
+	var/before = operator.mind.cyber_net_data
+	cyberspace_node_ui_act("extract", null, null, operator, node, trace, trace.name)
+	TEST_ASSERT_EQUAL(operator.mind.cyber_net_data, before, "Double extraction paid twice.")
+	link.avatar.cyberdemon_stunned_until = world.time + 5 SECONDS
+	TEST_ASSERT(!cyberspace_node_ui_act("device_toggle", selected, null, operator, node, trace, trace.name), "Stun bypass via UI.")
+	link.avatar.cyberdemon_stunned_until = 0
+	link.avatar.forceMove(run_loc_floor_bottom_left)
+	TEST_ASSERT(!cyberspace_node_ui_act("device_toggle", selected, null, operator, node, trace, trace.name), "Stale window worked from afar.")
+	link.avatar.forceMove(run_loc_floor_top_right)
+	qdel(server)
+	TEST_ASSERT(!cyberspace_node_ui_act("device_toggle", selected, null, operator, node, trace, trace.name), "Dead trace accepted a command.")
+	TEST_ASSERT(!cyberspace_node_ui_act("camera_rotate", selected, null, operator, node, shell, shell.name), "Stale ref switched to another object.")
+
+/datum/unit_test/cp13_cyber_action_devices/Run()
+	var/mob/living/carbon/human/operator = cp13_demon_subject()
+	var/turf/near = get_step(run_loc_floor_bottom_left, NORTH)
+	var/obj/machinery/rnd/server/server = allocate(__IMPLIED_TYPE__, near)
+	var/obj/machinery/door/airlock/door = allocate(__IMPLIED_TYPE__, get_step(near, EAST))
+	var/obj/machinery/vending/medical/vendor = allocate(__IMPLIED_TYPE__, get_step(near, NORTH))
+	var/obj/machinery/light/light = allocate(__IMPLIED_TYPE__, get_step(run_loc_floor_top_right, SOUTH))
+	var/datum/cyberspace_node/node = allocate(__IMPLIED_TYPE__, server)
+	for(var/obj/machinery/device as anything in list(server, door, vendor, light))
+		node.add_object(device)
+		device.set_machine_stat(0)
+		device.set_is_operational(TRUE)
+	node.get_ice().apply_reserve_damage(10000)
+	var/panel = server.panel_open
+	TEST_ASSERT(node.run_control_mode(operator, server, "panel_toggle") && server.panel_open != panel, "Service hatch did not change.")
+	TEST_ASSERT(node.run_control_mode(operator, server, "shutdown") && (server.machine_stat & NOPOWER), "Server still powered.")
+	TEST_ASSERT(!node.run_control_mode(operator, server, "shutdown"), "Shutdown succeeded twice.")
+	TEST_ASSERT(node.run_control_mode(operator, server, "power_toggle") && !(server.machine_stat & NOPOWER), "Power toggle did not restore power.")
+	TEST_ASSERT(node.run_control_mode(operator, server, "emp_activate") && (server.machine_stat & EMPED), "No effect from server EMP.")
+	TEST_ASSERT(!node.run_control_mode(operator, light, "open_ui"), "Light exposed an inherited interface.")
+	light.status = LIGHT_OK
+	light.set_on(FALSE)
+	TEST_ASSERT(node.run_control_mode(operator, light, "light_toggle") && light.on, "Light did not turn on.")
+	light.set_on(FALSE)
+	light.status = LIGHT_BROKEN
+	TEST_ASSERT(!node.run_control_mode(operator, light, "light_toggle") && !light.on, "Broken light falsely reported success.")
+	TEST_ASSERT(node.run_control_mode(operator, door, "bolt_toggle") && door.locked, "Bolts did not engage.")
+	TEST_ASSERT(!node.run_control_mode(operator, door, "door_toggle") && door.density, "Locked door reported opening.")
+	TEST_ASSERT(node.run_control_mode(operator, door, "bolt_toggle") && !door.locked, "Bolts did not disengage.")
+	TEST_ASSERT(node.run_control_mode(operator, door, "door_toggle") && !door.density, "Motor did not open door.")
+	TEST_ASSERT(node.run_control_mode(operator, door, "electrify_toggle") && door.isElectrified(), "Door did not switch.")
+	TEST_ASSERT(node.run_control_mode(operator, door, "electrify_toggle") && !door.isElectrified(), "Door did not reset.")
+	TEST_ASSERT(node.run_control_mode(operator, vendor, "contraband_toggle") && vendor.extended_inventory, "Hidden inventory stayed hidden.")
+	TEST_ASSERT(node.run_control_mode(operator, vendor, "emag_activate") && (vendor.obj_flags & EMAGGED), "EMAG did not affect vendor.")
+	TEST_ASSERT(!node.run_control_mode(operator, vendor, "emag_activate"), "Vendor accepted a duplicate EMAG.")
+
+/datum/unit_test/cp13_cyber_action_terminal/Run()
+	var/mob/living/carbon/human/operator = cp13_demon_subject()
+	var/obj/machinery/rnd/server/server = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/obj/machinery/engrammator/neighbor = allocate(__IMPLIED_TYPE__, get_step(run_loc_floor_bottom_left, NORTH))
+	var/datum/cyberspace_node/node = allocate(__IMPLIED_TYPE__, server)
+	node.add_object(server)
+	node.add_object(neighbor)
+	var/datum/computer_file/program/app_cracker/app = allocate(__IMPLIED_TYPE__)
+	app.computer = allocate(/obj/item/modular_computer/laptop, run_loc_floor_bottom_left)
+	var/datum/cyberspace_layer/layer = SScyberspace.get_layer()
+	layer.nodes += node
+	var/connected = app.run_connect(app_cracker_dns(server, "T"))
+	layer.nodes -= node
+	TEST_ASSERT(connected && app.selected_object == server, "T-address did not select the traced object.")
+	app.run_select(app_cracker_dns(neighbor, "O"))
+	TEST_ASSERT_EQUAL(app.selected_object, server, "Selected a neighbor through TRACE.")
+	var/datum/cyber_ice/defense = node.get_object_ice(server)
+	defense.current_reserve = 1
+	var/node_reserve = node.get_ice().current_reserve
+	app.run_crack(operator)
+	TEST_ASSERT(defense.is_breached() && !app.crack_active, "Terminal missed the traced object's ICE.")
+	TEST_ASSERT_EQUAL(node.get_ice().current_reserve, node_reserve, "TRACE damaged the node.")
+	app.run_command(operator, "proc/key")
+	TEST_ASSERT(operator.has_cyberpunk_crypto_key(get_cyberpunk_device_key(server)), "Terminal failed to copy key.")
+	TEST_ASSERT(!length(node.extracted_object_refs), "Key command consumed net-data.")
+	app.run_command(operator, "proc/extract")
+	TEST_ASSERT(node.extracted_object_refs[REF(server)] && !node.extracted_object_refs[REF(neighbor)], "Terminal extraction exceeded scope.")
+	var/old_state = server.research_disabled
+	app.run_command(operator, "proc/device_toggle")
+	TEST_ASSERT(server.research_disabled != old_state, "No effect from advertised terminal command.")
+	qdel(server)
+	TEST_ASSERT(!app.run_crack_tick(operator), "Vanished TRACE redirected an active crack.")
+	TEST_ASSERT_EQUAL(node.get_ice().current_reserve, node_reserve, "A removed trace fell back to the node.")
+	app.run_command(operator, "disconnect")
+	TEST_ASSERT(!app.connected_node && !app.selected_object && !app.trace_ref, "Stale TRACE on disconnect.")
+
+/datum/unit_test/cp13_cyber_action_power/Run()
+	var/mob/living/carbon/human/operator = cp13_demon_subject()
+	var/obj/machinery/power/apc/controller = allocate(__IMPLIED_TYPE__, run_loc_floor_top_right)
+	var/datum/cyberspace_node/node = allocate(__IMPLIED_TYPE__, controller)
+	node.add_object(controller)
+	node.get_ice().apply_reserve_damage(10000)
+	controller.set_machine_stat(0)
+	controller.set_is_operational(TRUE)
+	controller.failure_timer = 5
+	TEST_ASSERT(!node.run_control_mode(operator, controller, "apc_breaker_toggle"), "Failed controller reported success.")
+	controller.failure_timer = 0
+	var/was_operating = controller.operating
+	TEST_ASSERT(node.run_control_mode(operator, controller, "apc_breaker_toggle") && controller.operating != was_operating, "Breaker did not switch.")
+	node.run_control_mode(operator, controller, "apc_breaker_toggle")
+	controller.last_nightshift_switch = world.time - 11 SECONDS
+	controller.low_power_nightshift_lights = FALSE
+	var/was_night = controller.nightshift_lights
+	TEST_ASSERT(node.run_control_mode(operator, controller, "apc_nightshift_toggle") && controller.nightshift_lights != was_night, "Lighting profile did not change.")
+	TEST_ASSERT(!node.run_control_mode(operator, controller, "apc_nightshift_toggle"), "Nightshift cooldown reported success.")
+	controller.set_nightshift(was_night)
+
+/datum/unit_test/cp13_cyber_trace_planes/Run()
+	var/mob/living/carbon/human/operator = cp13_demon_subject()
+	var/turf/near = get_step(run_loc_floor_bottom_left, NORTH)
+	var/obj/machinery/rnd/server/server = allocate(__IMPLIED_TYPE__, near)
+	var/datum/cyberspace_node/node = allocate(__IMPLIED_TYPE__, server)
+	node.add_object(server)
+	var/datum/cyberspace_layer/layer = SScyberspace.get_layer()
+	var/turf/other_floor = layer.origin_turf
+	TEST_ASSERT(other_floor && other_floor.z != near.z, "Expected a separate network level.")
+	cyberpunk_notify_installed_alarm(server, operator)
+	TEST_ASSERT_EQUAL(length(operator.cyberspace_intrusion_traces), 1, "Missing physical-only alarm.")
+	var/datum/beam/cyberspace_trace/beam = operator.cyberspace_intrusion_traces[1]
+	TEST_ASSERT(beam.origin == operator && beam.target == server, "Wrong physical alarm endpoint.")
+	server.forceMove(other_floor)
+	TEST_ASSERT(!QDELETED(beam) && length(beam.elements) == 2, "Cross-floor markers disappeared.")
+	server.forceMove(near)
+	TEST_ASSERT(beam.last_draw_valid && length(beam.elements), "Beam did not recover when floors matched.")
+	var/datum/cyberspace_session/link = allocate(__IMPLIED_TYPE__, operator)
+	operator.cyberspace_session = link
+	link.active = TRUE
+	link.avatar = allocate(/mob/eye/cyberspace_avatar, other_floor)
+	link.avatar.body_ref = WEAKREF(operator)
+	var/obj/effect/cyberspace_node_shell/shell = allocate(__IMPLIED_TYPE__, other_floor, node)
+	layer.rendered_entities += shell
+	cyberpunk_notify_installed_alarm(server, operator)
+	layer.rendered_entities -= shell
+	TEST_ASSERT_EQUAL(length(operator.cyberspace_intrusion_traces), 2, "Physical alarm did not resolve network image.")
+	var/datum/beam/cyberspace_trace/digital = operator.cyberspace_intrusion_traces[1]
+	TEST_ASSERT(digital.origin == link.avatar && digital.target == shell && length(digital.elements) == 1, "Coincident projection missing marker.")
+	TEST_ASSERT(!cyberspace_node_is_adjacent(operator, server), "Cross-floor action allowed.")
+	node.roll_connection_alarm(operator, shell, FALSE)
+	TEST_ASSERT(node.get_ice().alarm_triggered && length(operator.cyberspace_intrusion_traces) == 2, "Loud connection omitted an alarm.")
+	qdel(server)
+	qdel(shell)
+	TEST_ASSERT(!length(operator.cyberspace_intrusion_traces), "Dead endpoints left visible beams.")
+
+/datum/unit_test/cp13_cyber_action_inspection/Run()
+	var/mob/living/carbon/human/operator = cp13_demon_subject()
+	var/obj/item/clothing/shoes/cyberpunk/boots = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	operator.put_in_hands(boots)
+	TEST_ASSERT_EQUAL(boots.click_alt_secondary(operator), CLICK_ACTION_SUCCESS, "Alt RMB failed to inspect a modular item.")
+	operator.set_combat_mode(TRUE)
+	TEST_ASSERT_EQUAL(boots.click_alt_secondary(operator), CLICK_ACTION_SUCCESS, "Fight mode refused item inspection.")
+
+/// Timed clicks use the avatar for reach and the operator's current skill for duration.
+/datum/unit_test/cp13_cyber_node_session/Run()
+	var/mob/living/carbon/human/operator = cp13_demon_subject()
+	var/obj/machinery/rnd/server/server = allocate(__IMPLIED_TYPE__, get_step(run_loc_floor_bottom_left, NORTH))
+	var/datum/cyberspace_node/node = allocate(__IMPLIED_TYPE__, server)
+	node.add_object(server)
+	var/datum/cyberspace_session/link = allocate(__IMPLIED_TYPE__, operator)
+	operator.cyberspace_session = link
+	link.active = TRUE
+	var/turf/destination = SScyberspace.get_layer().origin_turf
+	link.avatar = allocate(/mob/eye/cyberspace_avatar, destination)
+	link.avatar.body_ref = WEAKREF(operator)
+	var/obj/effect/cyberspace_node_shell/shell = allocate(__IMPLIED_TYPE__, destination, node)
+	var/obj/effect/cyberspace_object_trace/trace = allocate(__IMPLIED_TYPE__, destination, server, node)
+	var/list/params = list("target_ref" = REF(server))
+	var/old_delay = node.get_cyber_attack_time(operator)
+	var/old_chance = node.get_stealth_alarm_chance(operator)
+	operator.mind.add_cyberdemon_skill_modifier(SKILL_HACKING, 4, 60 SECONDS)
+	TEST_ASSERT(node.get_cyber_attack_time(operator) < old_delay && node.get_stealth_alarm_chance(operator) <= old_chance, "Skill boost did not affect node timing or detection.")
+	operator.set_combat_mode(TRUE)
+	TEST_ASSERT(cyberspace_node_ui_act("connect", null, null, operator, node, shell, shell.name), "Timed connection failed.")
+	TEST_ASSERT(link.is_connected_to_node(node) && node.get_ice().alarm_triggered, "Loud connection had no effect.")
+	var/datum/cyber_ice/defense = node.get_object_ice(server)
+	var/initial_reserve = defense.current_reserve
+	var/node_reserve = node.get_ice().current_reserve
+	TEST_ASSERT(cyberspace_node_ui_act("attack_object", params, null, operator, node, trace, trace.name), "TRACE attack failed.")
+	TEST_ASSERT(defense.current_reserve < initial_reserve && defense.alarm_triggered, "TRACE damage or alarm missing.")
+	TEST_ASSERT_EQUAL(node.get_ice().current_reserve, node_reserve, "TRACE leaked damage into the node.")
+	TEST_ASSERT(cyberspace_node_ui_act("attack", null, null, operator, node, shell, shell.name), "NODE attack failed.")
+	TEST_ASSERT(node.get_ice().current_reserve < node_reserve, "NODE damage missing.")
+	TEST_ASSERT(!link.attack_token, "Attack left a stale token.")
+	TEST_ASSERT(link.start_cyber_attack(trace), "Could not start cancellable action.")
+	TEST_ASSERT(cyberspace_node_ui_act("attack_object", params, null, operator, node, trace, trace.name) && !link.attack_token, "Repeated click did not cancel.")

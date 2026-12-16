@@ -215,6 +215,7 @@
 	var/skill_interface_enabled = TRUE
 	/// The MODlink endpoint, created on the first accepted Citylink call.
 	var/datum/mod_link/citylink_modlink
+	var/obj/item/cyberspace_engram_chip/engram_chip
 
 /obj/item/organ/cyberimp/brain/neural_interface/Initialize(mapload)
 	. = ..()
@@ -224,6 +225,7 @@
 	refresh_ice_model()
 
 /obj/item/organ/cyberimp/brain/neural_interface/Destroy()
+	engram_chip?.disconnect_host()
 	GLOB.cyberspace_neural_interfaces -= src
 	QDEL_NULL(citylink_modlink)
 	QDEL_NULL(neural_ice)
@@ -253,12 +255,13 @@
 	if(!cryptographic_key)
 		cryptographic_key = generate_neural_cryptokey()
 	receiver.corp_align = corp_manufacturer == "independent" ? null : corp_manufacturer
-	refresh_ice_model()
 	RegisterSignal(receiver, COMSIG_ATOM_EXAMINE, PROC_REF(citylink_examine))
 	GLOB.cyberspace_neural_interfaces |= src
 
 /obj/item/organ/cyberimp/brain/neural_interface/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
+	engram_chip?.disconnect_host()
 	GLOB.cyberspace_neural_interfaces -= src
+	neural_ice?.clear_interference()
 	citylink_modlink?.end_call()
 	organ_owner?.mind?.end_citylink_ringing()
 	. = ..()
@@ -356,13 +359,20 @@
 	var/choice = tgui_input_list(user, "Choose a Veil reward key.", "Veil reward memory", options)
 	return choice ? options[choice] : null
 
-/obj/item/organ/cyberimp/brain/neural_interface/proc/start_ice_hack(mob/living/hacker, provided_key = null)
+/obj/item/organ/cyberimp/brain/neural_interface/proc/restart_neural_ice()
+	get_ice().restart()
+	to_chat(owner, span_notice("ЛЁД перезапущен. Посторонние подключения сброшены."))
+
+/obj/item/organ/cyberimp/brain/neural_interface/proc/start_ice_hack(mob/living/hacker, provided_key = null, atom/projection)
 	if(!hacker || !is_implant_functional())
 		return null
 	if(has_cryptographic_key(provided_key))
 		to_chat(hacker, span_notice("Cryptographic key accepted. ICE bypassed."))
 		return TRUE
 	var/datum/cyber_ice_hack_session/session = new(hacker, get_ice(), owner, hacker.get_cyber_hacking_skill())
+	if(projection)
+		session.neural_projection = projection
+		session.connection = hacker.cyberspace_session
 	session.ui_interact(hacker)
 	return session
 
@@ -372,6 +382,10 @@
 			to_chat(owner, span_warning("[capitalize(src)] doesn't respond."))
 		return
 
+	var/obj/item/cp13_ice_reset/chip = owner.get_active_held_item()
+	if(istype(chip))
+		chip.activate(owner)
+		return
 	to_chat(owner, span_notice("You access your neural skillchip bridge."))
 	playsound(owner, 'sound/items/taperecorder/tape_flip.ogg', 20, vary = TRUE)
 
@@ -867,12 +881,10 @@
 	reboot_cooldown = 40 SECONDS
 
 /obj/item/organ/cyberimp/brain/anti_stun/on_signal(datum/source, amount)
-	SIGNAL_HANDLER
 	if(is_implant_functional() && amount > 0)
 		addtimer(CALLBACK(src, PROC_REF(clear_stuns)), stun_cap_amount, TIMER_UNIQUE|TIMER_OVERRIDE)
 
 /obj/item/organ/cyberimp/brain/anti_stun/on_stamcrit(datum/source)
-	SIGNAL_HANDLER
 	if(is_implant_functional())
 		addtimer(CALLBACK(src, PROC_REF(clear_stuns)), stun_cap_amount, TIMER_UNIQUE|TIMER_OVERRIDE)
 
@@ -948,8 +960,10 @@
 	return NONE
 
 /obj/item/organ/cyberimp/brain/surgical_processor/check_surgery(datum/source, atom/movable/operating_on, list/operations)
-	SIGNAL_HANDLER
 	if(is_implant_functional())
+		if(cp13_signal_mode == "invert")
+			to_chat(owner, span_warning("Хирургический процессор • Нет совместимых процедур для выбранной зоны."))
+			return
 		operations |= loaded_surgeries
 
 /obj/item/organ/cyberimp/brain/surgical_processor/emp_act(severity)
@@ -1039,7 +1053,7 @@
 		if(!try_cp13_implant_energy(0.5))
 			return 1
 		COOLDOWN_START(src, mood_filter_window, 3 SECONDS)
-	return negative_mood_multiplier
+	return cp13_signal_mode == "invert" ? 2 - negative_mood_multiplier : negative_mood_multiplier
 
 /obj/item/organ/cyberimp/brain/neurostabilizer/Initialize(mapload)
 	. = ..()
@@ -1133,6 +1147,9 @@
 /datum/action/item_action/organ_action/cp13_optical_camo
 	name = "Оптическая маскировка"
 	desc = "Включить или выключить маскировку кожи."
+
+/obj/item/organ/cyberimp/utility/skull/opticamo_surface/get_skill_interface_active()
+	return active_camo
 
 /obj/item/organ/cyberimp/utility/skull/opticamo_surface/ui_action_click()
 	if(active_camo)
@@ -1996,6 +2013,8 @@
 	if(user.looking_vertically != UP)
 		return ..()
 	var/turf/opening = get_step_multiz(get_turf(user), UP)
+	if(istype(opening, /turf/open/chasm/starlight_mine))
+		return ..()
 	if(!opening || opening.density || !opening.zPassOut(DOWN))
 		return ITEM_INTERACT_BLOCKING
 	var/turf/landing = get_step(opening, user.dir)
@@ -2362,6 +2381,8 @@
 		return
 	COOLDOWN_START(src, stress_scan_cooldown, 10 SECONDS)
 	var/under_stress = subject.get_total_pain() >= 20 || subject.stamina < subject.max_stamina * 0.4 || subject.health < subject.maxHealth * 0.5
+	if(cp13_signal_mode == "invert")
+		under_stress = !under_stress
 	to_chat(owner, span_notice("[subject]: [under_stress ? "заметны признаки физического напряжения" : "сигнал ровный"]."))
 
 /obj/item/organ/cyberimp/ears/recorder

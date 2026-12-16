@@ -237,10 +237,9 @@
 				beep = TRUE
 			else if(ishuman(thing))
 				var/mob/living/carbon/human/scanned_human = thing
-				var/obj/item/card/id/idcard = scanned_human.get_idcard(hand_first = FALSE)
 				for(var/obj/item/scanned_item in scanned_human.get_all_contents_skipping_traits(TRAIT_CONTRABAND_BLOCKER))
 					if(isgun(scanned_item))
-						if((!HAS_TRAIT(scanned_human, TRAIT_MINDSHIELD)) && (isnull(idcard) || !idcard.has_cyberpunk_crypto_access(ACCESS_WEAPONS))) // mindshield or ID card with weapons access, like bartender
+						if((!HAS_TRAIT(scanned_human, TRAIT_MINDSHIELD)) && !scanned_human.has_cyberpunk_crypto_access(ACCESS_WEAPONS))
 							beep = TRUE
 							break
 						bypassed = TRUE

@@ -194,7 +194,7 @@
 	if(reagents?.has_reagent(/datum/reagent/inverse/cp13_cannabidol, needs_metabolizing = TRUE))
 		mood -= 4
 	if(has_character_giga_perk(ATTRIBUTE_SPIRIT))
-		mood = max(mood, (mind?.get_character_skill_level(SKILL_ENDURANCE) || 0) * 2)
+		mood = max(mood, (mind?.get_effective_character_skill_level(SKILL_ENDURANCE) || 0) * 2)
 	mood = clamp(mood, -30, 20)
 	if(mood <= -30)
 		time_at_min_mood += seconds_per_tick
@@ -295,6 +295,8 @@
 /mob/living/proc/adjust_chromity_overheat(amount, respect_floor = TRUE)
 	if(amount > 0)
 		amount *= get_city_chrome_heat_factor()
+		if(cyberspace_session?.demon_modifiers[CYBER_DEMON_EFFECT_OVERHEAT_DELTA])
+			amount *= cyberspace_session.demon_multiplier(CYBER_DEMON_EFFECT_OVERHEAT_DELTA)
 	var/old_value = chromity_overheat
 	var/minimum = respect_floor ? get_chromity_overheat_floor() : 0
 	chromity_overheat = max(minimum, chromity_overheat + amount)
@@ -1463,14 +1465,14 @@
 		style_bonus *= 1 + style_xp_bonus * 0.01
 	var/mood_bonus = max(0, mood) / 20 * 0.5
 	if(has_character_giga_perk(ATTRIBUTE_CHARISMA))
-		style_bonus *= 1 + ((mind?.get_character_skill_level(SKILL_STYLE) || 0) * 0.2)
+		style_bonus *= 1 + ((mind?.get_effective_character_skill_level(SKILL_STYLE) || 0) * 0.2)
 		mood_bonus *= 1.5
 	return (1 + style_bonus + mood_bonus) * get_cyberpunk_status_experience_multiplier()
 
 /mob/living/proc/get_cyberpunk_charisma_giga_inspiration_multiplier()
 	if(!has_character_giga_perk(ATTRIBUTE_CHARISMA))
 		return 1
-	return 1 + ((mind?.get_character_skill_level(SKILL_INSPIRATION) || 0) * 0.5)
+	return 1 + ((mind?.get_effective_character_skill_level(SKILL_INSPIRATION) || 0) * 0.5)
 
 /mob/living/proc/can_dodge()
 	if(is_cyberpunk_grabbing_living() || is_cyberpunk_grabbed_by_leg())
@@ -1657,7 +1659,7 @@
 	return multiplier
 
 /mob/living/proc/get_cyberpunk_survival_need_drain_multiplier()
-	if(has_character_giga_perk(ATTRIBUTE_SPIRIT) && prob((mind?.get_character_skill_level(SKILL_SURVIVAL) || 0) * 20))
+	if(has_character_giga_perk(ATTRIBUTE_SPIRIT) && prob((mind?.get_effective_character_skill_level(SKILL_SURVIVAL) || 0) * 20))
 		return 0
 	return max(0.1, 1 - get_cyberpunk_skill_perk_bonus(SKILL_SURVIVAL, 1) * 0.01)
 
@@ -1671,7 +1673,7 @@
 /mob/living/proc/get_cyberpunk_endurance_negative_mood_multiplier()
 	var/reduction = max(get_cyberpunk_skill_perk_bonus(SKILL_ENDURANCE, 3), get_cyberpunk_skill_perk_bonus(SKILL_ENDURANCE, 6))
 	if(has_character_giga_perk(ATTRIBUTE_SPIRIT))
-		reduction = max(reduction, (mind?.get_character_skill_level(SKILL_ENDURANCE) || 0) * 15)
+		reduction = max(reduction, (mind?.get_effective_character_skill_level(SKILL_ENDURANCE) || 0) * 15)
 	return max(0.1, 1 - reduction * 0.01)
 
 /mob/living/proc/get_cyberpunk_endurance_stamina_penalty_multiplier()

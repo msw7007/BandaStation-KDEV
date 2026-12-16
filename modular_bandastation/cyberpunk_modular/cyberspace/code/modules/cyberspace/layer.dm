@@ -231,7 +231,12 @@ SUBSYSTEM_DEF(cyberspace_nodes)
 			var/turf/current_turf = locate(origin_turf.x + x_offset, origin_turf.y + y_offset, origin_turf.z)
 			if(!current_turf)
 				continue
-			var/turf/new_turf = current_turf.ChangeTurf(/turf/open/indestructible/cyberspace/veil, null, CHANGETURF_IGNORE_AIR)
+			var/turf/new_turf
+			if(SSatoms.initialized)
+				new_turf = current_turf.ChangeTurf(/turf/open/indestructible/cyberspace/veil, null, CHANGETURF_IGNORE_AIR)
+			else
+				// Fresh default space has not initialized yet, so replacement needs no change notifications.
+				new_turf = new /turf/open/indestructible/cyberspace/veil(current_turf)
 			if(current_turf == origin_turf)
 				origin_turf = new_turf
 			CHECK_TICK

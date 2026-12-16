@@ -99,10 +99,12 @@
 /datum/mind/proc/add_cyberdemon_skill_modifier(skill, amount, duration, source_name = "demon")
 	if(!skill || !amount || duration <= 0)
 		return null
-	var/modifier_key = "[source_name]-[skill]-[world.time]-[rand(1, 99999)]"
+	var/static/next_modifier_id = 0
+	var/modifier_key = "[++next_modifier_id]"
 	cyberdemon_skill_modifiers[modifier_key] = list(
 		"skill" = skill,
 		"amount" = amount,
+		"expires" = world.time + duration,
 	)
 	addtimer(CALLBACK(src, PROC_REF(remove_cyberdemon_skill_modifier), modifier_key), duration)
 	return modifier_key
@@ -203,6 +205,16 @@
 		if(get_character_perk_rank(skill, perk_index) > 0)
 			skill_level++
 	return min(skill_level, skill_datum.max_character_level)
+
+/// Runtime only. Progression, purchases and saves continue to read the learned level.
+/datum/mind/proc/get_effective_character_skill_level(skill)
+	var/learned = get_character_skill_level(skill)
+	if(!length(cyberdemon_skill_modifiers))
+		return learned
+	var/datum/skill/definition = get_character_skill_datum(skill)
+	if(!definition?.is_character_skill())
+		return learned
+	return clamp(learned + get_cyberdemon_skill_modifier(skill), CHARACTER_SKILL_LEVEL_NONE, definition.max_character_level)
 
 /datum/mind/proc/can_pay_character_skill_points(skill, point_delta, free = FALSE)
 	point_delta = normalize_character_skill_number(point_delta)
@@ -378,7 +390,7 @@
 	var/mob/living/living_current
 	if(isliving(current))
 		living_current = current
-	var/effective_skill_level = max(CHARACTER_SKILL_LEVEL_NONE, get_character_skill_level(skill) + get_cyberdemon_skill_modifier(skill))
+	var/effective_skill_level = get_effective_character_skill_level(skill)
 	if(living_current)
 		effective_skill_level += living_current.get_cyberpunk_status_skill_modifier(skill)
 	var/attribute_value = get_attribute_value(skill_datum.attribute_id)
@@ -421,19 +433,19 @@
 	var/datum/skill/skill_datum = get_character_skill_datum(skill)
 	if(!skill_datum || skill_datum.skill_kind != CHARACTER_SKILL_KIND_WEAPON)
 		return 1
-	return 1 + (get_character_skill_level(skill) * skill_datum.weapon_damage_bonus_per_level)
+	return 1 + (get_effective_character_skill_level(skill) * skill_datum.weapon_damage_bonus_per_level)
 
 /datum/mind/proc/get_weapon_skill_cooldown_multiplier(skill)
 	var/datum/skill/skill_datum = get_character_skill_datum(skill)
 	if(!skill_datum || skill_datum.skill_kind != CHARACTER_SKILL_KIND_WEAPON)
 		return 1
-	return max(0, 1 - (get_character_skill_level(skill) * skill_datum.weapon_cooldown_reduction_per_level))
+	return max(0, 1 - (get_effective_character_skill_level(skill) * skill_datum.weapon_cooldown_reduction_per_level))
 
 /datum/mind/proc/get_weapon_skill_defense_break_bonus(skill)
 	var/datum/skill/skill_datum = get_character_skill_datum(skill)
 	if(!skill_datum || skill_datum.skill_kind != CHARACTER_SKILL_KIND_WEAPON)
 		return 0
-	return get_character_skill_level(skill) * skill_datum.weapon_defense_break_bonus_per_level
+	return get_effective_character_skill_level(skill) * skill_datum.weapon_defense_break_bonus_per_level
 
 /datum/mind/proc/teach_character_skill(mob/living/student, skill, difficulty = 1, action_multiplier = 1)
 	if(!student || !student.mind)
@@ -511,9 +523,7 @@
 	var/list/modifier_values = S.modifiers[modifier]
 	if(!length(modifier_values))
 		return 1
-	var/level = get_skill_level(skill)
-	if(S.is_character_skill())
-		level++
+	var/level = S.is_character_skill() ? get_effective_character_skill_level(skill) + 1 : get_skill_level(skill)
 	return S.get_skill_modifier(modifier, clamp(level, 1, length(modifier_values)))
 
 ///Gets the player's current level number from the relevant skill

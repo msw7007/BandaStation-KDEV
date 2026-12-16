@@ -147,7 +147,7 @@ const NtosHandheld = () => {
               disabled={!can_write_crypto_key}
               title={
                 crypto_key_target
-                  ? `Записать ключи на ${crypto_key_target}`
+                  ? `Записать ключ на ${crypto_key_target}`
                   : 'Нужна нейропамять и вставленная ID/диск'
               }
               onClick={() => act('PC_Write_Crypto_Key')}

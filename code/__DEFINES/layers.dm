@@ -387,7 +387,7 @@
 
 /// A value of /datum/preference/numeric/multiz_performance that disables the option
 #define MULTIZ_PERFORMANCE_DISABLE -1
-/// We expect at most 3 layers of multiz
+/// We support up to five downward plane offsets (six connected Z-levels).
 /// Increment this define if you make a huge map. We unit test for it too just to make it easy for you
 /// If you modify this, you'll need to modify the tsx file too
-#define MAX_EXPECTED_Z_DEPTH 3
+#define MAX_EXPECTED_Z_DEPTH 5
