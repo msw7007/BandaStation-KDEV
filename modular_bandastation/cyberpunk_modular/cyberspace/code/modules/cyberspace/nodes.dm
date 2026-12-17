@@ -560,6 +560,9 @@
 		if("control")
 			to_chat(user, span_notice("[target] передаёт состояние — [cyberspace_node_object_status(target)]."))
 		if("open_ui")
+			var/obj/item/modular_computer/host = cp13_network_computer(target)
+			if(host)
+				return host.cp13_open_remote(user, src, visual_anchor)
 			return cyberspace_target_open_ui(user, target)
 		if("emag_activate")
 			return cyberspace_target_emag(user, target)
@@ -605,6 +608,12 @@
 // hascall() also matches /datum/ui_interact and /atom/emag_act stubs.
 // Advertise only device families with an actual handler.
 /proc/cyberspace_target_can_open_ui(atom/movable/target)
+	var/obj/item/modular_computer/host = cp13_network_computer(target)
+	if(host)
+		if(istype(target, /obj/machinery/modular_computer))
+			var/obj/machinery/modular_computer/console = target
+			return console.is_operational
+		return host.cp13_mobile_online()
 	if(!istype(target, /obj/machinery/computer))
 		return iscarbon(target) || istype(target, /obj/machinery/door/airlock) \
 			|| istype(target, /obj/machinery/vending) || istype(target, /obj/machinery/power/apc) \
@@ -863,10 +872,14 @@
 
 /proc/cyberspace_target_toggle_panel(mob/living/user, atom/movable/target)
 	if(!cyberspace_target_can_toggle_panel(target))
-		to_chat(user, span_warning("[target] does not expose a service panel channel."))
+		to_chat(user, span_warning("У этого устройства нет сервисной панели."))
 		return FALSE
 	var/obj/machinery/target_machine = target
+	var/was_open = target_machine.panel_open
 	target_machine.toggle_panel_open()
+	if(target_machine.panel_open == was_open)
+		to_chat(user, span_warning("Механизм панели заблокирован."))
+		return FALSE
 	to_chat(user, span_notice("Панель [target] [target_machine.panel_open ? "открыта" : "закрыта"]."))
 	return TRUE
 
@@ -983,6 +996,12 @@
 
 /// Reboot the shared entry point and the server, leaving other endpoints' ICE alone.
 /proc/cp13_restart_server_ice(atom/movable/server)
+	if(cp13_is_portable_computer(server))
+		var/obj/item/modular_computer/device = server
+		if(QDELETED(device.cp13_mobile_node))
+			return FALSE
+		device.cp13_mobile_node.restart_server_ice(server)
+		return TRUE
 	var/datum/cyberspace_layer/layer = SScyberspace?.get_layer()
 	var/found = FALSE
 	for(var/datum/cyberspace_node/node as anything in layer?.nodes)

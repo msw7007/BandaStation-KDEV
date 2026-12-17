@@ -245,6 +245,8 @@
 	.["complexity_max"] = occupant_brain.get_max_skillchip_complexity()
 	.["slots_used"] = occupant_brain.get_used_skillchip_slots()
 	.["slots_max"] = occupant_brain.get_max_skillchip_slots()
+	if(inserted_skillchip && carbon_occupant.get_neural_interface())
+		.["slot_use"] = occupant_brain.get_skillchip_slot_cost(inserted_skillchip)
 
 	// If we got here, we have both an occupant and it has a brain, so we can check for skillchips.
 	var/list/current_skills = list()

@@ -244,17 +244,18 @@
 	return "Ключ «[selected.name]» записан на [target]."
 
 //CYBERPUNK BUILD - rebuild and delete before release
-#ifdef TESTING
 /mob/living/verb/test_cyberpunk_crypto_hack()
 	set name = "Test cryptokey"
-	set category = "Debug"
+	set category = "IC"
+	set desc = "Подбор учебного криптоключа без записи доступа в память."
 
-	if(!client || !check_rights_for(client, R_DEBUG))
+	if(!can_run_cyber_tests())
 		return
-	var/datum/cyberpunk_crypto_key/test_key = new("test service key", "independent")
-	var/datum/cyberpunk_crypto_hack_session/session = new(src, null, test_key)
+	var/datum/cyberpunk_crypto_key/test_key = new("Учебный ключ", "independent")
+	var/datum/cyberpunk_crypto_hack_session/practice/session = new(src, null, test_key)
 	session.ui_interact(src)
 
+#ifdef TESTING
 /mob/living/verb/create_cyberpunk_access_backup_cards()
 	set name = "Create Test Access Cards"
 	set category = "Debug"
@@ -544,11 +545,16 @@
 		var/alarm_chance = min(90, error_count * 15)
 		to_chat(user, span_warning("[error_count] cryptokey segment[error_count == 1 ? "" : "s"] rejected. Correct picks stay marked; wrong picks are flagged for brute-force correction."))
 		if(prob(alarm_chance))
-			to_chat(user, span_danger("The target access controller raises an alarm."))
-			target?.visible_message(span_warning("[target] emits a sharp access alarm."))
-			cyberpunk_notify_installed_alarm(target, user)
+			raise_access_alarm()
 		return TRUE
 	return finish_breach(remember_key = TRUE)
+
+/datum/cyberpunk_crypto_hack_session/proc/raise_access_alarm()
+	if(!target)
+		to_chat(user, span_warning("Тренажёр криптоключа — тревога!"))
+		return
+	start_cyberspace_intrusion_trace(user, null, target)
+	cp13_report_access_alarm(user, target)
 
 /datum/cyberpunk_crypto_hack_session/proc/submit_code(code)
 	if(!can_pick_key(user))
@@ -557,9 +563,7 @@
 		to_chat(user, span_warning("Введите все 20 символов криптоключа."))
 		return FALSE
 	if(code != key_datum.code)
-		to_chat(user, span_danger("Incorrect cryptokey. The target access controller raises an alarm."))
-		target?.visible_message(span_warning("[target] emits a sharp access alarm."))
-		cyberpunk_notify_installed_alarm(target, user)
+		raise_access_alarm()
 		return TRUE
 	return finish_breach(remember_key = FALSE)
 
@@ -581,13 +585,25 @@
 	qdel(src)
 	return TRUE
 
+/datum/cyberpunk_crypto_hack_session/practice/can_pick_key(mob/living/operator)
+	return !closed && !QDELETED(operator) && operator == user && !operator.incapacitated && !target && !multitool_ref
+
+/datum/cyberpunk_crypto_hack_session/practice/finish_breach(remember_key)
+	if(!can_pick_key(user))
+		return FALSE
+	to_chat(user, span_notice("Учебный криптоключ подобран."))
+	closed = TRUE
+	SStgui.close_uis(src)
+	qdel(src)
+	return TRUE
+
+/datum/cyberpunk_crypto_hack_session/practice/Destroy(force)
+	QDEL_NULL(key_datum)
+	return ..()
+
 /datum/cyberpunk_crypto_hack_session/proc/can_pick_key(mob/living/operator)
 	if(closed || QDELETED(operator) || operator != user || operator.incapacitated)
 		return FALSE
-#ifdef TESTING
-	if(!target && !multitool_ref)
-		return operator.client && check_rights_for(operator.client, R_DEBUG)
-#endif
 	var/obj/machinery/machine = target
 	var/obj/item/tool = multitool_ref?.resolve()
 	return istype(machine) && !QDELETED(machine) && machine.panel_open && operator.Adjacent(machine) \
@@ -622,7 +638,7 @@
 		column_data += list(get_column_ui_data(column_index))
 	var/hidden_count = CYBERPUNK_CRYPTO_KEY_LENGTH - length(revealed_positions)
 	return list(
-		"targetName" = target?.name || "test harness",
+		"targetName" = target?.name || "Тренажёр",
 		"keyName" = key_datum.name,
 		"owner" = key_datum.owner,
 		"maskedKey" = get_masked_key(),

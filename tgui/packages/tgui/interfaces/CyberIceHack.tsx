@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Box, Input, LabeledList, Section, Stack } from 'tgui-core/components';
+import { Box, Icon, Input, Section, Stack } from 'tgui-core/components';
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { NetworkHeader, NetworkMeter } from './common/CyberNetwork';
 import { CutButton } from './common/CyberpunkControls';
+import { CyberPanel } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
 
 type IceCell = {
   index: number;
@@ -74,7 +76,7 @@ type CyberIceHackData = {
   cells: IceCell[];
   sequences: IceSequence[];
   selected_values: string[];
-  completed_sequences: string[][];
+  submission_damage: number;
   alarm_risk: number;
   alarm_chance: number;
   alarm_reduction: number;
@@ -88,12 +90,8 @@ type CyberIceHackData = {
 
 const cy = {
   bg: '#05080d',
-  panel: '#0b141a',
-  panelSoft: '#101b22',
   red: '#ff334a',
-  redDark: '#4a0b13',
   cyan: '#18d8ff',
-  cyanSoft: '#0b5f73',
   text: '#d7e7ee',
   muted: '#78909a',
 };
@@ -109,231 +107,164 @@ export const CyberIceHack = () => {
       : data.next_axis === 'vertical'
         ? 'По столбцу'
         : 'Верхний ряд';
-  const gridSize = Math.max(5, data.grid_size || 5);
-  const gridGap = gridSize >= 9 ? 3 : gridSize >= 7 ? 4 : 6;
-  const gridFontSize = gridSize >= 9 ? 15 : gridSize >= 7 ? 18 : 24;
+  const tracks = `repeat(${data.grid_size}, minmax(0, 1fr))`;
+  const remaining = data.time_left;
+  const completed = data.sequences.filter(
+    (sequence) => sequence.completed,
+  ).length;
 
   return (
     <Window title="Взлом ЛЬДА" width={820} height={620}>
       <Window.Content
-        scrollable
-        className="CyberpunkPanel StyleGuide"
-        style={{
-          background: cy.bg,
-          color: cy.text,
-        }}
+        fitted
+        className="CyberpunkPanel StyleGuide CyberNet CyberIce"
       >
-        <Stack fill>
-          <Stack.Item grow>
-            <Section
-              title={direction}
-              buttons={
-                <Stack>
-                  <Stack.Item>
-                    <CutButton
-                      icon="rotate-left"
-                      disabled={!data.selected_values.length}
-                      onClick={() => act('reset')}
-                    >
-                      Сбросить
-                    </CutButton>
-                  </Stack.Item>
-                  <Stack.Item>
-                    <CutButton
-                      icon="check"
-                      disabled={!data.completed_sequences.length}
-                      onClick={() => act('confirm')}
-                    >
-                      Пробить
-                    </CutButton>
-                  </Stack.Item>
-                </Stack>
+        <NetworkHeader
+          icon="shield-alt"
+          title="Матрица ЛЬДА"
+          subtitle="Сетевой доступ"
+        >
+          {remaining != null && (
+            <strong
+              className={remaining <= 10 ? 'CyberNet__danger' : undefined}
+            >
+              <Icon name="clock" /> {Math.ceil(remaining)} с
+            </strong>
+          )}
+          <CutButton
+            icon="undo"
+            disabled={!data.selected_values.length}
+            onClick={() => act('reset')}
+          >
+            Сбросить
+          </CutButton>
+          <CutButton
+            icon="bolt"
+            disabled={!completed}
+            onClick={() => act('confirm')}
+          >
+            Пробить{!!completed && ` · −${data.submission_damage}`}
+          </CutButton>
+        </NetworkHeader>
+        <div className="CyberNet__workspace CyberIce__workspace">
+          <CyberPanel
+            className="CyberIce__matrix"
+            title={direction}
+            buttons={
+              <Icon
+                name={
+                  data.next_axis === 'vertical'
+                    ? 'arrows-alt-v'
+                    : 'arrows-alt-h'
+                }
+              />
+            }
+          >
+            <div
+              className={
+                'CyberIce__grid' +
+                (data.grid_size >= 8 ? ' CyberIce__dense' : '')
               }
-              style={{
-                background: cy.panel,
-                border: `1px solid ${cy.redDark}`,
-              }}
+              style={{ gridTemplateColumns: tracks, gridTemplateRows: tracks }}
             >
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))`,
-                  gap: `${gridGap}px`,
-                  justifyContent: 'center',
-                  width: '100%',
-                  maxWidth: '100%',
-                  padding: '10px',
-                }}
-              >
-                {data.cells.map((cell) => {
-                  const isSelected = cell.selected;
-                  return (
-                    <button
-                      key={cell.index}
-                      type="button"
-                      disabled={data.breached || !cell.playable}
-                      onClick={() => act('select', { index: cell.index })}
-                      style={{
-                        aspectRatio: '1 / 1',
-                        minWidth: 0,
-                        minHeight: 0,
-                        width: '100%',
-                        padding: 0,
-                        border:
-                          '1px solid ' +
-                          (cell.playable
-                            ? cy.cyan
-                            : isSelected
-                              ? cy.red
-                              : '#15333c'),
-                        background: cell.playable
-                          ? '#083b4b'
-                          : isSelected
-                            ? cy.redDark
-                            : cy.bg,
-                        color: cell.playable
-                          ? cy.cyan
-                          : isSelected
-                            ? cy.text
-                            : '#8aa1ab',
-                        cursor: cell.playable ? 'pointer' : 'default',
-                        fontFamily: 'monospace',
-                        fontSize: `${gridFontSize}px`,
-                        fontWeight: 800,
-                        lineHeight: '1',
-                        textAlign: 'center',
-                      }}
-                    >
-                      {cell.value}
-                    </button>
-                  );
-                })}
-              </div>
-            </Section>
-          </Stack.Item>
-
-          <Stack.Item width="270px">
-            <Section
+              {data.cells.map((cell) => (
+                <button
+                  key={cell.index}
+                  type="button"
+                  className={cell.selected ? 'CyberIce__used' : undefined}
+                  disabled={
+                    !!data.breached || !cell.playable || !!cell.selected
+                  }
+                  onClick={() => act('select', { index: cell.index })}
+                >
+                  {cell.value}
+                </button>
+              ))}
+            </div>
+          </CyberPanel>
+          <div className="CyberIce__side">
+            <CyberPanel
               title="Защита"
-              style={{
-                background: cy.panel,
-                border: `1px solid ${cy.redDark}`,
-              }}
+              buttons={`Взлом · ${data.hacking_skill}`}
             >
-              <LabeledList>
-                <LabeledList.Item label="ЛЁД">
-                  {data.reserve}/{data.max_reserve}
-                </LabeledList.Item>
-                <LabeledList.Item label="Взлом">
-                  {data.hacking_skill}
-                </LabeledList.Item>
-                <LabeledList.Item label="Снижение риска">
-                  <span
-                    style={{ color: data.alarm_reduction ? cy.cyan : cy.muted }}
-                  >
-                    {data.alarm_reduction || 0}%
-                  </span>
-                </LabeledList.Item>
-                <LabeledList.Item label="Риск">
-                  <span style={{ color: data.alarm_chance ? cy.red : cy.cyan }}>
-                    {data.alarm_chance || 0}%
-                  </span>
-                </LabeledList.Item>
-                <LabeledList.Item label="Осталось">
-                  {data.time_left === null || data.time_left === undefined
-                    ? 'Без лимита'
-                    : `${Math.ceil(data.time_left)} с`}
-                </LabeledList.Item>
-              </LabeledList>
-              <Box mt={1} color={cy.text}>
-                Начни сверху, выбери второй символ в той же строке. Дальше
-                чередуй столбец и строку.
-              </Box>
-              <Box mt={0.5} color={cy.red}>
-                Тревога прервёт взлом.
-              </Box>
-            </Section>
-
-            <Section
-              title="Цепочки"
-              style={{
-                background: cy.panel,
-                border: `1px solid ${cy.redDark}`,
-              }}
-            >
-              <Stack vertical>
-                {data.sequences.map((sequence, index) => (
-                  <Stack.Item key={index}>
-                    <div
-                      style={{
-                        border: `1px solid ${sequence.completed ? cy.cyan : cy.redDark}`,
-                        background: sequence.completed
-                          ? 'rgba(24, 216, 255, 0.12)'
-                          : 'rgba(5, 8, 13, 0.75)',
-                        color: sequence.completed ? cy.cyan : cy.text,
-                        padding: '7px',
-                        fontFamily: 'monospace',
-                        fontSize: '14px',
-                        letterSpacing: '0',
-                        wordBreak: 'break-word',
-                      }}
-                    >
-                      {sequence.values.map((value, valueIndex) => (
-                        <span
-                          key={`${index}-${valueIndex}`}
-                          style={{
-                            color:
-                              sequence.completed ||
-                              valueIndex < sequence.progress
-                                ? cy.cyan
-                                : cy.text,
-                            fontWeight:
-                              sequence.completed ||
-                              valueIndex < sequence.progress
-                                ? 800
-                                : 500,
-                          }}
-                        >
-                          {value}
-                          {valueIndex < sequence.values.length - 1 ? ' → ' : ''}
-                        </span>
-                      ))}
-                    </div>
-                  </Stack.Item>
-                ))}
-              </Stack>
-            </Section>
-
-            <Section
-              title="Буфер"
-              style={{
-                background: cy.panel,
-                border: `1px solid ${cy.redDark}`,
-              }}
-            >
-              <div
-                style={{
-                  background: cy.panelSoft,
-                  border: `1px solid ${cy.cyanSoft}`,
-                  color: data.selected_values.length ? cy.cyan : cy.muted,
-                  fontFamily: 'monospace',
-                  fontSize: '14px',
-                  minHeight: '34px',
-                  padding: '8px',
-                  wordBreak: 'break-word',
-                }}
-              >
-                {data.selected_values.length
-                  ? data.selected_values.join(' → ')
-                  : 'Нет символов'}
+              <NetworkMeter
+                label="Резерв ЛЬДА"
+                value={data.reserve}
+                max={data.max_reserve}
+              />
+              <div className="CyberNet__pair CyberNet__meta">
+                <span>Снижение риска</span>
+                <strong>{data.alarm_reduction || 0}%</strong>
+                <span>Риск тревоги</span>
+                <strong
+                  className={data.alarm_chance ? 'CyberNet__danger' : undefined}
+                >
+                  {data.alarm_chance || 0}%
+                </strong>
               </div>
-            </Section>
-          </Stack.Item>
-        </Stack>
+            </CyberPanel>
+            <CyberPanel
+              title="Цепочки"
+              buttons={`${completed} / ${data.sequences.length}`}
+              scrollable
+            >
+              {data.sequences.map((sequence, index) => (
+                <div className="CyberIce__chain" key={index}>
+                  <IceSymbols
+                    values={sequence.values}
+                    progress={
+                      sequence.completed
+                        ? sequence.values.length
+                        : sequence.progress
+                    }
+                  />
+                  {!!sequence.completed && <Icon name="check" />}
+                </div>
+              ))}
+            </CyberPanel>
+            <CyberPanel title="Буфер" className="CyberIce__buffer" scrollable>
+              {data.selected_values.length ? (
+                <IceSymbols
+                  values={data.selected_values}
+                  progress={data.selected_values.length}
+                />
+              ) : (
+                <div className="CyberNet__hint">Пусто</div>
+              )}
+            </CyberPanel>
+          </div>
+        </div>
       </Window.Content>
     </Window>
   );
 };
+
+function IceSymbols({
+  values,
+  progress,
+}: {
+  values: string[];
+  progress: number;
+}) {
+  return (
+    <div
+      className={
+        values.length > 7
+          ? 'CyberIce__symbols CyberIce__compact'
+          : 'CyberIce__symbols'
+      }
+    >
+      {values.map((value, index) => (
+        <span
+          key={index}
+          className={index < progress ? 'CyberIce__matched' : undefined}
+        >
+          {value}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 function NeuralContact({ data }: { data: ContactData }) {
   const { act } = useBackend();

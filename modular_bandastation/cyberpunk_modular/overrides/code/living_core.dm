@@ -43,10 +43,10 @@
 	if(levels == 1 && can_help_themselves && body_position == STANDING_UP && get_cp13_leg_implant(src, /obj/item/organ/cyberimp/leg/lynx_paws)?.try_cp13_implant_energy())
 		damage_softening_multiplier *= 0.55
 		. |= ZIMPACT_NO_MESSAGE
-	if(levels <= 1 && can_help_themselves && get_cyberpunk_skill_perk_bonus(SKILL_ACROBATICS, 6) > 0)
+	if(levels == 1 && can_cyberpunk_break_fall())
 		visible_message(
-			span_notice("[capitalize(declent_ru(NOMINATIVE))] groups up and lands without taking damage."),
-			span_notice("You group up and land without taking damage."),
+			span_notice("[capitalize(declent_ru(NOMINATIVE))] группируется при приземлении."),
+			span_notice("Вы группируетесь и приземляетесь без травм."),
 		)
 		return . | ZIMPACT_NO_MESSAGE
 	if(levels <= 1 && can_help_themselves)
@@ -1090,7 +1090,7 @@
 
 /mob/living/verb/cyberpunk_talk_to_npc()
 	set name = "Talk to NPC"
-	set category = "IC"
+	set category = null
 	set src in oview(1)
 
 	var/mob/living/user = usr
@@ -1098,7 +1098,7 @@
 
 /mob/living/verb/cyberpunk_trade_with_npc()
 	set name = "Trade with NPC"
-	set category = "IC"
+	set category = null
 	set src in oview(1)
 
 	var/mob/living/user = usr
@@ -5161,7 +5161,7 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 
 /mob/living/verb/toggle_stealth()
 	set name = "Toggle Stealth"
-	set category = "IC"
+	set category = null
 
 	if(stat > SOFT_CRIT || INCAPACITATED_IGNORING(src, INCAPABLE_RESTRAINTS))
 		return
@@ -5169,7 +5169,7 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 
 /mob/living/verb/toggle_listening()
 	set name = "Listen Carefully"
-	set category = "IC"
+	set category = null
 
 	if(stat > SOFT_CRIT || HAS_TRAIT(src, TRAIT_DEAF))
 		return
@@ -5177,7 +5177,7 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 
 /mob/living/verb/toggle_focused_look_verb()
 	set name = "Focus Look"
-	set category = "IC"
+	set category = null
 
 	if(stat > SOFT_CRIT || is_blind())
 		return

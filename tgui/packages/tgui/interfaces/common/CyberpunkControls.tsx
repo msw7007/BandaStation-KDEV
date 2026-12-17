@@ -55,6 +55,7 @@ export function CutButton(
 export function BinarySwitch(
   props: ControlProps & {
     label: string;
+    detail?: ReactNode;
     checked: boolean;
     variant?: 'compact' | 'tabs';
   },
@@ -75,6 +76,7 @@ export function BinarySwitch(
       onClick={props.onClick}
     >
       <span>{props.label}</span>
+      {props.detail}
       <span className="StyleGuide__switchMark" />
     </button>
   );

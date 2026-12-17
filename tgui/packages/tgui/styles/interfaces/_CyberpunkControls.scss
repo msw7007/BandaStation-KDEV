@@ -1,0 +1,155 @@
+// Shared by the game windows and the chat panel.
+@mixin controls {
+  --sg-cyan: #14c6ee;
+  --sg-cyan-dim: #7edcf0;
+  --sg-cyan-dark: #032833;
+  --sg-cyan-light: #245f80;
+  --sg-red: #f02c42;
+  --sg-red-dark: #28050a;
+  --sg-red-light: #24050b;
+  --sg-panel: #071016;
+  --sg-black: #02070b;
+  --sg-cut: 0.55rem;
+
+  .StyleGuide__topTabs {
+    display: flex;
+    gap: 0.35rem;
+    margin: 0.45rem 0 0.75rem;
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      min-width: 7rem;
+      padding: 0.38rem 0.8rem;
+      border: 1px solid rgba(24, 216, 255, 0.28);
+      border-bottom-color: rgba(255, 51, 74, 0.5);
+      clip-path: polygon(0.55rem 0, 100% 0, calc(100% - 0.55rem) 100%, 0 100%);
+      color: var(--sg-cyan);
+      background: rgba(3, 18, 25, 0.92);
+      font-weight: 800;
+      text-transform: uppercase;
+      cursor: pointer;
+
+      &.active {
+        color: #fff;
+        border-color: rgba(255, 51, 74, 0.82);
+        background:
+          linear-gradient(90deg, rgba(255, 51, 74, 0.36), transparent 78%),
+          rgba(25, 5, 10, 0.94);
+      }
+    }
+  }
+
+  .StyleGuide__cutButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-height: 1.75rem;
+    padding: 0.35rem 0.7rem;
+    border: 1px solid currentColor;
+    border-radius: 0;
+    clip-path: polygon(
+      var(--sg-cut) 0,
+      100% 0,
+      100% calc(100% - var(--sg-cut)),
+      calc(100% - var(--sg-cut)) 100%,
+      0 100%,
+      0 var(--sg-cut)
+    );
+    color: var(--sg-cyan);
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    i {
+      display: inline-flex;
+      width: 0.95rem;
+      justify-content: center;
+      border: 0;
+      box-shadow: none;
+    }
+  }
+
+  .StyleGuide__cutButton--cyan-dark {
+    background:
+      linear-gradient(135deg, rgba(24, 216, 255, 0.12), transparent 55%),
+      var(--sg-cyan-dark);
+    color: var(--sg-cyan);
+    box-shadow: inset 0 0 0 1px rgba(24, 216, 255, 0.22);
+  }
+
+  .StyleGuide__cutButton--cyan-light {
+    background:
+      linear-gradient(135deg, rgba(24, 216, 255, 0.16), transparent 55%),
+      var(--sg-cyan-light);
+    color: var(--sg-cyan);
+    box-shadow: inset 0 0 0 1px rgba(24, 216, 255, 0.36);
+  }
+
+  .StyleGuide__cutButton--red-dark {
+    background:
+      linear-gradient(135deg, rgba(255, 51, 74, 0.18), transparent 55%),
+      var(--sg-red-dark);
+    color: var(--sg-red);
+    box-shadow: inset 0 0 0 1px rgba(255, 51, 74, 0.32);
+  }
+
+  .StyleGuide__cutButton--red-light {
+    background:
+      linear-gradient(135deg, rgba(255, 51, 74, 0.38), transparent 58%),
+      var(--sg-red-light);
+    color: var(--sg-red);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 51, 74, 0.55),
+      inset 0 -0.12rem 0 rgba(255, 51, 74, 0.34);
+  }
+
+  .StyleGuide__switch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 1.75rem;
+    padding: 0.35rem 0.5rem 0.35rem 0.7rem;
+    border: 1px solid rgba(24, 216, 255, 0.42);
+    background: rgba(5, 53, 67, 0.62);
+    color: var(--sg-cyan);
+    clip-path: polygon(0.45rem 0, 100% 0, calc(100% - 0.45rem) 100%, 0 100%);
+    font-weight: 700;
+    text-transform: uppercase;
+    cursor: pointer;
+
+    &.active {
+      border-color: var(--sg-cyan);
+      background: rgba(24, 216, 255, 0.2);
+      color: #fff;
+    }
+
+    > span:first-child {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+  }
+
+  .StyleGuide__switchMark {
+    width: 0.82rem;
+    height: 0.82rem;
+    border: 1px solid currentColor;
+    background: rgba(0, 0, 0, 0.35);
+    transform: skewX(-18deg);
+  }
+
+  .StyleGuide__switch.active .StyleGuide__switchMark {
+    background: var(--sg-cyan);
+    box-shadow: 0 0 0.45rem rgba(24, 216, 255, 0.6);
+  }
+}

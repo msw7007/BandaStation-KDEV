@@ -35,7 +35,7 @@
 	var/obj/item/organ/brain = get_organ_slot(ORGAN_SLOT_BRAIN)
 	return !isnull(brain) && !(brain.organ_flags & ORGAN_FAILING) && brain.damage < brain.maxHealth
 
-/mob/living/proc/get_neural_interface()
+/mob/living/proc/get_neural_interface() as /obj/item/organ/cyberimp/brain/neural_interface
 	var/obj/item/organ/cyberimp/brain/neural_interface/neural_interface = get_organ_slot(ORGAN_SLOT_NEURAL_IMPLANT)
 	return istype(neural_interface) ? neural_interface : null
 
@@ -85,25 +85,28 @@
 	if(!stop_cyberspace_session())
 		to_chat(src, span_warning("You are not projected into cyberspace."))
 
-#ifdef TESTING
+/mob/living/proc/can_run_cyber_tests()
+	if(!client || stat != CONSCIOUS)
+		return FALSE
+	if(SSmapping?.current_map?.map_name == "Cyberpunk Test" || check_rights_for(client, R_DEBUG))
+		return TRUE
+	balloon_alert(src, "только на тестовом полигоне")
+	return FALSE
+
 /mob/living/verb/test_random_ice_hack()
 	set name = "Test Random ICE Hack"
-	set category = "Debug"
-	set desc = "Open a random test ICE breach against your neural interface."
+	set category = "IC"
+	set desc = "Взлом случайного ЛЬДа на тренажёре без риска для своего нейроинтерфейса."
 
-	if(!client || !check_rights_for(client, R_DEBUG))
+	if(!can_run_cyber_tests())
 		return
-	if(stat > CONSCIOUS)
-		return
-	var/obj/item/organ/cyberimp/brain/neural_interface/neural_interface = get_neural_interface()
-	if(!neural_interface)
-		to_chat(src, span_warning("Your body has no neural interface to attack."))
-		return
-	if(!neural_interface.is_implant_functional())
-		to_chat(src, span_warning("Your neural interface is not functional."))
-		return
-	neural_interface.start_ice_hack(src)
+	var/datum/cyber_ice/defense = new
+	defense.configure_model(pick(CYBER_ICE_MODEL_BASIC, CYBER_ICE_MODEL_MK2, CYBER_ICE_MODEL_CORPORATE, CYBER_ICE_MODEL_IMPROVED))
+	defense.restart()
+	var/datum/cyber_ice_hack_session/practice/attempt = new(src, defense, src, get_cyber_hacking_skill())
+	attempt.ui_interact(src)
 
+#ifdef TESTING
 /mob/living/verb/test_local_cybernode_hack()
 	set name = "Test Local Cybernode Hack"
 	set category = "Debug"
@@ -125,19 +128,34 @@
 	to_chat(src, span_notice("Resolved local node at [node.cyber_x], [node.cyber_y], source Z [node.source_z], area [node.physical_area?.name || "unknown"], with [node.get_object_count()] object(s) and [node.net_data] net-data."))
 	node.start_ice_hack(src)
 
+#endif
+
+/mob/living/verb/test_demon_workstation()
+	set name = "Test Demon Station"
+	set category = "IC"
+	set desc = "Установить перед собой консоль с компилятором демонов и выдать пустую щепку."
+
+	if(!can_run_cyber_tests())
+		return
+	var/turf/site = get_step(src, dir)
+	if(!isturf(loc) || !isopenturf(site) || isspaceturf(site) || site.is_blocked_turf())
+		balloon_alert(src, "освободите место перед собой")
+		return
+	new /obj/machinery/cyberdemon_terminal(site)
+	put_in_hands(new /obj/item/cyberdemon_disk(site))
+
 /mob/living/verb/test_demon_compiler()
 	set name = "Test Demon Compiler"
-	set category = "Debug"
-	set desc = "Open temporary demon development UI without requiring a cyberdeck."
+	set category = "IC"
+	set desc = "Проверить сборку демона, записать его на щепку или считать с неё."
 
-	if(!client || !check_rights_for(client, R_DEBUG))
+	if(!can_run_cyber_tests())
 		return
-	if(stat > CONSCIOUS)
-		return
-	if(!cyberdemon_debug_compiler)
+	if(QDELETED(cyberdemon_debug_compiler))
 		cyberdemon_debug_compiler = new(src)
 	cyberdemon_debug_compiler.ui_interact(src)
 
+#ifdef TESTING
 /mob/living/verb/create_test_demon_disk()
 	set name = "Create Test Demon Disk"
 	set category = "Debug"
@@ -543,8 +561,8 @@
 	to_chat(user, span_notice("Триггер тревоги установлен."))
 	return ITEM_INTERACT_SUCCESS
 
-/proc/cyberpunk_notify_installed_alarm(atom/endpoint, mob/living/source, network = FALSE)
-	if(!network)
+/proc/cyberpunk_notify_installed_alarm(atom/endpoint, mob/living/source, network = FALSE, trace_started = FALSE, label)
+	if(!network && !trace_started)
 		start_cyberspace_intrusion_trace(source, null, endpoint)
 	var/obj/machinery/machine = endpoint
 	if(!istype(machine) || QDELETED(machine) || !machine.is_operational)
@@ -553,16 +571,12 @@
 	if(!module?.citylink_number || !COOLDOWN_FINISHED(module, notification_cooldown))
 		return
 	COOLDOWN_START(module, notification_cooldown, 5 SECONDS)
-	var/identity = "неизвестен"
-	if(source && network)
-		identity = source.cyberspace_session?.avatar?.name
-		if(!identity)
-			identity = source.client?.prefs.read_preference(/datum/preference/name/hacker_alias) || "профиль не распознан"
-	else if(source)
-		identity = source.real_name || source.name
-	var/channel = network ? "Сетевой профиль" : "Мультитул, оператор"
+	var/origin = cp13_intrusion_origin(source, network)
+	if(!network && source)
+		origin += " · [html_encode(source.real_name || source.name)]"
 	for(var/client/connection as anything in GLOB.clients)
 		var/mob/living/carbon/recipient = connection.mob
 		if(istype(recipient) && recipient.mind?.citylink_key == module.citylink_number && recipient.get_citylink_interface())
-			to_chat(recipient, span_danger("Ситилинк · Тревога доступа. [html_encode(machine.name)] · [html_encode(get_area_name(machine))]. [channel]: [html_encode(identity)]."))
-			return
+			var/notice = label || cp13_intrusion_label(machine)
+			to_chat(recipient, span_danger("Ситилинк · [notice] [origin]."))
+			return recipient

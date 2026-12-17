@@ -75,7 +75,8 @@
 
 /datum/skill_perk/physical/perception/precise_weapon/perk_6
 	name = "Мастер"
-	desc = "Точный выстрел можно активировать в движении; оружие ближнего боя усиленными интентами выбивает предметы из рук цели."
+	desc = "Можно целиться на ходу. При движении разброс выстрелов снижается на {value}%. Заряженный удар оружием ближнего боя по руке выбивает предмет."
+	effectiveness_values = list(20, 40, 60)
 
 /datum/skill_perk/physical/perception/weakness_analysis/perk_1
 	name = "Начинающий"
@@ -103,7 +104,13 @@
 
 /datum/skill_perk/physical/perception/weakness_analysis/perk_5
 	name = "Профессионал"
-	desc = "Критический удар больше не имеет временного ограничения и может идти цепью."
+	desc = "Время между критическими ударами сокращается на {value}%."
+	rank_descriptions = list(
+		"Перезарядка критического удара сокращается на {value}%.",
+		"Перезарядка критического удара сокращается на {value}%.",
+		"Критические удары могут следовать один за другим без перезарядки.",
+	)
+	effectiveness_values = list(33, 66, 100)
 
 /datum/skill_perk/physical/perception/weakness_analysis/perk_6
 	name = "Мастер"

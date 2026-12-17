@@ -12,6 +12,15 @@
 
 	/// Storage that owns us
 	var/datum/storage/parent_storage
+	/// Placement hints belong to this viewer only. The item is not moved until insertion.
+	var/atom/movable/screen/storage_preview/preview
+	var/datum/weakref/preview_item
+	var/preview_x
+	var/preview_y
+	var/preview_rotated
+	var/dragging = FALSE
+	var/grid_origin_x
+	var/grid_origin_y
 
 /datum/storage_interface/New(ui_style, datum/storage/parent_storage, mob/user)
 	..()
@@ -27,7 +36,15 @@
 	rowjoin_right = new(null, owner_hud, parent_storage)
 	for (var/atom/movable/screen/ui_elem as anything in list_ui_elements(initializing = TRUE))
 		ui_elem.icon = ui_style
+	closer.cp13_storage_style()
 	if(parent_storage.cyberpunk_grid_width && parent_storage.cyberpunk_grid_height)
+		preview = new(null, owner_hud)
+		RegisterSignals(user, list(COMSIG_MOB_SWAP_HANDS, COMSIG_MOB_UNEQUIPPED_ITEM), PROC_REF(clear_preview))
+		if(user.client)
+			RegisterSignal(user.client, COMSIG_CLIENT_MOUSEDRAG, PROC_REF(on_grid_drag))
+			RegisterSignal(user.client, COMSIG_CLIENT_MOUSEUP, PROC_REF(on_grid_release))
+		cells.name = "ЛКМ — положить • ПКМ — повернуть"
+		cells.mouse_opacity = MOUSE_OPACITY_OPAQUE
 		cells.icon = cyberpunk_storage_cell_icon(1, 1)
 		cells.icon_state = ""
 		for(var/atom/movable/screen/edge as anything in list(corner_top_left, corner_top_right, corner_bottom_left, corner_bottom_right, rowjoin_left, rowjoin_right))
@@ -35,9 +52,12 @@
 
 /// Returns all UI elements under this theme
 /datum/storage_interface/proc/list_ui_elements(initializing = FALSE)
-	return list(cells, corner_top_left, corner_top_right, corner_bottom_left, corner_bottom_right, rowjoin_left, rowjoin_right, closer)
+	. = list(cells, corner_top_left, corner_top_right, corner_bottom_left, corner_bottom_right, rowjoin_left, rowjoin_right, closer)
+	if(preview)
+		. += preview
 
 /datum/storage_interface/Destroy(force)
+	QDEL_NULL(preview)
 	QDEL_NULL(closer)
 	QDEL_NULL(cells)
 	QDEL_NULL(corner_top_left)
@@ -49,10 +69,89 @@
 	parent_storage = null
 	return ..()
 
+/atom/movable/screen/storage_preview
+	icon = null
+	icon_state = ""
+	plane = ABOVE_HUD_PLANE
+	layer = ABOVE_ALL_MOB_LAYER
+	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+	animate_movement = NO_STEPS
+	hud_group_key = HUD_GROUP_STORAGE
+
+/datum/storage_interface/proc/clear_preview()
+	SIGNAL_HANDLER
+	dragging = FALSE
+	preview_item = null
+	if(preview?.screen_loc)
+		preview.screen_loc = null
+		preview.cut_overlays()
+
+/// BYOND may report the hand HUD slot in place of the held item.
+/datum/storage_interface/proc/grid_drag_item(mob/user, atom/dragged)
+	RETURN_TYPE(/obj/item)
+	if(istype(dragged, /atom/movable/screen/inventory/hand))
+		var/atom/movable/screen/inventory/hand/hand = dragged
+		if(hand.get_mob() == user && hand.held_index == user.active_hand_index)
+			return user.get_active_held_item()
+	else if(isitem(dragged) && (dragged.loc == parent_storage.real_location || dragged == user.get_active_held_item()))
+		return dragged
+
+/datum/storage_interface/proc/on_grid_drag(client/source, atom/dragged, atom/over, src_location, over_location, src_control, over_control, params)
+	SIGNAL_HANDLER
+	if(over != cells && (!isitem(over) || over.loc != parent_storage.real_location))
+		clear_preview()
+		return
+	show_preview(source.mob, grid_drag_item(source.mob, dragged), params)
+	dragging = !!preview_item
+
+/datum/storage_interface/proc/on_grid_release(client/source, atom/over, location, control, params)
+	SIGNAL_HANDLER
+	if(!dragging)
+		return
+	// A right click while the left button is still held turns the pending placement.
+	var/list/modifiers = params2list(params)
+	var/obj/item/held = source.mob.get_active_held_item()
+	if(modifiers[BUTTON] == RIGHT_CLICK && modifiers[LEFT_CLICK] && IS_WEAKREF_OF(held, preview_item))
+		parent_storage.rotate_held_grid_item(source.mob, modifiers)
+		return COMPONENT_CLIENT_MOUSEUP_INTERCEPT
+	clear_preview()
+
+/datum/storage_interface/proc/show_preview(mob/user, obj/item/item, params)
+	if(!preview || user?.active_storage != parent_storage || QDELETED(item) || (item.loc != parent_storage.real_location && user.get_active_held_item() != item))
+		clear_preview()
+		return
+	var/list/position = parent_storage.get_cyberpunk_grid_position_from_params(user, params)
+	if(!position)
+		clear_preview()
+		return
+	// MouseMove also fires within a cell. Only recheck capacity and draw when the placement changes.
+	if(IS_WEAKREF_OF(item, preview_item) && preview_x == position[1] && preview_y == position[2] && preview_rotated == item.cyberpunk_grid_rotated)
+		return
+	preview_item = WEAKREF(item)
+	preview_x = position[1]
+	preview_y = position[2]
+	preview_rotated = item.cyberpunk_grid_rotated
+	var/fits = parent_storage.can_place_cyberpunk_grid_item_at(item, preview_x, preview_y)
+	if(fits && item.loc != parent_storage.real_location)
+		fits = parent_storage.can_insert(item, user, messages = FALSE)
+	var/list/footprint = item.get_cyberpunk_grid_footprint()
+	var/width = footprint[1]
+	var/height = footprint[2]
+	preview.screen_loc = offset_to_screen_loc(grid_origin_x + (preview_x - 1) * ICON_SIZE_X, grid_origin_y + (preview_y - 1) * ICON_SIZE_Y)
+	preview.icon = cyberpunk_storage_cell_icon(width, height, preview_color = fits ? "#12e4ff" : "#ff334d")
+	preview.cut_overlays()
+	var/mutable_appearance/ghost = mutable_appearance(item.icon, item.icon_state, appearance_flags = APPEARANCE_UI)
+	ghost.pixel_x = (width - 1) * ICON_SIZE_X / 2
+	ghost.pixel_y = (height - 1) * ICON_SIZE_Y / 2
+	ghost.dir = item.dir
+	ghost.color = item.color
+	ghost.alpha = 175
+	preview.add_overlay(ghost)
+
 /// Shared pixel art for empty cells and occupied footprints, cached by size.
-/proc/cyberpunk_storage_cell_icon(columns, rows, occupied = FALSE)
+/proc/cyberpunk_storage_cell_icon(columns, rows, occupied = FALSE, preview_color)
 	var/static/list/icons = list()
-	var/key = "[columns],[rows],[occupied]"
+	var/key = "[columns],[rows],[occupied],[preview_color]"
 	var/icon/sprite = icons[key]
 	if(sprite)
 		return sprite
@@ -61,6 +160,9 @@
 	var/height = rows * ICON_SIZE_Y
 	var/surface_color = occupied ? "#192036" : "#0f111b"
 	var/border_color = occupied ? "#625f89" : "#40344c"
+	if(preview_color)
+		border_color = preview_color
+		surface_color = "[preview_color]40"
 	sprite = icon('icons/effects/alphacolors.dmi', "white")
 	sprite.Crop(1, 1, width, height)
 	sprite.DrawBox(null, 1, 1, width, height)
@@ -111,6 +213,10 @@
 		screen_start_y++
 	var/start_pixel_x = screen_start_x * 32 + screen_pixel_x
 	var/start_pixel_y = screen_start_y * 32 + screen_pixel_y
+	if(preview)
+		grid_origin_x = start_pixel_x
+		grid_origin_y = start_pixel_y
+		clear_preview()
 	var/end_pixel_x = start_pixel_x + (columns - 1) * 32
 	var/end_pixel_y = start_pixel_y + (rows - 1) * 32
 
@@ -130,7 +236,7 @@
 	rowjoin_right.screen_loc = row_right_loc
 	rowjoin_right.alpha = (rows > 1) * 255
 
-	closer.screen_loc = "[screen_start_x + columns]:[screen_pixel_x - 5],[screen_start_y]:[screen_pixel_y]"
+	closer.screen_loc = "[screen_start_x + columns]:[screen_pixel_x],[screen_start_y]:[screen_pixel_y]"
 
 	add_items(arglist(args))
 

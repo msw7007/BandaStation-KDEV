@@ -4,6 +4,7 @@ import { classes, type BooleanLike } from 'tgui-core/react';
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { CutButton } from './common/CyberpunkControls';
 import { CyberPointControl } from './PreferencesMenu/CharacterSetup/components/CyberInput';
 import {
   CyberPanel,
@@ -18,9 +19,11 @@ import type {
   CharacterSetupSkill,
 } from './PreferencesMenu/types';
 
-type SkillchipEntry = {
+type NeuralChip = {
   name: string;
   ref: string;
+  shard?: BooleanLike;
+  selected?: BooleanLike;
 };
 
 type InstalledImplant = {
@@ -37,6 +40,7 @@ type InstalledImplant = {
   maxHealth: number;
   functional: BooleanLike;
   toggleable: BooleanLike;
+  canOpenDeck?: BooleanLike;
   actionLabel?: string;
   paired?: BooleanLike;
   sharedAction?: BooleanLike;
@@ -89,10 +93,13 @@ type SkillInterfaceData = {
   >;
   skillCatalog?: CharacterSetupSkill[];
   runtimeSkills: Record<string, CharacterSetupRuntimeSkill>;
-  skillchips: SkillchipEntry[];
+  neuralChips: NeuralChip[];
+  chipCapacity: number;
   implants: InstalledImplant[];
   implantMetrics?: CharacterSetupImplantMetrics;
 };
+
+const networkOsSlot = 'network_os_device';
 
 const implantBodyParts = [
   {
@@ -155,7 +162,7 @@ const implantBodyParts = [
 const slotLabels: Record<string, { label: string; icon: string }> = {
   neural_implant: { label: 'Нейроинтерфейс', icon: 'brain' },
   os_device: { label: 'ОС', icon: 'microchip' },
-  network_os_device: { label: 'Сетевая ОС', icon: 'network-wired' },
+  [networkOsSlot]: { label: 'Сетевая ОС', icon: 'network-wired' },
   os_memory_device: { label: 'Память деки', icon: 'memory' },
   brain: { label: 'Мозг', icon: 'brain' },
   eye_sight: { label: 'Глаза', icon: 'eye' },
@@ -236,6 +243,7 @@ function ImplantCard(props: {
   onSwitchPower: (implant: InstalledImplant) => void;
 }) {
   const { implant } = props;
+  const { act, data } = useBackend<SkillInterfaceData>();
   return (
     <div
       className={classes([
@@ -259,12 +267,30 @@ function ImplantCard(props: {
           {` / Урон: ${implant.damage || 0}/${implant.maxHealth || 0}`}
         </small>
       </div>
-      <div className="SkillInterface__implantActions">
+      <div className="StyleGuide SkillInterface__implantActions">
         {implant.isNeuralInterface ? (
-          <span className="SkillInterface__implantBadge">Доступ</span>
+          <span className="SkillInterface__implantBadge">
+            Разъёмы {data.neuralChips?.length || 0} / {data.chipCapacity}
+          </span>
         ) : (
           <>
-            {!!implant.toggleable && (
+            {implant.slot === networkOsSlot && (
+              <CutButton
+                icon="network-wired"
+                disabled={!props.canToggle || !implant.canOpenDeck}
+                tooltip={
+                  !props.canToggle
+                    ? 'Требуется нейроинтерфейс'
+                    : !implant.canOpenDeck
+                      ? 'Сетевая ОС не отвечает'
+                      : implant.name
+                }
+                onClick={() => act('open_cyberdeck', { ref: implant.ref })}
+              >
+                Открыть деку
+              </CutButton>
+            )}
+            {!!implant.toggleable && implant.slot !== networkOsSlot && (
               <Button
                 icon={implant.active ? 'toggle-on' : 'toggle-off'}
                 color={implant.active ? 'good' : undefined}
@@ -291,6 +317,41 @@ function ImplantCard(props: {
           </>
         )}
       </div>
+      {!!implant.isNeuralInterface && !!data.neuralChips?.length && (
+        <div className="StyleGuide SkillInterface__chipList">
+          {data.neuralChips.map((chip) => (
+            <div
+              key={chip.ref}
+              className={classes([
+                'SkillInterface__chipRow',
+                chip.selected && 'active',
+              ])}
+            >
+              <span title={chip.name}>{chip.name}</span>
+              {!!chip.shard && (
+                <CutButton
+                  icon={chip.selected ? 'save' : 'plug'}
+                  disabled={!props.canToggle}
+                  onClick={() =>
+                    act(chip.selected ? 'write_shard' : 'select_shard', {
+                      ref: chip.ref,
+                    })
+                  }
+                >
+                  {chip.selected ? 'Записать данные' : 'Выбрать'}
+                </CutButton>
+              )}
+              <CutButton
+                icon="eject"
+                disabled={!props.canToggle}
+                onClick={() => act('remove_skillchip', { ref: chip.ref })}
+              >
+                Извлечь
+              </CutButton>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -301,9 +362,7 @@ export const CyberpunkSkillInterface = () => {
   const implants = Array.isArray(data.implants)
     ? data.implants.filter(Boolean)
     : [];
-  const skillchips = Array.isArray(data.skillchips)
-    ? data.skillchips.filter(Boolean)
-    : [];
+  const portsFull = (data.neuralChips?.length || 0) >= data.chipCapacity;
   const { skillCatalog, runtimeSkills } = data;
   const runtimeAttributes = data.attributes || {};
   const [selectedAttribute, setSelectedAttribute] = useState('strength');
@@ -377,17 +436,11 @@ export const CyberpunkSkillInterface = () => {
           <div className="SkillInterface__topActions">
             <Button
               icon="microchip"
-              disabled={!hasNeuralInterface}
+              disabled={!hasNeuralInterface || portsFull}
+              tooltip={portsFull ? 'Все разъёмы заняты' : 'Из активной руки'}
               onClick={() => act('install_skillchip')}
             >
-              Установить чип
-            </Button>
-            <Button
-              icon="eject"
-              disabled={!hasNeuralInterface || !skillchips.length}
-              onClick={() => act('remove_skillchip')}
-            >
-              Извлечь чип
+              Вставить чип или щепку
             </Button>
             <Button
               icon="id-card"
@@ -484,7 +537,7 @@ export const CyberpunkSkillInterface = () => {
                         runtimeAttribute?.disabled_reason ||
                         (runtimeAttribute?.effective_value !== undefined &&
                         runtimeAttribute.effective_value !== runtimeAttribute.min
-                          ? 'Эффективное значение: ' + runtimeAttribute.effective_value
+                          ? `Эффективное значение: ${runtimeAttribute.effective_value}`
                           : undefined)
                       }
                       value={attributeValue}
@@ -522,8 +575,8 @@ export const CyberpunkSkillInterface = () => {
             >
               <ImplantMetrics metrics={metrics} />
               <CyberSectionHeader>Установленные импланты</CyberSectionHeader>
-              <div className="CharacterSetup__headerActions">
-                <Button
+              <div className="StyleGuide SkillInterface__implantTools">
+                <CutButton
                   icon="key"
                   disabled={!data.canWriteCryptoKey}
                   tooltip={
@@ -534,7 +587,7 @@ export const CyberpunkSkillInterface = () => {
                   onClick={() => act('write_crypto_key')}
                 >
                   Записать ключ
-                </Button>
+                </CutButton>
               </div>
               <div className="SkillInterface__implantList">
                 {implants.map((implant) => (

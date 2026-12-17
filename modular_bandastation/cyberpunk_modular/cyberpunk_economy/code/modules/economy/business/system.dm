@@ -151,6 +151,7 @@
 			/obj/item/crowbar,
 			/obj/item/wirecutters,
 			/obj/item/multitool,
+			/obj/item/disk/computer/advanced/demon_compiler,
 		))
 			catalog[lowertext(initial(product.name))] = product
 	return catalog
@@ -199,6 +200,8 @@
 	return catalog[key] || mined_products[key]
 
 /proc/cyberpunk_external_trade_price(item_type)
+	if(item_type == /obj/item/disk/computer/advanced/demon_compiler)
+		return 5000
 	return get_cyberpunk_sale_price_for_type(item_type, "vendor", default_price = CYBERPUNK_BUSINESS_EXTERNAL_UNIT_COST)
 
 /proc/cyberpunk_external_export_price(item_type)

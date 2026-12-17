@@ -9853,6 +9853,66 @@
 /turf/open/floor/iron,
 /area/cyberpunk/city/infrastructure/transit_hub/skyway)
 
+"yg" = (
+/obj/machinery/cyberdemon_terminal,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn)
+"za" = (
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/trans_travel/lobby)
+"zb" = (
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/trans_travel/lobby)
+"ze" = (
+/obj/effect/landmark/cyberpunk_import_pad/field_medical,
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/infrastructure/transit_hub/skyway)
+"zf" = (
+/obj/effect/landmark/cyberpunk_import_pad/blackrock,
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/infrastructure/transit_hub/skyway)
+"zh" = (
+/obj/machinery/vending/cyberpunk_corporate/ryaznov,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"zj" = (
+/obj/machinery/vending/cyberpunk_corporate/trans_travel,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/trans_travel/lobby)
+"zl" = (
+/obj/machinery/vending/cyberpunk_corporate/ho_shi,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ho_shi/lobby)
+"zm" = (
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ho_shi/lobby)
+"zn" = (
+/obj/machinery/vending/cyberpunk_corporate/blackrock,
+/obj/structure/cable,
+/obj/structure/railing{
+	dir = 4
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/blackrock/lobby)
+"zp" = (
+/obj/machinery/vending/cyberpunk_corporate/field_medical,
+/obj/structure/cable,
+/obj/structure/railing{
+	dir = 4
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/field_medical/lobby)
+
 (1,1,1) = {"
 aa
 aa
@@ -11990,7 +12050,7 @@ eM
 eM
 eM
 eG
-rq
+lg
 dG
 dH
 dG
@@ -12316,7 +12376,7 @@ dE
 xr
 dE
 dE
-dE
+zh
 dE
 dW
 dE
@@ -13330,8 +13390,8 @@ gi
 gi
 gi
 gi
-gi
-gi
+zb
+zb
 gi
 gi
 gi
@@ -13372,8 +13432,8 @@ gi
 gi
 gi
 gi
-gi
-gi
+zb
+tb
 gi
 gi
 gi
@@ -13415,8 +13475,8 @@ gi
 gi
 gi
 tc
-tb
-ta
+za
+AA
 gi
 gi
 gi
@@ -13996,7 +14056,7 @@ xu
 xs
 xs
 tP
-tP
+zj
 tP
 tJ
 gk
@@ -14650,10 +14710,10 @@ gi
 gi
 gi
 gi
-gi
-gi
-xM
-xK
+zf
+mU
+tK
+tP
 tP
 tP
 tP
@@ -14692,14 +14752,14 @@ gi
 gi
 gi
 gi
-gi
-gi
-xQ
+mU
+mU
 xz
 xz
 xz
 xz
 xz
+zn
 xP
 xO
 gi
@@ -15055,8 +15115,8 @@ gi
 gi
 gi
 gi
-gi
-gi
+AU
+AU
 gi
 gi
 gi
@@ -15096,9 +15156,9 @@ gi
 gi
 gi
 gi
-vm
+zm
 vl
-gi
+AU
 gi
 gi
 gi
@@ -15289,7 +15349,7 @@ fB
 fB
 fB
 eE
-fB
+yg
 fB
 fB
 fB
@@ -15677,7 +15737,7 @@ uZ
 xv
 tP
 tP
-tP
+zl
 tP
 xq
 gi
@@ -16332,9 +16392,9 @@ gi
 gi
 gi
 gi
-gi
-xN
-xL
+mU
+ze
+tP
 tP
 tP
 xJ
@@ -16374,11 +16434,11 @@ gi
 gi
 gi
 gi
-gi
-xQ
+mU
 xz
 xz
 xz
+zp
 xz
 xz
 uZ

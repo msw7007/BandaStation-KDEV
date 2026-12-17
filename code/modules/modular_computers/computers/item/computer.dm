@@ -134,6 +134,8 @@
 /obj/item/modular_computer/Initialize(mapload)
 	. = ..()
 	START_PROCESSING(SSobj, src)
+	if(cp13_is_portable_computer(src))
+		GLOB.cp13_portable_computers += src
 	if(!physical)
 		physical = src
 		add_shell_component(shell_capacity)
@@ -191,6 +193,11 @@
 
 /obj/item/modular_computer/Destroy()
 	STOP_PROCESSING(SSobj, src)
+	if(cp13_is_portable_computer(src))
+		GLOB.cp13_portable_computers -= src
+		QDEL_NULL(cp13_mobile_node)
+	// Exited() must not check power when the cell is deleted after physical is cleared.
+	enabled = FALSE
 	close_all_programs()
 	//Some components will actually try and interact with this, so let's do it later
 	QDEL_NULL(soundloop)
@@ -708,9 +715,6 @@
 	return data
 
 /obj/item/modular_computer/proc/open_program(mob/user, datum/computer_file/program/program, open_ui = TRUE)
-	if(program.computer != src)
-		CRASH("tried to open program that does not belong to this computer")
-
 	if(isnull(program) || !istype(program)) // Program not found or it's not executable program.
 		if(user)
 			to_chat(user, span_danger("Монитор [declent_ru(GENITIVE)] показывает предупреждение \"ОШИБКА ВВОДА/ВЫВОДА - Невозможно запустить программу\"."))
@@ -718,6 +722,9 @@
 
 	if(active_program == program)
 		return FALSE
+
+	if(program.computer != src)
+		CRASH("tried to open program that does not belong to this computer")
 
 	// The program is already running. Resume it.
 	if(program in idle_threads)

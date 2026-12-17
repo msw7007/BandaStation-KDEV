@@ -99,15 +99,18 @@
 	var/mob/living/carbon/human/donor = limb.owner
 	ADD_TRAIT(donor, "cp13_pelt_taken", "cp13_skin_surgery")
 	donor.cp13_cancel_fur_scorch()
-	var/dummy_slot = "cp13_pelt_[REF(donor)]"
-	var/mob/living/carbon/human/dummy/model = generate_dummy_lookalike(dummy_slot, donor)
+	// Surgery completion cannot wait for a pooled preview dummy.
+	var/mob/living/carbon/human/dummy/model = new
+	donor.dna.copy_dna(model.dna, COPY_DNA_SE|COPY_DNA_SPECIES)
+	donor.copy_clothing_prefs(model)
+	model.updateappearance(icon_update = TRUE, mutcolor_update = TRUE, mutations_overlay_update = TRUE)
 	model.cp13_charred_fur = donor.cp13_charred_fur
 	model.physique = donor.physique
 	model.update_body(TRUE)
 	var/obj/item/clothing/suit/cp13_pelt/pelt = new(donor.drop_location())
 	pelt.name = "шкура ([donor.dna.species.name])"
 	pelt.capture_disguise(model)
-	clear_human_dummy(dummy_slot)
+	qdel(model)
 	donor.update_body(TRUE)
 	limb.receive_damage(brute = 10, wound_bonus = CANT_WOUND)
 	to_chat(surgeon, span_notice("Вы сняли шкуру. Она годится для визуальной маскировки."))

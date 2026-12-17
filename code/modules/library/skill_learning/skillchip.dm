@@ -290,8 +290,9 @@
 	var/max_slots = brain.get_max_skillchip_slots()
 	var/used_slots = brain.get_used_skillchip_slots()
 
-	if(used_slots + slot_use > max_slots)
-		return "Not enough free slots. You have [max_slots - used_slots] free and need [slot_use]."
+	var/required_slots = brain.get_skillchip_slot_cost(src)
+	if(used_slots + required_slots > max_slots)
+		return "Недостаточно разъёмов. Свободно [max(0, max_slots - used_slots)], требуется [required_slots]."
 
 	// Check if this chip is incompatible with any other chips in the brain.
 	for(var/skillchip in brain.skillchips)

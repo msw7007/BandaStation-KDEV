@@ -6,7 +6,6 @@ import { decodeHtmlEntities } from 'tgui-core/string';
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
 import { BinarySwitch, CutButton } from './common/CyberpunkControls';
-import { CyberpunkDropdown } from './common/CyberpunkDropdown';
 import { RevenueSplit } from './common/RevenueSplit';
 
 type Register = {
@@ -26,11 +25,15 @@ type Register = {
 
 export function HoloPay() {
   const { data, act } = useBackend<Register>();
-  const [editing, edit] = useState(false);
+  const [editing, edit] = useState(!!data.canEdit);
   const { merchant, owner, user, force_fee, shop_logo } = data;
   return (
-    <Window width={390} height={editing ? 490 : 360} title="HoloPay">
-      <Window.Content scrollable>
+    <Window
+      width={390}
+      height={editing && data.canEdit ? 490 : 360}
+      title="HoloPay"
+    >
+      <Window.Content className="CyberpunkPanel StyleGuide HoloPay" scrollable>
         {editing && data.canEdit ? (
           <Setup close={() => edit(false)} />
         ) : (
@@ -104,18 +107,25 @@ function Setup({ close }: { close: () => void }) {
         value={name}
         onChange={(e) => rename(e.currentTarget.value)}
       />
-      <Box my={1}>
-        <Icon name={logo} /> Значок
-      </Box>
-      <CyberpunkDropdown
-        options={data.available_logos.map((value) => ({
-          value,
-          displayText: value,
-        }))}
-        selected={logo}
-        displayText={logo}
-        onSelected={setLogo}
-      />
+      <Box my={1}>Значок кассы</Box>
+      <div className="HoloPay__logos">
+        {data.available_logos.map((symbol) => (
+          <button
+            key={symbol}
+            type="button"
+            aria-label={symbol}
+            aria-pressed={logo === symbol}
+            className={
+              logo === symbol
+                ? 'StyleGuide__cutButton StyleGuide__cutButton--cyan-light'
+                : 'StyleGuide__cutButton StyleGuide__cutButton--cyan-dark'
+            }
+            onClick={() => setLogo(symbol)}
+          >
+            <Icon name={symbol} />
+          </button>
+        ))}
+      </div>
       <Box my={1}>Цена, кр. · 0 для свободной суммы</Box>
       <input
         className="StyleGuide__textInput"
@@ -139,7 +149,7 @@ function Setup({ close }: { close: () => void }) {
           />
         </>
       )}
-      <Box mt={2}>
+      <Box mt={2} className="HoloPay__actions">
         <CutButton
           icon="check"
           disabled={

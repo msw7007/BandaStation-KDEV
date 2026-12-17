@@ -14,6 +14,9 @@ import {
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { NetworkHeader } from './common/CyberNetwork';
+import { BinarySwitch, CutButton } from './common/CyberpunkControls';
+import { CyberPanel } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
 
 const STORY_VALUE_KEY = -1;
 
@@ -57,18 +60,19 @@ const MemoryWriter = ({ disk, choices, act }) => {
   };
 
   return (
-    <Window title="Записать данные" width={700} height={620}>
-      <Window.Content scrollable className="CyberpunkPanel">
-        <Section
+    <Window title="Записать данные" width={700} height={540}>
+      <Window.Content fitted className="CyberpunkPanel StyleGuide CyberNet">
+        <NetworkHeader
+          icon="sd-card"
           title={disk.name}
-          buttons={
-            <Button icon="arrow-left" onClick={() => act('cancel_memory_write')}>
-              К памяти
-            </Button>
-          }
+          subtitle="Запись из памяти"
         >
-          <Button
+          <CutButton icon="arrow-left" onClick={() => act('cancel_memory_write')}>
+            К памяти
+          </CutButton>
+          <CutButton
             icon="save"
+            tone="cyan-light"
             disabled={!selected.length}
             onClick={() =>
               act('write_memory_data', {
@@ -77,47 +81,51 @@ const MemoryWriter = ({ disk, choices, act }) => {
               })
             }
           >
-            Записать выбранное ({selected.length})
-          </Button>
-        </Section>
-        {!choices.length && <Section>В памяти нет записей для переноса.</Section>}
-        {Object.entries(memoryGroups).map(([kind, title]) => {
-          const group = choices.filter((entry) => entry.kind === kind);
-          if (!group.length) {
-            return null;
-          }
-          const allChecked = group.every((entry) => checked.has(entry.id));
-          return (
-            <Section
-              key={kind}
-              title={title}
-              buttons={
-                <Button.Checkbox checked={allChecked} onClick={() => update(group, !allChecked)}>
-                  Весь раздел
-                </Button.Checkbox>
-              }
-            >
-              <Stack vertical>
+            Записать ({selected.length})
+          </CutButton>
+        </NetworkHeader>
+        <div className="CyberNet__memoryGroups">
+          {!choices.length && (
+            <div className="CyberNet__hint">В памяти нет записей для переноса.</div>
+          )}
+          {Object.entries(memoryGroups).map(([kind, title]) => {
+            const group = choices.filter((entry) => entry.kind === kind);
+            if (!group.length) {
+              return null;
+            }
+            const count = group.filter((entry) => checked.has(entry.id)).length;
+            const allChecked = count === group.length;
+            return (
+              <CyberPanel
+                key={kind}
+                title={title}
+                buttons={
+                  <BinarySwitch
+                    label="Весь раздел"
+                    detail={
+                      <small>
+                        {count} / {group.length}
+                      </small>
+                    }
+                    checked={allChecked}
+                    onClick={() => update(group, !allChecked)}
+                  />
+                }
+              >
                 {group.map((entry) => (
-                  <Stack.Item key={entry.id}>
-                    <Button.Checkbox
-                      checked={checked.has(entry.id)}
-                      tooltip={entry.preview}
-                      onClick={() => update([entry], !checked.has(entry.id))}
-                    >
-                      {entry.label}
-                    </Button.Checkbox>
-                    {!!entry.detail && (
-                      <Box inline ml={1} className="CyberpunkPanel__Muted">
-                        {entry.detail}
-                      </Box>
-                    )}
-                  </Stack.Item>
+                  <BinarySwitch
+                    key={entry.id}
+                    label={entry.label}
+                    detail={entry.detail && <small>{entry.detail}</small>}
+                    checked={checked.has(entry.id)}
+                    tooltip={entry.preview}
+                    onClick={() => update([entry], !checked.has(entry.id))}
+                  />
                 ))}
-              </Stack>
-            </Section>
-          );
-        })}
+              </CyberPanel>
+            );
+          })}
+        </div>
       </Window.Content>
     </Window>
   );
@@ -151,11 +159,17 @@ export const MemoryPanel = () => {
     <Window title="Память" width={700} height={620}>
       <Window.Content scrollable className="CyberpunkPanel">
         {data.memoryDisk && (
-          <Section title={data.memoryDisk.name}>
-            <Button icon="save" onClick={() => act('select_memory_data')}>
-              Записать данные
-            </Button>
-          </Section>
+          <div className="CyberpunkPanel StyleGuide CyberNet">
+            <NetworkHeader
+              icon="sd-card"
+              title={data.memoryDisk.name}
+              subtitle="Подключённый носитель"
+            >
+              <CutButton icon="save" onClick={() => act('select_memory_data')}>
+                Записать данные
+              </CutButton>
+            </NetworkHeader>
+          </div>
         )}
         {data.citylinkKey && (
           <Section title="Мой ключ Ситилинка">

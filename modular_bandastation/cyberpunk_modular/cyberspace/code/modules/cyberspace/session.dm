@@ -157,7 +157,7 @@
 
 /mob/eye/cyberspace_avatar/relaymove(mob/living/user, direction)
 	if(world.time < cyberdemon_stunned_until)
-		to_chat(user, span_warning("Your engram is stunned and cannot move."))
+		to_chat(user, span_warning("Энграмма оглушена. Движение невозможно."))
 		return TRUE
 	if(world.time < last_moved)
 		return TRUE
@@ -296,7 +296,7 @@
 	body.grant_cyberspace_return_action()
 	layer.sync_imprints(force = TRUE)
 	if(mode == CYBERSPACE_MODE_ENGRAM)
-		to_chat(body, span_notice("Your engram unfolds into the cyberspace layer from [entry_source]."))
+		to_chat(body, span_notice("Вы в Сети. Якорь энграммы — [entry_source]."))
 	else if(entry_node)
 		to_chat(body, span_notice("Your neural interface projects an avatar into the cyberspace layer near [entry_node.physical_area?.name || "unknown area"] ([entry_node.get_object_count()] linked object(s), [length(local_nodes)] total node(s))."))
 	else
@@ -318,11 +318,11 @@
 	if(!body || !avatar || !body_origin)
 		return FALSE
 	var/atom/movable/anchor = get_engram_anchor()
-	if(mode == CYBERSPACE_MODE_ENGRAM && anchor)
+	if(mode == CYBERSPACE_MODE_ENGRAM && !free_engram)
 		var/turf/anchor_turf = get_cyberspace_reference_turf(anchor)
-		return anchor_turf && get_dist(avatar, anchor_turf) <= CYBERSPACE_ENGRAM_PHYSICAL_RANGE
+		return anchor_turf && avatar.z == anchor_turf.z && get_dist(avatar, anchor_turf) <= CYBERSPACE_ENGRAM_PHYSICAL_RANGE
 	var/turf/body_turf = get_cyberspace_reference_turf(body)
-	return body_turf && get_dist(avatar, body_turf) <= CYBERSPACE_RETURN_TO_BODY_RANGE
+	return body_turf && avatar.z == body_turf.z && get_dist(avatar, body_turf) <= CYBERSPACE_RETURN_TO_BODY_RANGE
 
 /datum/cyberspace_session/proc/check_avatar_link()
 	if(!active || QDELETED(src) || !body || !avatar)
@@ -365,6 +365,8 @@
 	if(!imprint_turf || avatar.z != imprint_turf.z || get_dist(avatar, imprint_turf) > 1)
 		return FALSE
 	uplink_shell = chassis
+	veil_entered_at = null
+	next_free_engram_growth = 0
 	uplink_brain_ref = WEAKREF(uplink)
 	uplink.engram_session_ref = WEAKREF(src)
 	uplink_pilot = body.mind
@@ -402,6 +404,7 @@
 	if(active && !QDELETED(avatar) && !QDELETED(body) && pilot?.current == body)
 		avatar.invisibility = 0
 		avatar.assign_body(body, src)
+		update_engram_veil_clock()
 	return TRUE
 
 /datum/action/cp13_leave_uplink_shell
@@ -564,11 +567,44 @@
 /datum/cyberspace_session/proc/get_engram_anchor()
 	return engram_anchor_ref?.resolve()
 
-/datum/cyberspace_session/proc/set_engram_anchor(atom/movable/new_anchor)
-	if(!new_anchor)
+/datum/cyberspace_session/proc/can_transfer_engram(obj/item/cyberspace_engram_chip/chip, mob/user)
+	if(!active || mode != CYBERSPACE_MODE_ENGRAM || !body?.mind || body.mind != engram_mind_ref?.resolve() || uplink_shell || QDELETED(chip) || chip == get_engram_anchor())
+		to_chat(user, span_warning("Энграмма недоступна для переноса."))
 		return FALSE
+	var/blocked_until = max(body.cyberspace_transition_blocked_until, chip.transition_blocked_until)
+	if(world.time < blocked_until)
+		to_chat(user, span_warning("Канал переноса будет доступен через [DisplayTimeText(blocked_until - world.time)]."))
+		return FALSE
+	return TRUE
+
+/// Only a transfer or liberation releases the stored identity. Returning to the anchor preserves it.
+/datum/cyberspace_session/proc/release_engram_anchor()
+	var/atom/movable/anchor = get_engram_anchor()
+	if(istype(anchor, /obj/item/cyberspace_engram_chip))
+		var/obj/item/cyberspace_engram_chip/chip = anchor
+		if(chip.bound_mind_ref == engram_mind_ref)
+			chip.bound_body_ref = null
+			chip.bound_mind_ref = null
+	else if(istype(anchor, /obj/machinery/engrammator))
+		var/obj/machinery/engrammator/server = anchor
+		if(server.bound_mind_ref == engram_mind_ref)
+			server.bound_body_ref = null
+			server.bound_mind_ref = null
+	engram_anchor_ref = null
+
+/datum/cyberspace_session/proc/set_engram_anchor(atom/movable/new_anchor)
+	if(QDELETED(new_anchor))
+		return FALSE
+	if(new_anchor == get_engram_anchor())
+		return TRUE
 	if(body?.engram_link && body.engram_link != new_anchor)
 		body.engram_link.disconnect_host()
+	release_engram_anchor()
+	free_engram = FALSE
+	free_engram_stage = 0
+	next_free_engram_growth = 0
+	veil_entered_at = null
+	update_engram_veil_clock()
 	engram_anchor_ref = WEAKREF(new_anchor)
 	body_origin = get_turf(new_anchor)
 	var/turf/anchor_turf = get_cyberspace_reference_turf(new_anchor)
@@ -595,7 +631,7 @@
 		brain?.apply_organ_damage(1)
 
 /datum/cyberspace_session/proc/handle_distance_strain()
-	if(mode == CYBERSPACE_MODE_AVATAR && istype(get_turf(avatar), /turf/open/indestructible/cyberspace/veil))
+	if(istype(get_turf(avatar), /turf/open/indestructible/cyberspace/veil))
 		avatar_distance_grace_ticks = 0
 		return FALSE
 	var/current_distance = get_nearest_safe_origin_distance(avatar)
@@ -644,9 +680,9 @@
 	free_engram = TRUE
 	free_engram_stage = 0
 	next_free_engram_growth = world.time + CYBERSPACE_FREE_ENGRAM_GROWTH_INTERVAL
-	engram_anchor_ref = null
+	release_engram_anchor()
 	body.cyberspace_transition_blocked_until = max(body.cyberspace_transition_blocked_until, world.time + CYBERSPACE_ENGRAM_TRANSFER_BLOCK)
-	to_chat(body, span_danger("Your engram slips its anchor and becomes free in the Veil. Outside the Veil, your signal weakens."))
+	to_chat(body, span_danger("Завеса разорвала связь с якорем. Вы свободны. За пределами Завесы сигнал пока слабеет."))
 	return TRUE
 
 /datum/cyberspace_session/proc/handle_free_engram_growth()
@@ -664,11 +700,11 @@
 	next_free_engram_growth = world.time + CYBERSPACE_FREE_ENGRAM_GROWTH_INTERVAL
 	switch(free_engram_stage)
 		if(1)
-			to_chat(body, span_notice("Your free engram stabilizes. Outside-Veil drag weakens."))
+			to_chat(body, span_notice("Энграмма стабилизируется. За пределами Завесы сигнал стал сильнее."))
 		if(2)
-			to_chat(body, span_notice("Your free engram adapts to open cyberspace. Outside-Veil penalties fall away."))
+			to_chat(body, span_notice("Энграмма освоилась в Сети. Сигнал за пределами Завесы больше не слабеет."))
 		if(3)
-			to_chat(body, span_notice("Your free engram hardens into an independent signal. Outside-Veil demons hit harder."))
+			to_chat(body, span_notice("Энграмма окрепла. За пределами Завесы ваши демоны стали мощнее."))
 	return TRUE
 
 /datum/cyberspace_session/proc/get_free_engram_outside_delay_multiplier()
@@ -701,10 +737,12 @@
 /datum/cyberspace_session/proc/on_engram_anchor_destroyed(atom/movable/destroyed_anchor, power_loss = FALSE)
 	if(mode != CYBERSPACE_MODE_ENGRAM || free_engram || !active || !body)
 		return FALSE
-	if(get_engram_anchor() != destroyed_anchor)
+	// resolve() already returns null inside the anchor's Destroy().
+	if(!destroyed_anchor || !engram_anchor_ref || engram_anchor_ref != destroyed_anchor.weak_reference)
 		return FALSE
 	var/mob/living/anchored_body = body
-	to_chat(anchored_body, span_userdanger(power_loss ? "Your engram anchor loses power. Your signal collapses." : "Your engram anchor is destroyed before you can break free."))
+	var/warning = power_loss ? "Якорь обесточен. Сигнал гаснет." : "Якорь уничтожен. Связь с энграммой потеряна."
+	to_chat(anchored_body, span_userdanger(warning))
 	end_session(FALSE)
 	anchored_body.adjust_organ_loss(ORGAN_SLOT_BRAIN, BRAIN_DAMAGE_DEATH, BRAIN_DAMAGE_DEATH)
 	anchored_body.death()
@@ -716,7 +754,7 @@
 	return body.adjust_chromity_overheat(amount)
 
 /datum/cyberspace_session/proc/is_veil_target()
-	if(!active || !body || body.stat == DEAD || !avatar)
+	if(!active || !body || body.stat == DEAD || QDELETED(avatar) || uplink_shell)
 		return FALSE
 	if(!istype(get_turf(avatar), /turf/open/indestructible/cyberspace/veil))
 		return FALSE
@@ -730,7 +768,7 @@
 	if(mode == CYBERSPACE_MODE_ENGRAM && free_engram)
 		avatar_veil_integrity = min(CYBERSPACE_VEIL_AVATAR_INTEGRITY, avatar_veil_integrity + CYBERSPACE_FREE_ENGRAM_VEIL_REPAIR)
 		return TRUE
-	if(world.time < next_veil_response)
+	if(world.time < next_veil_response || avatar.cyberdemon_concealment?.vanish_until > world.time)
 		return FALSE
 	next_veil_response = world.time + CYBERSPACE_VEIL_RESPONSE_COOLDOWN
 	var/live_alternatives = prune_veil_alternatives()
@@ -747,7 +785,7 @@
 	for(var/mob/living/basic/cyberspace_alternative/alternative as anything in spawned_alternatives)
 		veil_alternative_refs += WEAKREF(alternative)
 	if(body)
-		to_chat(body, span_danger("The Veil answers your projection. Alternatives begin hunting your avatar."))
+		to_chat(body, span_danger("В Завесе мелькнул жёлтый силуэт. Аналог вышел на ваш след."))
 	return TRUE
 
 /datum/cyberspace_session/proc/prune_veil_alternatives()
@@ -768,7 +806,7 @@
 		return FALSE
 	avatar_veil_integrity = max(0, avatar_veil_integrity - amount)
 	if(body)
-		to_chat(body, span_userdanger("An alternative tears into your cyberspace avatar. Integrity: [avatar_veil_integrity]/[CYBERSPACE_VEIL_AVATAR_INTEGRITY]."))
+		to_chat(body, span_userdanger("Аналог повредил аватар. Целостность [avatar_veil_integrity]/[CYBERSPACE_VEIL_AVATAR_INTEGRITY]."))
 		apply_alternative_feedback(amount)
 	if(avatar_veil_integrity > 0)
 		return TRUE
@@ -779,13 +817,13 @@
 	switch(rand(1, 3))
 		if(1)
 			body.adjust_chromity_overheat(amount)
-			to_chat(body, span_userdanger("The alternative overloads your neural link."))
+			to_chat(body, span_userdanger("Аналог перегрел нейроинтерфейс."))
 		if(2)
 			var/datum/mind/victim = body.mind
 			if(victim?.cyber_net_data > 0)
 				var/stolen = min(victim.cyber_net_data, amount)
 				victim.cyber_net_data -= stolen
-				to_chat(body, span_warning("The alternative steals [stolen] net-data."))
+				to_chat(body, span_warning("Аналог похитил [stolen] ед. сетевых данных."))
 		if(3)
 			var/obj/item/clothing/gloves/cyberdeck/deck = find_held_cyberdeck(body)
 			if(length(deck?.demons))
@@ -793,18 +831,18 @@
 				demon.integrity = max(0, demon.integrity - amount * 5)
 				deck.forget_demon(demon)
 				if(demon.integrity <= 0)
-					to_chat(body, span_userdanger("The alternative destroys [demon.demon_name]."))
+					to_chat(body, span_userdanger("Аналог уничтожил программу «[html_encode(demon.demon_name)]»."))
 					deck.demons -= demon
 					qdel(demon)
 					deck.sync_demon_actions(body)
 					return
 				demon.next_use = max(demon.next_use, world.time + amount SECONDS)
-				to_chat(body, span_warning("The alternative corrupts [demon.demon_name]. The demon is temporarily unavailable."))
+				to_chat(body, span_warning("Аналог повредил программу «[html_encode(demon.demon_name)]». Запуск временно заблокирован."))
 
 /datum/cyberspace_session/proc/veil_avatar_destroyed(mob/living/basic/cyberspace_alternative/killer)
 	if(!active || !body)
 		return FALSE
-	to_chat(body, span_userdanger("Your avatar is destroyed in the Veil. Feedback crushes through your brain."))
+	to_chat(body, span_userdanger("Завеса поглотила аватар. Импульс обратной связи ударил по мозгу."))
 	body.adjust_organ_loss(ORGAN_SLOT_BRAIN, CYBERSPACE_VEIL_AVATAR_BRAIN_DAMAGE, BRAIN_DAMAGE_DEATH)
 	if(mode != CYBERSPACE_MODE_ENGRAM)
 		force_return_body_to_origin()

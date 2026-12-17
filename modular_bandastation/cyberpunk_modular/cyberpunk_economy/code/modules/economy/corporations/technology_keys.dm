@@ -106,7 +106,7 @@
 	return records
 
 /obj/item/cyberdemon_disk/proc/is_blank_cyberpunk_research_disk()
-	return !length(data_payloads) && !stored_net_data && !length(stored_cryptokeys)
+	return !length(stored_files) && !length(data_payloads) && !stored_net_data && !length(stored_cryptokeys)
 
 /obj/item/cyberdemon_disk/proc/get_cyberpunk_research_disk_ui()
 	return list(

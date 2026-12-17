@@ -9,23 +9,9 @@
 	return finish_unequip_mob_pocket(item, source, user)
 
 /datum/strippable_item/mob_item_slot/pocket/proc/finish_unequip_mob_pocket(obj/item/item, mob/source, mob/user)
-	if(is_cyberpunk_theft_exempt(item))
-		if(!finish_unequip_mob(item, source, user))
-			return FALSE
-		if(ishuman(user))
-			user.put_in_hands(item)
-		source.update_equipment_speed_mods()
-		return TRUE
-
-	if (!item.doStrip(user, source))
+	if(!finish_unequip_mob(item, source, user))
 		return FALSE
-	if(istype(user, /mob/living/carbon/human))
-		var/mob/living/carbon/human/user_human = user
-		user_human.put_in_hands(item)
-		user_human.reward_character_check_experience(SKILL_THEFT, max(1, item.w_class || 1), FALSE, 1)
-
-	user.log_message("has stealthy stripped [key_name(source)] of [item].", LOG_ATTACK, color="red")
-	source.log_message("has been stealthy stripped of [item] by [key_name(user)].", LOG_VICTIM, color="orange", log_globally=FALSE)
-
-	// Updates speed in case stripped speed affecting item
+	if(ishuman(user))
+		user.put_in_hands(item)
 	source.update_equipment_speed_mods()
+	return TRUE

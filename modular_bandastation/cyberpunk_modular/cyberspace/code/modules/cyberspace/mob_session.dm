@@ -13,8 +13,7 @@
 	if(get_neural_interface()?.engram_chip?.passenger)
 		return FALSE
 	if(cyberspace_session)
-		cyberspace_session.end_session()
-		return TRUE
+		return stop_cyberspace_session()
 	if(!engram_link && world.time < cyberspace_transition_blocked_until)
 		to_chat(src, span_warning("Your neural pattern is transition-locked for [DisplayTimeText(cyberspace_transition_blocked_until - world.time)]."))
 		return FALSE
@@ -29,6 +28,14 @@
 		return FALSE
 	if(engram_link)
 		return engram_link.switch_plane()
+	if(cyberspace_session.mode == CYBERSPACE_MODE_ENGRAM && !cyberspace_session.free_engram)
+		var/atom/movable/anchor = cyberspace_session.get_engram_anchor()
+		if(istype(anchor, /obj/item/cyberspace_engram_chip))
+			var/obj/item/cyberspace_engram_chip/chip = anchor
+			return chip.receive_engram(src)
+		if(istype(anchor, /obj/machinery/engrammator))
+			var/obj/machinery/engrammator/server = anchor
+			return server.receive_stored_engram(src)
 	if(!cyberspace_session.can_return_to_body())
 		to_chat(src, span_warning("Your avatar is too far from your body to safely collapse the projection. Return within [CYBERSPACE_RETURN_TO_BODY_RANGE] tiles."))
 		return FALSE
@@ -441,7 +448,7 @@
 			var/message = tgui_input_text(user, "Только между вами", name, max_length = MAX_MESSAGE_LEN)
 			if(!message || QDELETED(chip) || owner != user || !user.try_speak(message))
 				return FALSE
-			user.log_message(message, LOG_SAY, tag = "Энграмма")
+			user.log_talk(message, LOG_SAY, tag = "Энграмма")
 			return chip.inner_voice(user, message)
 		if("В Сеть", "К носителю")
 			if(!is_guest || (choice == "В Сеть") != !!chip.echo)

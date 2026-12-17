@@ -578,8 +578,10 @@
 	var/randomized_bonus_spread = rand(base_bonus_spread, bonus_spread)
 	var/randomized_gun_spread = spread ? rand(0, spread) : 0
 	var/total_random_spread = max(0, randomized_bonus_spread + randomized_gun_spread)
-	if(total_random_spread && chambered && !(HAS_TRAIT(user, TRAIT_PACIFISM) && chambered.harmful))
-		total_random_spread = round(total_random_spread * (user?.get_cyberpunk_gun_spread_multiplier(src) || 1))
+	if(chambered?.loaded_projectile && user && !(HAS_TRAIT(user, TRAIT_PACIFISM) && chambered.harmful))
+		var/followup = user.consume_cyberpunk_precise_followup()
+		if(total_random_spread)
+			total_random_spread = round(total_random_spread * user.get_cyberpunk_gun_spread_multiplier(src) * (1 - followup * 0.01))
 	var/burst_spread_mult = rand()
 
 	var/modified_burst_delay = burst_delay

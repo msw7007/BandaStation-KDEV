@@ -32,31 +32,43 @@
 
 /datum/skill_perk/physical/charisma/theft/perk_1
 	name = "Начинающий"
-	desc = "Можно видеть и воровать из карманов, сумки, куртки, пояса, шеи, уха и бейджа."
+	desc = "Позволяет ощупывать вещи и вытаскивать содержимое хранилищ."
+	rank_descriptions = list(
+		"Можно ощупать карманы и пояс, достать предмет из пояса.",
+		"Можно обыскать карманы, пояс и куртку и достать вещь из них.",
+		"Можно обыскать карманы, пояс, куртку и рюкзак и достать вещь из них.",
+	)
+	effectiveness_values = list(1, 2, 3)
 
 /datum/skill_perk/physical/charisma/theft/perk_2
 	name = "Умелый"
-	desc = "{value}% шанс не вывести сообщение о воровстве цели."
-	effectiveness_values = list(20, 30, 40)
+	desc = "Шанс заметить обыск или кражу снижен на {value} процентных пунктов."
+	effectiveness_values = list(10, 15, 20)
 
 /datum/skill_perk/physical/charisma/theft/perk_3
 	name = "Обученный"
-	desc = "Скрытность увеличивает шанс скрыть сообщение на {value}%."
+	desc = "При обыске и краже хамелеон на {value}% эффективнее скрывает вас от посторонних глаз."
 	effectiveness_values = list(20, 30, 40)
 
 /datum/skill_perk/physical/charisma/theft/perk_4
 	name = "Эксперт"
-	desc = "Скорость снятия вещи и переподключения зажигания увеличена на {value}%."
+	desc = "Скорость переподключения зажигания автомобиля увеличена на {value}%."
 	effectiveness_values = list(50, 75, 100)
 
 /datum/skill_perk/physical/charisma/theft/perk_5
 	name = "Профессионал"
-	desc = "При краже в движении есть {value}% шанс успеха."
+	desc = "Обыск, кража и восстановление после трюка ускорены на {value}%."
 	effectiveness_values = list(50, 75, 100)
 
 /datum/skill_perk/physical/charisma/theft/perk_6
 	name = "Мастер"
-	desc = "Можно воровать все слоты экипировки, включая рюкзаки, перчатки, сапоги, очки, маску и шлем."
+	desc = "Ловкость рук позволяет красть одним движением."
+	rank_descriptions = list(
+		"Короткое нажатие СКМ позволяет мгновенно украсть вещь. Шанс успеха зависит от Ловкости. Для аккуратной кражи удерживайте СКМ.",
+		"Можно обыскивать и красть на ходу, в том числе мгновенно.",
+		"Можно обыскивать и красть на ходу с расстояния до двух клеток.",
+	)
+	effectiveness_values = list(1, 2, 3)
 
 /datum/skill_perk/physical/charisma/inspiration/perk_1
 	name = "Начинающий"
@@ -86,6 +98,7 @@
 /datum/skill_perk/physical/charisma/inspiration/perk_6
 	name = "Мастер"
 	desc = "При получении эффектов персонажи не теряют сознание. Смерть все еще возможна."
+	effectiveness_values = list(1, 1, 1)
 
 /datum/skill_perk/physical/charisma/style/perk_1
 	name = "Начинающий"
@@ -98,7 +111,13 @@
 
 /datum/skill_perk/physical/charisma/style/perk_2
 	name = "Умелый"
-	desc = "Можно видеть настроение, сонливость, голод и жажду человека."
+	desc = "При осмотре видно состояние человека."
+	rank_descriptions = list(
+		"При осмотре видно настроение человека.",
+		"При осмотре видны настроение, голод, жажда и усталость.",
+		"При осмотре видны настроение, голод, жажда, усталость, боль и признаки стресса.",
+	)
+	effectiveness_values = list(1, 2, 3)
 
 /datum/skill_perk/physical/charisma/style/perk_3
 	name = "Обученный"
@@ -111,8 +130,8 @@
 
 /datum/skill_perk/physical/charisma/style/perk_4
 	name = "Эксперт"
-	desc = "Другие игроки в радиусе 6 клеток получают бонус к опыту в {value}%; бонус не получают те, кто атаковал вас в течение 30 секунд."
-	effectiveness_values = list(20, 20, 20)
+	desc = "Игроки в пределах видимости на расстоянии до 6 клеток получают {value}% вашего опыта. Недавние нападавшие исключены на 30 секунд."
+	effectiveness_values = list(20, 30, 40)
 
 /datum/skill_perk/physical/charisma/style/perk_5
 	name = "Профессионал"
@@ -123,10 +142,3 @@
 	name = "Мастер"
 	desc = "Если вас успешно атакуют, есть {value}% шанс дезориентировать противника."
 	effectiveness_values = list(20, 30, 40)
-
-// Cyberpunk build: theft perks 1 and 6 are tiered unlocks used by the strip panel.
-/datum/skill_perk/physical/charisma/theft/perk_1
-	effectiveness_values = list(1, 2, 3)
-
-/datum/skill_perk/physical/charisma/theft/perk_6
-	effectiveness_values = list(1, 2, 3)

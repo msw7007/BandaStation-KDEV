@@ -116,6 +116,10 @@
 #define SKILL_INSPIRATION /datum/skill/physical/charisma/inspiration
 #define SKILL_STYLE /datum/skill/physical/charisma/style
 
+// Independent of the cloak itself. Unmodified middle mouse targets the selected body zone.
+#define CP13_SLEIGHT_SEARCH 1
+#define CP13_SLEIGHT_STEAL 2
+
 // Professional skills.
 #define SKILL_SURGERY /datum/skill/professional/surgery
 #define SKILL_CHEMISTRY /datum/skill/professional/chemistry

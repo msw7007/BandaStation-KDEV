@@ -86,6 +86,29 @@
 	sleep(0.2 SECONDS)
 	TEST_ASSERT_EQUAL(jumper.loc, landing, "Jump in the cursor direction regardless of initial facing.")
 
+/datum/unit_test/cyberpunk_yield_button/Run()
+	var/mob/living/carbon/human/consistent/pawn = allocate(__IMPLIED_TYPE__)
+	var/datum/hud/human/test_hud = allocate(__IMPLIED_TYPE__, pawn)
+	pawn.set_hud_used(test_hud)
+	var/atom/movable/screen/combattoggle/cp13/button = test_hud.screen_objects[HUD_MOB_INTENTS]
+	TEST_ASSERT(istype(button), "The human HUD must provide FIGHT.")
+
+	pawn.set_combat_mode(FALSE)
+	var/old_usr = usr
+	usr = pawn
+	button.Click(null, null, "left=1")
+	usr = old_usr
+	TEST_ASSERT(pawn.combat_mode && !pawn.IsParalyzed(), "Left click on FIGHT must only toggle combat.")
+
+	pawn.set_combat_mode(FALSE)
+	pawn.set_cp13_sleight_mode(CP13_SLEIGHT_STEAL)
+	TEST_ASSERT(pawn.MiddleMouseDownOn(button, "middle=1") & COMSIG_MOB_CANCEL_CLICKON, "FIGHT passed the press to the deck.")
+	TEST_ASSERT_EQUAL(pawn.MiddleMouseUpOn(button, "middle=1"), NONE, "FIGHT intercepted its own click on release.")
+	usr = pawn
+	button.Click(null, null, "middle=1")
+	usr = old_usr
+	TEST_ASSERT(pawn.IsParalyzed() && !pawn.combat_mode && !pawn.sleight_pressed, "Middle click must surrender without toggling combat or initiating theft.")
+
 /datum/unit_test/cyberpunk_stealth_button/Run()
 	var/mob/living/carbon/human/consistent/pawn = allocate(__IMPLIED_TYPE__)
 	var/datum/hud/human/test_hud = allocate(__IMPLIED_TYPE__, pawn)
@@ -96,6 +119,17 @@
 
 	pawn.toggle_stealth_mode()
 	TEST_ASSERT(pawn.stealth_mode && button.cp13_frame_state == "active", "Entering stealth must highlight the button.")
+	var/atom/movable/screen/cp13_jump/jump = test_hud.screen_objects[HUD_MOB_CP13_JUMP]
+	jump.set_armed(TRUE)
+	pawn.set_cp13_sleight_mode(CP13_SLEIGHT_SEARCH)
+	TEST_ASSERT(!jump.armed && pawn.stealth_mode && button.cp13_frame_state == "active", "Search conflicted with jump or turned off cloak.")
+	var/icon/eye = button.cloak_glyph(CP13_SLEIGHT_SEARCH)
+	TEST_ASSERT(eye.Width() == 32 && eye.Height() == 16 && eye.GetPixel(16, 9), "Missing search icon.")
+	pawn.set_cp13_sleight_mode(CP13_SLEIGHT_STEAL)
+	TEST_ASSERT(findtext(button.name, "Кража") && pawn.stealth_mode, "Theft changed cloak state or failed to update its hint.")
+	jump.set_armed(TRUE)
+	TEST_ASSERT(!pawn.cp13_sleight_mode && jump.armed, "Jump left the theft handler armed.")
+	jump.set_armed(FALSE)
 
 	pawn.reveal_from_stealth_attack()
 	TEST_ASSERT(!pawn.stealth_mode && button.cp13_frame_state == "idle", "An attack that reveals the player must clear the highlight.")

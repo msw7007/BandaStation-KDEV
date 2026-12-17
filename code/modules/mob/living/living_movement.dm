@@ -97,12 +97,12 @@
 
 /mob/living/verb/jump_forward()
 	set name = "Jump Forward"
-	set category = "IC"
+	set category = null
 	try_jump_forward()
 
 /mob/living/verb/toggle_wall_hug()
 	set name = "Wall Hug"
-	set category = "IC"
+	set category = null
 	toggle_wall_hug_state()
 
 /mob/living/proc/stop_sprinting(message, silent = FALSE)
@@ -288,7 +288,7 @@
 	for(var/atom/movable/content as anything in target_turf.contents)
 		if(HAS_TRAIT(content, TRAIT_CLIMBABLE))
 			return content
-		if(get_cyberpunk_skill_perk_bonus(SKILL_ACROBATICS, 6) > 0 && isliving(content))
+		if(isliving(content) && get_cyberpunk_skill_perk_bonus(SKILL_ACROBATICS, 6) >= 3)
 			var/mob/living/jumpable_mob = content
 			if(jumpable_mob != src && jumpable_mob.density)
 				return jumpable_mob
@@ -828,7 +828,7 @@
 		target_anchor = get_step(target_turf, vertical_anchor_dir)
 	if(!can_reach_vertical_climb_destination(target_turf, target_anchor, changing_floor))
 		return FALSE
-	var/climb_duration = get_cyberpunk_acrobatics_climb_duration(2 SECONDS)
+	var/climb_duration = get_cyberpunk_acrobatics_climb_duration(2 SECONDS, changing_floor)
 	if(!do_after(src, climb_duration, target_turf, interaction_key = VERTICAL_STATE_TRAIT))
 		return FALSE
 	if(get_turf(src) != current_turf || vertical_anchor_turf != start_anchor || !can_vertical_anchor_move(direction))
@@ -886,11 +886,45 @@
 	zMove(null, target_turf, ZMOVE_CHECK_PULLS)
 	return TRUE
 
+/mob/living/proc/can_cyberpunk_break_fall()
+	return get_cyberpunk_skill_perk_bonus(SKILL_ACROBATICS, 6) >= 2 && !INCAPACITATED_IGNORING(src, INCAPABLE_RESTRAINTS)
+
+/// Jump up one floor to the adjacent rim in the direction faced. Mine shafts are dense for pathfinding.
+/mob/living/proc/try_cyberpunk_ledge_jump()
+	if(get_cyberpunk_skill_perk_bonus(SKILL_ACROBATICS, 6) < 3 || !(dir in GLOB.cardinals))
+		return FALSE
+	if(!isturf(loc) || currently_jumping || buckled || anchored || incapacitated || body_position != STANDING_UP || !(mobility_flags & MOBILITY_MOVE))
+		return FALSE
+	var/turf/takeoff = loc
+	if(isgroundlessturf(takeoff) || is_cyberpunk_jump_blocked_by_cold_trauma() || !can_jump())
+		return FALSE
+	var/turf/opening = GET_TURF_ABOVE(takeoff)
+	if(!opening)
+		return FALSE
+	if(istype(opening, /turf/open/chasm/starlight_mine))
+		if(!cp13_can_look_through_floor(opening))
+			return FALSE
+	else if(!isgroundlessturf(opening) || opening.is_blocked_turf() || !can_z_move(UP, takeoff, opening, ZMOVE_INCAPACITATED_CHECKS))
+		return FALSE
+	var/turf/landing = get_step(opening, dir)
+	if(!landing || isgroundlessturf(landing) || landing.is_blocked_turf() || !spend_stamina(STAMINA_COST_JUMP, "jump"))
+		return FALSE
+	if(looking_vertically)
+		end_look()
+	if(!zMove(UP, landing, ZMOVE_CHECK_PULLS | ZMOVE_INCAPACITATED_CHECKS))
+		return FALSE
+	animate_jump_arc(2, pixel_x, pixel_y, pixel_z, 0.2 SECONDS)
+	apply_cyberpunk_acrobatics_speed_bonus()
+	visible_message(span_notice("[src] запрыгивает на край проёма."), span_notice("Вы запрыгиваете на край проёма."))
+	return TRUE
+
 /mob/living/proc/try_vertical_climb_input(direction)
 	if(direction != UP && direction != DOWN)
 		return FALSE
 	if(vertical_state == VERTICAL_STATE_HANGING || vertical_state == VERTICAL_STATE_CLIMBING)
 		return try_vertical_anchor_move(direction)
+	if(direction == UP && try_cyberpunk_ledge_jump())
+		return TRUE
 	if(body_position != STANDING_UP || buckled || incapacitated)
 		return FALSE
 	var/turf/anchor_turf = find_vertical_anchor()

@@ -34,6 +34,8 @@
 
 /obj/structure/holopay/examine(mob/user)
 	. = ..()
+	if(isliving(user) && can_configure(user))
+		. += span_notice("Вне боя нажмите ЛКМ пустой рукой или привязанной картой для настройки. ПКМ этой картой сворачивает кассу.")
 	if(merchant_id)
 		. += span_notice("Получатель — [payment_recipient()].")
 	if(force_fee)
@@ -48,14 +50,17 @@
 	. = ..()
 
 	if(isidcard(held_item))
-		context[SCREENTIP_CONTEXT_LMB] = "Pay"
-		var/obj/item/card/id/held_id = held_item
-		if(held_id.my_store && held_id.my_store == src)
-			context[SCREENTIP_CONTEXT_RMB] = "Dissipate pay stand"
+		context[SCREENTIP_CONTEXT_LMB] = "Оплатить"
+		if(held_item == linked_card)
+			context[SCREENTIP_CONTEXT_LMB] = "Открыть кассу"
+			context[SCREENTIP_CONTEXT_RMB] = "Свернуть кассу"
 		return CONTEXTUAL_SCREENTIP_SET
 
-	else if(istype(held_item, /obj/item/holochip))
-		context[SCREENTIP_CONTEXT_LMB] = "Pay"
+	if(istype(held_item, /obj/item/holochip))
+		context[SCREENTIP_CONTEXT_LMB] = "Оплатить"
+		return CONTEXTUAL_SCREENTIP_SET
+	if(!held_item && isliving(user))
+		context[SCREENTIP_CONTEXT_LMB] = can_configure(user) ? "Настроить кассу" : "Открыть кассу"
 		return CONTEXTUAL_SCREENTIP_SET
 
 /obj/structure/holopay/attack_hand(mob/living/user, list/modifiers)
@@ -64,7 +69,7 @@
 		return
 	if(!user.combat_mode)
 		ui_interact(user)
-		return .
+		return TRUE
 	user.do_attack_animation(src, ATTACK_EFFECT_PUNCH)
 	user.changeNext_move(CLICK_CD_MELEE)
 	take_damage(5, BRUTE, MELEE, 1)
@@ -88,6 +93,12 @@
 	var/mob/living/user = item_holder
 	if(!isliving(user))
 		return ..()
+	if(held_item == linked_card)
+		if(user.combat_mode)
+			balloon_alert(user, "выйдите из боевого режима")
+		else
+			ui_interact(user)
+		return TRUE
 	var/quoted_fee = force_fee
 	/// Users can pay with an ID to skip the UI
 	if(isidcard(held_item))
@@ -249,7 +260,7 @@
  */
 /obj/structure/holopay/proc/assign_card(turf/target, obj/item/card/id/card, mob/living/operator)
 	linked_card = card
-	desc = "Pays directly into [card.registered_account.account_holder]'s bank account."
+	desc = "Личная касса. Получатель — [card.registered_account.account_holder]."
 	if(!operator && isliving(card.loc))
 		operator = card.loc
 	name = card.holopay_name
@@ -274,7 +285,7 @@
 				break
 	add_atom_colour("#77abff", FIXED_COLOUR_PRIORITY)
 	set_light(2)
-	visible_message(span_notice("A holographic pay stand appears."))
+	visible_message(span_notice("Появляется голографическая касса."))
 	/// Start checking if the source projection is in range
 	track(linked_card)
 	return TRUE
@@ -310,7 +321,7 @@
  */
 /obj/structure/holopay/proc/dissipate()
 	playsound(loc, 'sound/effects/empulse.ogg', 40, TRUE)
-	visible_message(span_notice("The pay stand vanishes."))
+	visible_message(span_notice("Голографическая касса сворачивается."))
 	qdel(src)
 
 /obj/structure/holopay/proc/payment_recipient()
@@ -428,6 +439,34 @@
 	if(istype(loc, /obj/vehicle/sealed/car/cyberpunk))
 		return customer.loc == loc
 	return isturf(loc) && isturf(customer.loc) && Adjacent(customer)
+
+/mob/living/carbon/human/proc/holopay_contact_error(mob/living/carbon/human/issuer)
+	if(!client && (istype(src, /mob/living/carbon/human/cyberpunk_npc) || cyberpunk_npc_profile))
+		return "Этот житель не принимает счета HoloPay."
+	if(!issuer.Adjacent(src) && !(istype(loc, /obj/vehicle/sealed/car/cyberpunk) && issuer.loc == loc))
+		return "Подойдите вплотную к клиенту, чтобы выставить счёт HoloPay."
+	if(!client || !mind || !has_neural_implant() || incapacitated)
+		return "Клиент не может подтвердить платёж HoloPay."
+
+/mob/living/carbon/human/click_alt(mob/user)
+	var/mob/living/carbon/human/issuer = user
+	if(!istype(issuer) || issuer == src || issuer.combat_mode)
+		return ..()
+	var/contact_error = holopay_contact_error(issuer)
+	if(contact_error)
+		to_chat(issuer, span_warning(contact_error))
+		return CLICK_ACTION_BLOCKING
+	if(!issuer.mind || !issuer.has_neural_implant() || !issuer.get_bank_account())
+		to_chat(issuer, span_warning("Для выставления счёта нужны нейроинтерфейс и личный счёт."))
+		return CLICK_ACTION_BLOCKING
+	if(!issuer.can_invoice(src))
+		balloon_alert(issuer, "подойдите ближе")
+		return CLICK_ACTION_BLOCKING
+	if(!COOLDOWN_FINISHED(issuer.mind, holopay_request))
+		balloon_alert(issuer, "счёт уже отправлен")
+		return CLICK_ACTION_BLOCKING
+	INVOKE_ASYNC(issuer, TYPE_PROC_REF(/mob/living, compose_holopay_invoice), src)
+	return CLICK_ACTION_SUCCESS
 
 /mob/living/verb/send_holopay_invoice()
 	set name = "HoloPay — выставить счёт"

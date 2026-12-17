@@ -10,12 +10,14 @@ import {
   Stack,
 } from 'tgui-core/components';
 import { toFixed } from 'tgui-core/math';
-import { capitalize } from 'tgui-core/string';
+import { CutButton } from '../../tgui/interfaces/common/CyberpunkControls';
 import { chatRenderer } from '../chat/renderer';
 import { FONTS, THEMES } from './constants';
 import { resetPaneSplitters, setEditPaneSplitters } from './scaling';
 import { exportChatSettings, importChatSettings } from './settingsImExport';
 import { useSettings } from './use-settings';
+
+const themeNames = { cyberpunk: 'Киберпанк', light: 'Светлая', dark: 'Тёмная' };
 
 export function SettingsGeneral(props) {
   const { settings, updateSettings } = useSettings();
@@ -26,61 +28,64 @@ export function SettingsGeneral(props) {
   return (
     <Section>
       <LabeledList>
-        <LabeledList.Item label="Theme">
+        <LabeledList.Item label="Тема">
           {THEMES.map((THEME) => (
-            <Button
+            <CutButton
               key={THEME}
-              selected={settings.theme === THEME}
-              color="transparent"
+              tone={settings.theme === THEME ? 'cyan-light' : 'cyan-dark'}
               onClick={() =>
                 updateSettings({
                   theme: THEME,
                 })
               }
             >
-              {capitalize(THEME)}
-            </Button>
+              {themeNames[THEME]}
+            </CutButton>
           ))}
         </LabeledList.Item>
-        <LabeledList.Item label="UI sizes">
+        <LabeledList.Item label="Панели">
           <Stack>
             <Stack.Item>
-              <Button
+              <CutButton
                 onClick={() =>
                   setEditingPanes((val) => {
                     setEditPaneSplitters(!val);
                     return !val;
                   })
                 }
-                color={editingPanes ? 'red' : undefined}
+                tone={editingPanes ? 'cyan-light' : 'cyan-dark'}
                 icon={editingPanes ? 'save' : undefined}
               >
-                {editingPanes ? 'Save' : 'Adjust UI Sizes'}
-              </Button>
+                {editingPanes ? 'Готово' : 'Изменить размеры'}
+              </CutButton>
             </Stack.Item>
             <Stack.Item>
-              <Button onClick={resetPaneSplitters} icon="refresh" color="red">
-                Reset
-              </Button>
+              <CutButton
+                onClick={resetPaneSplitters}
+                icon="refresh"
+                tone="red-dark"
+              >
+                Сбросить
+              </CutButton>
             </Stack.Item>
           </Stack>
         </LabeledList.Item>
-        <LabeledList.Item label="Font style">
+        <LabeledList.Item label="Шрифт">
           <Stack.Item>
             {!freeFont ? (
               <Collapsible
                 title={settings.fontFamily}
                 width="100%"
                 buttons={
-                  <Button
+                  <CutButton
                     icon={freeFont ? 'lock-open' : 'lock'}
-                    color={freeFont ? 'good' : 'bad'}
+                    tone={freeFont ? 'cyan-light' : 'cyan-dark'}
                     onClick={() => {
                       setFreeFont(!freeFont);
                     }}
                   >
-                    Custom font
-                  </Button>
+                    Свой шрифт
+                  </CutButton>
                 }
               >
                 {FONTS.map((FONT) => (
@@ -88,7 +93,7 @@ export function SettingsGeneral(props) {
                     key={FONT}
                     fontFamily={FONT}
                     selected={settings.fontFamily === FONT}
-                    color="transparent"
+                    className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
                     onClick={() =>
                       updateSettings({
                         fontFamily: FONT,
@@ -110,21 +115,20 @@ export function SettingsGeneral(props) {
                     })
                   }
                 />
-                <Button
-                  ml={0.5}
+                <CutButton
                   icon={freeFont ? 'lock-open' : 'lock'}
-                  color={freeFont ? 'good' : 'bad'}
+                  tone={freeFont ? 'cyan-light' : 'cyan-dark'}
                   onClick={() => {
                     setFreeFont(!freeFont);
                   }}
                 >
-                  Custom font
-                </Button>
+                  Свой шрифт
+                </CutButton>
               </Stack>
             )}
           </Stack.Item>
         </LabeledList.Item>
-        <LabeledList.Item label="Font size" verticalAlign="middle">
+        <LabeledList.Item label="Размер шрифта" verticalAlign="middle">
           <Stack textAlign="center">
             <Stack.Item grow>
               <Slider
@@ -141,7 +145,7 @@ export function SettingsGeneral(props) {
             </Stack.Item>
           </Stack>
         </LabeledList.Item>
-        <LabeledList.Item label="Line height">
+        <LabeledList.Item label="Интервал">
           <Slider
             width="100%"
             step={0.01}
@@ -158,45 +162,39 @@ export function SettingsGeneral(props) {
         </LabeledList.Item>
       </LabeledList>
       <Divider />
-      <Stack fill>
-        <Stack.Item mt={0.15}>
-          <Button
-            icon="compact-disc"
-            tooltip="Export chat settings"
-            onClick={exportChatSettings}
-          >
-            Export settings
-          </Button>
-        </Stack.Item>
-        <Stack.Item mt={0.15}>
-          <Button.File
-            accept=".json"
-            tooltip="Import chat settings"
-            icon="arrow-up-from-bracket"
-            onSelectFiles={importChatSettings}
-          >
-            Import settings
-          </Button.File>
-        </Stack.Item>
-        <Stack.Item grow mt={0.15}>
-          <Button
-            icon="save"
-            tooltip="Export current tab history into HTML file"
-            onClick={() => chatRenderer.saveToDisk()}
-          >
-            Save chat log
-          </Button>
-        </Stack.Item>
-        <Stack.Item mt={0.15}>
-          <Button.Confirm
-            icon="trash"
-            tooltip="Erase current tab history"
-            onClick={() => chatRenderer.clearChat()}
-          >
-            Clear chat
-          </Button.Confirm>
-        </Stack.Item>
-      </Stack>
+      <div className="CyberSettings__actions">
+        <CutButton
+          icon="file-export"
+          tooltip="Сохранить настройки чата в файл"
+          onClick={exportChatSettings}
+        >
+          Экспорт
+        </CutButton>
+        <Button.File
+          className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
+          accept=".json"
+          tooltip="Загрузить настройки чата из файла"
+          icon="file-import"
+          onSelectFiles={importChatSettings}
+        >
+          Импорт
+        </Button.File>
+        <CutButton
+          icon="save"
+          tooltip="Сохранить сообщения этой вкладки в HTML"
+          onClick={() => chatRenderer.saveToDisk()}
+        >
+          Сохранить чат
+        </CutButton>
+        <CutButton
+          icon="trash"
+          tone="red-dark"
+          confirmContent="Точно очистить?"
+          onClick={() => chatRenderer.clearChat()}
+        >
+          Очистить чат
+        </CutButton>
+      </div>
     </Section>
   );
 }

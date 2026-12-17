@@ -1,5 +1,4 @@
 import {
-  Button,
   LabeledList,
   NoticeBox,
   Section,
@@ -7,13 +6,20 @@ import {
   Stack,
 } from 'tgui-core/components';
 import { toFixed } from 'tgui-core/math';
-import { capitalize } from 'tgui-core/string';
+import {
+  BinarySwitch,
+  CutButton,
+} from '../../tgui/interfaces/common/CyberpunkControls';
 import { useSettings } from './use-settings';
 
-const tabViews = ['default', 'classic', 'scrollable'];
+const tabViews = {
+  default: 'Обычные',
+  classic: 'Классика',
+  scrollable: 'Прокрутка',
+};
 
 function LinkedToChat() {
-  return <NoticeBox color="red">Unlink Stat Panel from chat!</NoticeBox>;
+  return <NoticeBox>Используется размер шрифта чата.</NoticeBox>;
 }
 
 export function SettingsStatPanel(props) {
@@ -25,19 +31,18 @@ export function SettingsStatPanel(props) {
       <Stack fill vertical>
         <Stack.Item>
           <LabeledList>
-            <LabeledList.Item label="Tabs" verticalAlign="middle">
-              {tabViews.map((view) => (
-                <Button
+            <LabeledList.Item label="Вкладки" verticalAlign="middle">
+              {Object.entries(tabViews).map(([view, label]) => (
+                <CutButton
                   key={view}
-                  color="transparent"
-                  selected={statTabsStyle === view}
+                  tone={statTabsStyle === view ? 'cyan-light' : 'cyan-dark'}
                   onClick={() => updateSettings({ statTabsStyle: view })}
                 >
-                  {capitalize(view)}
-                </Button>
+                  {label}
+                </CutButton>
               ))}
             </LabeledList.Item>
-            <LabeledList.Item label="Font size">
+            <LabeledList.Item label="Размер шрифта">
               <Stack.Item grow>
                 {statLinked ? (
                   <LinkedToChat />
@@ -62,14 +67,11 @@ export function SettingsStatPanel(props) {
         </Stack.Item>
         <Stack.Divider mt={2.5} />
         <Stack.Item textAlign="center">
-          <Button
-            fluid
-            icon={statLinked ? 'unlink' : 'link'}
-            color={statLinked ? 'bad' : 'good'}
+          <BinarySwitch
+            checked={!!statLinked}
+            label="Использовать шрифт чата"
             onClick={() => updateSettings({ statLinked: !statLinked })}
-          >
-            {statLinked ? 'Unlink from chat' : 'Link to chat'}
-          </Button>
+          />
         </Stack.Item>
       </Stack>
     </Section>

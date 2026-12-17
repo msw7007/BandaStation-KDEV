@@ -1122,9 +1122,8 @@
 	move_slowdown -= get_cyberpunk_heavy_weapon_move_bonus()
 	if(stealth_mode)
 		move_slowdown -= get_cyberpunk_skill_perk_bonus(SKILL_STEALTH, 4) * 0.01
-	var/athletics_sprint_threshold = get_cyberpunk_skill_perk_bonus(SKILL_ATHLETICS, 4, "value_2")
-	if(move_intent == MOVE_INTENT_RUN && athletics_sprint_threshold > 0 && stamina_ratio >= athletics_sprint_threshold * 0.01)
-		move_slowdown -= get_cyberpunk_skill_perk_bonus(SKILL_ATHLETICS, 4, "value_1") * 0.01
+	if(move_intent == MOVE_INTENT_RUN)
+		move_slowdown -= get_cyberpunk_sprint_bonus(stamina_ratio)
 
 	if(mood > 0)
 		action_slowdown -= 0.1 * (mood / 20)
@@ -1547,6 +1546,12 @@
 		threshold_multiplier = max(0.1, threshold_multiplier * 0.5)
 	return stamina > max_stamina * 0.1 * threshold_multiplier && stamina >= STAMINA_COST_JUMP * threshold_multiplier && !is_exhausted_by_needs()
 
+/mob/living/proc/get_cyberpunk_sprint_bonus(stamina_ratio)
+	var/threshold = get_cyberpunk_skill_perk_bonus(SKILL_ATHLETICS, 4, "value_2")
+	if(!threshold || stamina_ratio * 100 < threshold)
+		return 0
+	return get_cyberpunk_skill_perk_bonus(SKILL_ATHLETICS, 4) * 0.01
+
 /mob/living/proc/can_run()
 	return stamina > 0 && stamina >= STAMINA_COST_RUN_TILE && !is_exhausted_by_needs() && !has_sleep_deprivation()
 
@@ -1714,16 +1719,6 @@
 	var/frequency_bonus = get_cyberpunk_skill_perk_bonus(SKILL_COMPATIBILITY, 4, "value_2")
 	return 1 / max(0.1, 1 + (frequency_bonus * 0.01))
 
-/mob/living/proc/get_cyberpunk_theft_search_level()
-	return round(get_cyberpunk_skill_perk_bonus(SKILL_THEFT, 1))
-
-/mob/living/proc/get_cyberpunk_theft_protected_level()
-	return round(get_cyberpunk_skill_perk_bonus(SKILL_THEFT, 6))
-
-/mob/living/proc/roll_cyberpunk_theft_moving_success()
-	var/move_chance = get_cyberpunk_skill_perk_bonus(SKILL_THEFT, 5)
-	return move_chance > 0 && prob(move_chance)
-
 /mob/living/proc/get_cyberpunk_chromity_overload_pain(amount)
 	var/overload_ratio = get_cyberpunk_skill_perk_bonus(SKILL_COMPATIBILITY, 5, "value_2")
 	if(overload_ratio > 0)
@@ -1736,7 +1731,9 @@
 		bonus += get_cyberpunk_skill_perk_bonus(SKILL_ACROBATICS, 4, "value_2") * 0.01
 	return bonus
 
-/mob/living/proc/get_cyberpunk_acrobatics_climb_duration(base_duration = 2 SECONDS)
+/mob/living/proc/get_cyberpunk_acrobatics_climb_duration(base_duration = 2 SECONDS, changing_floor = FALSE)
+	if(changing_floor && get_cyberpunk_skill_perk_bonus(SKILL_ACROBATICS, 6) > 0)
+		return 0
 	var/perk_reduction = get_cyberpunk_skill_perk_bonus(SKILL_ACROBATICS, 2)
 	var/adjusted_duration = base_duration * max(0.1, 1 - perk_reduction * 0.01)
 	adjusted_duration -= get_character_skill_level(SKILL_ACROBATICS) * (0.15 SECONDS)
@@ -1756,14 +1753,18 @@
 	apply_body_state_effects()
 	return TRUE
 
+/mob/living/proc/get_cyberpunk_critical_cooldown()
+	var/base_seconds = get_cyberpunk_skill_perk_bonus(SKILL_WEAKNESS_ANALYSIS, 1, "value_2")
+	var/reduction = get_cyberpunk_skill_perk_bonus(SKILL_WEAKNESS_ANALYSIS, 5)
+	return (base_seconds SECONDS) * (100 - reduction) / 100
+
 /mob/living/proc/roll_cyberpunk_weakness_critical(mob/living/target)
 	if(!target)
 		return FALSE
 	var/crit_chance = get_cyberpunk_skill_perk_bonus(SKILL_WEAKNESS_ANALYSIS, 1, "value_1")
 	if(crit_chance <= 0)
 		return FALSE
-	var/cooldown_seconds = get_cyberpunk_skill_perk_bonus(SKILL_WEAKNESS_ANALYSIS, 1, "value_2")
-	if(cooldown_seconds > 0 && get_cyberpunk_skill_perk_bonus(SKILL_WEAKNESS_ANALYSIS, 5) <= 0 && world.time < cyberpunk_last_weakness_crit + cooldown_seconds SECONDS)
+	if(cyberpunk_last_weakness_crit && world.time < cyberpunk_last_weakness_crit + get_cyberpunk_critical_cooldown())
 		return FALSE
 	if(!prob(crit_chance))
 		return FALSE
@@ -1796,19 +1797,39 @@
 	if(!istype(target, /mob/living) || target == src || !length(result))
 		return
 	var/mob/living/living_target = target
-	if(can_cyberpunk_style_read_body_state())
-		result += living_target.get_cyberpunk_style_body_readout()
+	var/readout_level = get_cyberpunk_skill_perk_bonus(SKILL_STYLE, 2)
+	if(readout_level)
+		result += living_target.get_cyberpunk_style_body_readout(readout_level)
 	living_target.apply_cyberpunk_style_examine_bonus(src)
 
-/mob/living/proc/can_cyberpunk_style_read_body_state()
-	return get_cyberpunk_skill_perk_bonus(SKILL_STYLE, 2) > 0
+/mob/living/proc/get_cyberpunk_style_body_readout(level)
+	if(level < 1)
+		return null
+	var/readout = "Настроение [round(mood, 0.1)]"
+	if(level >= 2)
+		readout += " · Голод [get_cyberpunk_hunger_state()] · Жажда [get_cyberpunk_thirst_state()] · Усталость [get_cyberpunk_tiredness_state()]"
+	if(level >= 3 && iscarbon(src))
+		var/mob/living/carbon/subject = src
+		var/total_pain = subject.get_total_pain()
+		readout += " · Боль [subject.get_cyberpunk_pain_state(total_pain)] · Стресс [subject.has_cyberpunk_physical_stress(total_pain) ? "заметен" : "не заметен"]"
+	return span_notice(readout)
 
-/mob/living/proc/get_cyberpunk_style_body_readout()
-	var/read_mood = round(mood, 0.1)
-	var/read_hunger = get_cyberpunk_hunger_state()
-	var/read_thirst = get_cyberpunk_thirst_state()
-	var/read_tiredness = get_cyberpunk_tiredness_state()
-	return span_notice("Style read: mood [read_mood], satiation [read_hunger], hydration [read_thirst], tiredness [read_tiredness].")
+#define CP13_STRESS_PAIN_THRESHOLD 20
+
+/mob/living/carbon/proc/get_cyberpunk_pain_state(total_pain)
+	if(total_pain >= 100)
+		return "сильная"
+	if(total_pain >= CP13_STRESS_PAIN_THRESHOLD)
+		return "умеренная"
+	if(total_pain > 0)
+		return "слабая"
+	return "отсутствует"
+
+/// Physical signs shared by Style II and the speech stress analyzer.
+/mob/living/carbon/proc/has_cyberpunk_physical_stress(total_pain = get_total_pain())
+	return total_pain >= CP13_STRESS_PAIN_THRESHOLD || stamina < max_stamina * 0.4 || health < maxHealth * 0.5
+
+#undef CP13_STRESS_PAIN_THRESHOLD
 
 /mob/living/proc/apply_cyberpunk_style_examine_bonus(mob/living/viewer)
 	if(!viewer || viewer == src || style <= 0)
@@ -1864,10 +1885,13 @@
 		bonus_receivers += bonus_receiver
 	return bonus_receivers
 
+/mob/living/proc/get_cyberpunk_style_shared_experience(final_experience)
+	return final_experience * get_cyberpunk_skill_perk_bonus(SKILL_STYLE, 4) / 100
+
 /mob/living/proc/share_cyberpunk_style_experience_bonus(skill_key, final_experience, attribute_limited = FALSE)
-	if(final_experience <= 0 || get_cyberpunk_skill_perk_bonus(SKILL_STYLE, 4) <= 0)
+	var/shared_experience = get_cyberpunk_style_shared_experience(final_experience)
+	if(shared_experience <= 0)
 		return
-	var/shared_experience = final_experience * 0.2
 	for(var/mob/living/bonus_receiver as anything in get_cyberpunk_style_xp_bonus_receivers())
 		bonus_receiver.mind?.add_raw_character_experience(skill_key, shared_experience, attribute_limited)
 
@@ -1897,34 +1921,34 @@
 
 /mob/living/proc/get_cyberpunk_hunger_state()
 	if(has_starvation_exhaustion())
-		return "starving"
+		return "крайний"
 	if(has_strong_hunger())
-		return "hungry"
+		return "сильный"
 	if(has_hunger())
-		return "peckish"
+		return "лёгкий"
 	if(has_overeating())
-		return "overfed"
-	return "steady"
+		return "переедание"
+	return "в норме"
 
 /mob/living/proc/get_cyberpunk_thirst_state()
 	if(has_dehydration())
-		return "dehydrated"
+		return "обезвоживание"
 	if(has_strong_thirst())
-		return "thirsty"
+		return "сильная"
 	if(has_thirst())
-		return "dry"
+		return "лёгкая"
 	if(has_overdrinking())
-		return "overhydrated"
-	return "steady"
+		return "избыток воды"
+	return "в норме"
 
 /mob/living/proc/get_cyberpunk_tiredness_state()
 	if(has_sleep_deprivation())
-		return "sleep-deprived"
+		return "недосып"
 	if(has_sleepiness())
-		return "tired"
+		return "сонливость"
 	if(uses_cyberpunk_survival_needs() && tireness > 450)
-		return "rested"
-	return "steady"
+		return "бодрость"
+	return "в норме"
 
 /mob/living/proc/has_hunger()
 	if(!uses_cyberpunk_survival_needs() || HAS_TRAIT(src, TRAIT_NOHUNGER))

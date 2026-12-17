@@ -328,7 +328,6 @@ type StripMenuItem =
       | {
           icon: string;
           name: string;
-          contents?: string[];
           alternate?: string[];
           obscured: ObscuringLevel;
         }
@@ -397,9 +396,7 @@ export const StripMenu = (props) => {
                       />
                     );
 
-                    tooltip = item.contents?.length
-                      ? `${item.name}\nContents: ${item.contents.join(', ')}`
-                      : item.name;
+                    tooltip = item.name;
                     if (item.alternate?.length) {
                       alternateActions = item.alternate.map(
                         (alternateKey, idx) => {

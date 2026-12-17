@@ -34,6 +34,7 @@ export function GamePreferencesPage(props) {
     data.character_preferences.game_preferences,
   )) {
     const feature = features[featureId];
+    if (!feature) continue;
     const child = (
       <Preference
         key={featureId}
@@ -41,17 +42,11 @@ export function GamePreferencesPage(props) {
         name={feature.name}
         description={feature.description}
       >
-        {feature ? (
-          <FeatureValueInput
-            feature={feature}
-            featureId={featureId}
-            value={value}
-          />
-        ) : (
-          <Stack.Item grow bold color="red">
-            ...is not filled out properly!!!
-          </Stack.Item>
-        )}
+        <FeatureValueInput
+          feature={feature}
+          featureId={featureId}
+          value={value}
+        />
       </Preference>
     );
 

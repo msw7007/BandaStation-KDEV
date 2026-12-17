@@ -947,6 +947,9 @@
 	var/list/catalog = cyberpunk_external_trade_catalog()
 	if(catalog[lowertext(initial(item.name))] != item.type)
 		return 0
+	var/obj/item/disk/computer/advanced/demon_compiler/installer = item
+	if(istype(installer) && !(locate(/datum/computer_file/program/demon_compiler) in installer.stored_files))
+		return 0
 	var/obj/item/stack/stack = item
 	return istype(stack) ? (stack.is_cyborg ? 0 : stack.get_amount()) : 1
 
@@ -3074,7 +3077,7 @@
 /mob/living/verb/create_cyberpunk_corporate_terminal()
 	set name = "(TEMP) Create Corporate Terminal"
 	set desc = "Temporarily create a restricted corporate terminal for test maps and pre-release setup."
-	set category = "IC"
+	set category = null
 
 	var/list/choices = list(
 		"Benn" = /obj/machinery/computer/corporate_terminal/benn,

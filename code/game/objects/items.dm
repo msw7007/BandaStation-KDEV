@@ -159,11 +159,13 @@
 	var/cyberpunk_grid_height
 	/// TRUE when the footprint was derived from generic Cyberpunk rules and may be recalculated after size changes.
 	var/cyberpunk_grid_auto_sized = FALSE
-	/// Current inventory-grid rotation metadata. Full 2D inventory will consume this later.
+	/// Orientation shared by held-item previews and stored footprints.
 	var/cyberpunk_grid_rotated = FALSE
 	/// Current 1-based position inside a Cyberpunk storage grid.
 	var/cyberpunk_grid_x
 	var/cyberpunk_grid_y
+	/// Last grid (weakref) and origin, only while outside a grid.
+	var/list/cyberpunk_grid_return
 	/// Optional explicit weapon skill path. Null falls back to TG gun/sharpness/weight heuristics.
 	var/cyberpunk_weapon_skill
 	/// Guard value used by parry/block math. Null means derive from block chance and weight.
@@ -720,7 +722,11 @@
 	var/list/modifiers = params2list(params)
 	if(LAZYACCESS(modifiers, RIGHT_CLICK) && !LAZYACCESS(modifiers, SHIFT_CLICK) && !LAZYACCESS(modifiers, ALT_CLICK) && (item_flags & IN_STORAGE) && loc?.atom_storage)
 		var/datum/storage/storage = loc.atom_storage
-		if(storage.rotate_cyberpunk_grid_item(src, usr))
+		if(storage == usr.active_storage && storage.cyberpunk_grid_width && storage.cyberpunk_grid_height)
+			if(usr.get_active_held_item())
+				storage.rotate_held_grid_item(usr, modifiers)
+			else if(storage.can_use_cyberpunk_grid(usr))
+				storage.rotate_cyberpunk_grid_item(src, usr)
 			return TRUE
 	return ..()
 
@@ -1699,6 +1705,8 @@
 
 /obj/item/MouseEntered(location, control, params)
 	. = ..()
+	if(usr?.active_storage && loc == usr.active_storage.real_location)
+		usr.active_storage.grid_interface(usr)?.show_preview(usr, usr.get_active_held_item(), params)
 	if(((get(src, /mob) == usr) || loc?.atom_storage || (item_flags & IN_STORAGE)) && !QDELETED(src)) //nullspace exists.
 		var/mob/living/L = usr
 		if(usr.client.prefs.read_preference(/datum/preference/toggle/enable_tooltips))
@@ -1718,6 +1726,8 @@
 	remove_filter(HOVER_OUTLINE_FILTER) //get rid of the hover effect in case the mouse exit isn't called if someone drags and drops an item and somthing goes wrong
 
 /obj/item/MouseExited()
+	if(usr?.active_storage && loc == usr.active_storage.real_location)
+		usr.active_storage.grid_interface(usr)?.clear_preview()
 	deltimer(tip_timer) //delete any in-progress timer if the mouse is moved off the item before it finishes
 	closeToolTip(usr)
 	remove_filter(HOVER_OUTLINE_FILTER)

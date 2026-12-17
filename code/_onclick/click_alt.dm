@@ -3,8 +3,16 @@
 	base_click_alt(target)
 
 /mob/living/AltClickOn(atom/target)
-	if(!base_click_alt(target))
-		to_chat(src, span_notice("Вы не знаете, как альтернативно воздействовать на цель."))
+	if(base_click_alt(target))
+		return
+	// A distant customer fails the silent reach check before click_alt can give feedback.
+	if(ishuman(src) && ishuman(target) && src != target && !combat_mode)
+		var/mob/living/carbon/human/customer = target
+		var/contact_error = customer.holopay_contact_error(src)
+		if(contact_error)
+			to_chat(src, span_warning(contact_error))
+			return
+	to_chat(src, span_notice("Вы не знаете, как альтернативно воздействовать на цель."))
 
 /**
  * ### Base proc for alt click interaction left click. Returns if the click was intercepted & handled

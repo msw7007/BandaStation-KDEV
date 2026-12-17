@@ -4,7 +4,7 @@
  * @license MIT
  */
 
-import { Section, Stack, Tabs } from 'tgui-core/components';
+import { Icon } from 'tgui-core/components';
 import { ChatPageSettings } from '../chat/ChatPageSettings';
 import { SETTINGS_TABS } from './constants';
 import { SettingsGeneral } from './SettingsGeneral';
@@ -21,36 +21,29 @@ export function SettingsPanel(props) {
   const { activeTab } = view;
 
   return (
-    <Stack fill>
-      <Stack.Item>
-        <Section fitted fill minHeight="8em">
-          <Tabs vertical>
-            {SETTINGS_TABS.map((tab) => (
-              <Tabs.Tab
-                key={tab.id}
-                selected={tab.id === activeTab}
-                onClick={() =>
-                  updateSettings({
-                    view: {
-                      ...view,
-                      activeTab: tab.id,
-                    },
-                  })
-                }
-              >
-                {tab.name}
-              </Tabs.Tab>
-            ))}
-          </Tabs>
-        </Section>
-      </Stack.Item>
-      <Stack.Item grow basis={0}>
+    <div className="CyberSettings StyleGuide">
+      <nav className="StyleGuide__topTabs" aria-label="Настройки чата">
+        {SETTINGS_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            aria-pressed={tab.id === activeTab}
+            className={tab.id === activeTab ? 'active' : ''}
+            onClick={() =>
+              updateSettings({ view: { ...view, activeTab: tab.id } })
+            }
+          >
+            <Icon name={tab.icon} /> {tab.name}
+          </button>
+        ))}
+      </nav>
+      <div>
         {activeTab === 'general' && <SettingsGeneral />}
         {activeTab === 'chatPage' && <ChatPageSettings />}
         {activeTab === 'textHighlight' && <TextHighlightSettings />}
         {activeTab === 'statPanel' && <SettingsStatPanel />}
         {activeTab === 'websocket' && <SettingsWebsocket />}
-      </Stack.Item>
-    </Stack>
+      </div>
+    </div>
   );
 }

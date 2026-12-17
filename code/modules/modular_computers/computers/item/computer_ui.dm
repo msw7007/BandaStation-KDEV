@@ -1,4 +1,67 @@
 /obj/item/modular_computer/var/list/desktop_store_viewers
+/obj/item/modular_computer/var/list/cp13_remote_links
+
+/// A remote NtOS window belongs to one projection or one App Cracker connection.
+/// Never replace the access state of the owner's local window.
+/datum/ui_state/cp13_pc_link
+	var/datum/weakref/node_ref
+	var/datum/weakref/route_ref
+	var/datum/weakref/app_ref
+	var/generation
+
+/datum/ui_state/cp13_pc_link/New(datum/cyberspace_node/node, atom/route)
+	. = ..()
+	node_ref = WEAKREF(node)
+	route_ref = WEAKREF(route)
+	var/obj/item/modular_computer/source_pc = route
+	if(istype(source_pc) && istype(source_pc.active_program, /datum/computer_file/program/app_cracker))
+		var/datum/computer_file/program/app_cracker/app = source_pc.active_program
+		app_ref = WEAKREF(app)
+		generation = app.connection_generation
+
+/datum/ui_state/cp13_pc_link/can_use_topic(atom/movable/target, mob/living/user)
+	var/datum/cyberspace_node/node = node_ref?.resolve()
+	var/atom/route = route_ref?.resolve()
+	if(!node || !route || !isliving(user) || user.stat == DEAD || !cyberspace_node_is_adjacent(user, route))
+		return UI_CLOSE
+	var/obj/item/modular_computer/host = cp13_network_computer(target)
+	if(!host?.enabled || !cyberspace_target_can_open_ui(target) || !node.has_object_access(user, target, "use"))
+		return UI_CLOSE
+	var/obj/item/modular_computer/source_pc = route
+	if(istype(source_pc))
+		var/datum/computer_file/program/app_cracker/app = source_pc.active_program
+		if(source_pc == host || !source_pc.enabled || !istype(app) || app.operator_ref?.resolve() != user || user.incapacitated)
+			return UI_CLOSE
+		if(app_ref?.resolve() != app || app.connection_generation != generation || app.connected_node != node || app.selected_object != target || !app.connection_valid())
+			return UI_CLOSE
+	else
+		if(!user.cyberspace_session?.active || !node.valid_projection(route) || user.cyberspace_session.avatar?.cyberdemon_stunned_until > world.time)
+			return UI_CLOSE
+		if(istype(route, /obj/effect/cyberspace_object_trace) && node.get_visual_anchor_object(route) != target)
+			return UI_CLOSE
+	return UI_INTERACTIVE
+
+/obj/item/modular_computer/proc/cp13_open_remote(mob/living/user, datum/cyberspace_node/node, atom/route)
+	if(!user?.client || !route || !node || !user.can_read(src, READING_CHECK_LITERACY))
+		return FALSE
+	if(!enabled && (!istype(physical, /obj/machinery/modular_computer) || !turn_on(null, open_ui = FALSE)))
+		to_chat(user, span_warning("Устройство отключено."))
+		return FALSE
+	var/datum/ui_state/cp13_pc_link/link = new(node, route)
+	if(link.can_use_topic(physical, user) != UI_INTERACTIVE)
+		to_chat(user, span_warning("Не удалось установить связь с [physical]."))
+		return FALSE
+	var/datum/tgui/existing = SStgui.get_open_ui(user, src)
+	if(existing)
+		existing.close()
+	LAZYSET(cp13_remote_links, user, link)
+	if(!update_tablet_open_uis(user))
+		LAZYREMOVE(cp13_remote_links, user)
+		to_chat(user, span_warning("Рабочий стол [physical] недоступен."))
+		return FALSE
+	to_chat(user, span_notice("Сеанс NtOS открыт — [physical]."))
+	return TRUE
+
 
 /**
  * update_tablet_open_uis
@@ -35,6 +98,9 @@
 
 
 /obj/item/modular_computer/ui_state(mob/user)
+	var/datum/ui_state/cp13_pc_link/link = LAZYACCESS(cp13_remote_links, user)
+	if(link)
+		return link
 	if(inserted_pai && (user == inserted_pai.pai))
 		return GLOB.contained_state
 	return ..()
@@ -52,7 +118,7 @@
 		return
 
 	// Robots don't really need to see the screen, their wireless connection works as long as computer is on.
-	if(!screen_on && !issilicon(user))
+	if(!screen_on && !issilicon(user) && !istype(ui?.state, /datum/ui_state/cp13_pc_link))
 		ui?.close()
 		return
 
@@ -146,6 +212,9 @@
 			"alert" = program.alert_pending,
 		))
 
+	// A netrunner uses the desktop file browser even when inspecting a phone.
+	if(LAZYACCESS(cp13_remote_links, user))
+		data["PC_is_workstation"] = TRUE
 	if(data["PC_is_workstation"])
 		data["desktop_drive"] = list("used" = used_capacity, "capacity" = max_capacity, "files" = desktop_file_entries(stored_files))
 		data["desktop_disk"] = inserted_disk ? list(
@@ -218,6 +287,13 @@
 	if(.)
 		return
 
+	var/remote = istype(state, /datum/ui_state/cp13_pc_link)
+	if(remote)
+		if(state != ui?.state || state != LAZYACCESS(cp13_remote_links, ui.user) || state.can_use_topic(physical, ui.user) != UI_INTERACTIVE)
+			return FALSE
+		if(action in list("PC_Eject_Disk", "PC_Pai_Interact", "PC_Imprint_ID"))
+			to_chat(ui.user, span_warning("Для этого нужен физический доступ к устройству."))
+			return FALSE
 	if(ishuman(usr) && !allow_chunky)
 		var/mob/living/carbon/human/human_user = usr
 		if(human_user.check_chunky_fingers())
@@ -226,7 +302,7 @@
 
 	switch(action)
 		if("PC_store_mode", "PC_store_download", "PC_store_reset", "PC_store_corporate", "PC_drive_delete", "PC_disk_delete", "PC_disk_copy_out", "PC_disk_copy_in")
-			if(active_program || !is_workstation())
+			if(active_program || (!is_workstation() && !remote))
 				return FALSE
 			var/mob/user = ui.user
 			switch(action)
@@ -257,7 +333,7 @@
 
 		if("PC_exit")
 			//you can't close apps in emergency mode.
-			if(isnull(internal_cell) || internal_cell.charge)
+			if(active_program && (isnull(internal_cell) || internal_cell.charge))
 				active_program.kill_program(usr)
 			return TRUE
 		if("PC_shutdown")
@@ -363,5 +439,6 @@
 /obj/item/modular_computer/ui_close(mob/user)
 	. = ..()
 	LAZYREMOVE(desktop_store_viewers, user)
+	LAZYREMOVE(cp13_remote_links, user)
 	if(active_program)
 		active_program.ui_close(user)

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Dropdown, Icon } from 'tgui-core/components';
 
 import { useBackend } from '../backend';
-import { Window } from '../layouts';
+import { NtosWindow, Window } from '../layouts';
 import { NetworkHeader, NetworkMeter } from './common/CyberNetwork';
 import { BinarySwitch, CutButton } from './common/CyberpunkControls';
 import { CyberpunkDropdown } from './common/CyberpunkDropdown';
@@ -67,6 +67,7 @@ type Effect = Choice & {
 };
 
 type Storage = {
+  ref?: string;
   protected_library?: boolean;
   present: boolean;
   name: string;
@@ -81,6 +82,8 @@ type Storage = {
 };
 
 type CyberDemonCompilerData = {
+  practice?: boolean;
+  last_build?: Demon;
   net_data: number;
   compile_discount?: number;
   effects: Effect[];
@@ -104,7 +107,7 @@ const specialHints: Record<string, string> = {
   jump: 'Два перехода между целями в пределах трёх клеток.',
   spread: 'Один переход к случайной цели в пределах трёх клеток.',
   repeat: 'Ещё два применения по исходной цели.',
-  stealth: 'Скрывает подготовку и уменьшает урон мозгу на единицу.',
+  stealth: 'Скрывает сигнал при запуске и уменьшает урон мозгу на единицу.',
   emp_light: 'Слабый импульс в радиусе двух клеток. Задевает всех в зоне.',
   emp_heavy: 'Сильный импульс в центре, слабый до трёх клеток. Задевает всех в зоне.',
 };
@@ -152,8 +155,8 @@ function effectName(choice: Choice, mode: Mode) {
 }
 
 const effectHints: Record<string, [string, string]> = {
-  damage: ['Разрушает стены и истощает ЛЁД.', 'Наносит нейроудар по мозгу.'],
-  burn: ['Перегревает импланты. На узле истощает ЛЁД.', 'Жар вызывает ожоги.'],
+  damage: ['Разрушает стены, истощает ЛЁД и ранит Аналогов.', 'Наносит нейроудар по мозгу.'],
+  burn: ['Перегревает импланты, истощает ЛЁД узла и ранит Аналогов.', 'Жар вызывает ожоги.'],
   stamina: ['Увеличивает затраты выносливости на запуск демонов.', 'Отнимает выносливость.'],
   stim: ['Снижает расход выносливости на запуск демонов.', 'Восстанавливает выносливость.'],
   overheat_delta: ['Охлаждает импланты и снижает новый перегрев на 5 секунд.', 'Охлаждает импланты.'],
@@ -315,6 +318,31 @@ function quoteDesign(
 }
 
 export const CyberDemonCompiler = () => {
+  const { data } = useBackend<CyberDemonCompilerData>();
+  if (data.practice || data.terminal?.present) {
+    return <DemonWorkshop />;
+  }
+  const deck = data.deck?.present;
+  const title = deck ? 'Кибердека' : 'Щепка';
+  return (
+    <Window title={title} width={560} height={590}>
+      <Window.Content fitted className="CyberpunkPanel StyleGuide CyberNet">
+        <NetworkHeader
+          icon={deck ? 'microchip' : 'sd-card'}
+          title={deck ? data.deck.name : data.disk.name}
+          subtitle="Хранилище программ"
+        >
+          <strong><Icon name="database" /> Сетевые данные · {data.net_data || 0}</strong>
+        </NetworkHeader>
+        <div className="CyberNet__workspace CyberNet__trace">
+          <Library maxMemory={data.limits.max_custom_memory} />
+        </div>
+      </Window.Content>
+    </Window>
+  );
+};
+
+const DemonWorkshop = () => {
   const { act, data } = useBackend<CyberDemonCompilerData>();
   const firstEffect = data.effects?.[0]?.id || 'burn';
   const firstAttribute = data.attributes?.[0]?.id || 'strength';
@@ -375,13 +403,8 @@ export const CyberDemonCompiler = () => {
   const price = dual ? Math.ceil(Math.max(network.quote.basePrice, local.quote.basePrice) * 1.25) : active.quote.basePrice;
   const netDataCost = Math.max(1, Math.floor((price * (100 - discount)) / 100));
   const overCustomLimit = memory > maxMemory;
-  const insufficientData = netDataCost > (data.net_data || 0);
-  const blocked = overCustomLimit || insufficientData;
-  const deckBusy = !!data.deck?.cooldown;
-  const terminalBusy = !!data.terminal?.cooldown;
-  const hasCompiler = !!data.deck?.present || !!data.terminal?.present;
-  const deckTargetBlocked = blocked || deckBusy || terminalBusy;
-  const diskTargetBlocked = blocked || !hasCompiler || (data.terminal?.present ? terminalBusy : deckBusy);
+  const insufficientData = !data.practice && netDataCost > (data.net_data || 0);
+  const blocked = overCustomLimit || insufficientData || !!data.terminal?.cooldown;
 
   const toggleSpecial = (id: string) => {
     if (!rule?.allowed.includes(id) || specials.includes(conflictingSpecial[id])) return;
@@ -400,7 +423,7 @@ export const CyberDemonCompiler = () => {
   const loadTemplate = (demon: Demon) => {
     if (!canEdit(demon)) return;
     const template = data.effects.find((item) => item.id === demon.effect)!;
-    setName((demon.name + ' · копия').slice(0, 32));
+    setName(data.practice ? demon.name : (`${demon.name} · копия`).slice(0, 32));
     setEffect(demon.effect);
     setMode(demon.mode || 'both');
     setPlane(demon.mode === 'physical' ? 'physical' : 'network');
@@ -410,9 +433,10 @@ export const CyberDemonCompiler = () => {
     setSpecials(demon.specials.filter((item) => template.allowed.includes(item)));
   };
 
-  const compileCustom = (target: 'deck' | 'disk' | 'terminal') =>
+  const compileCustom = (target: 'disk' | 'terminal') =>
     act('compile_custom', {
       target,
+      ...(target === 'disk' ? { disk_ref: data.disk?.ref } : {}),
       name,
       effect,
       mode,
@@ -425,13 +449,20 @@ export const CyberDemonCompiler = () => {
 
   const availableSpecials = data.specials.filter((item) => rule.allowed.includes(item.id));
   const keys = data.blocking_key_choices || [];
-  const compiler = data.terminal?.present ? data.terminal : data.deck;
+  const compiler = data.terminal;
+  const Frame = data.practice ? Window : NtosWindow;
+  const latest = data.last_build;
   return (
-    <Window title="Компилятор демонов" width={1180} height={740}>
-      <Window.Content fitted className="CyberpunkPanel StyleGuide CyberNet">
+    <Frame title="Компилятор демонов" width={1180} height={760}>
+      <Frame.Content fitted className="CyberpunkPanel StyleGuide CyberNet">
         <NetworkHeader icon="microchip" title="Сборка демона" subtitle={compiler?.name || 'Компилятор'}>
           {!!compiler?.cooldown && <strong className="CyberNet__danger">Перезарядка · {compiler.cooldown} с</strong>}
-          <strong><Icon name="database" /> Сетевые данные · {data.net_data || 0}</strong>
+          {!data.practice && data.disk?.present && (
+            <CutButton icon="eject" onClick={() => act('PC_Eject_Disk', { name: 'Eject Disk' })}>
+              Извлечь щепку
+            </CutButton>
+          )}
+          {data.practice ? <strong>Тестовая сборка · Без списания данных</strong> : <strong><Icon name="database" /> Сетевые данные · {data.net_data || 0}</strong>}
         </NetworkHeader>
         <div className="CyberNet__workspace CyberNet__compiler">
           <CyberPanel title="Программа" scrollable>
@@ -443,7 +474,7 @@ export const CyberDemonCompiler = () => {
               </label>
               <div className="StyleGuide__fieldSample">
                 <span>Производитель</span>
-                <Dropdown options={manufacturerOptions} selected={manufacturer} onSelected={setManufacturer} searchInput width="100%" />
+                <Dropdown options={manufacturerOptions} displayText={manufacturer} selected={manufacturer} onSelected={setManufacturer} searchInput width="100%" />
               </div>
               <div className="StyleGuide__topTabSwitch">
                 {(['network', 'physical', 'both'] as const).map((id) => (
@@ -548,10 +579,10 @@ export const CyberDemonCompiler = () => {
                     return (
                       <div key={choice.id} className="CyberNet__mod">
                         <BinarySwitch label={choice.name} checked={selected}
+                          detail={<small>+{choice.memory} пам. · ×{choice.percent / 100}</small>}
                           disabled={!selected && (specials.length >= maxSpecials || conflict)}
                           tooltip={specialHints[choice.id] || choice.name}
                           onClick={() => toggleSpecial(choice.id)} />
-                        <small>+{choice.memory} пам. · ×{choice.percent / 100}</small>
                       </div>
                     );
                   })}
@@ -565,32 +596,78 @@ export const CyberDemonCompiler = () => {
                 <strong className={insufficientData ? 'CyberNet__danger' : ''}>{netDataCost}</strong>
               </div>
               <div className="CyberNet__hint">
-                                      {dual ? 'Более дорогой режим +25% · Память +1' : 'Базовая цена ' + rule.base_data}
-                      {timeFee !== 0 && ' · Время ' + (timeFee > 0 ? '+' : '') + timeFee + '%'}
-                      {staminaFee > 0 && ' · Экономия сил +' + staminaFee + '%'}
-                      {discount > 0 && ' · Ботаник −' + discount + '%'}
+                {dual ? 'Более дорогой режим +25% · Память +1' : `Базовая цена ${rule.base_data}`}
+                {timeFee !== 0 && ` · Время ${timeFee > 0 ? '+' : ''}${timeFee}%`}
+                {staminaFee > 0 && ` · Экономия сил +${staminaFee}%`}
+                {discount > 0 && ` · Ботаник −${discount}%`}
               </div>
               <div>Урон мозгу при запуске · {2 + Math.floor(memory / 3) - Number(specials.includes('stealth'))}</div>
               {overCustomLimit ? (
                 <div className="CyberNet__danger">Программа превышает лимит памяти.</div>
-              ) : data.deck?.present && memory > data.deck.free_memory ? (
-                <div className="CyberNet__danger">{memory > data.deck.memory_capacity ? 'Нужна дека большей ёмкости.' : 'Освободите память на деке.'}</div>
+              ) : !data.practice && memory > compiler.free_memory ? (
+                <div className="CyberNet__danger">В библиотеке компьютера не хватает памяти.</div>
               ) : null}
               {insufficientData && <div className="CyberNet__danger">Не хватает данных · {netDataCost - (data.net_data || 0)}</div>}
-              <CyberSectionHeader>Собрать и записать</CyberSectionHeader>
-              <div className="CyberNet__actions">
-                                    <CutButton icon="save" disabled={!data.deck?.present || deckTargetBlocked || memory > (data.deck?.free_memory || 0)} onClick={() => compileCustom('deck')}>На деку</CutButton>
-                    <CutButton icon="save" disabled={!data.disk?.present || diskTargetBlocked || memory > (data.disk?.free_memory || 0)} onClick={() => compileCustom('disk')}>На щепку</CutButton>
-                    {!!data.terminal?.memory_capacity && (
-                      <CutButton icon="save" disabled={blocked || terminalBusy || memory > data.terminal.free_memory} onClick={() => compileCustom('terminal')}>В терминал</CutButton>
-                    )}
-              </div>
+              {data.practice ? (
+                <div className="CyberNet__actions">
+                  <CutButton icon="microchip" disabled={overCustomLimit} onClick={() => compileCustom('terminal')}>Проверить сборку</CutButton>
+                  <CutButton
+                    icon="save"
+                    disabled={overCustomLimit || !data.disk?.present || !data.disk.ref || memory > data.disk.free_memory}
+                    onClick={() => compileCustom('disk')}>
+                    Записать на щепку
+                  </CutButton>
+                </div>
+              ) : (
+                <>
+                  <CyberSectionHeader>Собрать и записать</CyberSectionHeader>
+                  <div className="CyberNet__actions">
+                    <CutButton icon="save" disabled={blocked || memory > compiler.free_memory}
+                      onClick={() => compileCustom('terminal')}>На компьютер</CutButton>
+                    <CutButton icon="sd-card" disabled={blocked || !data.disk?.ref || memory > data.disk.free_memory}
+                      tooltip={!data.disk?.present ? 'Вставьте щепку в компьютер' : memory > data.disk.free_memory ? 'На щепке не хватает памяти' : undefined}
+                      onClick={() => compileCustom('disk')}>На щепку</CutButton>
+                  </div>
+                </>
+              )}
             </CyberPanel>
           </div>
-          <Library canEdit={canEdit} loadTemplate={loadTemplate} maxMemory={maxMemory} />
+          {data.practice ? (
+            <CyberPanel title="Тренажёр" scrollable>
+              <CyberSectionHeader>{data.disk?.name || 'Щепка'}</CyberSectionHeader>
+              {data.disk?.present ? (
+                <>
+                  <NetworkMeter label="Память" value={data.disk.used_memory} max={data.disk.memory_capacity} />
+                  {memory > data.disk.free_memory && (
+                    <div className="CyberNet__danger">На щепке не хватает памяти.</div>
+                  )}
+                  {!data.disk.demons.length && <div className="CyberNet__hint">Программ нет.</div>}
+                  {data.disk.demons.map((demon) => (
+                    <DemonCard key={demon.index} demon={demon}>
+                      <CutButton icon="download" disabled={!canEdit(demon)} onClick={() => loadTemplate(demon)}>
+                        Считать
+                      </CutButton>
+                    </DemonCard>
+                  ))}
+                </>
+              ) : (
+                <div className="CyberNet__hint">Вставьте щепку в деку или возьмите её в руку.</div>
+              )}
+              {latest && (
+                <>
+                  <CyberSectionHeader>Последняя проверка</CyberSectionHeader>
+                  <DemonCard demon={latest}>
+                    <CutButton icon="copy" disabled={!canEdit(latest)} onClick={() => loadTemplate(latest)}>Доработать</CutButton>
+                  </DemonCard>
+                </>
+              )}
+            </CyberPanel>
+          ) : (
+            <Library canEdit={canEdit} loadTemplate={loadTemplate} maxMemory={maxMemory} />
+          )}
         </div>
-      </Window.Content>
-    </Window>
+      </Frame.Content>
+    </Frame>
   );
 };
 
@@ -622,77 +699,79 @@ const NumberField = (props: {
     <div className="StyleGuide__fieldSample">
       <span>{label}</span>
       <div className="StyleGuide__stepperField">
-        <button aria-label={'Уменьшить · ' + label} disabled={value <= min} onClick={() => onChange(value - 1)}>−</button>
+        <button aria-label={`Уменьшить · ${label}`} disabled={value <= min} onClick={() => onChange(value - 1)}>−</button>
         <input className="StyleGuide__textInput" aria-label={label}
           type="number" min={min} max={max} value={value}
           onChange={(event) => onChange(Math.floor(clampNumber(event.currentTarget.value, min, max, value)))}
         />
-        <button aria-label={'Увеличить · ' + label} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button>
+        <button aria-label={`Увеличить · ${label}`} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button>
       </div>
     </div>
   );
 };
 
 type StorageId = 'deck' | 'disk' | 'terminal';
-const storageNames = {deck:'Дека',disk:'Щепка',terminal:'Терминал'} as const;
+const storageNames = {deck:'Дека',disk:'Щепка',terminal:'Компьютер'} as const;
 
 function Library({canEdit, loadTemplate, maxMemory}: {
-  canEdit:(demon:Demon) => boolean;
-  loadTemplate:(demon:Demon) => void;
+  canEdit?: (demon: Demon) => boolean;
+  loadTemplate?: (demon: Demon) => void;
   maxMemory:number;
 }) {
   const {act,data} = useBackend<CyberDemonCompilerData>();
   const {disk,deck,terminal} = data;
+  const diskRef = { disk_ref: disk?.ref };
+  const local: StorageId = terminal?.present ? 'terminal' : 'deck';
   const [selected, setSelected] = useState<StorageId>(() =>
-    disk?.present ? 'disk' : deck?.present ? 'deck' : terminal?.memory_capacity ? 'terminal' : 'disk'
+    disk?.present ? 'disk' : local
   );
-  const source = selected === 'terminal' && !terminal?.memory_capacity ? 'deck' : selected;
+  const source = data[local]?.present ? selected : 'disk';
   const storage = data[source];
   return (
     <CyberPanel title="Библиотека" scrollable>
-      <div className="StyleGuide__topTabs">
-        {(['deck', 'disk', 'terminal'] as const).map((id) =>
-          (id !== 'terminal' || !!terminal?.memory_capacity) && (
+      {data[local]?.present && (
+        <div className="StyleGuide__topTabs">
+          {([local, 'disk'] as const).map((id) => (
             <button key={id} className={source === id ? 'active' : ''} aria-pressed={source === id} onClick={() => setSelected(id)}>
               {storageNames[id]}
             </button>
-          )
-        )}
-      </div>
+          ))}
+        </div>
+      )}
       {!storage?.present ? (
-        <div className="CyberNet__hint">{source === 'disk' ? 'Щепка не вставлена.' : source === 'deck' ? 'Дека не подключена.' : 'Терминал недоступен.'}</div>
+        <div className="CyberNet__hint">{terminal?.present ? 'Вставьте щепку в компьютер.' : 'Щепка не вставлена.'}</div>
       ) : (
-        <div key={source}>
+        <div key={source === 'disk' ? disk.ref : source}>
           <NetworkMeter label={storage.name || storageNames[source]} value={storage.used_memory} max={storage.memory_capacity}/>
           {source === 'disk' && <>
             <CyberSectionHeader>Данные · {disk.net_data || 0}</CyberSectionHeader>
             <div className="CyberNet__actions">
-              <CutButton icon="download" disabled={!data.net_data} onClick={() => act('download_net_data')}>На щепку</CutButton>
-              <CutButton icon="upload" disabled={!disk.net_data} onClick={() => act('upload_net_data')}>В память</CutButton>
-              {!!disk.memory_writer && <CutButton icon="save" onClick={() => act('open_memory_writer')}>Записать данные</CutButton>}
+              <CutButton icon="download" disabled={!data.net_data} onClick={() => act('download_net_data', diskRef)}>На щепку</CutButton>
+              <CutButton icon="upload" disabled={!disk.net_data} onClick={() => act('upload_net_data', diskRef)}>В память</CutButton>
+              {!!disk.memory_writer && <CutButton icon="save" onClick={() => act('open_memory_writer', diskRef)}>Записать данные</CutButton>}
             </div>
             <CyberSectionHeader>Криптоключи · {disk.cryptokeys || 0}</CyberSectionHeader>
             <div className="CyberNet__actions">
-              <CutButton icon="unlock" disabled={!disk.cryptokeys} onClick={() => act('upload_cryptokeys')}>Принять ключи</CutButton>
-              <CutButton confirmContent="Подтвердить" icon="trash" tone="red-dark" disabled={!disk.cryptokeys} onClick={() => act('delete_disk_keys')}>Стереть ключи</CutButton>
+              <CutButton icon="unlock" disabled={!disk.cryptokeys} onClick={() => act('upload_cryptokeys', diskRef)}>Принять ключи</CutButton>
+              <CutButton confirmContent="Подтвердить" icon="trash" tone="red-dark" disabled={!disk.cryptokeys} onClick={() => act('delete_disk_keys', diskRef)}>Стереть ключи</CutButton>
             </div>
           </>}
           <CyberSectionHeader>Программы · {storage.demons?.length || 0}</CyberSectionHeader>
           {!storage.demons?.length && <div className="CyberNet__hint">Нет записанных демонов.</div>}
           {storage.demons?.map((demon) => (
-            <DemonCard key={demon.index + ':' + demon.name} demon={demon}>
-              {source !== 'deck' && <CutButton icon="copy" disabled={!canEdit(demon)}
+            <DemonCard key={`${source === 'disk' ? disk.ref : source}:${demon.index}:${demon.name}`} demon={demon}>
+              {canEdit && loadTemplate && <CutButton icon="copy" disabled={!canEdit(demon)}
                 tooltip={demon.missing_keys ? 'Для копии нужны все ключи исключения' : undefined}
                 onClick={() => loadTemplate(demon)}>Доработать</CutButton>}
               {source !== 'disk' && <CutButton icon="save"
                 disabled={!disk?.present || demon.memory > disk.free_memory}
-                onClick={() => act(source === 'deck' ? 'copy_to_disk' : 'copy_terminal_disk', {index:demon.index})}>На щепку</CutButton>}
-              {source !== 'deck' && <CutButton icon="download"
-                disabled={!deck?.present || (!demon.prebuilt && demon.memory > maxMemory) || demon.memory > deck.free_memory}
-                onClick={() => act(source === 'disk' ? 'load_from_disk' : 'load_from_terminal', {index:demon.index})}>На деку</CutButton>}
+                onClick={() => act(source === 'deck' ? 'copy_to_disk' : 'copy_terminal_disk', {...diskRef, index:demon.index})}>На щепку</CutButton>}
+              {source === 'disk' && deck?.present && <CutButton icon="download"
+                disabled={(!demon.prebuilt && demon.memory > maxMemory) || demon.memory > deck.free_memory}
+                onClick={() => act('load_from_disk', {index:demon.index, ...diskRef})}>На деку</CutButton>}
               <CutButton confirmContent={source === 'deck' ? 'Выгрузить?' : 'Подтвердить'} icon="trash"
                 tone="red-dark" disabled={source === 'disk' && demon.prebuilt && disk.protected_library}
-                onClick={() => act('delete_' + source, {index:demon.index})}>Убрать</CutButton>
+                onClick={() => act(`delete_${source}`, {index:demon.index, ...(source === 'disk' ? diskRef : {})})}>Убрать</CutButton>
             </DemonCard>
           ))}
         </div>
@@ -715,9 +794,9 @@ const DemonCard = (props: { demon: Demon; children?: ReactNode }) => {
         : choiceNameById(data.skills, profile.target_skill));
     }
     if (active.power_mode !== 'none') {
-      parts.push('сила ' + (active.power_mode === 'positive' ? Math.abs(profile.power) : profile.power));
+      parts.push(`сила ${active.power_mode === 'positive' ? Math.abs(profile.power) : profile.power}`);
     }
-    if (profile.duration) parts.push(profile.duration + ' с');
+    if (profile.duration) parts.push(`${profile.duration} с`);
     return parts.join(' · ');
   };
   return (
@@ -730,11 +809,11 @@ const DemonCard = (props: { demon: Demon; children?: ReactNode }) => {
             <div>ИРЛ · {summary(demon.physical_profile, 'physical')}</div>
           </>
         ) : summary(demon, demon.mode === 'physical' ? 'physical' : 'network')}
-        {!!demon.cooldown && ' · перезарядка ' + demon.cooldown + ' с'}
+        {!!demon.cooldown && ` · перезарядка ${demon.cooldown} с`}
       </div>
       <div className="CyberNet__meta">
-        {modeNames[demon.mode || 'both']} · Память {demon.memory} · Копирование бесплатно
-        {demon.specials?.map((id) => ' · ' + choiceNameById(data.specials, id))}
+        {modeNames[demon.mode || 'both']} · Память {demon.memory}{!data.practice && ' · Копирование бесплатно'}
+        {demon.specials?.map((id) => ` · ${choiceNameById(data.specials, id)}`)}
       </div>
       <div className="CyberNet__actions">{children}</div>
     </article>

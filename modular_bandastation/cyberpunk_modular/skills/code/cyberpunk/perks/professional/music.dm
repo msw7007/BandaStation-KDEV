@@ -13,7 +13,7 @@
 /datum/skill_perk/professional/music/perk_3
 	name = "Инструмент как оружие"
 	desc = "Урон музыкального инструмента увеличивается на {value}%."
-	effectiveness_values = list(50, 50, 50, 50)
+	effectiveness_values = list(50, 100, 150, 200)
 
 /datum/skill_perk/professional/music/perk_4
 	name = "Дебафф чужих"
@@ -22,5 +22,5 @@
 
 /datum/skill_perk/professional/music/perk_5
 	name = "Стиль музыки"
-	desc = "При игре на инструменте стиль всех слышащих повышается на {value}%."
-	effectiveness_values = list(20, 20, 20, 20)
+	desc = "Слушатели со счётчиком стиля получают {value} базовых очков за такт. На итог влияют ранг стиля и повторы."
+	effectiveness_values = list(10, 15, 20, 25)

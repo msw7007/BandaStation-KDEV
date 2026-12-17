@@ -650,6 +650,10 @@
 		COOLDOWN_START(src, last_holopay_projection, HOLOPAY_PROJECTION_INTERVAL)
 		playsound(projection, 'sound/effects/empulse.ogg', 40, TRUE)
 		my_store = new_store
+		var/mob/living/operator = user
+		if(istype(operator) && !operator.combat_mode && in_range(operator, new_store) && new_store.can_configure(operator))
+			new_store.ui_interact(operator)
+		to_chat(user, span_notice("HoloPay · ЛКМ по кассе вне боя — открыть. ПКМ этой картой по кассе — свернуть. Alt+ЛКМ по человеку — выставить счёт."))
 
 /**
  * Determines whether a new holopay can be placed on the given turf.

@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import {
   Box,
-  Button,
   ColorBox,
   Divider,
   Icon,
@@ -10,6 +9,10 @@ import {
   Stack,
   TextArea,
 } from 'tgui-core/components';
+import {
+  BinarySwitch,
+  CutButton,
+} from '../../tgui/interfaces/common/CyberpunkControls';
 import { chatRenderer } from '../chat/renderer';
 import { WARN_AFTER_HIGHLIGHT_AMT } from './constants';
 import { useHighlights } from './use-highlights';
@@ -32,18 +35,17 @@ export function TextHighlightSettings(props) {
         ))}
         <Stack.Item>
           <Box>
-            <Button
-              color="transparent"
+            <CutButton
+              tone="cyan-dark"
               icon="plus"
               onClick={() => addHighlight()}
             >
-              Add Highlight Setting
-            </Button>
+              Добавить правило
+            </CutButton>
             {highlightSettings.length >= WARN_AFTER_HIGHLIGHT_AMT && (
               <Box inline fontSize="0.9em" ml={1} color="red">
                 <Icon mr={1} name="triangle-exclamation" />
-                Large amounts of highlights can potentially cause performance
-                issues!
+                Слишком много правил могут замедлить чат.
               </Box>
             )}
           </Box>
@@ -51,11 +53,11 @@ export function TextHighlightSettings(props) {
       </Stack>
       <Divider />
       <Box>
-        <Button icon="check" onClick={() => chatRenderer.rebuildChat()}>
-          Apply now
-        </Button>
+        <CutButton icon="check" onClick={() => chatRenderer.rebuildChat()}>
+          Применить
+        </CutButton>
         <Box inline fontSize="0.9em" ml={1} color="label">
-          Can freeze the chat for a while.
+          Обновление чата может занять время.
         </Box>
       </Box>
     </Section>
@@ -111,47 +113,44 @@ function TextHighlightSetting(props) {
 
   return (
     <Stack.Item {...rest}>
-      <Stack mb={1} color="label" align="baseline">
+      <Stack mb={1} color="label" align="baseline" wrap="wrap">
         <Stack.Item grow>
-          <Button.Checkbox
+          <BinarySwitch
             checked={!!enabled}
-            mr="5px"
+            label="Вкл."
             onClick={() =>
               updateHighlight({
                 id,
                 enabled: !enabled,
               })
             }
-          >
-            Enabled
-          </Button.Checkbox>
-          <Button
-            color="transparent"
+          />
+          <CutButton
+            tone="red-dark"
             icon="times"
             onClick={() => removeHighlight(id)}
           >
-            Delete
-          </Button>
+            Удалить
+          </CutButton>
         </Stack.Item>
         <Stack.Item>
-          <Button.Checkbox
-            checked={highlightWholeMessage}
-            tooltip="If this option is selected, the entire message will be highlighted in yellow."
+          <BinarySwitch
+            label="Вся строка"
+            checked={!!highlightWholeMessage}
+            tooltip="Выделять сообщение целиком"
             onClick={() =>
               updateHighlight({
                 id,
                 highlightWholeMessage: !highlightWholeMessage,
               })
             }
-          >
-            Whole Message
-          </Button.Checkbox>
+          />
         </Stack.Item>
         <Stack.Item>
-          <Button.Checkbox
-            checked={matchWord}
-            tooltipPosition="bottom-start"
-            tooltip="If this option is selected, only exact matches (no extra letters before or after) will trigger. Not compatible with punctuation. Overriden if regex is used."
+          <BinarySwitch
+            label="Точно"
+            checked={!!matchWord}
+            tooltip="Точное совпадение без знаков препинания. Отключается для регулярных выражений."
             disabled={!!highlightRegex}
             onClick={() =>
               updateHighlight({
@@ -159,23 +158,20 @@ function TextHighlightSetting(props) {
                 matchWord: !matchWord,
               })
             }
-          >
-            Exact
-          </Button.Checkbox>
+          />
         </Stack.Item>
         <Stack.Item>
-          <Button.Checkbox
-            tooltip="If this option is selected, the highlight will be case-sensitive."
-            checked={matchCase}
+          <BinarySwitch
+            tooltip="Учитывать регистр букв"
+            label="Регистр"
+            checked={!!matchCase}
             onClick={() =>
               updateHighlight({
                 id,
                 matchCase: !matchCase,
               })
             }
-          >
-            Case
-          </Button.Checkbox>
+          />
         </Stack.Item>
         <Stack.Item>
           <ColorBox mr={1} color={highlightColor} />
@@ -197,7 +193,7 @@ function TextHighlightSetting(props) {
         fluid
         height="3em"
         value={highlightText}
-        placeholder="Put words to highlight here. Separate terms with commas, i.e. (term1, term2, term3)"
+        placeholder="Введите слова через запятую"
         style={{ border: isRegexValid ? '' : '1px solid red' }}
         onBlur={(value) =>
           updateHighlight({

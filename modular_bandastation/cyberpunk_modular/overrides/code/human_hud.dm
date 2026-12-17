@@ -978,9 +978,32 @@
 		cp13_frame_state = owner.active_hand_index == held_index ? "active" : "idle"
 		cp13_refresh_frame()
 
+/// Keep the hover frame on the transient control instead of creating a persistent HUD button.
+/atom/movable/screen/close/proc/cp13_storage_style()
+	name = "Закрыть хранилище"
+	mouse_opacity = MOUSE_OPACITY_OPAQUE
+	cp13_set_art(CP13_HUD_FRAME32, "idle")
+	var/static/icon/cross
+	if(!cross)
+		cross = icon('icons/effects/alphacolors.dmi', "white")
+		cross.DrawBox(null, 1, 1, 32, 32)
+		for(var/i in 10 to 20)
+			cross.DrawBox("#ff334d", i, i, i + 2, i + 2)
+			cross.DrawBox("#ff334d", i, 30 - i, i + 2, 32 - i)
+	add_overlay(mutable_appearance(cross, "", appearance_flags = APPEARANCE_UI))
+
 /atom/movable/screen/combattoggle/cp13
+	name = "FIGHT • ЛКМ — боевой режим, СКМ — сдаться (Yield)"
 	icon = CP13_HUD_MOVEMENT
 	icon_state = "fight"
+
+/atom/movable/screen/combattoggle/cp13/Click(location, control, params)
+	var/list/modifiers = params2list(params)
+	if(!LAZYACCESS(modifiers, MIDDLE_CLICK))
+		return ..()
+	var/mob/living/owner = get_mob()
+	if(istype(owner) && usr == owner)
+		owner.emote("surrender", intentional = TRUE)
 
 /atom/movable/screen/combattoggle/cp13/update_icon_state()
 	. = ..()
@@ -1121,6 +1144,11 @@
 
 /atom/movable/screen/cp13_jump/proc/set_armed(new_armed)
 	armed = new_armed
+	if(armed)
+		var/mob/living/carbon/human/owner = get_mob()
+		if(istype(owner))
+			owner.set_cp13_sleight_mode(NONE)
+			owner.disarm_cp13_demons()
 	update_appearance(UPDATE_ICON_STATE)
 
 /atom/movable/screen/cp13_jump/update_icon_state()
@@ -1148,19 +1176,61 @@
 	return TRUE
 
 /atom/movable/screen/cp13_stealth
-	name = "Переключить скрытность (Shift+C)"
+	name = "CLOAK • ЛКМ — скрытность, СКМ — обыск, ПКМ — кража"
 	mouse_over_pointer = MOUSE_HAND_POINTER
 
 /atom/movable/screen/cp13_stealth/Click(location, control, params)
-	var/mob/living/owner = get_mob()
-	if(!istype(owner) || usr != owner || !LAZYACCESS(params2list(params), LEFT_CLICK))
+	var/mob/living/carbon/human/owner = get_mob()
+	if(!istype(owner) || usr != owner)
 		return
-	owner.toggle_stealth_mode()
+	var/list/modifiers = params2list(params)
+	if(LAZYACCESS(modifiers, MIDDLE_CLICK))
+		owner.set_cp13_sleight_mode(owner.cp13_sleight_mode == CP13_SLEIGHT_SEARCH ? NONE : CP13_SLEIGHT_SEARCH)
+	else if(LAZYACCESS(modifiers, RIGHT_CLICK))
+		owner.set_cp13_sleight_mode(owner.cp13_sleight_mode == CP13_SLEIGHT_STEAL ? NONE : CP13_SLEIGHT_STEAL)
+	else if(LAZYACCESS(modifiers, LEFT_CLICK))
+		owner.toggle_stealth_mode()
 
 /atom/movable/screen/cp13_stealth/update_icon_state()
 	. = ..()
-	var/mob/living/owner = get_mob()
-	cp13_set_art(CP13_HUD_MOVEMENT, "stealth", CP13_HUD_FRAME_WIDE, owner?.stealth_mode ? "active" : "idle")
+	var/mob/living/carbon/human/owner = get_mob()
+	var/mode = istype(owner) ? owner.cp13_sleight_mode : NONE
+	var/label = mode == CP13_SLEIGHT_SEARCH ? "Обыск" : "Кража"
+	name = mode ? "[label] • СКМ по человеку, зона на кукле" : initial(name)
+	cp13_set_art(cloak_glyph(mode), "", CP13_HUD_FRAME_WIDE, owner?.stealth_mode ? "active" : "idle")
+
+/// Cache the three small glyphs. The frame always shows the independent camouflage state.
+/atom/movable/screen/cp13_stealth/proc/cloak_glyph(mode)
+	var/static/list/glyphs = list()
+	var/key = "[mode]"
+	if(glyphs[key])
+		return glyphs[key]
+	var/ink = "#859aad"
+	var/list/rows = list(
+		".###.#.... .##. .##. #..#",
+		"#....#.... #..# #..# #.#.",
+		"#....#.... #..# #### ##..",
+		"#....#.... #..# #..# #.#.",
+		".###.####. .##. #..# #..#",
+	)
+	if(mode == CP13_SLEIGHT_SEARCH)
+		ink = "#16e6ff"
+		rows = list("....#####....", "..##.....##..", ".#...###...#.", "#....###....#", ".#...###...#.", "..##.....##..", "....#####....")
+	else if(mode == CP13_SLEIGHT_STEAL)
+		ink = "#ff354e"
+		rows = list(".....#...", "...#.#.#.", "...#.#.##", "...#.#.##", "#..######", ".########", "..#######", "...#####.", "...#####.")
+	var/icon/glyph = icon('icons/effects/alphacolors.dmi', "white")
+	glyph.Crop(1, 1, 32, 16)
+	glyph.DrawBox(null, 1, 1, 32, 16)
+	var/left = 1 + round((32 - length(rows[1])) / 2)
+	var/top = 16 - round((16 - length(rows)) / 2)
+	for(var/y in 1 to length(rows))
+		var/pixels = rows[y]
+		for(var/x in 1 to length(pixels))
+			if(copytext(pixels, x, x + 1) == "#")
+				glyph.DrawBox(ink, left + x - 1, top - y + 1)
+	glyphs[key] = glyph
+	return glyph
 
 /atom/movable/screen/cp13_emotes
 	cp13_frame_shape = "square"

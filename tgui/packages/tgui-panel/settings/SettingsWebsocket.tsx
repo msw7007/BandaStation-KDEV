@@ -11,29 +11,30 @@ import {
   wsReconnect,
   wsUpdate,
 } from 'tgui-panel/websocket/helpers';
+import {
+  BinarySwitch,
+  CutButton,
+} from '../../tgui/interfaces/common/CyberpunkControls';
 import { useSettings } from './use-settings';
 
 export function SettingsWebsocket(props) {
   const { settings, updateSettings } = useSettings();
-  const { statLinked, statFontSize, statTabsStyle } = settings;
 
   return (
     <Section fill>
       <Stack fill vertical>
         <Stack.Item>
           <LabeledList>
-            <LabeledList.Item label="Websocket Client">
-              <Button.Checkbox
-                checked={settings.websocketEnabled}
-                color="transparent"
+            <LabeledList.Item label="WebSocket">
+              <BinarySwitch
+                checked={!!settings.websocketEnabled}
+                label="Передача событий"
                 onClick={() => {
                   const websocketEnabled = !settings.websocketEnabled;
                   updateSettings({ websocketEnabled });
                   wsUpdate(websocketEnabled);
                 }}
-              >
-                Enabled
-              </Button.Checkbox>
+              />
               <Button
                 icon={'question'}
                 onClick={() => {
@@ -52,7 +53,7 @@ export function SettingsWebsocket(props) {
                 }}
               />
             </LabeledList.Item>
-            <LabeledList.Item label="Websocket Server">
+            <LabeledList.Item label="Сервер">
               <Stack.Item>
                 <Stack>
                   <Input
@@ -68,23 +69,13 @@ export function SettingsWebsocket(props) {
                 </Stack>
               </Stack.Item>
             </LabeledList.Item>
-            <LabeledList.Item label="Websocket Controls">
-              <Button
-                ml={0.5}
-                icon={'globe'}
-                color={'good'}
-                onClick={wsReconnect}
-              >
-                Force Reconnect
-              </Button>
-              <Button
-                ml={0.5}
-                icon={'globe'}
-                color={'bad'}
-                onClick={wsDisconnect}
-              >
-                Force Disconnect
-              </Button>
+            <LabeledList.Item label="Подключение">
+              <CutButton icon="globe" onClick={wsReconnect}>
+                Переподключить
+              </CutButton>
+              <CutButton icon="unlink" tone="red-dark" onClick={wsDisconnect}>
+                Отключить
+              </CutButton>
             </LabeledList.Item>
           </LabeledList>
         </Stack.Item>

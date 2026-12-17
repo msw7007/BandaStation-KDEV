@@ -2,8 +2,8 @@
 // Split from cyberimp internals; keep gameplay logic out of organ item definitions.
 
 /mob/living/basic/cyberspace_alternative
-	name = "alternative"
-	desc = "An aggressive Veil program, shaped like a yellow animal imprint."
+	name = "Аналог"
+	desc = "Хищная программа Завесы. Охотится на цифровые проекции."
 	icon = 'icons/mob/nonhuman-player/netguardian.dmi'
 	icon_state = "netguardian"
 	icon_living = "netguardian"
@@ -17,7 +17,8 @@
 	mob_biotypes = MOB_ROBOTIC
 	basic_mob_flags = DEL_ON_DEATH
 	faction = list(FACTION_HOSTILE)
-	ai_controller = /datum/ai_controller/basic_controller/simple/simple_hostile
+	// Only the Veil hunt loop should move this program or select its prey.
+	ai_controller = null
 	var/datum/weakref/veil_target_ref
 
 /mob/living/basic/cyberspace_alternative/Initialize(mapload)
@@ -28,9 +29,16 @@
 	veil_target_ref = new_target ? WEAKREF(new_target) : null
 	return TRUE
 
+/mob/living/basic/cyberspace_alternative/proc/can_hunt(mob/eye/cyberspace_avatar/target)
+	// Detection has a radius. Pursuit lasts anywhere in the Veil until the signal disappears.
+	if(QDELETED(target) || !z || target.z != z)
+		return FALSE
+	return target.session?.is_veil_target() && target.cyberdemon_concealment?.vanish_until <= world.time
+
 /mob/living/basic/cyberspace_alternative/proc/get_veil_target()
 	var/mob/eye/cyberspace_avatar/target = veil_target_ref?.resolve()
-	if(!target || QDELETED(target) || !target.session?.is_veil_target())
+	if(!can_hunt(target))
+		veil_target_ref = null
 		return null
 	return target
 
@@ -38,7 +46,7 @@
 	var/mob/eye/cyberspace_avatar/best_target
 	var/best_distance = INFINITY
 	for(var/mob/eye/cyberspace_avatar/candidate in view(CYBERSPACE_VEIL_HUNT_RANGE, src))
-		if(!candidate.session?.is_veil_target())
+		if(!can_hunt(candidate))
 			continue
 		var/current_distance = get_dist(src, candidate)
 		if(current_distance >= best_distance)
@@ -58,13 +66,15 @@
 		if(get_dist(src, target) <= 1)
 			strike_veil_target(target)
 		else
-			step_towards(src, target)
+			var/turf/destination = get_step_towards(src, target)
+			if(istype(destination, /turf/open/indestructible/cyberspace/veil))
+				Move(destination, get_dir(src, destination))
 	addtimer(CALLBACK(src, PROC_REF(veil_hunt_loop)), CYBERSPACE_VEIL_HUNT_INTERVAL)
 
 /mob/living/basic/cyberspace_alternative/proc/strike_veil_target(mob/eye/cyberspace_avatar/target)
-	if(!target?.session?.is_veil_target())
+	if(stat != CONSCIOUS || !can_hunt(target) || get_dist(src, target) > 1)
 		return FALSE
-	visible_message(span_danger("[src] tears at [target]'s cyberspace form!"))
+	visible_message(span_danger("[src] разрывает проекцию [target]!"))
 	target.session.apply_veil_avatar_attack(rand(melee_damage_lower, melee_damage_upper), src)
 	return TRUE
 

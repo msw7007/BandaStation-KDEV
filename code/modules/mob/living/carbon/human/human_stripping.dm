@@ -277,10 +277,6 @@ GLOBAL_LIST_INIT(strippable_human_items, create_strippable_list(list(
 	var/pocket_side
 
 /datum/strippable_item/mob_item_slot/pocket/get_obscuring(atom/source, mob/user)
-	if(isliving(user))
-		var/mob/living/living_user = user
-		if(living_user.get_cyberpunk_theft_search_level() >= 1)
-			return STRIPPABLE_OBSCURING_NONE
 	return isnull(get_item(source)) \
 		? STRIPPABLE_OBSCURING_NONE \
 		: STRIPPABLE_OBSCURING_HIDDEN
@@ -292,26 +288,6 @@ GLOBAL_LIST_INIT(strippable_human_items, create_strippable_list(list(
 	. = ..()
 	if (!.)
 		warn_owner(source)
-
-/datum/strippable_item/mob_item_slot/pocket/start_unequip(atom/source, mob/user)
-	var/obj/item/item = get_item(source)
-	if (isnull(item))
-		return FALSE
-	if(is_cyberpunk_theft_exempt(item))
-		return ..()
-
-	to_chat(user, span_notice("Вы пытаетесь опустошить [pocket_side] карман [source.declent_ru(GENITIVE)]."))
-
-	user.log_message("is pickpocketing [key_name(source)] of [item] ([pocket_side])", LOG_ATTACK, color="red")
-	source.log_message("is being pickpocketed of [item] by [key_name(user)] ([pocket_side])", LOG_VICTIM, color="orange", log_globally=FALSE)
-	item.add_fingerprint(src)
-
-	var/result = start_unequip_mob(item, source, user, strip_delay = POCKET_STRIP_DELAY, hidden = TRUE)
-
-	if (!result)
-		warn_owner(source)
-
-	return result
 
 /datum/strippable_item/mob_item_slot/pocket/proc/warn_owner(atom/owner)
 	to_chat(owner, span_warning("Вы чувствуете, как ваш [pocket_side] карман трогают!"))

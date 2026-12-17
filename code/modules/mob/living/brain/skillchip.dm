@@ -34,8 +34,9 @@
 		var/max_slots = get_max_skillchip_slots()
 		var/used_slots = get_used_skillchip_slots()
 
-		if(used_slots + skillchip.slot_use > max_slots)
-			return "Not enough free slots. You have [max_slots - used_slots] free and need [skillchip.slot_use]."
+		var/required_slots = get_skillchip_slot_cost(skillchip)
+		if(used_slots + required_slots > max_slots)
+			return "Недостаточно разъёмов. Свободно [max(0, max_slots - used_slots)], требуется [required_slots]."
 
 	LAZYADD(skillchips, skillchip)
 	skillchip.on_implant(src)
@@ -112,12 +113,20 @@
  * Returns the total maximum skillchip slot capacity supported by this brain.
  */
 /obj/item/organ/brain/proc/get_max_skillchip_slots()
-	return max_skillchip_slots
+	var/obj/item/organ/cyberimp/brain/neural_interface/port = owner?.get_neural_interface()
+	return port ? port.chip_capacity : max_skillchip_slots
+
+/// Neural ports take one physical chip each. Activation complexity remains separate.
+/obj/item/organ/brain/proc/get_skillchip_slot_cost(obj/item/skillchip/chip)
+	return owner?.get_neural_interface() ? 1 : chip.slot_use
 
 /**
  * Returns the total current skillchip slot capacity used in this brain.
  */
 /obj/item/organ/brain/proc/get_used_skillchip_slots()
+	var/obj/item/organ/cyberimp/brain/neural_interface/port = owner?.get_neural_interface()
+	if(port)
+		return length(skillchips) + length(port.get_memory_shards())
 	var/slot_tally = 0
 
 	for(var/chip in skillchips)

@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { Stack, Tabs } from 'tgui-core/components';
+import { Icon, Stack } from 'tgui-core/components';
 import { exhaustiveCheck } from 'tgui-core/exhaustive';
 
-import { PageButton } from '../components/PageButton';
 import { GamePreferencesSelectedPage } from '../types';
 import { GamePreferencesPage } from './GamePreferencesPage';
 import { KeybindingsPage } from './KeybindingsPage';
@@ -29,26 +28,33 @@ export function GamePreferenceWindow(props: Props) {
   }
 
   return (
-    <Stack fill vertical>
+    <Stack fill vertical className="CyberpunkPanel StyleGuide GameSettings">
       <Stack.Item>
-        <Tabs fluid textAlign="center">
-          <PageButton
-            icon="cogs"
-            currentPage={currentPage}
-            page={GamePreferencesSelectedPage.Settings}
-            setPage={setCurrentPage}
-          >
-            Настройки
-          </PageButton>
-          <PageButton
-            icon="keyboard"
-            currentPage={currentPage}
-            page={GamePreferencesSelectedPage.Keybindings}
-            setPage={setCurrentPage}
-          >
-            Управление
-          </PageButton>
-        </Tabs>
+        <nav className="StyleGuide__topTabs" aria-label="Настройки игры">
+          {[
+            {
+              id: GamePreferencesSelectedPage.Settings,
+              icon: 'sliders',
+              name: 'Настройки',
+            },
+            {
+              id: GamePreferencesSelectedPage.Keybindings,
+              icon: 'keyboard',
+              name: 'Управление',
+            },
+          ].map(({ id, icon, name }) => (
+            <button
+              type="button"
+              key={id}
+              className={id === currentPage ? 'active' : ''}
+              aria-pressed={id === currentPage}
+              onClick={() => setCurrentPage(id)}
+            >
+              <Icon name={icon} />
+              {name}
+            </button>
+          ))}
+        </nav>
       </Stack.Item>
       <Stack.Item grow>{pageContents}</Stack.Item>
     </Stack>

@@ -12,6 +12,10 @@ import {
   Section,
   Stack,
 } from 'tgui-core/components';
+import {
+  BinarySwitch,
+  CutButton,
+} from '../../tgui/interfaces/common/CyberpunkControls';
 import { MESSAGE_TYPES } from './constants';
 import { useChatPages } from './use-chat-pages';
 
@@ -33,7 +37,7 @@ export function ChatPageSettings(props) {
             <Button
               color="blue"
               icon="angles-left"
-              tooltip="Reorder tab to the left"
+              tooltip="Переместить вкладку влево"
               onClick={moveChatLeft}
             />
           </Stack.Item>
@@ -54,57 +58,53 @@ export function ChatPageSettings(props) {
             <Button
               color="blue"
               icon="angles-right"
-              tooltip="Reorder tab to the right"
+              tooltip="Переместить вкладку вправо"
               onClick={moveChatRight}
             />
           </Stack.Item>
         )}
         <Stack.Item>
-          <Button.Checkbox
-            checked={page.hideUnreadCount}
-            icon={page.hideUnreadCount ? 'bell-slash' : 'bell'}
-            tooltip="Disables unread counter"
+          <BinarySwitch
+            checked={!!page.hideUnreadCount}
+            label="Без счётчика"
+            tooltip="Скрыть число непрочитанных сообщений"
             onClick={() =>
               updateChatPage({
                 hideUnreadCount: !page.hideUnreadCount,
               })
             }
-          >
-            Mute
-          </Button.Checkbox>
+          />
         </Stack.Item>
         {!page.isMain && (
           <Stack.Item>
-            <Button color="red" icon="times" onClick={removeChatPage}>
-              Remove
-            </Button>
+            <CutButton tone="red-dark" icon="times" onClick={removeChatPage}>
+              Удалить
+            </CutButton>
           </Stack.Item>
         )}
       </Stack>
       <Divider />
-      <Section title="Messages to display">
+      <Section title="Сообщения на вкладке">
         {MESSAGE_TYPES.filter(
           (typeDef) => !typeDef.important && !typeDef.admin,
         ).map((typeDef) => (
-          <Button.Checkbox
+          <BinarySwitch
             key={typeDef.type}
-            checked={page.acceptedTypes[typeDef.type]}
+            label={typeDef.name}
+            checked={!!page.acceptedTypes[typeDef.type]}
             onClick={() => toggleAcceptedType(typeDef.type)}
-          >
-            {typeDef.name}
-          </Button.Checkbox>
+          />
         ))}
-        <Collapsible mt={1} color="transparent" title="Admin stuff">
+        <Collapsible mt={1} color="transparent" title="Администрация">
           {MESSAGE_TYPES.filter(
             (typeDef) => !typeDef.important && typeDef.admin,
           ).map((typeDef) => (
-            <Button.Checkbox
+            <BinarySwitch
               key={typeDef.type}
-              checked={page.acceptedTypes[typeDef.type]}
+              label={typeDef.name}
+              checked={!!page.acceptedTypes[typeDef.type]}
               onClick={() => toggleAcceptedType(typeDef.type)}
-            >
-              {typeDef.name}
-            </Button.Checkbox>
+            />
           ))}
         </Collapsible>
       </Section>

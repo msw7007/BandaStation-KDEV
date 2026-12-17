@@ -36,24 +36,29 @@ export const COLORS = {
 export const SETTINGS_TABS = [
   {
     id: 'general',
-    name: 'General',
+    name: 'Общие',
+    icon: 'sliders',
   },
 
   {
     id: 'textHighlight',
-    name: 'Text Highlights',
+    name: 'Подсветка',
+    icon: 'highlighter',
   },
   {
     id: 'chatPage',
-    name: 'Chat Tabs',
+    name: 'Вкладки',
+    icon: 'comments',
   },
   {
     id: 'statPanel',
-    name: 'Stat Panel',
+    name: 'Статус',
+    icon: 'table',
   },
   {
     id: 'websocket',
-    name: 'Websocket',
+    name: 'WebSocket',
+    icon: 'plug',
   },
 ] as const;
 

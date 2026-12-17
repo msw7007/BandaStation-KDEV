@@ -17,6 +17,15 @@ type CyberNodeObject = {
   access: boolean;
   can_breach_ice: boolean;
   can_attack: boolean;
+  service?: {
+    operational: boolean;
+    powered: boolean;
+    integrity: number | null;
+    alarm: boolean;
+    breaker?: boolean;
+    nightshift?: boolean;
+    charge?: number | null;
+  };
   permissions: Record<string, boolean>;
   extracted: boolean;
   reserve: number;
@@ -192,6 +201,7 @@ function DeviceCommands({ device }: { device: CyberNodeObject }) {
       {commands.map(({ action, functionId, label, danger }) => {
         const supported = !!device.functions?.includes(functionId);
         const enabled = supported && !!device.permissions?.[action];
+        const title = action === 'panel_toggle' && device.service ? 'Закрыть панель' : label;
         const unavailable = functionId === 'interface'
           ? 'У цели нет доступного удалённого интерфейса.'
           : 'Устройство не поддерживает эту команду.';
@@ -204,7 +214,7 @@ function DeviceCommands({ device }: { device: CyberNodeObject }) {
               tooltip={enabled ? undefined : supported ? 'Доступ закрыт. Проверьте права и прочность ЛЬДа.' : unavailable}
               onClick={enabled ? () => act(action, {target_ref: device.ref}) : undefined}
             >
-              {supported ? label : label.split(' · ')[0]}
+              {supported ? title : title.split(' · ')[0]}
               {!supported && <small>Нет функции</small>}
             </CutButton>
           </div>
@@ -233,7 +243,7 @@ export const CyberNode = () => {
         <NetworkHeader
           icon={trace ? 'fingerprint' : 'network-wired'}
           title={name || title}
-          subtitle={(trace ? 'TRACE' : 'NODE') + (data.area && data.area !== name ? ' · ' + data.area : '')}
+          subtitle={(trace ? 'TRACE' : 'NODE') + (data.area && data.area !== name ? ` · ${data.area}` : '')}
         >
           {!!ice?.alarm && <strong className="CyberNet__danger"><Icon name="bell" /> Тревога</strong>}
           <CutButton icon="rotate" onClick={() => act('refresh')}>Обновить</CutButton>
@@ -241,7 +251,7 @@ export const CyberNode = () => {
         <div className="CyberNet__connection">
           <div className="CyberNet__pair">
             <NetworkMeter
-              label={'ЛЁД · ' + (ice?.breached ? 'снят' : (data.protection_integrity || 0) + '%')}
+              label={`ЛЁД · ${ice?.breached ? 'снят' : `${data.protection_integrity || 0}%`}`}
               value={ice?.reserve || 0}
               max={ice?.max_reserve || 0}
               danger={!!ice?.breached}
@@ -262,9 +272,9 @@ export const CyberNode = () => {
             </>}
           </div>
         </div>
-        <div className={'CyberNet__workspace ' + (trace ? 'CyberNet__trace' : 'CyberNet__node')}>
+        <div className={`CyberNet__workspace ${trace ? 'CyberNet__trace' : 'CyberNet__node'}`}>
           {!trace && (
-            <CyberPanel title={'Устройства · ' + objects.length} scrollable>
+            <CyberPanel title={`Устройства · ${objects.length}`} scrollable>
               {objects.map((object) => (
                 <button key={object.ref}
                   className="CyberNet__device"
@@ -282,11 +292,11 @@ export const CyberNode = () => {
           {device ? (
             <CyberPanel key={device.ref} scrollable
               title={trace && device.name === name ? categories[device.category] || 'Устройство' : device.name}
-              subtitle={(!trace ? (categories[device.category] || 'Устройство') + ' · ' : '') + status(device)}
+              subtitle={(!trace ? `${categories[device.category] || 'Устройство'} · ` : '') + status(device)}
               buttons={!!device.critical_ice && <><Icon name="snowflake" /> ЛЁД</>}
             >
               {!trace && <div className="CyberNet__pair">
-                <NetworkMeter label={'ЛЁД · ' + device.protection_integrity + '%'} value={device.reserve} max={device.max_reserve} danger={device.protection_integrity <= 10} />
+                <NetworkMeter label={`ЛЁД · ${device.protection_integrity}%`} value={device.reserve} max={device.max_reserve} danger={device.protection_integrity <= 10} />
                 <div className="CyberNet__readout">
                   <strong>{device.access ? 'Есть доступ' : 'Нет доступа'}</strong>
                   <span>Данные · {device.extracted ? 'получены' : 'на месте'}</span>
@@ -296,6 +306,26 @@ export const CyberNode = () => {
                 {!!device.can_attack && <CutButton icon="bolt" tone="red-dark" onClick={() => act('attack_object', {target_ref: device.ref})}>Атаковать устройство</CutButton>}
                 {!!device.can_breach_ice && <CutButton icon="snowflake" onClick={() => act('ice_object', {target_ref: device.ref})}>Взломать ЛЁД устройства</CutButton>}
               </div>}
+              {device.service && (
+                <div className="CyberNet__card">
+                  <CyberSectionHeader>Сервисная панель</CyberSectionHeader>
+                  <div>
+                    {device.service.operational ? 'В работе' : 'Остановлено'}
+                    {device.service.powered ? ' · Под питанием' : ' · Нет питания'}
+                    {device.service.alarm && ' · Установлен триггер тревоги'}
+                  </div>
+                  {device.service.integrity != null && (
+                    <NetworkMeter label="Состояние корпуса" value={device.service.integrity} max={100} danger={device.service.integrity < 30} />
+                  )}
+                  {device.service.breaker != null && (
+                    <div>
+                      Рубильник {device.service.breaker ? 'включён' : 'выключен'}
+                      {device.service.nightshift ? ' · Ночной режим' : ' · Дневной режим'}
+                      {device.service.charge == null ? ' · Нет батареи' : ` · Заряд ${device.service.charge}%`}
+                    </div>
+                  )}
+                </div>
+              )}
               <CyberSectionHeader>Команды</CyberSectionHeader>
               <DeviceCommands device={device} />
             </CyberPanel>

@@ -58,6 +58,9 @@
 /obj/item/ammo_casing/proc/tk_firing(mob/living/user, atom/fired_from)
 	return fired_from != user && !user.contains(fired_from)
 
+/// Capture the shooter's training at launch, even if they switch guns before impact.
+/obj/projectile/var/cyberpunk_defense_break = 0
+
 /obj/item/ammo_casing/proc/ready_proj(atom/target, mob/living/user, quiet, zone_override = "", atom/fired_from)
 	if (!loaded_projectile)
 		return
@@ -79,8 +82,11 @@
 			integrity_mult = 1
 
 		var/cyberpunk_synergy_multiplier = user ? gun.get_cyberpunk_synergy_multiplier(user) : 1
-		loaded_projectile.damage *= gun.projectile_damage_multiplier * integrity_mult * cyberpunk_synergy_multiplier
-		loaded_projectile.stamina *= gun.projectile_damage_multiplier * integrity_mult * cyberpunk_synergy_multiplier
+		var/branch = gun.get_cyberpunk_weapon_skill()
+		var/shot_multiplier = gun.projectile_damage_multiplier * integrity_mult * cyberpunk_synergy_multiplier * user.get_weapon_skill_damage_multiplier(branch)
+		loaded_projectile.cyberpunk_defense_break = user.get_weapon_skill_defense_break_bonus(branch)
+		loaded_projectile.damage *= shot_multiplier
+		loaded_projectile.stamina *= shot_multiplier
 
 		loaded_projectile.speed *= gun.projectile_speed_multiplier * integrity_mult
 

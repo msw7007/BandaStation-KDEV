@@ -4336,3 +4336,58 @@ body:has(.CharacterSetup) {
     color: var(--cy-red, #f02c42) !important;
   }
 }
+
+.CyberpunkPanel.StyleGuide.GameSettings {
+  .StyleGuide__topTabs {
+    margin: 0;
+
+    button {
+      flex: 1;
+      justify-content: center;
+    }
+  }
+
+  .GameSettings__categories {
+    display: grid;
+    gap: 0.4rem;
+
+    .StyleGuide__cutButton {
+      justify-content: start;
+      text-align: left;
+      font-size: 0.83em;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .PreferencesMenu__Content {
+    box-shadow: none;
+    border-color: #153947;
+  }
+
+  .PreferencesMenu__SectionSearch .Input {
+    font-size: 1.05rem;
+    color: var(--sg-cyan-dim);
+    background: var(--sg-black);
+    border-color: #116177;
+  }
+
+  .PreferencesMenu__Section .Section__titleText {
+    font-size: 1rem;
+    color: var(--sg-red);
+  }
+
+  .PreferencesMenu__Preference {
+    border-radius: 0;
+    background: #0b171f;
+    outline-color: #153947;
+
+    &--desc {
+      color: #9eafba;
+    }
+
+    .StyleGuide__switch {
+      width: 7rem;
+      font-size: 0.8em;
+    }
+  }
+}

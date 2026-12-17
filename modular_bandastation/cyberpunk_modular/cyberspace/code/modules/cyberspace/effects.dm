@@ -271,12 +271,27 @@
 /proc/cyberspace_node_object_ui_data(atom/movable/target, object_index, datum/cyberspace_node/node = null, mob/living/user = null)
 	var/list/functions = cyberspace_target_functions(target)
 	// A local-only TGUI would close at once when requested by a distant avatar.
-	if(("interface" in functions) && !iscarbon(target) && (!user?.client || target.ui_status(user, target.ui_state(user)) < UI_INTERACTIVE))
+	if(("interface" in functions) && !iscarbon(target) && !cp13_network_computer(target) && (!user?.client || target.ui_status(user, target.ui_state(user)) < UI_INTERACTIVE))
 		functions -= "interface"
 	var/list/permissions = node?.control_permissions(user, target, functions)
 	var/datum/cyber_ice/object_ice = node?.get_object_ice(target)
 	var/ref_key = node?.get_object_ref_key(target)
+	var/obj/machinery/machine = target
+	var/list/service
+	if(istype(machine) && permissions?["panel_toggle"] && machine.panel_open)
+		service = list(
+			"operational" = machine.is_operational,
+			"powered" = !(machine.machine_stat & NOPOWER),
+			"integrity" = machine.uses_integrity ? round(machine.get_integrity() / max(machine.max_integrity, 1) * 100) : null,
+			"alarm" = !!(locate(/obj/item/cyberpunk_alarm_trigger) in machine),
+		)
+		if(istype(machine, /obj/machinery/power/apc))
+			var/obj/machinery/power/apc/controller = machine
+			service["breaker"] = controller.operating
+			service["nightshift"] = controller.nightshift_lights
+			service["charge"] = controller.cell ? round(controller.cell.percent()) : null
 	return list(
+		"service" = service,
 		"index" = object_index,
 		"ref" = ref_key,
 		"name" = target.name,
@@ -298,7 +313,7 @@
 /proc/cyberspace_node_object_category(atom/movable/target)
 	if(istype(target, /obj/machinery/door))
 		return "door"
-	if(istype(target, /obj/machinery/computer))
+	if(istype(target, /obj/machinery/computer) || cp13_network_computer(target))
 		return "computer"
 	if(istype(target, /obj/machinery/camera))
 		return "camera"
@@ -352,6 +367,8 @@
 	node = source_node
 	if(linked_object)
 		linked_object_ref = WEAKREF(linked_object)
+		if(cp13_is_portable_computer(linked_object))
+			RegisterSignals(linked_object, list(COMSIG_MODULAR_COMPUTER_SHUT_DOWN, COMSIG_QDELETING), PROC_REF(on_mobile_offline))
 		appearance = linked_object.appearance
 		dir = linked_object.dir
 		layer = ABOVE_MOB_LAYER
@@ -364,6 +381,14 @@
 		maptext_width = 64
 		maptext_x = -16
 		maptext_y = 18
+
+/// Hide the endpoint immediately, even when the network has no active viewers.
+/obj/effect/cyberspace_object_trace/proc/on_mobile_offline()
+	SIGNAL_HANDLER
+	var/datum/cyberspace_layer/network = SScyberspace?.get_layer()
+	if(network && network.mobile_traces[linked_object_ref] == src)
+		network.mobile_traces -= linked_object_ref
+	qdel(src)
 
 /obj/effect/cyberspace_object_trace/Destroy(force)
 	linked_object_ref = null
@@ -642,23 +667,13 @@
 	addtimer(CALLBACK(src, PROC_REF(guard_loop)), CYBERSPACE_VEIL_DATA_VAULT_GUARD_COOLDOWN)
 
 /obj/effect/cyberspace_old_data_vault/proc/spawn_guard()
-	var/list/candidates = list()
-	for(var/turf/open/indestructible/cyberspace/veil/candidate in range(CYBERSPACE_VEIL_DATA_VAULT_GUARD_RANGE, src))
-		if(candidate.density)
-			continue
-		candidates += candidate
-	if(!length(candidates))
+	var/turf/destination = SScyberspace.global_layer?.pick_veil_turf_near(src, CYBERSPACE_VEIL_DATA_VAULT_GUARD_RANGE)
+	if(!destination)
 		return FALSE
-	var/mob/living/basic/cyberspace_alternative/guard = new(pick(candidates))
+	var/mob/living/basic/cyberspace_alternative/guard = new(destination)
 	guard_refs += WEAKREF(guard)
-	guard.set_veil_target(find_nearby_avatar())
+	guard.find_veil_target()
 	return TRUE
-
-/obj/effect/cyberspace_old_data_vault/proc/find_nearby_avatar()
-	for(var/mob/eye/cyberspace_avatar/avatar in view(CYBERSPACE_VEIL_HUNT_RANGE, src))
-		if(avatar.session?.is_veil_target())
-			return avatar
-	return null
 
 #define APP_CRACKER_SCAN_RANGE 10
 #define APP_CRACKER_CRACK_INTERVAL (10 SECONDS)
@@ -685,6 +700,8 @@
 	var/crack_active = FALSE
 	var/next_crack_at = 0
 	var/crack_ticks = 0
+	/// Invalidate remote windows even if the same device is selected again.
+	var/connection_generation = 0
 
 /datum/computer_file/program/app_cracker/New()
 	. = ..()
@@ -702,9 +719,38 @@
 	. = ..()
 	if(!.)
 		return FALSE
-	operator_ref = WEAKREF(user)
+	set_operator(user)
 	append_log("Local endpoint: [computer || "unknown"].")
 	return TRUE
+
+/datum/computer_file/program/app_cracker/proc/reset_connection()
+	connection_generation++
+	stop_crack(null)
+	crack_ticks = 0
+	connected_node = null
+	selected_object = null
+	trace_ref = null
+
+/datum/computer_file/program/app_cracker/proc/set_operator(mob/living/user)
+	if(operator_ref?.resolve() == user && user)
+		return
+	reset_connection()
+	operator_ref = user ? WEAKREF(user) : null
+
+/datum/computer_file/program/app_cracker/on_made_active_program(mob/user)
+	. = ..()
+	set_operator(isliving(user) ? user : null)
+
+/datum/computer_file/program/app_cracker/ui_close(mob/user)
+	. = ..()
+	// Closing a second viewer's window must not interrupt the operator.
+	if(user && operator_ref?.resolve() == user)
+		set_operator(null)
+
+/datum/computer_file/program/app_cracker/kill_program(mob/user)
+	. = ..()
+	if(.)
+		set_operator(null)
 
 /datum/computer_file/program/app_cracker/process_tick(seconds_per_tick)
 	. = ..()
@@ -734,8 +780,9 @@
 /datum/computer_file/program/app_cracker/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	. = ..()
 	var/mob/living/user = ui?.user || usr
-	if(istype(user))
-		operator_ref = WEAKREF(user)
+	if(!istype(user))
+		return FALSE
+	set_operator(user)
 	switch(action)
 		if("submit")
 			return run_command(user, params?["command"])
@@ -786,10 +833,8 @@
 			else
 				to_chat(user, span_warning("Узел или след недоступен."))
 		if("disconnect")
-			connected_node = null
-			selected_object = null
-			trace_ref = null
-			stop_crack("Disconnected.")
+			reset_connection()
+			append_log("Disconnected.")
 			to_chat(user, span_notice("Терминал отключён от узла."))
 		if("select")
 			if(run_select(arg))
@@ -896,6 +941,10 @@
 /datum/computer_file/program/app_cracker/proc/connection_valid()
 	if(QDELETED(connected_node))
 		return FALSE
+	if(cp13_is_portable_computer(connected_node.anchor))
+		var/obj/item/modular_computer/device = connected_node.anchor
+		if(!device.cp13_mobile_online() || !object_in_scan_range(device))
+			return FALSE
 	return !trace_ref || (trace_ref.resolve() == selected_object && connected_node.has_object(selected_object))
 
 /datum/computer_file/program/app_cracker/proc/connection_integrity()
@@ -909,7 +958,9 @@
 		append_log("ERR: node not found. Use ls -node or connect by trace dns.")
 		return FALSE
 	var/atom/movable/trace
-	if(findtext(arg, "T-") == 1)
+	if(cp13_is_portable_computer(node.anchor))
+		trace = node.anchor
+	else if(findtext(uppertext(arg), "T-") == 1)
 		for(var/atom/movable/device as anything in node.get_live_objects())
 			if(app_cracker_dns(device, "T") == uppertext(arg))
 				trace = device
@@ -917,7 +968,7 @@
 		if(!trace)
 			append_log("ERR: trace lost.")
 			return FALSE
-	stop_crack(null)
+	reset_connection()
 	connected_node = node
 	selected_object = trace
 	trace_ref = trace ? WEAKREF(trace) : null
@@ -932,6 +983,8 @@
 	if(!object || (trace_ref && object != trace_ref.resolve()))
 		append_log("ERR: object not found in connected node. Use ls -objs.")
 		return
+	if(selected_object != object)
+		connection_generation++
 	selected_object = object
 	var/list/object_data = cyberspace_node_object_ui_data(object, 1, connected_node, operator_ref?.resolve())
 	append_log("Selected [app_cracker_dns(object, "O")] [object.name]. ICE [object_data["reserve"]]/[object_data["max_reserve"]]. Commands: [format_proc_commands(object_data["functions"])].")
@@ -1068,10 +1121,16 @@
 	for(var/datum/cyberspace_node/node as anything in layer.nodes)
 		if(node_in_range(node))
 			results += node
+	for(var/obj/item/modular_computer/device as anything in GLOB.cp13_portable_computers)
+		if(device == computer || !object_in_scan_range(device))
+			continue
+		var/datum/cyberspace_node/mobile = device.cp13_get_mobile_node()
+		if(mobile)
+			results += mobile
 	return results
 
 /datum/computer_file/program/app_cracker/proc/get_scan_origin_turf()
-	if(connected_node)
+	if(connected_node && !cp13_is_portable_computer(connected_node.anchor))
 		var/turf/cyber_point = locate(connected_node.cyber_x, connected_node.cyber_y, connected_node.source_z)
 		if(cyber_point)
 			return cyber_point
@@ -1087,6 +1146,11 @@
 	return get_dist(source_turf, target_turf) <= APP_CRACKER_SCAN_RANGE
 
 /datum/computer_file/program/app_cracker/proc/object_in_scan_range(atom/movable/object)
+	// A portable radio is visible from this computer, even while a fixed node is selected.
+	if(cp13_is_portable_computer(object))
+		var/turf/source_site = get_turf(computer)
+		var/turf/target_site = get_turf(object)
+		return source_site && target_site && source_site.z == target_site.z && get_dist(source_site, target_site) <= APP_CRACKER_SCAN_RANGE
 	return turf_in_scan_range(get_turf(object))
 
 /datum/computer_file/program/app_cracker/proc/node_in_range(datum/cyberspace_node/node)

@@ -1,3 +1,4 @@
+@use '../../tgui/styles/interfaces/CyberpunkControls' as cyber;
 /**
  * Copyright (c) 2020 Aleksej Komarov
  * SPDX-License-Identifier: MIT
@@ -38,4 +39,66 @@
   --color-base: hsl(0, 0%, 12.5%);
   --color-section: hsl(from var(--color-base) h s calc(l - 4.2));
   --base-gradient-spread: 0;
+}
+
+.CyberSettings.StyleGuide {
+  @include cyber.controls;
+
+  max-height: 55vh;
+  overflow-y: auto;
+  background: #05080d;
+  color: #d7e7ee;
+  border-bottom: 1px solid var(--sg-red);
+
+  .StyleGuide__topTabs {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    flex-wrap: wrap;
+    margin: 0;
+    padding: 0.35rem;
+    background: var(--sg-black);
+
+    button {
+      flex: 1 1 auto;
+      justify-content: center;
+      min-width: 0;
+      font-size: 0.87em;
+    }
+  }
+
+  .Section {
+    background: var(--sg-panel);
+    border-radius: 0;
+    border: 1px solid #153947;
+  }
+
+  .StyleGuide__switch {
+    display: inline-flex;
+    width: auto;
+    gap: 0.65rem;
+    margin: 0 0.25rem 0.25rem 0;
+  }
+
+  .StyleGuide__cutButton,
+  .StyleGuide__switch {
+    font-size: 0.88em;
+  }
+
+  .Input, .TextArea {
+    background: var(--sg-black);
+    border: 1px solid #116177;
+    color: var(--sg-cyan-dim);
+  }
+
+  .StyleGuide__cutButton + .StyleGuide__cutButton {
+    margin-left: 0.3rem;
+  }
+
+  .CyberSettings__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    align-items: center;
+  }
 }

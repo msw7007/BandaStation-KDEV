@@ -264,8 +264,9 @@
 		tax_debt = max(0, round(meta["tax_debt"] || tax_debt))
 		tax_paid = max(0, round(meta["tax_paid"] || tax_paid))
 		auto_pay_taxes = !!meta["auto_pay_taxes"]
-		if(islist(meta["holopay"]))
-			owner_holopay = meta["holopay"].Copy()
+		var/list/saved_holopay = meta["holopay"]
+		if(islist(saved_holopay))
+			owner_holopay = saved_holopay.Copy()
 		var/list/persistent_stock = meta["warehouse_stock"]
 		if(islist(persistent_stock))
 			warehouse_stock = persistent_stock.Copy()

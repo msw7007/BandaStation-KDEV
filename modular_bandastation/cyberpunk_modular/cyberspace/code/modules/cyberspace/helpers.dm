@@ -87,7 +87,7 @@
 		for(var/turf/area_turf as anything in area_turfs)
 			CHECK_TICK
 			for(var/atom/movable/candidate as anything in area_turf)
-				if(is_cyberspace_network_object(candidate))
+				if(!cp13_is_portable_computer(candidate) && is_cyberspace_network_object(candidate))
 					candidates += candidate
 	return candidates
 
@@ -168,6 +168,45 @@
 					return candidate
 	return null
 
+// Portable computers move with their carrier. They keep one ICE reserve across scans and moves.
+GLOBAL_LIST_EMPTY(cp13_portable_computers)
+
+/proc/cp13_is_portable_computer(atom/movable/device)
+	return istype(device, /obj/item/modular_computer/laptop) || (istype(device, /obj/item/modular_computer/pda) && !istype(device, /obj/item/modular_computer/pda/silicon))
+
+/obj/item/modular_computer/var/datum/cyberspace_node/cp13_mobile_node
+
+/obj/item/modular_computer/proc/cp13_mobile_online()
+	if(!enabled || QDELETED(src))
+		return FALSE
+	var/turf/site = get_turf(src)
+	return site && is_cyberspace_source_z_level(site.z) && get_ntnet_status()
+
+/obj/item/modular_computer/proc/cp13_get_mobile_node()
+	if(!cp13_is_portable_computer(src) || !cp13_mobile_online())
+		return null
+	var/turf/site = get_turf(src)
+	if(QDELETED(cp13_mobile_node))
+		cp13_mobile_node = new(src)
+		cp13_mobile_node.trace_only = TRUE
+		cp13_mobile_node.add_object(src, FALSE)
+	cp13_mobile_node.physical_area = get_area(site)
+	cp13_mobile_node.physical_area_type = cp13_mobile_node.physical_area?.type
+	cp13_mobile_node.source_z = site.z
+	cp13_mobile_node.cyber_x = site.x
+	cp13_mobile_node.cyber_y = site.y
+	return cp13_mobile_node
+
+/// Resolve the actual NtOS host without exposing the processor as a second target.
+/proc/cp13_network_computer(atom/movable/target)
+	RETURN_TYPE(/obj/item/modular_computer)
+	if(istype(target, /obj/machinery/modular_computer))
+		var/obj/machinery/modular_computer/console = target
+		return console.cpu
+	if(cp13_is_portable_computer(target))
+		return target
+	return null
+
 /proc/is_cyberspace_network_object(atom/movable/candidate)
 	if(!candidate)
 		return FALSE
@@ -182,7 +221,8 @@
 		|| istype(candidate, /obj/machinery/rnd/server) \
 		|| istype(candidate, /obj/machinery/telecomms/server) \
 		|| istype(candidate, /obj/machinery/cyberpunk_bank_server) \
-		|| istype(candidate, /obj/machinery/modular_computer/preset/corporate_terminal) \
+		|| istype(candidate, /obj/machinery/modular_computer) \
+		|| cp13_is_portable_computer(candidate) \
 		|| istype(candidate, /obj/machinery/airalarm) \
 		|| istype(candidate, /obj/machinery/firealarm) \
 		|| istype(candidate, /obj/machinery/power/apc) \
@@ -196,7 +236,8 @@
 /proc/is_cyberspace_trace_object(atom/movable/candidate)
 	if(!candidate)
 		return FALSE
-	return istype(candidate, /obj/machinery/door) \
+	return cp13_is_portable_computer(candidate) \
+		|| istype(candidate, /obj/machinery/door) \
 		|| istype(candidate, /obj/machinery/camera) \
 		|| istype(candidate, /obj/machinery/light)
 
@@ -214,7 +255,8 @@
 		|| istype(candidate, /obj/machinery/computer/rdservercontrol) \
 		|| istype(candidate, /obj/machinery/quantum_server) \
 		|| istype(candidate, /obj/machinery/cyberspace_terminal) \
-		|| istype(candidate, /obj/machinery/cyberdemon_terminal)
+		|| istype(candidate, /obj/machinery/modular_computer) \
+		|| cp13_is_portable_computer(candidate)
 
 /proc/get_cyberspace_manufacturer(atom/movable/target)
 	if(!target)

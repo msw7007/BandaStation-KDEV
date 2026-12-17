@@ -79,6 +79,8 @@
 			log_combat(src, thrown_thing, "thrown", addition="grab from tile in [AREACOORD(start_T)] towards tile at [AREACOORD(end_T)]")
 	var/power_throw = 0
 	var/extra_throw_range = HAS_TRAIT(src, TRAIT_THROWINGARM) ? 2 : 0
+	if(isitem(thrown_thing))
+		extra_throw_range += get_cyberpunk_skill_perk_bonus(SKILL_PRECISE_WEAPON, 1)
 
 	var/obj/item/organ/cyberimp/chest/spine/potential_spine = get_cyberpunk_spine_implant(1)
 	if(istype(potential_spine))

@@ -137,7 +137,7 @@
 
 /mob/verb/memory()
 	set name = "Memories"
-	set category = "IC"
+	set category = null
 	set desc = "View your character's memories."
 	if(!mind)
 		var/fail_message = "You have no mind!"
@@ -162,6 +162,9 @@
 
 /mob/living/proc/get_cyberpunk_memory_disk()
 	var/obj/item/cyberdemon_disk/disk = mind?.cyberpunk_memory_disk_ref?.resolve()
+	if(disk?.is_connected_to_memory(src))
+		return disk
+	disk = get_neural_interface()?.get_memory_shard()
 	if(disk?.is_connected_to_memory(src))
 		return disk
 	for(var/obj/item/clothing/gloves/cyberdeck/deck in contents)
@@ -296,7 +299,7 @@
 
 	var/obj/item/cyberdemon_disk/disk = living_holder?.get_cyberpunk_memory_disk()
 	if(disk)
-		data["memoryDisk"] = list("ref" = REF(disk), "name" = disk.name)
+		data["memoryDisk"] = list("ref" = REF(disk), "name" = disk.port_label())
 	if(disk && selecting_cyberpunk_memory)
 		var/list/entries = living_holder.get_cyberpunk_memory_choices()
 		var/list/choices = list()
@@ -362,7 +365,7 @@
 	return FALSE
 
 /mob/verb/view_skills()
-	set category = "IC"
+	set category = null
 	set name = "View Skills"
 
 	open_cyberpunk_skill_interface()

@@ -228,8 +228,9 @@
 	var/source_item_type = istext(record["source_item_type"]) ? text2path(record["source_item_type"]) : null
 	if(ispath(source_item_type, /obj/item/cyberpunk_vehicle_part))
 		part.source_item_type = source_item_type
-	if(part.category == "taximeter" && islist(record["taxi"]))
-		part.taxi_settings = record["taxi"].Copy()
+	var/list/saved_taxi_settings = record["taxi"]
+	if(part.category == "taximeter" && islist(saved_taxi_settings))
+		part.taxi_settings = saved_taxi_settings.Copy()
 	if(record["variant"] in list("standard", "performance", "reinforced", "economy"))
 		part.variant = record["variant"]
 	part.manufacturer = copytext_char("[record["manufacturer"] || "Starlight"]", 1, MAX_NAME_LEN)

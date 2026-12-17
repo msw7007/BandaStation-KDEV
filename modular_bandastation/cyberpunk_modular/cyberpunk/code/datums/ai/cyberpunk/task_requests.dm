@@ -5367,7 +5367,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 
 /mob/living/verb/cyberpunk_issue_city_ai_order()
 	set name = "Test Starlight Beacon"
-	set desc = "Create and activate a Starlight delivery beacon for testing."
+	set desc = "Выдать и включить личный маяк доставки Старлайт. Нужна подписка или открытый доступ к торговой сети."
 	set category = "IC"
 
 	var/obj/item/cyberpunk_delivery_beacon/beacon = new(get_turf(src))
@@ -5423,7 +5423,11 @@ GLOBAL_LIST_EMPTY(cyberpunk_starlight_beacons)
 		return
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_STARLIGHT)
 	var/character_key = SSeconomy.get_cyberpunk_contract_character_key(living_user, living_user.get_bank_account())
-	if(!corporation || (!corporation.is_subscribed(living_user) && !corporation.has_edict("starlight_trade_analysis")) || !character_key || (owner_key && owner_key != character_key))
+	if(!corporation || (!corporation.is_subscribed(living_user) && !corporation.has_edict("starlight_trade_analysis")))
+		to_chat(living_user, span_warning("Старлайт · Для активации маяка доставки нужна подписка или открытый доступ к торговой сети."))
+		return
+	if(!character_key || (owner_key && owner_key != character_key))
+		living_user.balloon_alert(living_user, "нет доступа к маяку")
 		return
 	owner_key = character_key
 	active = !active
@@ -5431,7 +5435,9 @@ GLOBAL_LIST_EMPTY(cyberpunk_starlight_beacons)
 		for(var/obj/item/cyberpunk_delivery_beacon/other as anything in GLOB.cyberpunk_starlight_beacons)
 			if(other != src && other.owner_key == owner_key)
 				other.active = FALSE
-	living_user.balloon_alert(living_user, active ? "beacon activated" : "beacon deactivated")
+	living_user.balloon_alert(living_user, active ? "маяк доставки включён" : "маяк доставки выключен")
+	if(active)
+		to_chat(living_user, span_notice("Старлайт · Положите маяк на пол и выберите доставку к своему маяку при заказе. Повторная активация в руке отключит его."))
 	return
 
 /obj/item/cyberpunk_delivery_beacon/proc/open_cyberpunk_debug_delivery_menu(mob/living/living_user)

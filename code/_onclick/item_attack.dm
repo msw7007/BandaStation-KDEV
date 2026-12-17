@@ -405,8 +405,12 @@
 /mob/living/attacked_by(obj/item/attacking_item, mob/living/user, list/modifiers, list/attack_modifiers)
 
 	var/targeting = user.zone_selected
+	var/charged_intent = LAZYACCESS(modifiers, "cyberpunk_charged_intent")
 	if(user != src)
+		var/followup = charged_intent ? 0 : user.consume_cyberpunk_precise_followup()
 		targeting = user.resolve_cyberpunk_precise_attack_zone(src, user.zone_selected, user.get_cyberpunk_melee_precision_accuracy(attacking_item))
+		if(!targeting && followup && prob(followup))
+			targeting = user.zone_selected
 	if(!targeting)
 		user.visible_message(span_danger("[capitalize(user.declent_ru(NOMINATIVE))] misses [declent_ru(ACCUSATIVE)] with [attacking_item.declent_ru(INSTRUMENTAL)]!"), span_warning("You miss [declent_ru(ACCUSATIVE)] with [attacking_item.declent_ru(INSTRUMENTAL)]!"), null, COMBAT_MESSAGE_RANGE)
 		log_combat(user, src, "missed", attacking_item)
@@ -418,7 +422,6 @@
 		send_item_attack_message(attacking_item, user, targeting_human_readable, targeting_body_zone, modifiers)
 
 	var/combat_intent = LAZYACCESS(modifiers, "cyberpunk_combat_intent")
-	var/charged_intent = LAZYACCESS(modifiers, "cyberpunk_charged_intent")
 	var/defense_break = LAZYACCESS(modifiers, "cyberpunk_defense_break")
 	var/effective_armour_penetration = attacking_item.armour_penetration
 	if(combat_intent == "stab")
@@ -543,7 +546,9 @@
 		user.try_cyberpunk_giga_perception_blind(src, SKILL_PRECISE_WEAPON)
 		if(user.roll_cyberpunk_weapon_free_repeat(attacking_item))
 			user.changeNext_move(0)
-		if(targeting in list(BODY_ZONE_L_ARM, BODY_ZONE_R_ARM, BODY_ZONE_PRECISE_L_HAND, BODY_ZONE_PRECISE_R_HAND) && user.roll_cyberpunk_precise_weapon_disarm(attacking_item))
+		if(target_was_alive && charged_intent)
+			user.prime_cyberpunk_precise_followup()
+		if(targeting in list(BODY_ZONE_L_ARM, BODY_ZONE_R_ARM, BODY_ZONE_PRECISE_L_HAND, BODY_ZONE_PRECISE_R_HAND) && user.can_cyberpunk_precise_weapon_disarm(attacking_item, charged_intent))
 			var/obj/item/held_item = get_active_held_item()
 			if(held_item && dropItemToGround(held_item))
 				visible_message(span_danger("[capitalize(declent_ru(NOMINATIVE))] роняет [held_item.declent_ru(ACCUSATIVE)]!"),

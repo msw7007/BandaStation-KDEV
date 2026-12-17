@@ -22,6 +22,8 @@
 	var/max_reserve_override
 	/// Whether this ice has raised an alarm during the current attack window.
 	var/alarm_triggered = FALSE
+	var/datum/weakref/last_intruder
+	COOLDOWN_DECLARE(intrusion_notice)
 	/// Old neural contacts and delayed actions expire when the firewall is rebooted.
 	var/revision = 0
 	/// Separate from the breach. A runner must attack the brain through the open interface.
@@ -203,21 +205,97 @@
 	SEND_SIGNAL(src, COMSIG_CP13_ICE_INTERRUPT, source)
 	// A repeated alarm renews the trace without duplicating dispatches.
 	start_cyberspace_intrusion_trace(source, projection, endpoint)
+	var/obj/effect/cyberspace_node_shell/shell = projection
+	var/datum/cyberspace_node/attacked_node = istype(shell) && shell.node?.ice == src ? shell.node : null
+	var/notify = !alarm_triggered || COOLDOWN_FINISHED(src, intrusion_notice) || last_intruder?.resolve() != source
+	var/network = !!source?.cyberspace_session?.active
+	cp13_report_access_alarm(source, endpoint, projection, attacked_node, network, notify)
+	if(notify)
+		COOLDOWN_START(src, intrusion_notice, 5 SECONDS)
+		last_intruder = source ? WEAKREF(source) : null
 	if(alarm_triggered)
-		if(source)
-			to_chat(source, span_warning("Повторная тревога. Луч слежения обновлён на 10 секунд."))
 		return FALSE
 	alarm_triggered = TRUE
-	var/list/detection_context = get_cyberspace_detection_context(source, endpoint)
-	if(source)
-		to_chat(source, span_warning("Тревога ЛЬДа — [reason]. Красный луч выдаёт вас на 10 секунд."))
-	if(endpoint)
-		endpoint.visible_message(span_warning("[endpoint] сообщает о вторжении. Сила сигнала — [detection_context["signal"]]%."))
-	if(projection && projection != endpoint)
-		projection.visible_message(span_danger("Тревога! [projection] отслеживает источник вторжения."))
 	cyb_report_network_intrusion(source, endpoint)
-	cyberpunk_notify_installed_alarm(endpoint, source, network = TRUE)
 	return TRUE
+
+/// Public use and breached ICE are not credentials for private intrusion alerts.
+/proc/cp13_receives_intrusion(mob/living/viewer, atom/movable/device)
+	if(!viewer || !istype(device) || QDELETED(device))
+		return FALSE
+	if(isliving(device))
+		return viewer == device
+	if(get_atom_on_turf(device, /mob/living) == viewer)
+		return TRUE
+	if(istype(device, /obj/vehicle/sealed/car/cyberpunk))
+		var/obj/vehicle/sealed/car/cyberpunk/car = device
+		if(car.has_vehicle_ignition_key(viewer))
+			return TRUE
+	if(istype(device, /obj/machinery/cyberpunk_mine_store))
+		var/obj/machinery/cyberpunk_mine_store/store = device
+		if(store.owner_key && (viewer.has_cyberpunk_crypto_key(store.owner_key, "settings") || viewer.held_or_neck_card_has_cyberpunk_crypto_key(store.owner_key, "settings")))
+			return TRUE
+	var/obj/machinery/machine = device
+	if(istype(machine))
+		if(machine.cyberpunk_business_id)
+			var/datum/cyberpunk_business/company = SScyberpunk_property.get_cyberpunk_business(machine.cyberpunk_business_id)
+			if(company?.has_access(viewer, CYBERPUNK_BUSINESS_ACCESS_STOCK))
+				return TRUE
+	// The normal access check also covers corporate staff, but grants public machines
+	// to everybody. For a public device require an explicit credential instead.
+	if(device.has_cyberpunk_direct_crypto_requirements() || length(device.req_access) || length(device.req_one_access) || device.cyberpunk_requires_device_key)
+		return device.check_cyberpunk_crypto_access(viewer, "view", allow_bypass = FALSE)
+	return (istype(machine) && machine.has_cyberpunk_employee_device_access(viewer, "view")) || device.has_cyberpunk_network_access(viewer, "view")
+
+/proc/cp13_intrusion_label(atom/endpoint, atom/projection, datum/cyberspace_node/attacked_node)
+	var/subject = html_encode(endpoint?.name || "Устройство")
+	var/datum/cyberspace_node/node
+	if(istype(projection, /obj/effect/cyberspace_node_shell))
+		var/obj/effect/cyberspace_node_shell/shell = projection
+		node = shell.node
+	else if(istype(projection, /obj/effect/cyberspace_object_trace))
+		var/obj/effect/cyberspace_object_trace/trace = projection
+		node = trace.node
+		subject = "TRACE · [subject]"
+	if(node)
+		var/prefix = "NODE · [html_encode(node.physical_area?.name || "Сеть")]"
+		subject = attacked_node ? prefix : "[prefix] · [subject]"
+	return "[subject] — тревога!"
+
+/proc/cp13_intrusion_origin(mob/living/source, network)
+	if(network)
+		var/profile = source?.client?.prefs?.read_preference(/datum/preference/name/hacker_alias)
+		return "Сеть · [html_encode(profile || "профиль не распознан")]"
+	var/atom/origin = cp13_alarm_physical_endpoint(source)
+	return "Локальный доступ · [origin ? html_encode(get_area_name(origin)) : "источник неизвестен"]"
+
+/proc/cp13_report_access_alarm(mob/living/source, atom/endpoint, atom/projection, datum/cyberspace_node/attacked_node, network = FALSE, notify = TRUE)
+	var/label = cp13_intrusion_label(endpoint, projection, attacked_node)
+	if(source)
+		to_chat(source, span_warning(label))
+	if(!notify || QDELETED(endpoint))
+		return
+	var/list/notified = list()
+	var/mob/living/subscriber = cyberpunk_notify_installed_alarm(endpoint, source, network, trace_started = TRUE, label = label)
+	if(subscriber)
+		notified += subscriber
+	if(source)
+		notified += source
+	var/origin = cp13_intrusion_origin(source, network)
+	var/list/devices = attacked_node ? attacked_node.get_live_objects() : list(endpoint)
+	for(var/client/connection as anything in GLOB.clients)
+		var/mob/living/viewer = connection.mob
+		if(!istype(viewer) || viewer == source || viewer == subscriber)
+			continue
+		for(var/atom/movable/device as anything in devices)
+			if(!cp13_receives_intrusion(viewer, device))
+				continue
+			to_chat(viewer, span_danger("[label] [origin]."))
+			notified += viewer
+			break
+	endpoint.visible_message(span_warning(label), ignored_mobs = notified)
+	if(projection && projection != endpoint)
+		projection.visible_message(span_warning(label), ignored_mobs = notified)
 
 /// The chip's carrier (or server) is the physical endpoint of an anchored engram.
 /proc/cp13_alarm_physical_endpoint(atom/endpoint)
@@ -324,7 +402,6 @@
 
 /// The normal beam is planar. Keep a visible endpoint on each floor until the pair meets again.
 /datum/beam/cyberspace_trace/redrawing(atom/movable/mover, atom/oldloc, direction)
-	SIGNAL_HANDLER
 	if(!QDELETED(src) && !QDELETED(origin) && !QDELETED(target) && origin.z != target.z)
 		Draw()
 		return
@@ -527,11 +604,19 @@
 		return generated_sequences
 	sequence_length = clamp(round(sequence_length), 1, min(NEURAL_INTERFACE_MAX_SEQUENCE, length(grid_values)))
 	sequence_count = clamp(round(sequence_count), 1, CYBER_ICE_MAX_SEQUENCE_COUNT)
-	for(var/sequence_index in 1 to sequence_count)
+	// Avoid duplicate objectives, but keep the requested count even on a uniform grid.
+	var/list/seen = list()
+	var/retries = sequence_count * 3
+	while(length(generated_sequences) < sequence_count)
 		var/list/trace = generate_trace(grid_size, sequence_length)
 		var/list/sequence = list()
 		for(var/index in trace)
 			sequence += grid_values[index]
+		var/signature = jointext(sequence, "-")
+		if(seen[signature] && retries > 0)
+			retries--
+			continue
+		seen[signature] = TRUE
 		generated_sequences += list(sequence)
 	return generated_sequences
 
@@ -557,7 +642,7 @@
 /datum/cyber_ice/proc/trace_axis(selected_count)
 	if(!selected_count)
 		return null
-	return (selected_count % 2) ? "horizontal" : "vertical"
+	return (selected_count % 2) ? "vertical" : "horizontal"
 
 /datum/cyber_ice/proc/get_trace_indexes(current_index, grid_size, axis, list/excluded_indexes)
 	var/list/trace_indexes = list()
@@ -627,7 +712,6 @@
 	var/list/selected_indexes = list()
 	var/list/selected_values = list()
 	var/list/completed_sequence_indexes = list()
-	var/list/completed_sequences = list()
 	var/list/sequence_progress = list()
 	var/list/decoy_indexes = list()
 	var/alarm_risk = 0
@@ -654,6 +738,20 @@
 	if(ice)
 		RegisterSignal(ice, COMSIG_CP13_ICE_INTERRUPT, PROC_REF(on_ice_interrupt))
 	build_session()
+
+// Practice runs the regular puzzle with a disposable defense and no world alarms.
+/datum/cyber_ice_hack_session/practice/check_for_witnesses()
+	return
+
+/datum/cyber_ice_hack_session/practice/raise_alarm(reason)
+	to_chat(hacker, span_warning("Тренажёр ЛЬДа · Тревога!"))
+	close_attempt()
+	return TRUE
+
+/datum/cyber_ice_hack_session/practice/Destroy(force)
+	var/datum/cyber_ice/defense = ice
+	. = ..()
+	qdel(defense)
 
 /datum/cyber_ice_hack_session/proc/on_ice_interrupt(datum/cyber_ice/source, mob/living/intruder)
 	SIGNAL_HANDLER
@@ -690,7 +788,6 @@
 	selected_indexes = null
 	selected_values = null
 	completed_sequence_indexes = null
-	completed_sequences = null
 	sequence_progress = null
 	decoy_indexes = null
 	return ..()
@@ -713,7 +810,6 @@
 /datum/cyber_ice_hack_session/proc/generate_new_sequences()
 	sequences = ice.generate_sequences(grid_values, sequence_length, sequence_count, grid_size)
 	completed_sequence_indexes = list()
-	completed_sequences = list()
 	generate_decoy_indexes()
 	alarm_risk = 0
 	reset_selection(FALSE)
@@ -838,6 +934,8 @@
 /datum/cyber_ice_hack_session/proc/is_sequence_index_completed(sequence_index)
 	return "[sequence_index]" in completed_sequence_indexes
 
+/// Only the first cell of a path is constrained to row one. Every subsequent
+/// valid pick can advance or start any unfinished objective in this buffer.
 /datum/cyber_ice_hack_session/proc/advance_sequences_with_value(value)
 	var/advanced = 0
 	for(var/sequence_index in 1 to length(sequences))
@@ -848,8 +946,6 @@
 		var/current_progress = sequence_progress[progress_key] || 0
 		if(current_progress >= length(sequence))
 			continue
-		if(!current_progress && (last_index > grid_size || next_axis != "horizontal"))
-			continue
 		if(value != sequence[current_progress + 1])
 			continue
 		current_progress++
@@ -858,13 +954,7 @@
 		if(current_progress < length(sequence))
 			continue
 		completed_sequence_indexes += "[sequence_index]"
-		completed_sequences += list(sequence.Copy())
 	return advanced
-
-/datum/cyber_ice_hack_session/proc/sequence_is_completed(sequence_index)
-	if(is_sequence_index_completed(sequence_index))
-		return TRUE
-	return FALSE
 
 /datum/cyber_ice_hack_session/proc/roll_noise_alarm(cell_index)
 	var/alarm_chance = 100
@@ -887,20 +977,25 @@
 /datum/cyber_ice_hack_session/proc/get_current_alarm_chance()
 	return clamp(alarm_risk - get_alarm_chance_reduction(), 0, 100)
 
-/datum/cyber_ice_hack_session/proc/confirm_sequences()
-	if(!check_time_alarm())
-		return FALSE
-	var/completed_sequences = get_completed_sequence_count()
-	if(completed_sequences <= 0)
-		raise_alarm("нет завершённых последовательностей")
-		return TRUE
-	var/damage = ice.get_sequence_damage(completed_sequences, hacking_skill)
+/datum/cyber_ice_hack_session/proc/submission_damage()
+	var/damage = ice.get_sequence_damage(get_completed_sequence_count(), hacking_skill)
+	if(!damage)
+		return 0
 	var/damage_bonus = hacker?.mind?.get_character_perk_effectiveness(SKILL_HACKING, 2) || 0
 	if(damage_bonus > 0)
 		damage += round(damage * (damage_bonus / 100))
-	ice.apply_reserve_damage(damage)
+	return min(ice.current_reserve, damage)
+
+/datum/cyber_ice_hack_session/proc/confirm_sequences()
+	if(!check_time_alarm())
+		return FALSE
+	var/completed_count = get_completed_sequence_count()
+	if(!completed_count)
+		raise_alarm("нет завершённых последовательностей")
+		return TRUE
+	var/damage = ice.apply_reserve_damage(submission_damage())
 	if(hacker)
-		to_chat(hacker, span_notice("ЛЁД потерял [damage] ед. защиты."))
+		to_chat(hacker, span_notice("Отправлено цепочек: [completed_count]. ЛЁД потерял [damage] ед. защиты."))
 	if(ice.is_breached() && hacker)
 		to_chat(hacker, span_notice("ЛЁД пробит."))
 		if(neural_projection)
@@ -938,7 +1033,7 @@
 		var/list/sequence = sequences[sequence_index]
 		sequence_data += list(list(
 			"values" = sequence,
-			"completed" = sequence_is_completed(sequence_index),
+			"completed" = is_sequence_index_completed(sequence_index),
 			"progress" = sequence_progress["[sequence_index]"] || 0,
 		))
 	return sequence_data
@@ -973,7 +1068,7 @@
 		"cells" = grid_ui_data(),
 		"sequences" = sequences_ui_data(),
 		"selected_values" = selected_values,
-		"completed_sequences" = completed_sequences,
+		"submission_damage" = submission_damage(),
 		"alarm_risk" = alarm_risk,
 		"alarm_chance" = get_current_alarm_chance(),
 		"alarm_reduction" = get_alarm_chance_reduction(),
@@ -1049,7 +1144,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_device_keys)
 		return /obj/machinery/computer
 	return target.type
 
-/proc/get_cyberpunk_device_key(atom/movable/target)
+/proc/get_cyberpunk_device_key(atom/movable/target) as /datum/cyberspace_cryptokey
 	if(!target)
 		return null
 	var/obj/machinery/rnd/server/server = target
@@ -1611,7 +1706,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_device_keys)
 		return
 	if(control_mode == "radio")
 		var/obj/item/organ/cyberimp/ears/radio_scanner/scanner = controlled
-		if(!scanner.get_skill_interface_active() || !scanner.receiver || scanner.receiver.frequency != hearing_args[HEARING_RADIO_FREQ])
+		if(!scanner.get_skill_interface_active() || !scanner.receiver || scanner.receiver.get_frequency() != hearing_args[HEARING_RADIO_FREQ])
 			return
 	var/atom/movable/speaker = hearing_args[HEARING_SPEAKER]
 	var/message = hearing_args[HEARING_RAW_MESSAGE]

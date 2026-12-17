@@ -70,8 +70,10 @@
 	var/cyberpunk_grid_width
 	/// Cyberpunk 13 inventory grid height. Null means the legacy TG slot storage remains authoritative.
 	var/cyberpunk_grid_height
-	/// Whether this storage UI/backend should eventually allow rotating item footprints.
+	/// Allow turning held and stored items in this grid.
 	var/cyberpunk_allow_rotation = TRUE
+	/// Commit coordinates in handle_enter, after the previous container clears its own coordinates.
+	var/tmp/list/incoming_grid_positions
 	/// Cyberpunk 13 hand-to-storage insertion delay. Zero keeps special storages instant.
 	var/cyberpunk_insert_delay = 2 SECONDS
 	/// Hand extraction delay; automated transfers continue to use attempt_remove directly.
@@ -218,31 +220,41 @@
 
 /datum/storage/proc/get_cyberpunk_used_grid_capacity()
 	var/used_capacity = 0
-	for(var/obj/item/stored_item as anything in real_location)
+	for(var/obj/item/stored_item in real_location)
 		var/list/footprint = stored_item.get_cyberpunk_grid_footprint()
 		used_capacity += footprint[1] * footprint[2]
 	return used_capacity
 
-/datum/storage/proc/get_cyberpunk_grid_occupied(obj/item/ignore_item)
+/// Reserve positioned rectangles first. During layout, queue missing or conflicting entries for repair.
+/datum/storage/proc/get_cyberpunk_grid_occupied(obj/item/ignore_item, list/unplaced)
 	var/list/occupied = list()
 	if(!cyberpunk_grid_width || !cyberpunk_grid_height)
 		return occupied
-	for(var/obj/item/stored_item as anything in real_location)
+	for(var/obj/item/stored_item in real_location)
 		if(stored_item == ignore_item)
 			continue
-		if(!stored_item.cyberpunk_grid_x || !stored_item.cyberpunk_grid_y)
-			continue
 		var/list/footprint = stored_item.get_cyberpunk_grid_footprint()
-		for(var/x_offset in 0 to footprint[1] - 1)
-			for(var/y_offset in 0 to footprint[2] - 1)
-				occupied["[stored_item.cyberpunk_grid_x + x_offset],[stored_item.cyberpunk_grid_y + y_offset]"] = TRUE
+		if(!stored_item.cyberpunk_grid_x || !stored_item.cyberpunk_grid_y || (!isnull(unplaced) && !cyberpunk_grid_rect_free(stored_item.cyberpunk_grid_x, stored_item.cyberpunk_grid_y, footprint[1], footprint[2], occupied)))
+			if(!isnull(unplaced))
+				unplaced += stored_item
+			continue
+		mark_cyberpunk_grid_cells(stored_item, footprint, occupied)
 	return occupied
 
-/datum/storage/proc/find_cyberpunk_grid_placement(obj/item/stored_item)
+/datum/storage/proc/mark_cyberpunk_grid_cells(obj/item/stored_item, list/footprint, list/occupied)
+	for(var/x_offset in 0 to footprint[1] - 1)
+		for(var/y_offset in 0 to footprint[2] - 1)
+			occupied["[stored_item.cyberpunk_grid_x + x_offset],[stored_item.cyberpunk_grid_y + y_offset]"] = TRUE
+
+/datum/storage/proc/find_cyberpunk_grid_placement(obj/item/stored_item, list/occupied)
 	if(!istype(stored_item) || !cyberpunk_grid_width || !cyberpunk_grid_height)
-		return list(1, 1)
+		return null
 	var/list/footprint = stored_item.get_cyberpunk_grid_footprint()
-	var/list/occupied = get_cyberpunk_grid_occupied(stored_item)
+	if(isnull(occupied))
+		occupied = get_cyberpunk_grid_occupied(stored_item)
+	var/list/previous = stored_item.cyberpunk_grid_return
+	if(previous && IS_WEAKREF_OF(src, previous[1]) && cyberpunk_grid_rect_free(previous[2], previous[3], footprint[1], footprint[2], occupied))
+		return list(previous[2], previous[3])
 	for(var/y in 1 to cyberpunk_grid_height)
 		for(var/x in 1 to cyberpunk_grid_width)
 			if(cyberpunk_grid_rect_free(x, y, footprint[1], footprint[2], occupied))
@@ -250,7 +262,7 @@
 	return null
 
 /datum/storage/proc/cyberpunk_grid_rect_free(grid_x, grid_y, footprint_width, footprint_height, list/occupied)
-	if(grid_x + footprint_width - 1 > cyberpunk_grid_width || grid_y + footprint_height - 1 > cyberpunk_grid_height)
+	if(grid_x < 1 || grid_y < 1 || grid_x + footprint_width - 1 > cyberpunk_grid_width || grid_y + footprint_height - 1 > cyberpunk_grid_height)
 		return FALSE
 	for(var/x_offset in 0 to footprint_width - 1)
 		for(var/y_offset in 0 to footprint_height - 1)
@@ -258,39 +270,32 @@
 				return FALSE
 	return TRUE
 
-/datum/storage/proc/place_cyberpunk_grid_item_at(obj/item/stored_item, grid_x, grid_y)
-	if(!istype(stored_item) || !cyberpunk_grid_width || !cyberpunk_grid_height)
-		return FALSE
-	grid_x = round(text2num("[grid_x]") || 0)
-	grid_y = round(text2num("[grid_y]") || 0)
-	if(grid_x < 1 || grid_y < 1)
+/datum/storage/proc/can_place_cyberpunk_grid_item_at(obj/item/stored_item, grid_x, grid_y)
+	if(!istype(stored_item) || !isnum(grid_x) || !isnum(grid_y) || grid_x != round(grid_x) || grid_y != round(grid_y))
 		return FALSE
 	var/list/footprint = stored_item.get_cyberpunk_grid_footprint()
-	var/list/occupied = get_cyberpunk_grid_occupied(stored_item)
-	if(!cyberpunk_grid_rect_free(grid_x, grid_y, footprint[1], footprint[2], occupied))
+	return cyberpunk_grid_rect_free(grid_x, grid_y, footprint[1], footprint[2], get_cyberpunk_grid_occupied(stored_item))
+
+/datum/storage/proc/place_cyberpunk_grid_item_at(obj/item/stored_item, grid_x, grid_y)
+	if(!can_place_cyberpunk_grid_item_at(stored_item, grid_x, grid_y))
 		return FALSE
 	stored_item.cyberpunk_grid_x = grid_x
 	stored_item.cyberpunk_grid_y = grid_y
 	return TRUE
 
 /datum/storage/proc/get_cyberpunk_grid_position_from_params(mob/user, params)
-	if(!cyberpunk_grid_width || !cyberpunk_grid_height || !istype(user))
+	var/datum/storage_interface/window = grid_interface(user)
+	if(!window)
 		return null
 	var/list/modifiers = islist(params) ? params : params2list(params)
-	if(!LAZYACCESS(modifiers, SCREEN_LOC))
+	var/screen_position = LAZYACCESS(modifiers, SCREEN_LOC)
+	if(!istext(screen_position) || !findtext(screen_position, ","))
 		return null
-	var/list/click_offsets = screen_loc_to_offset(LAZYACCESS(modifiers, SCREEN_LOC), user.client?.view)
+	var/list/click_offsets = screen_loc_to_offset(screen_position, user.client?.view)
 	if(!length(click_offsets))
 		return null
-	var/adjusted_start_y = screen_start_y
-	var/number_of_hands = length(user.held_items)
-	while(user.default_hand_amount && number_of_hands > user.default_hand_amount)
-		number_of_hands /= user.default_hand_amount
-		adjusted_start_y++
-	var/start_pixel_x = screen_start_x * ICON_SIZE_X + screen_pixel_x
-	var/start_pixel_y = adjusted_start_y * ICON_SIZE_Y + screen_pixel_y
-	var/grid_x = round((click_offsets[1] - start_pixel_x) / ICON_SIZE_X) + 1
-	var/grid_y = round((click_offsets[2] - start_pixel_y) / ICON_SIZE_Y) + 1
+	var/grid_x = round((click_offsets[1] - window.grid_origin_x) / ICON_SIZE_X) + 1
+	var/grid_y = round((click_offsets[2] - window.grid_origin_y) / ICON_SIZE_Y) + 1
 	if(grid_x < 1 || grid_x > cyberpunk_grid_width || grid_y < 1 || grid_y > cyberpunk_grid_height)
 		return null
 	return list(grid_x, grid_y)
@@ -314,7 +319,7 @@
 /datum/storage/proc/rotate_cyberpunk_grid_item(obj/item/stored_item, mob/user)
 	if(!istype(stored_item) || stored_item.loc != real_location)
 		return FALSE
-	if(!cyberpunk_grid_width || !cyberpunk_grid_height)
+	if(!cyberpunk_allow_rotation || !cyberpunk_grid_width || !cyberpunk_grid_height)
 		return FALSE
 	var/old_rotation = stored_item.cyberpunk_grid_rotated
 	var/old_x = stored_item.cyberpunk_grid_x
@@ -337,43 +342,34 @@
 		return TRUE
 	return !isnull(find_cyberpunk_grid_placement(stored_item))
 
-/datum/storage/proc/place_cyberpunk_grid_item(obj/item/stored_item)
-	var/list/placement = find_cyberpunk_grid_placement(stored_item)
+/datum/storage/proc/place_cyberpunk_grid_item(obj/item/stored_item, list/occupied)
+	var/list/placement = find_cyberpunk_grid_placement(stored_item, occupied)
 	if(!placement)
 		return FALSE
 	stored_item.cyberpunk_grid_x = placement[1]
 	stored_item.cyberpunk_grid_y = placement[2]
 	return TRUE
 
-/// Assign grid cells to contents created directly inside the container.
-/datum/storage/proc/place_unpositioned_cyberpunk_grid_items()
+/// Preserve manual layout, including when several items entered before the first HUD refresh.
+/datum/storage/proc/place_unpositioned_cyberpunk_grid_items(eject_overflow = FALSE)
 	if(!cyberpunk_grid_width || !cyberpunk_grid_height)
 		return 0
+	var/list/unplaced = list()
+	var/list/occupied = get_cyberpunk_grid_occupied(null, unplaced)
 	var/unplaced_count = 0
-	for(var/obj/item/stored_item in real_location)
-		if(stored_item.cyberpunk_grid_x && stored_item.cyberpunk_grid_y)
+	for(var/obj/item/stored_item as anything in unplaced)
+		stored_item.cyberpunk_grid_x = null
+		stored_item.cyberpunk_grid_y = null
+		if(place_cyberpunk_grid_item(stored_item, occupied))
+			mark_cyberpunk_grid_cells(stored_item, stored_item.get_cyberpunk_grid_footprint(), occupied)
 			continue
-		if(!place_cyberpunk_grid_item(stored_item))
-			unplaced_count++
+		unplaced_count++
+		if(eject_overflow)
+			attempt_remove(stored_item, parent.drop_location(), silent = TRUE, visual_updates = FALSE)
 	return unplaced_count
 
 /datum/storage/proc/reflow_cyberpunk_grid()
-	if(!cyberpunk_grid_width || !cyberpunk_grid_height)
-		return
-	var/list/unplaced_items = list()
-	for(var/obj/item/stored_item as anything in real_location)
-		if(stored_item.cyberpunk_grid_x && stored_item.cyberpunk_grid_y)
-			var/list/footprint = stored_item.get_cyberpunk_grid_footprint()
-			var/list/occupied = get_cyberpunk_grid_occupied(stored_item)
-			if(cyberpunk_grid_rect_free(stored_item.cyberpunk_grid_x, stored_item.cyberpunk_grid_y, footprint[1], footprint[2], occupied))
-				continue
-		unplaced_items += stored_item
-		stored_item.cyberpunk_grid_x = null
-		stored_item.cyberpunk_grid_y = null
-	for(var/obj/item/stored_item as anything in unplaced_items)
-		if(place_cyberpunk_grid_item(stored_item))
-			continue
-		attempt_remove(stored_item, parent.drop_location(), silent = TRUE, visual_updates = FALSE)
+	place_unpositioned_cyberpunk_grid_items(eject_overflow = TRUE)
 	refresh_views()
 //CYBERPUNK BUILD - rebuild and delete before release
 
@@ -414,6 +410,11 @@
 		return
 
 	arrived.item_flags |= IN_STORAGE
+	var/list/position = LAZYACCESS(incoming_grid_positions, arrived)
+	if(position)
+		arrived.cyberpunk_grid_x = position[1]
+		arrived.cyberpunk_grid_y = position[2]
+		arrived.cyberpunk_grid_return = null
 	refresh_views()
 	arrived.on_enter_storage(src)
 	RegisterSignal(arrived, COMSIG_MOUSEDROPPED_ONTO, PROC_REF(mousedrop_receive))
@@ -428,6 +429,8 @@
 		return
 
 	gone.item_flags &= ~IN_STORAGE
+	if(cyberpunk_grid_width && gone.cyberpunk_grid_x && gone.cyberpunk_grid_y)
+		gone.cyberpunk_grid_return = list(WEAKREF(src), gone.cyberpunk_grid_x, gone.cyberpunk_grid_y)
 	gone.cyberpunk_grid_x = null
 	gone.cyberpunk_grid_y = null
 	remove_and_refresh(gone)
@@ -654,7 +657,7 @@ GLOBAL_LIST_EMPTY(cached_storage_typecaches)
 			user.balloon_alert(user, "closed!")
 		return FALSE
 
-	if((to_insert == parent) || (to_insert == real_location))
+	if(to_insert == parent || to_insert == real_location || to_insert.contains(real_location))
 		return FALSE
 
 	if(to_insert.w_class > max_specific_storage)
@@ -698,7 +701,7 @@ GLOBAL_LIST_EMPTY(cached_storage_typecaches)
 		return FALSE
 
 	// this is valid if the container our location is being held in is a storage item
-	var/datum/storage/bigger_fish = parent.loc.atom_storage
+	var/datum/storage/bigger_fish = parent.loc?.atom_storage
 	if(bigger_fish && bigger_fish.max_specific_storage < max_specific_storage)
 		if(messages && user)
 			user.balloon_alert(user, "[LOWER_TEXT(parent.loc.declent_ru(NOMINATIVE))] на пути!")
@@ -738,8 +741,9 @@ GLOBAL_LIST_EMPTY(cached_storage_typecaches)
  * * override - skip feedback, only do the animation
  * * force - bypass locked storage up to a certain level. See [code/__DEFINES/storage.dm]
  * * messages - if TRUE, we will create balloon alerts for the user.
+ * * grid_position - optional exact origin, never fall back to another cell for a targeted drop.
  */
-/datum/storage/proc/attempt_insert(obj/item/to_insert, mob/user, override = FALSE, force = STORAGE_NOT_LOCKED, messages = TRUE)
+/datum/storage/proc/attempt_insert(obj/item/to_insert, mob/user, override = FALSE, force = STORAGE_NOT_LOCKED, messages = TRUE, list/grid_position)
 	SHOULD_NOT_SLEEP(TRUE)
 
 	place_unpositioned_cyberpunk_grid_items()
@@ -749,20 +753,29 @@ GLOBAL_LIST_EMPTY(cached_storage_typecaches)
 		return FALSE
 	if(SEND_SIGNAL(to_insert, COMSIG_ITEM_PRE_STORAGE_INSERTION, parent, user, force, messages) & BLOCK_STORAGE_INSERT)
 		return FALSE
-	//CYBERPUNK BUILD - rebuild and delete before release
-	if(!place_cyberpunk_grid_item(to_insert))
-		if(messages && user && !silent_for_user)
-			user.balloon_alert(user, "нет места!")
-		return FALSE
+	if(cyberpunk_grid_width && cyberpunk_grid_height)
+		if(grid_position)
+			if(!can_place_cyberpunk_grid_item_at(to_insert, grid_position[1], grid_position[2]))
+				if(messages && user && !silent_for_user)
+					user.balloon_alert(user, "место занято")
+				return FALSE
+		else
+			grid_position = find_cyberpunk_grid_placement(to_insert)
+			if(!grid_position)
+				return FALSE
+		LAZYSET(incoming_grid_positions, to_insert, grid_position)
 
-	//CYBERPUNK BUILD - rebuild and delete before release
 	SEND_SIGNAL(parent, COMSIG_ATOM_STORED_ITEM, to_insert, user, force)
 	SEND_SIGNAL(src, COMSIG_STORAGE_STORED_ITEM, to_insert, user, force)
+	var/moved
 	if(ismob(to_insert.loc))
 		var/mob/item_carrier = to_insert.loc
-		item_carrier.transferItemToLoc(to_insert, real_location, animated = FALSE) // This allows has_unequipped() to be properly called.
+		moved = item_carrier.transferItemToLoc(to_insert, real_location, animated = FALSE)
 	else
-		to_insert.forceMove(real_location)
+		moved = to_insert.forceMove(real_location)
+	LAZYREMOVE(incoming_grid_positions, to_insert)
+	if(!moved)
+		return FALSE
 	if(get(real_location, /mob) != user)
 		to_insert.do_pickup_animation(real_location, user)
 	if (messages)
@@ -781,6 +794,42 @@ GLOBAL_LIST_EMPTY(cached_storage_typecaches)
 	if(!wait_for_hand_insert(user, to_insert))
 		return FALSE
 	return attempt_insert(to_insert, user, override, force, messages)
+
+/datum/storage/proc/grid_interface(mob/viewer)
+	RETURN_TYPE(/datum/storage_interface)
+	if(viewer?.active_storage == src && cyberpunk_grid_width && cyberpunk_grid_height)
+		return LAZYACCESS(storage_interfaces, viewer)
+
+/datum/storage/proc/rotate_held_grid_item(mob/user, params)
+	var/obj/item/item = user.get_active_held_item()
+	if(!item || !can_use_cyberpunk_grid(user))
+		return FALSE
+	if(!cyberpunk_allow_rotation)
+		user.balloon_alert(user, "поворот недоступен")
+		return FALSE
+	item.rotate_cyberpunk_grid_footprint()
+	grid_interface(user)?.show_preview(user, item, params)
+	return TRUE
+
+/// HUD placement is a hand insertion with an exact destination. Check both ends of the wait.
+/datum/storage/proc/can_use_cyberpunk_grid(mob/user)
+	return user?.active_storage == src && cyberpunk_grid_width && cyberpunk_grid_height && !locked && !ismecha(user.loc) && user.canUseStorage() && user.can_perform_action(parent, FORBID_TELEKINESIS_REACH)
+
+/datum/storage/proc/insert_at_cyberpunk_grid(obj/item/held, mob/user, list/position)
+	if(!position || QDELETED(held) || !can_use_cyberpunk_grid(user) || user.get_active_held_item() != held)
+		return FALSE
+	if(!can_insert(held, user))
+		return FALSE
+	if(!can_place_cyberpunk_grid_item_at(held, position[1], position[2]))
+		user.balloon_alert(user, "нет места!")
+		return FALSE
+	var/datum/storage_interface/window = grid_interface(user)
+	var/rotation = held.cyberpunk_grid_rotated
+	if(!wait_for_hand_insert(user, held) || QDELETED(src) || QDELETED(held))
+		return FALSE
+	if(QDELETED(window) || grid_interface(user) != window || !can_use_cyberpunk_grid(user) || user.get_active_held_item() != held || held.cyberpunk_grid_rotated != rotation)
+		return FALSE
+	return attempt_insert(held, user, grid_position = position)
 
 /// Since items inside storages ignore transparency for QOL reasons, we're tracking when things are dropped onto them instead of our UI elements
 /datum/storage/proc/mousedrop_receive(atom/dropped_onto, atom/movable/target, mob/user, params)

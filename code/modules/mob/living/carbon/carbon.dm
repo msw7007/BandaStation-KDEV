@@ -137,7 +137,7 @@
 
 /mob/living/carbon/on_fall()
 	. = ..()
-	if(get_cyberpunk_skill_perk_bonus(SKILL_ACROBATICS, 6) > 0 && vertical_fall_chain <= 1)
+	if(vertical_fall_chain <= 1 && can_cyberpunk_break_fall())
 		return
 	loc?.handle_fall(src) //it's loc so it doesn't call the mob's handle_fall which does nothing
 

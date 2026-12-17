@@ -341,14 +341,14 @@
 /mob/living/verb/open_cyberpunk_neurolink_interface()
 	set name = "Skill Interface"
 	set desc = "Открыть интерфейс характеристик и навыков."
-	set category = "IC"
+	set category = null
 
 	open_cyberpunk_skill_interface()
 
 /mob/living/verb/open_cyberpunk_pc_interface()
 	set name = "(НА УДАЛЕНИЕ) PC Interface"
 	set desc = "Open the city personal computer interface shell."
-	set category = "IC"
+	set category = null
 
 	var/datum/cyberpunk_pc_interface_verb_ui/interface = new
 	interface.ui_interact(src)
@@ -356,7 +356,7 @@
 /mob/living/verb/open_cyberpunk_tgui_style_guide()
 	set name = "(НА УДАЛЕНИЕ) TGUI Style Guide"
 	set desc = "Open a bare cyberpunk TGUI component reference window."
-	set category = "IC"
+	set category = null
 
 	var/datum/cyberpunk_tgui_style_guide_ui/interface = new
 	interface.ui_interact(src)
@@ -462,7 +462,8 @@
 	data["demonModifiers"] = cyberpunk_skill_interface_demon_modifiers(living_user)
 	data["attributes"] = cyberpunk_skill_interface_build_attributes(allocation, user_mind, can_allocate)
 	data["runtimeSkills"] = cyberpunk_skill_interface_build_skills(allocation, can_allocate)
-	data["skillchips"] = cyberpunk_skill_interface_build_skillchips(living_user)
+	data["neuralChips"] = neural_interface?.chip_data() || list()
+	data["chipCapacity"] = neural_interface?.chip_capacity || 0
 	data["implantMetrics"] = cyberpunk_skill_interface_build_implant_metrics(living_user, user_mind)
 	data["implants"] = cyberpunk_skill_interface_build_implants(living_user)
 	return data
@@ -568,16 +569,6 @@
 			"disabled_reason" = disabled_reason,
 		)
 	return skills
-
-/proc/cyberpunk_skill_interface_build_skillchips(mob/living/living_user)
-	var/list/chips = list()
-	var/obj/item/organ/brain/chippy_brain = living_user?.get_organ_by_type(/obj/item/organ/brain)
-	for(var/obj/item/skillchip/skillchip as anything in chippy_brain?.skillchips)
-		chips += list(list(
-			"name" = skillchip.name,
-			"ref" = REF(skillchip),
-		))
-	return chips
 
 /proc/cyberpunk_skill_interface_build_implant_metrics(mob/living/living_user, datum/mind/user_mind, datum/preferences/profile)
 	var/chromity_max = CHROMITY_DEFAULT
@@ -685,6 +676,7 @@
 			"maxHealth" = round(organ.maxHealth, 0.1),
 			"functional" = is_cyberimp ? !!driver : organ.is_implant_functional(),
 			"toggleable" = is_cyberimp ? (!shared_action && chrome.can_skill_interface_toggle()) : !!length(organ.actions),
+			"canOpenDeck" = istype(organ, /obj/item/organ/cyberimp/brain/operating_system/cyberdeck) && living_user.stat == CONSCIOUS && !!driver && !living_user.cyberdemon_implants_blocked(),
 			"sharedAction" = !!shared_action,
 			"paired" = !!paired,
 			"sharedLoad" = !!(paired && driver && driver_partner?.is_implant_functional() && driver.get_cp13_energy_cost() < driver.implant_energy_cost / driver.get_corporate_synergy_multiplier()),
@@ -720,6 +712,13 @@
 			if(!istype(implant))
 				return FALSE
 			return implant.set_cp13_implant_power(living_user, implant.implant_power_off)
+		if("open_cyberdeck")
+			if(!has_neural || living_user.stat != CONSCIOUS)
+				return FALSE
+			var/obj/item/organ/cyberimp/brain/operating_system/cyberdeck/network_os = living_user.get_organ_slot(ORGAN_SLOT_NETWORK_OS)
+			if(!istype(network_os) || network_os.owner != living_user || REF(network_os) != params["ref"])
+				return FALSE
+			return network_os.ui_action_click(living_user, null)
 		if("toggle_cyberimp")
 			if(!living_user || !has_neural)
 				return FALSE
@@ -747,22 +746,21 @@
 				to_chat(living_user, span_notice(result))
 			return TRUE
 		if("install_skillchip")
-			if(!living_user || !neural_interface)
-				return FALSE
-			var/obj/item/held_item = living_user.get_active_held_item()
-			var/obj/item/skillchip/skillchip = held_item
-			if(!istype(skillchip))
-				to_chat(living_user, span_warning("Hold a skillchip in your active hand."))
-				return FALSE
-			neural_interface.insert_skillchip(skillchip)
-			return TRUE
+			return has_neural && neural_interface?.install_neural_chip(living_user)
 		if("remove_skillchip")
-			if(!living_user || !neural_interface)
+			return has_neural && iscarbon(living_user) && neural_interface?.eject_neural_chip(living_user, params["ref"])
+		if("select_shard", "write_shard")
+			if(!has_neural || !neural_interface || living_user.incapacitated || !user_mind)
 				return FALSE
-			var/obj/item/organ/brain/chippy_brain = living_user.get_organ_by_type(/obj/item/organ/brain)
-			if(!chippy_brain)
+			var/obj/item/cyberdemon_disk/shard = locate(params["ref"])
+			if(!istype(shard) || shard.loc != neural_interface || !shard.is_connected_to_memory(living_user))
 				return FALSE
-			neural_interface.remove_skillchip(chippy_brain)
+			if(action == "write_shard")
+				return living_user.open_cyberpunk_memory_writer(shard)
+			user_mind.cyberpunk_memory_disk_ref = WEAKREF(shard)
+			var/obj/item/clothing/gloves/cyberdeck/deck = living_user.get_cyberpunk_memory_deck()
+			if(deck)
+				SStgui.update_uis(deck)
 			return TRUE
 		if("adjust_perk")
 			var/skill_type = text2path(params["skill"])
@@ -826,33 +824,42 @@
 		cyberpunk_pc_app_entry("registry", "Реестр контрактов", "Работа", "ready", "Юридическая история контрактов и публичные записи.", FA_ICON_FILE_CONTRACT),
 		cyberpunk_pc_app_entry("corporations", "Корпорации", "Корпорации", "info", "Публичная витрина корпораций: профиль, специализация и активные услуги.", "building-columns"),
 		cyberpunk_pc_app_entry("skills", "Навыки", "Работа", "ready", "Просмотр и настройка нейроинтерфейса навыков.", "medal"),
-		cyberpunk_pc_app_entry("citylink", "CityLink", "Связь", "program", "Модлинк для личных сообщений между устройствами и будущего смартфонного SMS-слоя.", "comment-alt", "nt_messenger"),
-		cyberpunk_pc_app_entry("chat", "Городской чат", "Связь", "program", "Сетевые каналы NTNet и городские чаты.", FA_ICON_COMMENT_ALT, "ntnrc_client"),
-		cyberpunk_pc_app_entry("navigator", "Навигация", "Город", "program", "Карта, текущее положение и навигационные маршруты.", "route", "ntos_navigator"),
-		cyberpunk_pc_app_entry("pay", "Платежи", "Город", "program", "Счета, переводы и платежные операции.", "money-bill-wave", "ntpay"),
-		cyberpunk_pc_app_entry("software", "Установка приложений", "Система", "program", "Загрузка и управление программами через NT Software Hub.", "download", "ntsoftwarehub"),
-		cyberpunk_pc_app_entry("files", "Файлы", "Система", "program", "Локальные файлы, диски и документы.", "folder", "filemanager"),
-		cyberpunk_pc_app_entry("notepad", "Заметки", "Система", "program", "Локальные текстовые заметки.", "book", "notepad"),
-		cyberpunk_pc_app_entry("crew", "Список экипажа", "Город", "program", "Публичный список экипажа и назначений.", "clipboard-list", "plexagoncrew"),
-		cyberpunk_pc_app_entry("bounty", "Доска заявок", "Город", "program", "Городские заявки и bounty-сеть.", FA_ICON_BOXES_STACKED, "bountyboard"),
-		cyberpunk_pc_app_entry("cargo", "Заказы снабжения", "Город", "program", "Покупки, доставка и снабжение через NT Shopping Network.", FA_ICON_CART_FLATBED, "orderapp"),
 	)
 	if(!host_computer)
-		for(var/list/app as anything in apps)
-			if(app["nativeProgram"])
-				app["status"] = "needs_pc"
 		return apps
-	for(var/list/app as anything in apps)
-		var/native_program = app["nativeProgram"]
-		if(!native_program)
+
+	// Prefer a real installed app over a duplicate built-in shortcut.
+	var/list/built_ins = list("contracts" = "contracts", "contractregistry" = "registry", "corporations" = "corporations")
+	for(var/datum/computer_file/program/program in host_computer.stored_files)
+		if(istype(program, /datum/computer_file/program/cyberpunk_pc_interface) || !program.tgui_id || !program.is_supported_by_hardware(host_computer.hardware_flag))
 			continue
-		var/datum/computer_file/program/program = host_computer.find_file_by_name(native_program)
-		if(!program)
-			app["status"] = "not_installed"
+		var/filename = program.filename
+		if(findtext(filename, "corp_catalog_") == 1)
 			continue
-		app["status"] = (program in host_computer.idle_threads) ? "running" : "installed"
-		app["name"] = program.filedesc || app["name"]
-		app["icon"] = program.program_icon || app["icon"]
+		var/category = "Приложения"
+		switch(filename)
+			if("nt_messenger", "ntnrc_client")
+				category = "Связь"
+			if("ntos_navigator", "ntpay", "plexagoncrew", "bountyboard", "orderapp")
+				category = "Город"
+			if("ntsoftwarehub", "filemanager", "notepad")
+				category = "Система"
+			if("contracts", "contractregistry", "business", "businessregistry", "contract_work")
+				category = "Работа"
+			if("corporations")
+				category = "Корпорации"
+		var/status = (program in host_computer.idle_threads) ? "running" : "installed"
+		var/list/entry = cyberpunk_pc_app_entry("file-[program.uid]", program.filedesc, category, status, program.extended_desc, program.program_icon, filename)
+		var/replaced = FALSE
+		if(built_ins[filename])
+			for(var/i in 1 to length(apps))
+				var/list/shortcut = apps[i]
+				if(shortcut["id"] == built_ins[filename])
+					apps[i] = entry
+					replaced = TRUE
+					break
+		if(!replaced)
+			apps += list(entry)
 	return apps
 
 /proc/cyberpunk_pc_interface_ui_data(mob/user, selected_corporation_id = null, obj/item/modular_computer/host_computer = null)
@@ -898,7 +905,7 @@
 					if(program)
 						host_program.computer.open_program(user, program)
 						return TRUE
-					to_chat(user, span_notice("Программа [app["name"]] не установлена на этом ПК. Установите её через NT Software Hub."))
+					to_chat(user, span_notice("Программа [app["name"]] больше не установлена на этом ПК."))
 					return TRUE
 			switch(app_id)
 				if("contracts")

@@ -216,6 +216,8 @@
 	/// The MODlink endpoint, created on the first accepted Citylink call.
 	var/datum/mod_link/citylink_modlink
 	var/obj/item/cyberspace_engram_chip/engram_chip
+	/// Shared by data shards in this interface and skillchips in the brain.
+	var/chip_capacity = 4
 
 /obj/item/organ/cyberimp/brain/neural_interface/Initialize(mapload)
 	. = ..()
@@ -259,6 +261,8 @@
 	GLOB.cyberspace_neural_interfaces |= src
 
 /obj/item/organ/cyberimp/brain/neural_interface/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
+	for(var/obj/item/cyberdemon_disk/shard as anything in get_memory_shards())
+		shard.forceMove(organ_owner.drop_location())
 	engram_chip?.disconnect_host()
 	GLOB.cyberspace_neural_interfaces -= src
 	neural_ice?.clear_interference()
@@ -377,63 +381,119 @@
 	return session
 
 /obj/item/organ/cyberimp/brain/neural_interface/ui_action_click()
+	var/mob/living/carbon/user = owner
 	if(!is_implant_functional())
-		if(owner)
-			to_chat(owner, span_warning("[capitalize(src)] doesn't respond."))
+		if(user)
+			to_chat(user, span_warning("Нейроинтерфейс не отвечает."))
 		return
+	var/obj/item/held = user.get_active_held_item()
+	if(istype(held, /obj/item/cp13_ice_reset))
+		var/obj/item/cp13_ice_reset/chip = held
+		chip.activate(user)
+		return
+	playsound(user, 'sound/items/taperecorder/tape_flip.ogg', 20, vary = TRUE)
+	if(!do_after(user, 1.5 SECONDS, user) || owner != user || !is_implant_functional() || held != user.get_active_held_item())
+		return
+	if(held)
+		return install_neural_chip(user)
+	var/list/choices = list()
+	for(var/list/chip as anything in chip_data())
+		choices["[length(choices) + 1] · [chip["name"]]"] = chip["ref"]
+	if(!length(choices))
+		user.balloon_alert(user, "разъёмы пусты")
+		return
+	var/choice = length(choices) == 1 ? choices[1] : tgui_input_list(user, "Что извлечь?", "Нейроинтерфейс", choices)
+	if(choice && owner == user)
+		return eject_neural_chip(user, choices[choice])
 
-	var/obj/item/cp13_ice_reset/chip = owner.get_active_held_item()
-	if(istype(chip))
-		chip.activate(owner)
-		return
-	to_chat(owner, span_notice("You access your neural skillchip bridge."))
-	playsound(owner, 'sound/items/taperecorder/tape_flip.ogg', 20, vary = TRUE)
+/obj/item/organ/cyberimp/brain/neural_interface/proc/get_memory_shards()
+	var/list/shards = list()
+	for(var/obj/item/cyberdemon_disk/shard in contents)
+		shards += shard
+	return shards
 
-	if(!do_after(owner, 1.5 SECONDS, owner))
-		to_chat(owner, span_warning("You were interrupted!"))
-		return
+/obj/item/organ/cyberimp/brain/neural_interface/proc/get_memory_shard()
+	RETURN_TYPE(/obj/item/cyberdemon_disk)
+	var/obj/item/cyberdemon_disk/selected = owner?.mind?.cyberpunk_memory_disk_ref?.resolve()
+	if(selected && selected.loc == src)
+		return selected
+	return locate(/obj/item/cyberdemon_disk) in contents
 
-	var/obj/item/skillchip/skillchip = owner.get_active_held_item()
-	if(skillchip)
-		if(!istype(skillchip))
-			to_chat(owner, span_warning("You try to insert [owner.get_active_held_item()] into [src], but it won't fit."))
-			return
-		insert_skillchip(skillchip)
-		return
+/obj/item/organ/cyberimp/brain/neural_interface/proc/chip_data()
+	var/list/chips = list()
+	var/obj/item/cyberdemon_disk/selected = get_memory_shard()
+	for(var/obj/item/cyberdemon_disk/shard in contents)
+		chips += list(list(
+			"name" = shard.port_label(),
+			"ref" = REF(shard),
+			"shard" = TRUE,
+			"selected" = shard == selected,
+		))
+	var/obj/item/organ/brain/brain = owner?.get_organ_slot(ORGAN_SLOT_BRAIN)
+	for(var/obj/item/skillchip/chip as anything in brain?.skillchips)
+		chips += list(list("name" = chip.name, "ref" = REF(chip)))
+	return chips
 
-	var/obj/item/organ/brain/chippy_brain = owner.get_organ_by_type(/obj/item/organ/brain)
-	if(!chippy_brain)
-		to_chat(owner, span_warning("Your neural interface cannot find a living brain to access."))
-		return
-	remove_skillchip(chippy_brain)
+/obj/item/organ/cyberimp/brain/neural_interface/proc/install_neural_chip(mob/living/user)
+	if(!user || user != owner || user.incapacitated || !is_implant_functional())
+		return FALSE
+	var/obj/item/held = user.get_active_held_item()
+	if(!istype(held, /obj/item/skillchip) && !istype(held, /obj/item/cyberdemon_disk))
+		to_chat(user, span_warning("Возьмите в активную руку щепку или чип навыка."))
+		return FALSE
+	var/obj/item/organ/brain/brain = user.get_organ_slot(ORGAN_SLOT_BRAIN)
+	if(!brain || brain.get_used_skillchip_slots() >= chip_capacity)
+		to_chat(user, span_warning("Все разъёмы заняты. Извлеките чип или щепку."))
+		return FALSE
+	if(istype(held, /obj/item/skillchip))
+		return insert_skillchip(held)
+	var/obj/item/cyberdemon_disk/shard = held
+	if(!user.transferItemToLoc(shard, src))
+		return FALSE
+	if(user.mind)
+		user.mind.cyberpunk_memory_disk_ref = WEAKREF(shard)
+		shard.load_memory_archive(user)
+	to_chat(user, span_notice("Щепка подключена к нейроинтерфейсу."))
+	return TRUE
+
+/obj/item/organ/cyberimp/brain/neural_interface/proc/eject_neural_chip(mob/living/carbon/user, chip_ref)
+	if(!user || user != owner || user.incapacitated || !is_implant_functional() || !chip_ref)
+		return FALSE
+	var/obj/item/chip = locate(chip_ref)
+	if(!istype(chip) || QDELETED(chip))
+		return FALSE
+	if(istype(chip, /obj/item/cyberdemon_disk))
+		if(chip.loc != src)
+			return FALSE
+	else
+		var/obj/item/organ/brain/brain = user.get_organ_slot(ORGAN_SLOT_BRAIN)
+		var/obj/item/skillchip/skill = chip
+		if(!istype(skill) || !(skill in brain?.skillchips) || !user.remove_skillchip(skill, silent = FALSE))
+			return FALSE
+		if(!skill.removable)
+			qdel(skill)
+			return TRUE
+	chip.forceMove(user.drop_location())
+	user.put_in_hands(chip)
+	playsound(user, 'sound/machines/click.ogg', 10, vary = TRUE)
+	to_chat(user, span_notice("Извлечено из нейроинтерфейса: [chip]."))
+	return TRUE
 
 /obj/item/organ/cyberimp/brain/neural_interface/proc/insert_skillchip(obj/item/skillchip/skillchip)
 	var/fail_string = owner.implant_skillchip(skillchip, force = FALSE)
 	if(fail_string)
 		to_chat(owner, span_warning(fail_string))
 		playsound(owner, 'sound/machines/buzz/buzz-sigh.ogg', 10, vary = TRUE)
-		return
+		return FALSE
 
 	var/refail_string = skillchip.try_activate_skillchip(silent = FALSE, force = FALSE)
 	if(refail_string)
 		to_chat(owner, span_warning(refail_string))
 		playsound(owner, 'sound/machines/buzz/buzz-two.ogg', 10, vary = TRUE)
-		return
+		return TRUE
 
 	playsound(owner, 'sound/machines/chime.ogg', 10, vary = TRUE)
-
-/obj/item/organ/cyberimp/brain/neural_interface/proc/remove_skillchip(obj/item/organ/brain/chippy_brain)
-	if(!length(chippy_brain.skillchips))
-		to_chat(owner, span_warning("Your brain has no removable skillchips."))
-		return
-	var/obj/item/skillchip/skillchip = show_radial_menu(owner, owner, chippy_brain.skillchips)
-	if(!skillchip)
-		return
-	owner.remove_skillchip(skillchip, silent = FALSE)
-	skillchip.forceMove(owner.drop_location())
-	owner.put_in_hands(skillchip, del_on_fail = FALSE)
-	playsound(owner, 'sound/machines/click.ogg', 10, vary = TRUE)
-	to_chat(owner, span_notice("You take [skillchip] out through [src]."))
+	return TRUE
 
 /obj/item/organ/cyberimp/brain/operating_system
 	name = "neural operating system"
@@ -631,15 +691,15 @@
 		internal_deck.unregister_middleclick_owner(organ_owner)
 		internal_deck.clear_demon_actions(organ_owner)
 		internal_deck.forceMove(src)
-	return ..()
 
 /obj/item/organ/cyberimp/brain/operating_system/cyberdeck/ui_action_click()
-	if(!is_implant_functional())
+	if(!is_implant_functional() || owner.cyberdemon_implants_blocked())
 		if(owner)
-			to_chat(owner, span_warning("[capitalize(src)] doesn't respond."))
-		return
+			to_chat(owner, span_warning("Встроенная дека не отвечает."))
+		return FALSE
 	ensure_internal_deck()
 	internal_deck.ui_interact(owner)
+	return TRUE
 
 /obj/item/organ/cyberimp/brain/operating_system/cyberdeck/proc/ensure_internal_deck()
 	if(internal_deck)
@@ -2380,7 +2440,7 @@
 	if(!try_cp13_implant_energy(feedback = TRUE))
 		return
 	COOLDOWN_START(src, stress_scan_cooldown, 10 SECONDS)
-	var/under_stress = subject.get_total_pain() >= 20 || subject.stamina < subject.max_stamina * 0.4 || subject.health < subject.maxHealth * 0.5
+	var/under_stress = subject.has_cyberpunk_physical_stress()
 	if(cp13_signal_mode == "invert")
 		under_stress = !under_stress
 	to_chat(owner, span_notice("[subject]: [under_stress ? "заметны признаки физического напряжения" : "сигнал ровный"]."))

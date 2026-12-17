@@ -550,10 +550,14 @@
 	if(istype(cordial) && cordial.try_cp13_implant_energy())
 		. *= cordial.control_duration_multiplier
 
-/mob/living/proc/roll_cyberpunk_fortitude_knockdown_resist()
+/mob/living/proc/get_cyberpunk_knockdown_resist_chance()
 	var/chance = get_cyberpunk_skill_perk_bonus(SKILL_FORTITUDE, 6, "value_2")
 	if(has_character_giga_perk(ATTRIBUTE_STRENGTH))
 		chance = max(chance, get_character_skill_level(SKILL_FORTITUDE) * 15)
+	return chance
+
+/mob/living/proc/roll_cyberpunk_fortitude_knockdown_resist()
+	var/chance = get_cyberpunk_knockdown_resist_chance()
 	return chance > 0 && prob(chance)
 
 /mob/living/proc/get_cyberpunk_fortitude_organ_health_multiplier()
@@ -748,9 +752,8 @@
 		multiplier *= mind.get_weapon_skill_damage_multiplier(weapon_skill)
 	multiplier *= 1 + (max(get_attribute_value(ATTRIBUTE_STRENGTH), get_attribute_value(ATTRIBUTE_DEXTERITY), get_attribute_value(ATTRIBUTE_PERCEPTION)) - ATTRIBUTE_DEFAULT) * 0.01
 	var/heavy_bonus = weapon.w_class >= WEIGHT_CLASS_BULKY ? get_cyberpunk_skill_perk_bonus(SKILL_HEAVY_WEAPON, 2) : 0
-	var/precise_bonus = get_cyberpunk_skill_perk_bonus(SKILL_PRECISE_WEAPON, 2)
 	var/corporate_multiplier = weapon.get_cyberpunk_synergy_multiplier(src)
-	return multiplier * (1 + max(heavy_bonus, precise_bonus) * 0.01) * corporate_multiplier
+	return multiplier * (1 + heavy_bonus * 0.01) * corporate_multiplier
 
 /mob/living/proc/get_cyberpunk_weapon_cooldown_multiplier(obj/item/weapon)
 	if(!weapon || !mind)
@@ -784,7 +787,7 @@
 		multiplier *= max(0.1, 1 - 0.1 * ho_shi)
 	return max(0.1, multiplier)
 
-/mob/living/proc/get_cyberpunk_gun_spread_multiplier(obj/item/gun/gun)
+/mob/living/proc/get_cyberpunk_gun_spread_multiplier(obj/item/gun/gun, moving = last_move && client && client.move_delay >= world.time)
 	if(!gun)
 		return 1
 	var/reduction = 0
@@ -794,6 +797,8 @@
 	if(sun_yon > 0)
 		reduction = max(reduction, 10 * sun_yon)
 	var/multiplier = 1 - reduction * 0.01
+	if(moving)
+		multiplier *= 1 - get_cyberpunk_skill_perk_bonus(SKILL_PRECISE_WEAPON, 6) * 0.01
 	if(istype(gun, /obj/item/gun/energy))
 		var/obj/item/organ/cyberimp/arm/smart_link/smart_link = get_cp13_arm_implant_for_item(src, gun, /obj/item/organ/cyberimp/arm/smart_link)
 		if(smart_link?.try_cp13_implant_energy(0.5))
@@ -872,7 +877,7 @@
 /mob/living/proc/get_cyberpunk_gunpoint_range(obj/item/gun/gun)
 	if(!gun || !mind)
 		return GUNPOINT_SHOOTER_STRAY_RANGE
-	return GUNPOINT_SHOOTER_STRAY_RANGE + round(get_cyberpunk_skill_perk_bonus(SKILL_PRECISE_WEAPON, 1))
+	return GUNPOINT_SHOOTER_STRAY_RANGE + round(get_cyberpunk_skill_perk_bonus(SKILL_PRECISE_WEAPON, 3, "value_1"))
 
 /mob/living/proc/get_cyberpunk_gunpoint_damage_multiplier(obj/item/gun/gun)
 	if(!gun || !mind)
@@ -904,22 +909,20 @@
 	)
 	return 1 + damage_bonus * 0.01
 
-/mob/living/proc/get_cyberpunk_charged_intent_followup_bonus(obj/item/weapon)
-	if(!weapon || !mind)
+/// A landed shot or charged strike primes one ordinary attack. Never stack bonuses.
+/mob/living/var/tmp/cyberpunk_precise_followup = FALSE
+
+/mob/living/proc/prime_cyberpunk_precise_followup()
+	cyberpunk_precise_followup = get_cyberpunk_skill_perk_bonus(SKILL_PRECISE_WEAPON, 5) > 0
+
+/mob/living/proc/consume_cyberpunk_precise_followup()
+	if(!cyberpunk_precise_followup)
 		return 0
+	cyberpunk_precise_followup = FALSE
 	return get_cyberpunk_skill_perk_bonus(SKILL_PRECISE_WEAPON, 5)
 
-/mob/living/proc/roll_cyberpunk_precise_weapon_disarm(obj/item/weapon)
-	if(!weapon || !mind)
-		return FALSE
-	if(!iscarbon(src))
-		return FALSE
-	if(weapon.w_class >= WEIGHT_CLASS_BULKY)
-		return FALSE
-	var/chance = get_cyberpunk_skill_perk_bonus(SKILL_PRECISE_WEAPON, 6)
-	if(chance <= 0)
-		return FALSE
-	return prob(chance)
+/mob/living/proc/can_cyberpunk_precise_weapon_disarm(obj/item/weapon, charged_intent)
+	return weapon && !isgun(weapon) && charged_intent && iscarbon(src) && get_cyberpunk_skill_perk_bonus(SKILL_PRECISE_WEAPON, 6) > 0
 
 /mob/living/proc/try_cyberpunk_giga_perception_blind(mob/living/target, skill_path)
 	if(!target || target == src || !has_character_giga_perk(ATTRIBUTE_PERCEPTION))

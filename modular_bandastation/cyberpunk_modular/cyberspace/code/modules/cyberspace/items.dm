@@ -225,6 +225,8 @@
 	if(level >= 3 || (seed % 2))
 		var/obj/item/cyberdemon_disk/veil/disk = new(output_location)
 		disk.build_from_veil_key(key, level)
+		if(level == CYBERSPACE_VEIL_DATA_VAULT_MAX_LEVEL)
+			disk.add_file(new /datum/computer_file/program/demon_compiler)
 		if(user)
 			to_chat(user, span_notice("[disk] materializes from the decoded Veil key."))
 		return disk
@@ -397,9 +399,12 @@
 /obj/item/cyberspace_engram_chip/proc/bind_body(mob/living/target, mob/user)
 	if(host || !istype(target) || !target.mind || target.engram_link)
 		return FALSE
+	if(bound_mind_ref?.resolve() && bound_mind_ref != WEAKREF(target.mind))
+		to_chat(user || target, span_warning("На носителе уже записана другая энграмма."))
+		return FALSE
 	bound_body_ref = WEAKREF(target)
 	bound_mind_ref = WEAKREF(target.mind)
-	to_chat(user || target, span_notice("[src] binds to [target]'s engram signature."))
+	to_chat(user || target, span_notice("Сигнатура [target] записана."))
 	return TRUE
 
 /obj/item/cyberspace_engram_chip/proc/eject_bound_engram(mob/living/user)
@@ -407,17 +412,17 @@
 		return FALSE
 	var/mob/living/bound_body = get_bound_body()
 	if(!bound_body)
-		to_chat(user, span_warning("[src] has no bound engram."))
+		to_chat(user, span_warning("На чипе нет энграммы."))
 		return FALSE
 	if(world.time < transition_blocked_until || world.time < bound_body.cyberspace_transition_blocked_until)
-		to_chat(user, span_warning("[src]'s engram transfer channel is locked."))
+		to_chat(user, span_warning("Канал переноса энграммы пока занят."))
 		return FALSE
 	if(bound_body.is_projected_into_cyberspace())
-		to_chat(user, span_warning("[bound_body] is already active in cyberspace."))
+		to_chat(user, span_warning("[bound_body] уже в Сети."))
 		return FALSE
 	if(!bound_body.start_cyberspace_session(CYBERSPACE_MODE_ENGRAM, src))
 		return FALSE
-	to_chat(user || bound_body, span_notice("[src] ejects [bound_body]'s engram into cyberspace."))
+	to_chat(user || bound_body, span_notice("Энграмма [bound_body] вышла в Сеть."))
 	return TRUE
 
 /obj/item/cyberspace_engram_chip/proc/receive_engram(mob/living/user)
@@ -425,18 +430,18 @@
 		return FALSE
 	var/mob/living/bound_body = get_bound_body()
 	if(!bound_body || !bound_body.cyberspace_session || bound_body.cyberspace_session.mode != CYBERSPACE_MODE_ENGRAM)
-		to_chat(user, span_warning("[src] has no active engram to receive."))
+		to_chat(user, span_warning("Нет активной энграммы для приёма."))
 		return FALSE
 	if(bound_body.cyberspace_session.get_engram_anchor() != src)
-		to_chat(user, span_warning("[src] is not the active anchor for that engram."))
+		to_chat(user, span_warning("Энграмма связана с другим носителем."))
 		return FALSE
 	if(!bound_body.cyberspace_session.can_return_to_body())
-		to_chat(user, span_warning("The engram must be within [CYBERSPACE_ENGRAM_PHYSICAL_RANGE] tiles of [src]."))
+		to_chat(user, span_warning("Сигнал слишком слабый. Энграмме нужно подойти ближе к якорю."))
 		return FALSE
 	bound_body.cyberspace_session.end_session()
 	transition_blocked_until = world.time + CYBERSPACE_ENGRAM_TRANSFER_BLOCK
 	bound_body.cyberspace_transition_blocked_until = max(bound_body.cyberspace_transition_blocked_until, transition_blocked_until)
-	to_chat(user || bound_body, span_notice("[src] receives [bound_body]'s engram and locks transfer for [DisplayTimeText(CYBERSPACE_ENGRAM_TRANSFER_BLOCK)]."))
+	to_chat(user || bound_body, span_notice("Энграмма [bound_body] вернулась. Канал переноса занят на [DisplayTimeText(CYBERSPACE_ENGRAM_TRANSFER_BLOCK)]."))
 	return TRUE
 
 /obj/item/cyberspace_engram_chip/attack_self(mob/living/user, modifiers)
@@ -460,8 +465,8 @@
 	return TRUE
 
 /obj/machinery/engrammator
-	name = "engrammator"
-	desc = "A server-grade terminal that digitizes, anchors, receives and transfers engrams."
+	name = "энграмматор"
+	desc = "Сервер для переноса сознания в Сеть и записи энграмм на чипы."
 	icon = 'icons/obj/machines/telecomms.dmi'
 	icon_state = "comm_server"
 	base_icon_state = "comm_server"
@@ -485,99 +490,111 @@
 /obj/machinery/engrammator/proc/bind_body(mob/living/target, mob/user)
 	if(!istype(target) || !target.mind)
 		return FALSE
+	if(bound_mind_ref?.resolve() && bound_mind_ref != WEAKREF(target.mind))
+		to_chat(user || target, span_warning("На носителе уже записана другая энграмма."))
+		return FALSE
 	bound_body_ref = WEAKREF(target)
 	bound_mind_ref = WEAKREF(target.mind)
-	to_chat(user || target, span_notice("[src] binds to [target]'s engram signature."))
+	to_chat(user || target, span_notice("Сигнатура [target] записана."))
 	return TRUE
 
 /obj/machinery/engrammator/proc/insert_engram_chip(obj/item/cyberspace_engram_chip/chip, mob/user)
-	if(!chip || inserted_chip == chip)
+	if(QDELETED(chip) || inserted_chip == chip || chip.host)
 		return FALSE
 	if(inserted_chip)
 		eject_engram_chip(user)
-	if(user && !user.transferItemToLoc(chip, src))
-		return FALSE
+	if(user)
+		if(!user.transferItemToLoc(chip, src))
+			return FALSE
+	else
+		chip.forceMove(src)
 	inserted_chip = chip
-	to_chat(user, span_notice("You insert [chip] into [src]."))
+	to_chat(user, span_notice("Чип подключён к энграмматору."))
 	return TRUE
+
+/obj/machinery/engrammator/Exited(atom/movable/gone, direction)
+	. = ..()
+	if(gone == inserted_chip)
+		inserted_chip = null
 
 /obj/machinery/engrammator/proc/eject_engram_chip(mob/user)
 	if(!inserted_chip)
-		to_chat(user, span_warning("[src] has no engram chip inserted."))
+		to_chat(user, span_warning("В энграмматоре нет чипа."))
 		return FALSE
 	var/obj/item/cyberspace_engram_chip/chip = inserted_chip
 	inserted_chip = null
 	chip.forceMove(drop_location())
 	if(user)
 		user.put_in_hands(chip)
-		to_chat(user, span_notice("You eject [chip] from [src]."))
+		to_chat(user, span_notice("Чип извлечён из энграмматора."))
 	return TRUE
 
 /obj/machinery/engrammator/proc/receive_stored_engram(mob/living/user)
 	var/mob/living/bound_body = get_bound_body()
 	if(!bound_body || !bound_body.cyberspace_session || bound_body.cyberspace_session.mode != CYBERSPACE_MODE_ENGRAM)
-		to_chat(user, span_warning("[src] has no active engram to receive."))
+		to_chat(user, span_warning("Нет активной энграммы для приёма."))
 		return FALSE
 	if(bound_body.cyberspace_session.get_engram_anchor() != src)
-		to_chat(user, span_warning("[src] is not the active anchor for that engram."))
+		to_chat(user, span_warning("Энграмма связана с другим носителем."))
 		return FALSE
 	if(!bound_body.cyberspace_session.can_return_to_body())
-		to_chat(user, span_warning("The engram must be within [CYBERSPACE_ENGRAM_PHYSICAL_RANGE] tiles of [src]."))
+		to_chat(user, span_warning("Сигнал слишком слабый. Энграмме нужно подойти ближе к якорю."))
 		return FALSE
 	bound_body.cyberspace_session.end_session()
 	bound_body.cyberspace_transition_blocked_until = max(bound_body.cyberspace_transition_blocked_until, world.time + CYBERSPACE_ENGRAM_TRANSFER_BLOCK)
-	to_chat(user || bound_body, span_notice("[src] receives [bound_body]'s engram and locks transfer for [DisplayTimeText(CYBERSPACE_ENGRAM_TRANSFER_BLOCK)]."))
+	to_chat(user || bound_body, span_notice("Энграмма [bound_body] вернулась. Канал переноса занят на [DisplayTimeText(CYBERSPACE_ENGRAM_TRANSFER_BLOCK)]."))
 	return TRUE
 
 /obj/machinery/engrammator/proc/eject_stored_engram(mob/living/user)
 	var/mob/living/bound_body = get_bound_body()
 	if(!bound_body)
+		if(!user || user.engram_link || user.is_projected_into_cyberspace() || world.time < user.cyberspace_transition_blocked_until)
+			to_chat(user, span_warning("Нейроканал занят. Запись недоступна."))
+			return FALSE
 		if(!bind_body(user, user))
 			return FALSE
 		bound_body = user
 	if(world.time < bound_body.cyberspace_transition_blocked_until)
-		to_chat(user, span_warning("[src]'s engram transfer channel is locked."))
+		to_chat(user, span_warning("Канал переноса энграммы пока занят."))
 		return FALSE
 	if(bound_body.is_projected_into_cyberspace())
-		to_chat(user, span_warning("[bound_body] is already active in cyberspace."))
+		to_chat(user, span_warning("[bound_body] уже в Сети."))
 		return FALSE
 	if(!bound_body.start_cyberspace_session(CYBERSPACE_MODE_ENGRAM, src))
 		return FALSE
-	to_chat(user || bound_body, span_notice("[src] unfolds [bound_body]'s engram into cyberspace."))
+	to_chat(user || bound_body, span_notice("Энграмма [bound_body] вышла в Сеть."))
 	return TRUE
 
 /obj/machinery/engrammator/proc/write_active_engram_to_chip(mob/living/user)
-	if(!inserted_chip)
+	if(QDELETED(inserted_chip) || inserted_chip.loc != src)
 		return FALSE
 	var/mob/living/bound_body = get_bound_body()
 	if(!bound_body || !bound_body.cyberspace_session || bound_body.cyberspace_session.mode != CYBERSPACE_MODE_ENGRAM)
 		return FALSE
 	if(bound_body.cyberspace_session.get_engram_anchor() != src)
 		return FALSE
-	if(!inserted_chip.bind_body(bound_body, user))
+	if(!bound_body.cyberspace_session.can_transfer_engram(inserted_chip, user) || !inserted_chip.bind_body(bound_body, user))
 		return FALSE
 	bound_body.cyberspace_session.set_engram_anchor(inserted_chip)
 	bound_body.cyberspace_transition_blocked_until = max(bound_body.cyberspace_transition_blocked_until, world.time + CYBERSPACE_ENGRAM_TRANSFER_BLOCK)
 	inserted_chip.transition_blocked_until = max(inserted_chip.transition_blocked_until, world.time + CYBERSPACE_ENGRAM_TRANSFER_BLOCK)
-	bound_body_ref = null
-	bound_mind_ref = null
-	to_chat(user, span_notice("You write [bound_body]'s active engram from [src] to [inserted_chip]."))
+	to_chat(user, span_notice("Энграмма [bound_body] перенесена на чип."))
 	return TRUE
 
 /obj/machinery/engrammator/proc/operate(mob/living/user)
 	if(!istype(user))
 		return FALSE
 	if(machine_stat & (BROKEN|NOPOWER))
-		to_chat(user, span_warning("[src] is offline."))
+		to_chat(user, span_warning("Энграмматор отключён."))
 		return FALSE
+	var/mob/living/bound_body = get_bound_body()
 	if(inserted_chip)
-		if(write_active_engram_to_chip(user))
-			return TRUE
+		if(bound_body?.cyberspace_session?.get_engram_anchor() == src && bound_body.cyberspace_session.mode == CYBERSPACE_MODE_ENGRAM)
+			return write_active_engram_to_chip(user)
 		var/mob/living/chip_body = inserted_chip.get_bound_body()
 		if(chip_body && chip_body.cyberspace_session && chip_body.cyberspace_session.mode == CYBERSPACE_MODE_ENGRAM)
 			return inserted_chip.receive_engram(user)
 		return inserted_chip.eject_bound_engram(user)
-	var/mob/living/bound_body = get_bound_body()
 	if(bound_body && bound_body.cyberspace_session && bound_body.cyberspace_session.mode == CYBERSPACE_MODE_ENGRAM)
 		return receive_stored_engram(user)
 	return eject_stored_engram(user)
@@ -642,7 +659,7 @@
 	parent_program = null
 	return ..()
 
-/datum/cyberspace_demon/proc/profile_for(physical_world)
+/datum/cyberspace_demon/proc/profile_for(physical_world) as /datum/cyberspace_demon
 	if(deployment_mode != "both" && deployment_mode != (physical_world ? "physical" : "network"))
 		return null
 	return (physical_world && physical_profile) ? physical_profile : src
@@ -773,54 +790,6 @@
 		return trace.linked_object_ref?.resolve()
 	return null
 
-/datum/cyberspace_demon/proc/can_compile(mob/living/user, obj/item/clothing/gloves/cyberdeck/deck, obj/machinery/cyberdemon_terminal/terminal)
-	if(length(special_effects) > CYBER_DEMON_MAX_SPECIAL_EFFECTS)
-		to_chat(user, span_warning("[demon_name] has too many special effects."))
-		return FALSE
-	if(!prebuilt && memory_cost > CYBER_DEMON_MAX_COMPILED_MEMORY)
-		to_chat(user, span_warning("Для [demon_name] нужно [memory_cost] ед. памяти. Даже лучшая дека вмещает только [CYBER_DEMON_MAX_COMPILED_MEMORY]."))
-		return FALSE
-	if(deck && (!deck.can_compile(user) || !deck.can_store_demon(src, user)))
-		return FALSE
-	if(terminal && !terminal.can_compile(user))
-		return FALSE
-	var/cost = compile_price(user)
-	if(cost > (user?.mind?.cyber_net_data || 0))
-		to_chat(user, span_warning("[demon_name] requires [cost] net-data."))
-		return FALSE
-	return TRUE
-
-/datum/cyberspace_demon/proc/compile_to_deck(mob/living/user, obj/item/clothing/gloves/cyberdeck/deck, obj/machinery/cyberdemon_terminal/terminal)
-	if(!user?.mind || !deck)
-		return FALSE
-	if(!can_compile(user, deck, terminal))
-		return FALSE
-	var/cost = compile_price(user)
-	var/datum/cyberspace_demon/compiled = copy()
-	if(!deck.store_demon(compiled, user))
-		qdel(compiled)
-		return FALSE
-	user.mind.cyber_net_data -= cost
-	deck.start_compile_cooldown()
-	terminal?.start_compile_cooldown()
-	to_chat(user, span_notice("You compile [demon_name] into [deck]. Net-data left: [user.mind.cyber_net_data]."))
-	return TRUE
-
-/datum/cyberspace_demon/proc/compile_to_disk(mob/living/user, obj/item/cyberdemon_disk/disk, obj/machinery/cyberdemon_terminal/terminal)
-	if(!user?.mind || !disk)
-		return FALSE
-	if(!can_compile(user, null, terminal) || !disk.can_store_demon(src, user))
-		return FALSE
-	var/cost = compile_price(user)
-	var/datum/cyberspace_demon/compiled = copy()
-	if(!disk.store_demon(compiled, user))
-		qdel(compiled)
-		return FALSE
-	user.mind.cyber_net_data -= cost
-	terminal?.start_compile_cooldown()
-	to_chat(user, span_notice("You compile [demon_name] into [disk]. Net-data left: [user.mind.cyber_net_data]."))
-	return TRUE
-
 /datum/cyberspace_demon/proc/get_deployment_distance(mob/living/caster, atom/target, physical_world)
 	var/turf/origin = get_turf(physical_world ? caster : caster?.cyberspace_session?.avatar)
 	var/turf/target_turf = get_turf(target)
@@ -828,28 +797,16 @@
 		return INFINITY
 	return get_dist(origin, target_turf)
 
-/datum/cyberspace_demon/proc/announce_open_preparation(mob/living/caster, atom/target, physical_world)
-	if(CYBER_DEMON_SPECIAL_STEALTH in special_effects)
+/datum/cyberspace_demon/proc/trace_open_deployment(mob/living/caster, atom/target, physical_world)
+	if((CYBER_DEMON_SPECIAL_STEALTH in special_effects) || QDELETED(target))
 		return
-	var/atom/beam_source = physical_world ? caster : caster.cyberspace_session?.avatar
-	if(!beam_source)
-		return
-	var/datum/cyberspace_node/local_node
-	if(!target)
-		var/datum/cyberspace_layer/layer = SScyberspace?.get_layer()
-		local_node = layer?.get_nearest_node(caster)
-		if(!local_node?.anchor)
-			return
-		target = physical_world ? local_node.anchor : layer.resolve_physical_turf(local_node.cyber_x, local_node.cyber_y)
-	if(!target || beam_source.z != target.z)
-		return
-	var/datum/cyberspace_node/target_node = get_target_node(target)
-	var/atom/sensor_origin = get_target_node_object(target) || target_node?.anchor || local_node?.anchor || target
-	var/list/context = get_cyberspace_detection_context(caster, sensor_origin)
+	var/atom/endpoint = cp13_alarm_physical_endpoint(target)
+	var/list/context = get_cyberspace_detection_context(caster, endpoint || target)
 	if(!context["witnesses"])
 		return
-	to_chat(caster, span_warning("Nearby sensors detect [demon_name]'s open signal."))
-	var/atom/endpoint = get_target_node_object(target) || target_node?.anchor || local_node?.anchor || cp13_alarm_physical_endpoint(target)
+	to_chat(caster, span_warning("Датчики засекли открытый сигнал «[html_encode(demon_name)]»."))
+	if(!physical_world && endpoint == target)
+		endpoint = null
 	start_cyberspace_intrusion_trace(caster, physical_world ? null : target, endpoint, context["signal"])
 
 /datum/cyberspace_demon/proc/is_blocked_by_key(atom/target)
@@ -881,7 +838,6 @@
 	if(get_deployment_distance(caster, target, physical_world) > network_range)
 		to_chat(caster, span_warning("The target is beyond [demon_name]'s network range."))
 		return FALSE
-	announce_open_preparation(caster, target, physical_world)
 	var/list/bonuses = caster.cyberdemon_pending_bonuses()
 	var/current_power = get_effective_power(caster, physical_world)
 	var/effective_cast_time = get_effective_cast_time(caster)
@@ -941,7 +897,7 @@
 			caster.cyberdemon_next_power_multiplier = 1
 		if(bonuses["prepare"] != 1)
 			caster.cyberdemon_next_prepare_multiplier = 1
-	announce_open_preparation(caster, target, physical_world)
+	trace_open_deployment(caster, target, physical_world)
 	var/mob/living/original_target = is_hostile_negative_effect(current_power) ? get_cyberspace_body_target(target) : null
 	if(original_target?.cyberdemon_should_reflect_directed_demon(caster, src))
 		to_chat(original_target, span_notice("You reflect [demon_name] back through the connection."))
@@ -1343,7 +1299,7 @@
 	var/list/application = list("power" = current_power)
 	if(!apply_primary_effect(caster, target, current_power, physical_world, application = application))
 		return FALSE
-	if(is_memory_editor())
+	if(is_memory_editor() || QDELETED(target))
 		return TRUE
 	apply_corporate_edict_effects(caster, get_cyberspace_body_target(target) || target, application["power"], physical_world)
 	schedule_periodic_effects(caster, target, application, physical_world)
@@ -1549,6 +1505,12 @@
 		if(announce && caster)
 			to_chat(caster, span_warning("Связь потеряна или цель защищена от [demon_name]."))
 		return FALSE
+	if(istype(target, /mob/living/basic/cyberspace_alternative) && (effect in list(CYBER_DEMON_EFFECT_DAMAGE, CYBER_DEMON_EFFECT_BURN)))
+		var/mob/living/basic/cyberspace_alternative/hunter = target
+		if(announce && caster)
+			to_chat(caster, span_notice("«[html_encode(demon_name)]» повреждает программу [hunter] на [current_power] ед."))
+		hunter.adjust_brute_loss(current_power)
+		return TRUE
 	var/continuation = !!application?["continuation"]
 	var/mob/living/wearer = get_cyberspace_body_target(target)
 	if(!continuation && wearer && wearer != caster && is_hostile_negative_effect(current_power))
@@ -1967,7 +1929,7 @@
 	if(physical_world)
 		if(!isliving(candidate) && effect != CYBER_DEMON_EFFECT_EMP)
 			return FALSE
-	else if(!istype(candidate, /mob/eye/cyberspace_avatar) && !istype(candidate, /obj/effect/cyberspace_avatar_shell) && !istype(candidate, /obj/effect/cyberspace_imprint_shell) && !istype(candidate, /obj/effect/cyberspace_node_shell) && !istype(candidate, /obj/effect/cyberspace_object_trace) && !istype(candidate, /obj/effect/cyberspace_wall_shell))
+	else if(!istype(candidate, /mob/eye/cyberspace_avatar) && !istype(candidate, /mob/living/basic/cyberspace_alternative) && !istype(candidate, /obj/effect/cyberspace_avatar_shell) && !istype(candidate, /obj/effect/cyberspace_imprint_shell) && !istype(candidate, /obj/effect/cyberspace_node_shell) && !istype(candidate, /obj/effect/cyberspace_object_trace) && !istype(candidate, /obj/effect/cyberspace_wall_shell))
 		return FALSE
 	return !(target_identity(candidate) in excluded) && can_target(caster, candidate, power, physical_world)
 
@@ -1998,6 +1960,9 @@
 				return istype(carrier) && !!carrier.get_neural_interface()?.engram_chip
 			var/mob/eye/cyberspace_avatar/engram = get_cyberspace_avatar_target(target)
 			return engram?.session?.active && engram.session.mode == CYBERSPACE_MODE_ENGRAM
+	if(istype(target, /mob/living/basic/cyberspace_alternative))
+		var/mob/living/basic/cyberspace_alternative/hunter = target
+		return !physical_world && hunter.stat != DEAD && power > 0 && (effect in list(CYBER_DEMON_EFFECT_DAMAGE, CYBER_DEMON_EFFECT_BURN))
 	if(istype(target, /obj/effect/cyberspace_wall_shell))
 		return effect == CYBER_DEMON_EFFECT_DAMAGE
 	var/datum/cyberspace_node/node = get_target_node(target)
@@ -2190,10 +2155,9 @@
 	var/mob/living/bound_body = engram_avatar.body_ref?.resolve()
 	if(!bound_body)
 		return FALSE
-	if(!chip.bind_body(bound_body, caster))
+	if(!engram_avatar.session.can_transfer_engram(chip, caster) || !chip.bind_body(bound_body, caster))
 		return FALSE
-	if(engram_avatar.session)
-		engram_avatar.session.set_engram_anchor(chip)
+	engram_avatar.session.set_engram_anchor(chip)
 	bound_body.cyberspace_transition_blocked_until = max(bound_body.cyberspace_transition_blocked_until, world.time + CYBERSPACE_ENGRAM_TRANSFER_BLOCK)
 	chip.transition_blocked_until = max(chip.transition_blocked_until, world.time + CYBERSPACE_ENGRAM_TRANSFER_BLOCK)
 	to_chat(caster, span_notice("[demon_name] binds [bound_body]'s active engram to [chip]."))
@@ -2659,11 +2623,14 @@
 		disk = locate(/obj/item/cyberdemon_disk) in user.contents
 	return disk
 
-/proc/find_accessible_cyberdemon_disk(mob/user, obj/item/clothing/gloves/cyberdeck/deck, obj/machinery/cyberdemon_terminal/terminal)
-	if(terminal?.inserted_disk)
-		return terminal.inserted_disk
+/proc/find_accessible_cyberdemon_disk(mob/user, obj/item/clothing/gloves/cyberdeck/deck)
 	if(deck?.inserted_disk)
 		return deck.inserted_disk
+	if(istype(deck, /obj/item/clothing/gloves/cyberdeck/implant_proxy) && isliving(user))
+		var/mob/living/runner = user
+		var/obj/item/cyberdemon_disk/shard = runner.get_neural_interface()?.get_memory_shard()
+		if(shard?.is_connected_to_memory(runner))
+			return shard
 	return find_held_cyberdemon_disk(user)
 
 /proc/find_held_engram_chip(mob/user)
@@ -2674,12 +2641,17 @@
 		chip = locate(/obj/item/cyberspace_engram_chip) in user.contents
 	return chip
 
-/proc/cyberdemon_storage_ui_data(obj/item/clothing/gloves/cyberdeck/deck, obj/item/cyberdemon_disk/disk, obj/machinery/cyberdemon_terminal/terminal, mob/user, virtual_terminal_present = FALSE, virtual_terminal_name = "temporary demon compiler", virtual_terminal_cooldown = 0)
+/proc/cyberdemon_compiler_key_choices(mob/user)
 	var/list/available_keys = list()
 	var/mob/living/living_user = user
 	if(istype(living_user))
 		for(var/datum/cyberpunk_crypto_key/key as anything in get_cyberdemon_compiler_keys(living_user))
 			available_keys += list(list("id" = key.code, "name" = "[key.name] ([copytext(key.code, 1, 6)])"))
+	return available_keys
+
+/proc/cyberdemon_storage_ui_data(obj/item/clothing/gloves/cyberdeck/deck, obj/item/cyberdemon_disk/disk, datum/computer_file/program/demon_compiler/terminal, mob/user, virtual_terminal_present = FALSE, virtual_terminal_name = "temporary demon compiler", virtual_terminal_cooldown = 0)
+	var/list/available_keys = cyberdemon_compiler_key_choices(user)
+	var/mob/living/living_user = user
 
 	var/list/deck_demons = list()
 	if(deck)
@@ -2709,12 +2681,12 @@
 			"used_memory" = deck?.get_used_memory() || 0,
 			"memory_capacity" = deck?.get_memory_capacity() || 0,
 			"free_memory" = deck?.get_free_memory() || 0,
-			"cooldown" = deck ? max(0, round((deck.compile_cooldown_until - world.time) / 10)) : 0,
 			"demons" = deck_demons,
 		),
 		"disk" = list(
 			"present" = !!disk,
-			"name" = disk?.name,
+			"name" = disk?.port_label(),
+			"ref" = disk ? REF(disk) : null,
 			"used_memory" = disk?.get_used_memory() || 0,
 			"memory_capacity" = disk?.memory_capacity || 0,
 			"free_memory" = disk?.get_free_memory() || 0,
@@ -2726,7 +2698,7 @@
 		),
 		"terminal" = list(
 			"present" = !!terminal || virtual_terminal_present,
-			"name" = terminal?.name || virtual_terminal_name,
+			"name" = terminal?.filedesc || virtual_terminal_name,
 			"cooldown" = terminal ? max(0, round((terminal.compile_cooldown_until - world.time) / 10)) : virtual_terminal_cooldown,
 			"used_memory" = terminal?.get_used_memory() || 0,
 			"memory_capacity" = terminal?.memory_capacity || 0,
@@ -2795,51 +2767,15 @@
 	to_chat(user, span_warning("[demon.demon_name] has no matching data payload on [src]."))
 	return FALSE
 
-/proc/handle_cyberdemon_compiler_action(action, list/params, mob/living/user, obj/item/clothing/gloves/cyberdeck/deck, obj/item/cyberdemon_disk/disk, obj/machinery/cyberdemon_terminal/terminal)
-	if(!istype(user))
+/proc/handle_cyberdemon_storage_action(action, list/params, mob/living/user, obj/item/clothing/gloves/cyberdeck/deck, obj/item/cyberdemon_disk/disk)
+	if(!istype(user) || !islist(params))
 		return FALSE
-	if(!params)
-		params = list()
-
+	if(!(action in list("delete_deck", "delete_disk_keys", "delete_disk", "copy_to_disk", "load_from_disk", "download_net_data", "upload_net_data", "open_memory_writer", "upload_cryptokeys")))
+		return FALSE
+	if(action != "delete_deck" && (!disk || params["disk_ref"] != REF(disk)))
+		to_chat(user, span_warning("Щепка извлечена или заменена. Проверьте носитель."))
+		return FALSE
 	switch(action)
-		if("compile_stock")
-			to_chat(user, span_warning("Prebuilt demons are loaded from demon disks. Copy one into a custom demon before development."))
-			return TRUE
-		if("compile_custom")
-			var/datum/cyberspace_demon/demon = create_custom_cyberdemon_from_params(params, user)
-			if(!demon)
-				return TRUE
-			var/target = params["target"]
-			if(target == "disk")
-				if(deck && !terminal && !deck.can_compile(user))
-					qdel(demon)
-					return TRUE
-				if(demon.compile_to_disk(user, disk, terminal) && deck && !terminal)
-					deck.start_compile_cooldown()
-			else if(target == "terminal" && terminal)
-				terminal.store_compiled_demon(demon, user)
-			else
-				demon.compile_to_deck(user, deck, terminal)
-			qdel(demon)
-			return TRUE
-		if("delete_terminal")
-			if(terminal?.is_operational)
-				delete_cyberdemon_from_list(terminal.demons, params["index"], user, terminal)
-			return TRUE
-		if("copy_terminal_disk", "load_from_terminal")
-			if(!terminal?.is_operational)
-				return TRUE
-			var/index = cyberdemon_parse_ui_index(params["index"])
-			if(index < 1 || index > length(terminal.demons))
-				return TRUE
-			var/datum/cyberspace_demon/demon = terminal.demons[index]
-			var/datum/cyberspace_demon/copy = demon.copy()
-			var/stored = action == "copy_terminal_disk" ? disk?.store_demon(copy, user) : deck?.store_demon(copy, user)
-			if(stored)
-				to_chat(user, span_notice("You copy [demon.demon_name] from [terminal]."))
-			else
-				qdel(copy)
-			return TRUE
 		if("delete_disk_keys")
 			if(disk)
 				for(var/datum/cyberpunk_data_payload/cryptokey/payload as anything in disk.get_data_payloads(CYBERPUNK_DATA_PAYLOAD_CRYPTOKEY))
@@ -2871,8 +2807,11 @@
 				to_chat(user, span_warning("Invalid cyberdeck demon slot."))
 				return TRUE
 			var/datum/cyberspace_demon/demon = deck.demons[index]
-			if(demon && disk.store_demon(demon.copy(demon.prebuilt), user))
-				to_chat(user, span_notice("You copy [demon.demon_name] to [disk][demon.prebuilt ? " as an editable development copy" : ""]."))
+			var/datum/cyberspace_demon/copy = demon.copy(demon.prebuilt)
+			if(!disk.store_demon(copy, user))
+				qdel(copy)
+				return FALSE
+			to_chat(user, span_notice("«[html_encode(demon.demon_name)]» скопирован на щепку."))
 			return TRUE
 		if("load_from_disk")
 			if(!deck)
@@ -2892,7 +2831,7 @@
 				return TRUE
 			var/datum/cyberspace_demon/demon_copy = demon.copy()
 			if(deck.store_demon(demon_copy, user))
-				to_chat(user, span_notice("You load [demon.demon_name] from [disk] to [deck]."))
+				to_chat(user, span_notice("«[html_encode(demon.demon_name)]» загружен на деку."))
 				SStgui.update_uis(deck)
 				SStgui.update_uis(disk)
 			else
@@ -2961,10 +2900,6 @@
 		if(feedback && owner)
 			owner.balloon_alert(owner, "no cyberdeck")
 		return FALSE
-	if(world.time < deck.compile_cooldown_until)
-		if(feedback)
-			living_owner.balloon_alert(living_owner, "deck cooling")
-		return FALSE
 	if(living_owner.cyberdemon_demons_blocked())
 		if(feedback)
 			living_owner.balloon_alert(living_owner, "demons blocked")
@@ -3026,7 +2961,6 @@
 	icon_state = "black"
 	var/memory_capacity = CYBER_DECK_DEFAULT_MEMORY
 	var/list/demons = list()
-	var/compile_cooldown_until = 0
 	var/obj/item/cyberdemon_disk/inserted_disk
 	var/list/demon_actions = list()
 	var/datum/cyberspace_demon/selected_demon
@@ -3074,6 +3008,8 @@
 	if(old_owner)
 		UnregisterSignal(old_owner, list(COMSIG_MOB_MIDDLECLICKON, COMSIG_MOB_MIDDLEMOUSEDOWNON, COMSIG_MOB_MIDDLEMOUSEUPON))
 	middleclick_owner_ref = null
+	selected_demon = null
+	clear_prepared_demon()
 
 /obj/item/clothing/gloves/cyberdeck/proc/on_owner_middleclick(mob/living/user, atom/target, params)
 	SIGNAL_HANDLER
@@ -3104,7 +3040,7 @@
 	if(LAZYACCESS(modifiers, ALT_CLICK))
 		return
 	if(ready_demon)
-		release_ready_demon(user, target)
+		INVOKE_ASYNC(src, PROC_REF(release_ready_demon), user, target)
 		return COMSIG_MOB_CANCEL_CLICKON
 	if(preparing_demon)
 		to_chat(user, span_warning("[preparing_demon.demon_name] preparation is released before completion."))
@@ -3112,10 +3048,21 @@
 		return COMSIG_MOB_CANCEL_CLICKON
 
 /obj/item/clothing/gloves/cyberdeck/proc/select_demon(datum/cyberspace_demon/demon, mob/living/user)
-	if(!demon || !(demon in demons))
+	if(!istype(user) || !(src in user.contents) || !demon || !(demon in demons) || !can_run_demons(user))
 		return FALSE
+	if(ishuman(user))
+		var/mob/living/carbon/human/operator = user
+		operator.set_cp13_sleight_mode(NONE)
+		var/atom/movable/screen/cp13_jump/jump = operator.hud_used?.screen_objects[HUD_MOB_CP13_JUMP]
+		jump?.set_armed(FALSE)
+	// Every equipped deck listens to the same middle mouse events.
+	for(var/obj/item/clothing/gloves/cyberdeck/other in user.contents)
+		if(other == src && selected_demon == demon)
+			continue
+		other.selected_demon = null
+		other.clear_prepared_demon()
 	selected_demon = demon
-	to_chat(user, span_notice("[demon.demon_name] selected. Middle-click to prepare; middle-click a target when ready to release it."))
+	to_chat(user, span_notice("Выбран демон «[html_encode(demon.demon_name)]». Удерживайте СКМ для подготовки и отпустите её на цели."))
 	return TRUE
 
 /obj/item/clothing/gloves/cyberdeck/proc/release_or_prepare_demon(mob/living/user, atom/target, datum/cyberspace_demon/demon)
@@ -3124,9 +3071,9 @@
 	if(preparing_demon)
 		to_chat(user, span_warning("[preparing_demon.demon_name] is still preparing."))
 		return TRUE
-	return prepare_selected_demon(user, demon || selected_demon, target)
+	return prepare_selected_demon(user, demon || selected_demon)
 
-/obj/item/clothing/gloves/cyberdeck/proc/prepare_selected_demon(mob/living/user, datum/cyberspace_demon/demon, atom/target)
+/obj/item/clothing/gloves/cyberdeck/proc/prepare_selected_demon(mob/living/user, datum/cyberspace_demon/demon)
 	if(!istype(user) || !demon || !(demon in demons))
 		return FALSE
 	if(!can_run_demons(user))
@@ -3144,7 +3091,6 @@
 	var/current_token = prepare_token
 	prepared_physical_world = !user.is_projected_into_cyberspace()
 	prepared_session = prepared_physical_world ? null : WEAKREF(user.cyberspace_session)
-	profile.announce_open_preparation(user, target, prepared_physical_world)
 	prepared_by = WEAKREF(user)
 	prepared_bonuses = user.cyberdemon_pending_bonuses()
 	prepared_power = profile.get_effective_power(user, prepared_physical_world)
@@ -3171,7 +3117,7 @@
 	preparing_demon = null
 	ready_demon = demon
 	prepared_ready_time = world.time
-	to_chat(user, span_notice("[demon.demon_name] is ready. Middle-click a target to release it."))
+	to_chat(user, span_notice("Демон «[html_encode(demon.demon_name)]» готов. Отпустите СКМ на цели."))
 	return TRUE
 
 /obj/item/clothing/gloves/cyberdeck/proc/release_ready_demon(mob/living/user, atom/target)
@@ -3302,21 +3248,9 @@
 	if(preparing_demon == demon || ready_demon == demon)
 		clear_prepared_demon()
 
-/obj/item/clothing/gloves/cyberdeck/proc/can_compile(mob/user)
-	if(world.time < compile_cooldown_until)
-		to_chat(user, span_warning("[src] is cooling down for [DisplayTimeText(compile_cooldown_until - world.time)]."))
-		return FALSE
-	return TRUE
-
-/obj/item/clothing/gloves/cyberdeck/proc/start_compile_cooldown()
-	compile_cooldown_until = world.time + CYBER_DECK_COMPILE_COOLDOWN
-
 /obj/item/clothing/gloves/cyberdeck/proc/can_run_demons(mob/user)
 	if(get_used_memory() > get_memory_capacity())
 		to_chat(user, span_warning("Память кибердека переполнена. Выгрузите лишние программы."))
-		return FALSE
-	if(world.time < compile_cooldown_until)
-		to_chat(user, span_warning("[src] is locked by its compilation cooldown."))
 		return FALSE
 	var/mob/living/living_user = user
 	if(istype(living_user) && (living_user.cyberdemon_demons_blocked() || living_user.engram_link?.echo || living_user.cyberspace_session?.avatar?.cyberdemon_stunned_until > world.time))
@@ -3335,10 +3269,6 @@
 	if(!choice)
 		return null
 	return options[choice]
-
-/obj/item/clothing/gloves/cyberdeck/proc/compile_stock_demon(mob/living/user, obj/machinery/cyberdemon_terminal/terminal)
-	to_chat(user, span_warning("Prebuilt demons are loaded from demon disks, not compiled from the catalog."))
-	return FALSE
 
 /obj/item/clothing/gloves/cyberdeck/proc/delete_demon(mob/user)
 	var/datum/cyberspace_demon/demon = choose_demon(user)
@@ -3361,15 +3291,18 @@
 		disk = locate(/obj/item/cyberdemon_disk) in user.contents
 	return disk
 
+/obj/item/clothing/gloves/cyberdeck/Exited(atom/movable/gone, direction)
+	if(gone == inserted_disk)
+		inserted_disk = null
+	return ..()
+
 /obj/item/clothing/gloves/cyberdeck/proc/insert_demon_disk(obj/item/cyberdemon_disk/disk, mob/user)
-	if(!disk || inserted_disk == disk)
+	if(!disk || inserted_disk == disk || !user?.transferItemToLoc(disk, src))
 		return FALSE
 	if(inserted_disk)
 		eject_demon_disk(user)
-	if(user && !user.transferItemToLoc(disk, src))
-		return FALSE
 	inserted_disk = disk
-	to_chat(user, span_notice("You insert [disk] into [src]."))
+	to_chat(user, span_notice("Щепка подключена к деке."))
 	var/mob/living/operator = user
 	if(istype(operator) && operator.mind)
 		operator.mind.cyberpunk_memory_disk_ref = WEAKREF(disk)
@@ -3385,7 +3318,7 @@
 	disk.forceMove(drop_location())
 	if(user)
 		user.put_in_hands(disk)
-		to_chat(user, span_notice("You eject [disk] from [src]."))
+		to_chat(user, span_notice("Щепка извлечена из деки."))
 	return TRUE
 
 /obj/item/clothing/gloves/cyberdeck/proc/copy_demon_to_disk(mob/user)
@@ -3430,13 +3363,13 @@
 	return cyberdemon_compiler_static_data()
 
 /obj/item/clothing/gloves/cyberdeck/ui_data(mob/user)
-	return cyberdemon_storage_ui_data(src, find_accessible_cyberdemon_disk(user, src, null), null, user)
+	return cyberdemon_storage_ui_data(src, find_accessible_cyberdemon_disk(user, src), null, user)
 
 /obj/item/clothing/gloves/cyberdeck/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	. = ..()
-	if(action == "change_ui_state")
-		return
-	return handle_cyberdemon_compiler_action(action, params, ui.user, src, find_accessible_cyberdemon_disk(ui.user, src, null), null)
+	if(. || action == "change_ui_state")
+		return .
+	return handle_cyberdemon_storage_action(action, params, ui.user, src, find_accessible_cyberdemon_disk(ui.user, src))
 
 /obj/item/clothing/gloves/cyberdeck/attack_self(mob/living/user, modifiers)
 	if(!istype(user))
@@ -3474,11 +3407,17 @@
 	memory_capacity = CYBER_DECK_MAX_MEMORY
 
 /obj/item/clothing/gloves/cyberdeck/implant_proxy
-	name = "implanted cyberdeck runtime"
-	desc = "A hidden runtime for an implanted cyberdeck OS."
+	name = "Встроенная дека"
+	desc = "Кибердека сетевой ОС."
 	item_flags = ABSTRACT
 	invisibility = INVISIBILITY_ABSTRACT
 	memory_capacity = CYBER_DECK_DEFAULT_MEMORY
+
+/obj/item/clothing/gloves/cyberdeck/implant_proxy/ui_status(mob/user, datum/ui_state/state)
+	var/mob/living/runner = user
+	if(!istype(runner) || runner.get_cyberpunk_memory_deck() != src || runner.cyberdemon_implants_blocked())
+		return UI_CLOSE
+	return ..()
 
 /obj/item/clothing/gloves/cyberdeck/implant_proxy/equipped(mob/living/user, slot)
 	. = ..()
@@ -3493,7 +3432,9 @@
 
 /obj/item/clothing/gloves/cyberdeck/implant_proxy/can_run_demons(mob/user)
 	var/mob/living/runner = user
-	if(!istype(runner) || runner.get_cyberpunk_memory_deck() != src)
+	if(!istype(runner) || runner.get_cyberpunk_memory_deck() != src || runner.cyberdemon_implants_blocked())
+		if(istype(runner))
+			to_chat(runner, span_warning("Встроенная дека не отвечает."))
 		return FALSE
 	var/obj/item/organ/deck_os = runner.get_organ_slot(ORGAN_SLOT_NETWORK_OS)
 	if(deck_os.cp13_signal_mode == "block")
@@ -3597,9 +3538,14 @@
 		payload_data["area_type"] = network_key.area_type
 		payload_data["rights"] = network_key.rights?.Copy()
 
+/// NtOS files and neural payloads use distinct storage on the same removable medium.
 /obj/item/cyberdemon_disk
+	parent_type = /obj/item/disk/computer/advanced
 	name = "щепка"
-	desc = "A removable data disk for compiled demons and other net payloads."
+	desc = "Носитель для программ, демонов и записей нейроинтерфейса."
+	sticker_icon_state = null
+	lefthand_file = /obj/item::lefthand_file
+	righthand_file = /obj/item::righthand_file
 	icon = 'icons/obj/devices/circuitry_n_data.dmi'
 	icon_state = "skillchip"
 	inhand_icon_state = "electronic"
@@ -3610,6 +3556,18 @@
 	var/list/demons = list()
 	var/stored_net_data = 0
 	var/list/stored_cryptokeys = list()
+
+/obj/item/cyberdemon_disk/setup_reskins()
+	return
+
+/obj/item/cyberdemon_disk/proc/port_label()
+	var/obj/item/organ/cyberimp/brain/neural_interface/port = loc
+	if(!istype(port))
+		return name
+	var/list/shards = port.get_memory_shards()
+	var/index = shards.Find(src)
+	var/datum/cyberspace_demon/first = length(demons) ? demons[1] : null
+	return "[name] №[index][first ? " · [first.demon_name]" : ""]"
 
 /obj/item/cyberdemon_disk/Destroy(force)
 	QDEL_LIST(data_payloads)
@@ -3662,7 +3620,7 @@
 	if(!demon)
 		return FALSE
 	if(get_used_memory() + demon.memory_cost > memory_capacity)
-		to_chat(user, span_warning("[src] lacks enough free disk memory."))
+		to_chat(user, span_warning("На щепке не хватает памяти."))
 		return FALSE
 	return TRUE
 
@@ -3719,11 +3677,13 @@
 /obj/item/cyberdemon_disk/proc/is_connected_to_memory(mob/living/user)
 	if(!user?.can_use_cyberpunk_crypto_memory() || QDELETED(src))
 		return FALSE
+	if(istype(loc, /obj/item/organ/cyberimp/brain/neural_interface))
+		return user.get_neural_interface() == loc && user.has_neural_implant()
 	var/obj/item/clothing/gloves/cyberdeck/deck = loc
 	if(istype(deck))
 		return deck.loc == user && deck.inserted_disk == src
-	var/obj/machinery/cyberdemon_terminal/terminal = loc
-	return istype(terminal) && terminal.is_operational && terminal.inserted_disk == src && user.Adjacent(terminal)
+	var/obj/item/modular_computer/host = loc
+	return istype(host) && host.enabled && host.inserted_disk == src && istype(host.active_program, /datum/computer_file/program/demon_compiler) && user.Adjacent(host.physical)
 
 /obj/item/cyberdemon_disk/proc/store_memory_archive_entry(id, list/entry, mob/living/user)
 	var/kind = entry["kind"]
@@ -3953,126 +3913,134 @@
 
 /obj/item/cyberdemon_disk/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	. = ..()
-	if(action == "change_ui_state")
-		return
-	return handle_cyberdemon_compiler_action(action, params, ui.user, find_held_cyberdeck(ui.user), src, null)
+	if(. || action == "change_ui_state")
+		return .
+	return handle_cyberdemon_storage_action(action, params, ui.user, find_held_cyberdeck(ui.user), src)
 
+/// Keep the map path for existing workshops. All operations go through the installed NtOS program.
 /obj/machinery/cyberdemon_terminal
-	name = "demon compiler terminal"
-	desc = "A network terminal with local memory for compiled demons."
-	icon = 'icons/obj/machines/telecomms.dmi'
-	icon_state = "comm_server"
-	base_icon_state = "comm_server"
-	density = TRUE
-	anchored = TRUE
+	parent_type = /obj/machinery/modular_computer/preset
+	name = "станция сборки демонов"
+	desc = "Рабочая станция с установленным компилятором демонов."
+	starting_programs = list(/datum/computer_file/program/demon_compiler)
+
+/obj/item/disk/computer/advanced/demon_compiler
+	name = "установочный диск «Компилятор демонов»"
+	desc = "Установите компилятор на ноутбук или консоль через файловый менеджер."
+	starting_programs = list(/datum/computer_file/program/demon_compiler)
+
+/datum/computer_file/program/demon_compiler
+	filename = "demonforge"
+	filedesc = "Компилятор демонов"
+	extended_desc = "Сборка демонов и запись готовых программ на щепку."
+	program_flags = NONE
+	can_run_on_flags = PROGRAM_CONSOLE | PROGRAM_LAPTOP
+	size = 48
+	program_icon = "microchip"
+	program_open_overlay = "generic"
+	tgui_id = "CyberDemonCompiler"
 	var/compile_cooldown_until = 0
-	var/obj/item/cyberdemon_disk/inserted_disk
-	var/memory_capacity = 12
+	var/memory_capacity = CYBER_DEMON_MAX_COMPILED_MEMORY
+	/// Only the application is cloned by NtOS. The local library stays on its original machine.
 	var/list/datum/cyberspace_demon/demons = list()
 
-/obj/machinery/cyberdemon_terminal/Destroy(force)
+/datum/computer_file/program/demon_compiler/Destroy()
 	QDEL_LIST(demons)
-	QDEL_NULL(inserted_disk)
 	return ..()
 
-/obj/machinery/cyberdemon_terminal/proc/get_used_memory()
+/datum/computer_file/program/demon_compiler/can_store_file(obj/item/modular_computer/potential_host, mob/user)
+	return potential_host.is_workstation() && is_supported_by_hardware(potential_host.hardware_flag) && ..()
+
+/datum/computer_file/program/demon_compiler/proc/is_running()
+	return computer?.enabled && computer.screen_on && computer.active_program == src && (src in computer.stored_files) && computer.is_workstation()
+
+/datum/computer_file/program/demon_compiler/proc/get_shard()
+	RETURN_TYPE(/obj/item/cyberdemon_disk)
+	var/obj/item/cyberdemon_disk/shard = computer?.inserted_disk
+	if(istype(shard) && shard.loc == computer)
+		return shard
+
+/datum/computer_file/program/demon_compiler/proc/get_used_memory()
 	. = 0
 	for(var/datum/cyberspace_demon/demon as anything in demons)
 		. += demon.memory_cost
 
-/obj/machinery/cyberdemon_terminal/proc/store_compiled_demon(datum/cyberspace_demon/demon, mob/living/user)
-	if(!user.mind || !demon.can_compile(user, null, src))
-		return FALSE
-	if(get_used_memory() + demon.memory_cost > memory_capacity)
-		to_chat(user, span_warning("[src] has insufficient free memory."))
-		return FALSE
-	var/cost = demon.compile_price(user)
-	demons += demon.copy()
-	user.mind.cyber_net_data -= cost
-	start_compile_cooldown()
-	to_chat(user, span_notice("You compile [demon.demon_name] into [src]."))
-	return TRUE
-
-/obj/machinery/cyberdemon_terminal/proc/can_compile(mob/user)
-	if(!is_operational)
-		to_chat(user, span_warning("[src] has no power."))
+/datum/computer_file/program/demon_compiler/proc/store_compiled_demon(datum/cyberspace_demon/demon, mob/living/user, obj/item/cyberdemon_disk/shard)
+	if(!is_running() || !user?.mind || !demon || (shard && shard != get_shard()))
 		return FALSE
 	if(world.time < compile_cooldown_until)
-		to_chat(user, span_warning("[src] is cooling down for [DisplayTimeText(compile_cooldown_until - world.time)]."))
+		to_chat(user, span_warning("Компилятор занят ещё [DisplayTimeText(compile_cooldown_until - world.time)]."))
 		return FALSE
-	return TRUE
-
-/obj/machinery/cyberdemon_terminal/proc/start_compile_cooldown()
+	if(length(demon.special_effects) > CYBER_DEMON_MAX_SPECIAL_EFFECTS || demon.memory_cost > CYBER_DEMON_MAX_COMPILED_MEMORY)
+		to_chat(user, span_warning("Программа превышает пределы деки."))
+		return FALSE
+	var/cost = demon.compile_price(user)
+	if(cost > user.mind.cyber_net_data)
+		to_chat(user, span_warning("Для сборки нужно [cost] ед. сетевых данных."))
+		return FALSE
+	if(shard)
+		var/datum/cyberspace_demon/compiled = demon.copy()
+		if(!shard.store_demon(compiled, user))
+			qdel(compiled)
+			return FALSE
+	else
+		if(get_used_memory() + demon.memory_cost > memory_capacity)
+			to_chat(user, span_warning("В библиотеке компилятора не хватает памяти."))
+			return FALSE
+		demons += demon.copy()
+	user.mind.cyber_net_data -= cost
 	compile_cooldown_until = world.time + CYBER_TERMINAL_COMPILE_COOLDOWN
-
-/obj/machinery/cyberdemon_terminal/proc/insert_demon_disk(obj/item/cyberdemon_disk/disk, mob/user)
-	if(!disk || inserted_disk == disk)
-		return FALSE
-	if(inserted_disk)
-		eject_demon_disk(user)
-	if(user && !user.transferItemToLoc(disk, src))
-		return FALSE
-	inserted_disk = disk
-	to_chat(user, span_notice("You insert [disk] into [src]."))
-	var/mob/living/operator = user
-	if(istype(operator) && operator.mind)
-		operator.mind.cyberpunk_memory_disk_ref = WEAKREF(disk)
-		disk.load_memory_archive(operator)
+	to_chat(user, span_notice("«[html_encode(demon.demon_name)]» записан [shard ? "на щепку" : "в библиотеку"]."))
 	return TRUE
 
-/obj/machinery/cyberdemon_terminal/proc/eject_demon_disk(mob/user)
-	if(!inserted_disk)
-		to_chat(user, span_warning("[src] has no demon disk inserted."))
-		return FALSE
-	var/obj/item/cyberdemon_disk/disk = inserted_disk
-	inserted_disk = null
-	disk.forceMove(drop_location())
-	if(user)
-		user.put_in_hands(disk)
-		to_chat(user, span_notice("You eject [disk] from [src]."))
-	return TRUE
-
-/obj/machinery/cyberdemon_terminal/attack_hand(mob/living/user, list/modifiers)
-	if(!istype(user))
-		return ..()
-	ui_interact(user)
-	return TRUE
-
-/obj/machinery/cyberdemon_terminal/attackby(obj/item/attacking_item, mob/user, list/modifiers, list/attack_modifiers)
-	if(istype(attacking_item, /obj/item/cyberdemon_disk))
-		return insert_demon_disk(attacking_item, user)
-	return ..()
-
-/obj/machinery/cyberdemon_terminal/click_alt(mob/user)
-	if(eject_demon_disk(user))
-		return CLICK_ACTION_SUCCESS
-	return ..()
-
-/obj/machinery/cyberdemon_terminal/ui_state(mob/user)
-	return GLOB.physical_state
-
-/obj/machinery/cyberdemon_terminal/ui_interact(mob/user, datum/tgui/ui)
-	ui = SStgui.try_update_ui(user, src, ui)
-	if(!ui)
-		ui = new(user, src, "CyberDemonCompiler", name)
-		ui.open()
-
-/obj/machinery/cyberdemon_terminal/ui_static_data(mob/user)
+/datum/computer_file/program/demon_compiler/ui_static_data(mob/user)
 	return cyberdemon_compiler_static_data()
 
-/obj/machinery/cyberdemon_terminal/ui_data(mob/user)
-	var/obj/item/clothing/gloves/cyberdeck/deck = find_held_cyberdeck(user)
-	return cyberdemon_storage_ui_data(deck, find_accessible_cyberdemon_disk(user, deck, src), src, user)
+/datum/computer_file/program/demon_compiler/ui_data(mob/user)
+	return cyberdemon_storage_ui_data(null, get_shard(), src, user)
 
-/obj/machinery/cyberdemon_terminal/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
+/datum/computer_file/program/demon_compiler/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	. = ..()
-	if(action == "change_ui_state")
-		return
-	var/obj/item/clothing/gloves/cyberdeck/deck = find_held_cyberdeck(ui.user)
-	return handle_cyberdemon_compiler_action(action, params, ui.user, deck, find_accessible_cyberdemon_disk(ui.user, deck, src), src)
+	if(. || action == "change_ui_state")
+		return .
+	return handle_action(action, params, ui.user)
+
+/datum/computer_file/program/demon_compiler/proc/handle_action(action, list/params, mob/living/user)
+	if(!istype(user) || !is_running())
+		return FALSE
+	var/obj/item/cyberdemon_disk/shard = get_shard()
+	if(action == "copy_terminal_disk" || (action == "compile_custom" && params["target"] == "disk"))
+		if(!shard || params["disk_ref"] != REF(shard))
+			to_chat(user, span_warning("Вставьте щепку в компьютер и повторите запись."))
+			return FALSE
+	switch(action)
+		if("compile_custom")
+			if(!(params["target"] in list("disk", "terminal")))
+				return FALSE
+			var/datum/cyberspace_demon/demon = create_custom_cyberdemon_from_params(params, user)
+			if(!demon)
+				return FALSE
+			. = store_compiled_demon(demon, user, params["target"] == "disk" ? shard : null)
+			qdel(demon)
+			return .
+		if("delete_terminal")
+			return delete_cyberdemon_from_list(demons, params["index"], user, filedesc)
+		if("copy_terminal_disk")
+			var/index = cyberdemon_parse_ui_index(params["index"])
+			if(index < 1 || index > length(demons))
+				return FALSE
+			var/datum/cyberspace_demon/demon = demons[index]
+			var/datum/cyberspace_demon/copy = demon.copy()
+			if(!shard.store_demon(copy, user))
+				qdel(copy)
+				return FALSE
+			to_chat(user, span_notice("«[html_encode(demon.demon_name)]» скопирован на щепку."))
+			return TRUE
+	return handle_cyberdemon_storage_action(action, params, user, null, shard)
 
 /datum/cyberdemon_debug_compiler
 	var/mob/living/owner
+	var/list/last_build
 
 /datum/cyberdemon_debug_compiler/New(mob/living/new_owner)
 	. = ..()
@@ -4088,22 +4056,56 @@
 /datum/cyberdemon_debug_compiler/ui_interact(mob/user, datum/tgui/ui)
 	ui = SStgui.try_update_ui(user, src, ui)
 	if(!ui)
-		ui = new(user, src, "CyberDemonCompiler", "Temporary Demon Compiler")
+		ui = new(user, src, "CyberDemonCompiler", "Тестовая сборка демона")
 		ui.open()
 
 /datum/cyberdemon_debug_compiler/ui_static_data(mob/user)
 	return cyberdemon_compiler_static_data()
 
+/datum/cyberdemon_debug_compiler/proc/current_disk()
+	return find_accessible_cyberdemon_disk(owner, find_held_cyberdeck(owner))
+
 /datum/cyberdemon_debug_compiler/ui_data(mob/user)
-	var/obj/item/clothing/gloves/cyberdeck/deck = find_held_cyberdeck(user)
-	return cyberdemon_storage_ui_data(deck, find_accessible_cyberdemon_disk(user, deck, null), null, user, TRUE, "temporary IC compiler", 0)
+	var/obj/item/cyberdemon_disk/disk = current_disk()
+	var/list/data = cyberdemon_storage_ui_data(null, disk, null, user, TRUE, "Тренажёр")
+	data["practice"] = TRUE
+	data["last_build"] = last_build
+	return data
 
 /datum/cyberdemon_debug_compiler/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	. = ..()
-	if(action == "change_ui_state")
-		return
-	var/obj/item/clothing/gloves/cyberdeck/deck = find_held_cyberdeck(ui.user)
-	return handle_cyberdemon_compiler_action(action, params, ui.user, deck, find_accessible_cyberdemon_disk(ui.user, deck, null), null)
+	if(. || ui.user != owner || action != "compile_custom" || !owner?.can_run_cyber_tests())
+		return .
+	compile_practice(params)
+	return TRUE
+
+/datum/cyberdemon_debug_compiler/proc/compile_practice(list/params)
+	var/obj/item/cyberdemon_disk/disk
+	if(params["target"] == "disk")
+		disk = current_disk()
+		if(!disk || REF(disk) != params["disk_ref"])
+			to_chat(owner, span_warning("Щепка извлечена или заменена. Проверьте носитель."))
+			return FALSE
+	else if(params["target"] != "terminal")
+		return FALSE
+	var/datum/cyberspace_demon/program = create_custom_cyberdemon_from_params(params, owner)
+	if(!program)
+		return FALSE
+	if(program.memory_cost > CYBER_DEMON_MAX_COMPILED_MEMORY)
+		to_chat(owner, span_warning("Программа превышает предел памяти деки."))
+		qdel(program)
+		return FALSE
+	if(disk)
+		if(!disk.store_demon(program, owner))
+			qdel(program)
+			return FALSE
+		to_chat(owner, span_notice("«[html_encode(program.demon_name)]» записан на щепку."))
+		SStgui.update_uis(disk)
+		return TRUE
+	last_build = cyberdemon_to_ui_data(program, 1, cyberdemon_compiler_key_choices(owner))
+	to_chat(owner, span_notice("Тестовая сборка «[html_encode(program.demon_name)]» прошла успешно. Память — [program.memory_cost], стоимость — [program.compile_price(owner)] сетевых данных."))
+	qdel(program)
+	return TRUE
 
 /obj/item/cp13_ice_reset
 	name = "щепка перезапуска ЛЬДА"

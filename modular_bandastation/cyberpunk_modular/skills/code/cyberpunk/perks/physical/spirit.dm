@@ -89,10 +89,10 @@
 
 /datum/skill_perk/physical/spirit/athletics/perk_4
 	name = "Эксперт"
-	desc = "+{value}% к скорости спринта, пока запас сил выше 80%."
-	effectiveness_values = list(20, 20, 20)
+	desc = "Скорость бега выше на {value_1}%, пока запас сил не ниже {value_2}%."
+	effectiveness_values = list(10, 20, 30)
 	effectiveness_by_key = list(
-		"value_1" = list(20, 20, 20),
+		"value_1" = list(10, 20, 30),
 		"value_2" = list(80, 60, 40),
 	)
 
@@ -128,7 +128,12 @@
 
 /datum/skill_perk/physical/spirit/compatibility/perk_5
 	name = "Профессионал"
-	desc = "При перегрузе боль заменяется замедлением по превышению в соотношении {value}:{value}."
+	desc = "Снижает боль при перегреве имплантов."
+	rank_descriptions = list(
+		"При перегреве имплантов боль вдвое слабее.",
+		"При перегреве имплантов боль вчетверо слабее.",
+		"При перегреве имплантов боль вшестеро слабее.",
+	)
 	effectiveness_values = list(1, 1, 1)
 	effectiveness_by_key = list(
 		"value_1" = list(1, 1, 1),

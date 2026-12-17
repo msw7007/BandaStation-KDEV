@@ -84,7 +84,7 @@
 		return
 	// Divert the projection's words before speech listeners, TTS or radios can rebroadcast them.
 	if(engram_link?.echo)
-		log_message(message, LOG_SAY, tag = "Энграмма")
+		log_talk(message, LOG_SAY, tag = "Энграмма")
 		return engram_link.inner_voice(src, message)
 
 	language ||= message_mods[LANGUAGE_EXTENSION] || get_selected_language()

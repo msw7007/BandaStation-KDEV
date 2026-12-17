@@ -642,11 +642,38 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen) // I hate this place
 
 	var/obj/item/inserted = usr.get_active_held_item()
 	if(inserted)
+		if(storage_master.cyberpunk_grid_width && storage_master.cyberpunk_grid_height)
+			if(usr != get_mob() || storage_master != usr.active_storage)
+				return TRUE
+			var/list/modifiers = params2list(params)
+			if(LAZYACCESS(modifiers, RIGHT_CLICK))
+				storage_master.rotate_held_grid_item(usr, modifiers)
+			else if(LAZYACCESS(modifiers, LEFT_CLICK))
+				var/list/position = storage_master.get_cyberpunk_grid_position_from_params(usr, modifiers)
+				storage_master.insert_at_cyberpunk_grid(inserted, usr, position)
+			return TRUE
 		storage_master.attempt_hand_insert(inserted, usr)
 
 	return TRUE
 
 /atom/movable/screen/storage/cell
+
+/atom/movable/screen/storage/cell/MouseEntered(location, control, params)
+	. = ..()
+	update_grid_preview(usr, params)
+
+/atom/movable/screen/storage/cell/MouseMove(location, control, params)
+	update_grid_preview(usr, params)
+
+/atom/movable/screen/storage/cell/proc/update_grid_preview(mob/user, params)
+	if(user != get_mob() || !user?.active_storage || !IS_WEAKREF_OF(user.active_storage, master_ref))
+		return
+	user.active_storage.grid_interface(user)?.show_preview(user, user.get_active_held_item(), params)
+
+/atom/movable/screen/storage/cell/MouseExited(location, control, params)
+	. = ..()
+	if(usr == get_mob())
+		usr?.active_storage?.grid_interface(usr)?.clear_preview()
 
 /atom/movable/screen/storage/cell/mouse_drop_receive(atom/target, mob/living/user, params)
 	var/datum/storage/storage = master_ref?.resolve()
@@ -654,16 +681,22 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen) // I hate this place
 	if (isnull(storage) || !istype(user) || storage != user.active_storage)
 		return
 
-	if (!user.can_perform_action(storage.parent, FORBID_TELEKINESIS_REACH))
-		return
-
-	if (target.loc != storage.real_location)
-		return
-
-	if(storage.cyberpunk_grid_width && storage.cyberpunk_grid_height)
-		var/list/grid_position = storage.get_cyberpunk_grid_position_from_params(user, params)
-		if(grid_position && storage.move_cyberpunk_grid_item(target, grid_position[1], grid_position[2], user))
+	var/datum/storage_interface/window = storage.grid_interface(user)
+	if(window)
+		if(user != get_mob())
 			return
+		var/list/grid_position = storage.get_cyberpunk_grid_position_from_params(user, params)
+		var/obj/item/dragged = window.grid_drag_item(user, target)
+		if(!grid_position || !dragged)
+			return
+		if(dragged.loc == storage.real_location)
+			if(storage.can_use_cyberpunk_grid(user))
+				storage.move_cyberpunk_grid_item(dragged, grid_position[1], grid_position[2], user)
+		else
+			storage.insert_at_cyberpunk_grid(dragged, user, grid_position)
+		return
+
+	if(target.loc != storage.real_location || !user.can_perform_action(storage.parent, FORBID_TELEKINESIS_REACH))
 		return
 
 	// Due to items in storage ignoring transparency for click hitboxes, this only can happen if we drag onto a free cell - aka after all current contents.

@@ -164,8 +164,11 @@
 		dropped_thing.forceMove(below_turf)
 		if(isliving(dropped_thing))
 			var/mob/living/fallen = dropped_thing
-			fallen.Paralyze(100)
-			fallen.adjust_brute_loss(30)
+			if(parent == GET_TURF_ABOVE(below_turf) && fallen.can_cyberpunk_break_fall())
+				to_chat(fallen, span_notice("Вы группируетесь и приземляетесь без травм."))
+			else
+				fallen.Paralyze(100)
+				fallen.adjust_brute_loss(30)
 		LAZYREMOVE(falling_atoms, falling_ref)
 		return
 

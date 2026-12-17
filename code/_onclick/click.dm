@@ -115,6 +115,12 @@
 		if(jump_button?.try_aimed_jump(A, modifiers))
 			return
 
+	// MouseDown/MouseUp already own the action. Do not also grapple or bite on Click.
+	if(ishuman(src) && LAZYACCESS(modifiers, MIDDLE_CLICK) && !LAZYACCESS(modifiers, CTRL_CLICK) && !LAZYACCESS(modifiers, ALT_CLICK))
+		var/mob/living/carbon/human/user = src
+		if(user.cp13_sleight_mode && A != src)
+			return
+
 	if(isliving(src) && !(LAZYACCESS(modifiers, SHIFT_CLICK) && LAZYACCESS(modifiers, MIDDLE_CLICK)))
 		var/mob/living/living_user = src
 		living_user.stop_held_intent_listen()

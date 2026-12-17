@@ -18,6 +18,7 @@ import {
 } from 'tgui-core/components';
 import { type BooleanLike, classes } from 'tgui-core/react';
 
+import { BinarySwitch } from '../../../common/CyberpunkControls';
 import {
   type CharacterPreferencesData,
   createSetPreference,
@@ -67,11 +68,21 @@ export type FeatureValueProps<
 
 type ToggleProps = {
   checked: boolean;
+  gameSetting: boolean;
   onClick: () => void;
 };
 
 function Toggle(props: ToggleProps) {
   const { checked, onClick } = props;
+  if (props.gameSetting) {
+    return (
+      <BinarySwitch
+        checked={checked}
+        label={checked ? 'Вкл.' : 'Выкл.'}
+        onClick={onClick}
+      />
+    );
+  }
   return (
     <Stack
       className={classes(['Toggle', checked && 'Toggle--checked'])}
@@ -86,14 +97,30 @@ export type FeatureToggle = Feature<BooleanLike, boolean>;
 
 export function CheckboxInput(props: FeatureValueProps<BooleanLike, boolean>) {
   const { value, handleSetValue } = props;
-  return <Toggle checked={!!value} onClick={() => handleSetValue(!value)} />;
+  return (
+    <Toggle
+      gameSetting={
+        props.featureId in (props.character_preferences?.game_preferences || {})
+      }
+      checked={!!value}
+      onClick={() => handleSetValue(!value)}
+    />
+  );
 }
 
 export function CheckboxInputInverse(
   props: FeatureValueProps<BooleanLike, boolean>,
 ) {
   const { value, handleSetValue } = props;
-  return <Toggle checked={!value} onClick={() => handleSetValue(!value)} />;
+  return (
+    <Toggle
+      gameSetting={
+        props.featureId in (props.character_preferences?.game_preferences || {})
+      }
+      checked={!value}
+      onClick={() => handleSetValue(!value)}
+    />
+  );
 }
 
 export function FeatureColorInput(props: FeatureValueProps<string>) {

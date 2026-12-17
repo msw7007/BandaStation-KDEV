@@ -45,7 +45,7 @@ SUBSYSTEM_DEF(cyberspace)
 	nodes_initialized = TRUE
 	return TRUE
 
-/datum/controller/subsystem/cyberspace/proc/get_layer()
+/datum/controller/subsystem/cyberspace/proc/get_layer() as /datum/cyberspace_layer
 	return ensure_ready()
 
 /datum/controller/subsystem/cyberspace/proc/ensure_ready()
@@ -77,6 +77,8 @@ SUBSYSTEM_DEF(cyberspace_nodes)
 	var/list/atom/movable/rendered_entities = list()
 	/// Live imprints keyed by the weak reference to their physical body.
 	var/list/imprints = list()
+	/// Mobile traces follow the world position without changing the fixed network layout.
+	var/list/mobile_traces = list()
 	var/next_imprint_refresh = 0
 	var/list/turf/network_turfs = list()
 	var/list/network_turf_lookup = list()
@@ -96,6 +98,7 @@ SUBSYSTEM_DEF(cyberspace_nodes)
 	for(var/datum/weakref/body_ref as anything in imprints)
 		qdel(imprints[body_ref])
 	imprints = null
+	QDEL_LIST_ASSOC_VAL(mobile_traces)
 	network_turfs = null
 	network_turf_lookup = null
 	for(var/datum/cyberspace_node/node as anything in nodes)
@@ -361,15 +364,13 @@ SUBSYSTEM_DEF(cyberspace_nodes)
 /datum/cyberspace_layer/proc/pick_veil_turf_near(atom/center, range = CYBERSPACE_VEIL_RESPONSE_RANGE)
 	var/turf/center_turf = get_turf(center)
 	if(!center_turf)
-		return pick_veil_turf()
+		return null
 	var/list/candidates = list()
-	for(var/turf/open/indestructible/cyberspace/veil/candidate in range(range, center_turf))
-		if(candidate.density)
+	for(var/turf/open/indestructible/cyberspace/veil/candidate in orange(range, center_turf))
+		if(candidate.density || (locate(/mob) in candidate) || (locate(/obj/effect/cyberspace_wall_shell) in candidate))
 			continue
 		candidates += candidate
-	if(length(candidates))
-		return pick(candidates)
-	return pick_veil_turf()
+	return length(candidates) ? pick(candidates) : null
 
 /datum/cyberspace_layer/proc/get_nearest_network_turf_distance(atom/center)
 	var/turf/center_turf = get_turf(center)
@@ -406,15 +407,16 @@ SUBSYSTEM_DEF(cyberspace_nodes)
 		return null
 	for(var/attempt in 1 to 100)
 		var/turf/candidate = locate(origin_turf.x + rand(0, width - 1), origin_turf.y + rand(0, height - 1), origin_turf.z)
-		if(candidate && !network_turf_lookup[candidate])
+		if(istype(candidate, /turf/open/indestructible/cyberspace/veil) && !network_turf_lookup[candidate] && !(locate(/mob) in candidate))
 			return candidate
-	return origin_turf
+	return null
 GLOBAL_LIST_EMPTY(cp13_uplink_brains)
 
 /datum/cyberspace_layer/proc/sync_imprints(force = FALSE)
 	if(!force && world.time < next_imprint_refresh)
 		return
 	next_imprint_refresh = world.time + CYBERSPACE_AVATAR_CHECK_INTERVAL
+	sync_mobile_traces()
 	var/list/visible_imprints = list()
 	for(var/obj/item/organ/cyberimp/brain/neural_interface/interface as anything in GLOB.cyberspace_neural_interfaces)
 		var/mob/living/body = interface.owner
@@ -430,6 +432,26 @@ GLOBAL_LIST_EMPTY(cp13_uplink_brains)
 	for(var/datum/weakref/body_ref as anything in imprints - visible_imprints)
 		qdel(imprints[body_ref])
 		imprints -= body_ref
+
+/datum/cyberspace_layer/proc/sync_mobile_traces()
+	var/list/stale = mobile_traces.Copy()
+	for(var/obj/item/modular_computer/device as anything in GLOB.cp13_portable_computers)
+		var/datum/cyberspace_node/mobile = device.cp13_get_mobile_node()
+		if(!mobile)
+			continue
+		var/turf/destination = resolve_node_turf(mobile)
+		if(!destination)
+			continue
+		var/datum/weakref/device_ref = WEAKREF(device)
+		stale -= device_ref
+		var/obj/effect/cyberspace_object_trace/trace = mobile_traces[device_ref]
+		if(QDELETED(trace))
+			mobile_traces[device_ref] = new /obj/effect/cyberspace_object_trace(destination, device, mobile)
+		else if(trace.loc != destination)
+			trace.forceMove(destination)
+	for(var/datum/weakref/device_ref as anything in stale)
+		qdel(mobile_traces[device_ref])
+		mobile_traces -= device_ref
 
 /datum/cyberspace_layer/proc/sync_body_imprint(mob/living/body, list/visible_imprints, imprint_type = /obj/effect/cyberspace_imprint_shell)
 	var/turf/body_turf = get_turf(body)
@@ -501,8 +523,9 @@ GLOBAL_LIST_EMPTY(cp13_uplink_brains)
 	return locate(origin_turf.x + round(width * 0.5), origin_turf.y + round(height * 0.5), origin_turf.z)
 
 /datum/cyberspace_layer/proc/get_entry_turf_for(atom/movable/source)
-	if(source)
-		var/turf/source_coordinate_turf = resolve_physical_turf(source.x, source.y)
+	var/turf/physical_turf = get_turf(source)
+	if(physical_turf)
+		var/turf/source_coordinate_turf = resolve_physical_turf(physical_turf.x, physical_turf.y)
 		if(source_coordinate_turf && !source_coordinate_turf.density)
 			return source_coordinate_turf
 	return get_entry_turf()

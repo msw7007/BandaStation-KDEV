@@ -1,7 +1,8 @@
 import { type ReactNode, useState } from 'react';
-import { Input, Section, Stack, Tabs } from 'tgui-core/components';
+import { Input, Section, Stack } from 'tgui-core/components';
 import { useFuzzySearch } from 'tgui-core/fuzzysearch';
 
+import { CutButton } from '../../common/CyberpunkControls';
 import type { PreferenceChild } from './GamePreferencesPage';
 
 type PreferencesTabsProps = {
@@ -12,7 +13,8 @@ type PreferencesTabsProps = {
 export function TabbedMenu(props: PreferencesTabsProps) {
   const { buttons, categories } = props;
 
-  const [selectedCategory, setSelectedCategory] = useState(categories[0][0]);
+  const [category, setSelectedCategory] = useState<string>();
+  const selectedCategory = category ?? categories[0]?.[0];
   const categoryContent = categories.find(
     ([category]) => category === selectedCategory,
   )?.[1];
@@ -27,7 +29,7 @@ export function TabbedMenu(props: PreferencesTabsProps) {
   });
 
   return (
-    <Stack fill vertical g={0} fontSize={1.25}>
+    <Stack fill vertical g={0} fontSize={1.1}>
       <Stack.Item className="PreferencesMenu__Section">
         <Section
           fill
@@ -55,20 +57,27 @@ export function TabbedMenu(props: PreferencesTabsProps) {
       <Stack.Item grow>
         <Stack fill g={0}>
           <Stack.Item basis={13} className="PreferencesMenu__Section Sidebar">
-            <Section fill fontSize={1.2}>
+            <Section fill scrollable>
               <Stack fill vertical>
                 <Stack.Item grow>
-                  <Tabs vertical>
+                  <div className="GameSettings__categories">
                     {categories.map(([category]) => (
-                      <Tabs.Tab
+                      <CutButton
                         key={category}
-                        selected={!query && category === selectedCategory}
-                        onClick={() => setSelectedCategory(category)}
+                        tone={
+                          !query && category === selectedCategory
+                            ? 'red-light'
+                            : 'cyan-dark'
+                        }
+                        onClick={() => {
+                          setQuery('');
+                          setSelectedCategory(category);
+                        }}
                       >
                         {category}
-                      </Tabs.Tab>
+                      </CutButton>
                     ))}
-                  </Tabs>
+                  </div>
                 </Stack.Item>
                 <Stack.Item>{buttons}</Stack.Item>
               </Stack>

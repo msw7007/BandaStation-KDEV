@@ -48,7 +48,7 @@
 
 	return ..()
 
-/datum/storage/rped/attempt_insert(obj/item/to_insert, mob/user, override, force, messages)
+/datum/storage/rped/attempt_insert(obj/item/to_insert, mob/user, override, force, messages, list/grid_position)
 	if(isstack(to_insert))
 		//user tried to insert invalid stacktype
 		if(!is_type_in_list(to_insert, allowed_material_types) && !is_type_in_list(to_insert, allowed_bluespace_types))
@@ -81,7 +81,7 @@
 			target = fast_split_stack(the_stack, available)
 			target.copy_evidences(the_stack)
 
-		. = ..(target, user, override, force, messages)
+		. = ..(target, user, override, force, messages, grid_position)
 		if(!. && target != the_stack) //in case of failure merge back the split amount into the original
 			the_stack.add(target.amount)
 			qdel(target)

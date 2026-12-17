@@ -129,7 +129,7 @@
 		if(proj.is_hostile_projectile())
 			apply_projectile_effects(proj, def_zone, blocked)
 		return .
-	if(proj.is_hostile_projectile() && has_active_cyberpunk_dodge() && can_dodge() && get_cyberpunk_skill_perk_bonus(SKILL_EVASION, 5) > 0 && prob(get_cyberpunk_skill_perk_bonus(SKILL_EVASION, 1)))
+	if(proj.is_hostile_projectile() && can_cyberpunk_dodge_attack(proj, PROJECTILE_ATTACK) && prob(get_cyberpunk_skill_perk_bonus(SKILL_EVASION, 1)) && !prob(proj.cyberpunk_defense_break))
 		cyberpunk_dodge_until = 0
 		visible_message(span_warning("[capitalize(declent_ru(NOMINATIVE))] dodges [proj.declent_ru(ACCUSATIVE)]!"), span_notice("You dodge [proj.declent_ru(ACCUSATIVE)]."))
 		reward_character_check_experience(SKILL_EVASION, max(1, proj.damage), FALSE, 1)
@@ -195,6 +195,7 @@
 		var/mob/living/living_firer = proj.firer
 		var/obj/item/fired_weapon = proj.fired_from
 		if(target_was_alive && living_firer != src && armor_check < 100 && istype(fired_weapon, /obj/item/gun))
+			living_firer.prime_cyberpunk_precise_followup()
 			living_firer.reward_cyberpunk_weapon_hit_experience(fired_weapon, damage_dealt)
 		apply_cyberpunk_heavy_weapon_armor_effects(living_firer, fired_weapon, def_zone, proj.armor_flag, proj.armour_penetration, proj.damage_type, proj.sharpness, projectile_brute_type)
 		living_firer.try_cyberpunk_giga_perception_blind(src, SKILL_PRECISE_WEAPON)
@@ -336,8 +337,11 @@
 		FALSE,
 		thrown_item.weak_against_armour,
 	)
-	var/thrown_damage_done = apply_damage(thrown_item.throwforce, thrown_item.damtype, zone, armor, sharpness = thrown_item.get_sharpness(), wound_bonus = (nosell_hit * CANT_WOUND), attacking_item = thrown_item, precise_zone = zone)
 	var/mob/living/thrower = throwingdatum?.get_thrower()
+	var/throw_damage = thrown_item.throwforce
+	if(istype(thrower) && thrower != src)
+		throw_damage *= 1 + thrower.get_cyberpunk_skill_perk_bonus(SKILL_PRECISE_WEAPON, 2) * 0.01
+	var/thrown_damage_done = apply_damage(throw_damage, thrown_item.damtype, zone, armor, sharpness = thrown_item.get_sharpness(), wound_bonus = (nosell_hit * CANT_WOUND), attacking_item = thrown_item, precise_zone = zone)
 	if(thrown_damage_done > 0 && thrower)
 		apply_cyberpunk_heavy_weapon_armor_effects(thrower, thrown_item, zone, MELEE, thrown_item.armour_penetration, thrown_item.damtype, thrown_item.get_sharpness())
 		thrower.try_cyberpunk_giga_perception_blind(src, SKILL_PRECISE_WEAPON)
@@ -936,7 +940,7 @@
 	var/datum/target_held_item = target.get_active_held_item()
 	var/append_message = weapon ? " with [weapon]" : ""
 	// If it's in our typecache, they're staggered and it exists, disarm. If they're knocked down, disarm too.
-	if(target_held_item && ((target.get_timed_status_effect_duration(/datum/status_effect/staggered) && is_type_in_typecache(target_held_item, GLOB.shove_disarming_types)) || target.body_position == LYING_DOWN || roll_cyberpunk_precise_weapon_disarm(weapon)))
+	if(target_held_item && ((target.get_timed_status_effect_duration(/datum/status_effect/staggered) && is_type_in_typecache(target_held_item, GLOB.shove_disarming_types)) || target.body_position == LYING_DOWN))
 		target.dropItemToGround(target_held_item)
 		append_message = "causing [target.p_them()] to drop [target_held_item]"
 		target.visible_message(span_danger("[capitalize(target.declent_ru(NOMINATIVE))] роняет [target_held_item.declent_ru(ACCUSATIVE)]!"),
@@ -968,6 +972,15 @@
 		span_userdanger("[capitalize(shover.declent_ru(NOMINATIVE))] толкает вас[weapon ? " с помощью [weapon.declent_ru(GENITIVE)]" : ""]!"), span_hear("Вы слышите агрессивное шарканье!"), COMBAT_MESSAGE_RANGE, shover)
 	to_chat(shover, span_danger("Вы толкаете [declent_ru(ACCUSATIVE)][weapon ? " с помощью [weapon.declent_ru(GENITIVE)]" : ""]!"))
 
+/// Evasion V unlocks blind dodges, thrown objects and shots. It never grants a free dodge.
+/mob/living/proc/can_cyberpunk_dodge_attack(atom/hit_by, attack_type)
+	if(!has_active_cyberpunk_dodge() || !can_dodge())
+		return FALSE
+	var/dodge_level = get_cyberpunk_skill_perk_bonus(SKILL_EVASION, 5)
+	if(attack_type == PROJECTILE_ATTACK || attack_type == THROWN_PROJECTILE_ATTACK)
+		return dodge_level >= 3
+	return dodge_level >= 1 || (hit_by && in_code_fov(hit_by))
+
 /mob/living/proc/check_block(atom/hit_by, damage, attack_text = "атаку", attack_type = MELEE_ATTACK, armour_penetration = 0, damage_type = BRUTE, defense_break = null, grab_attempt = FALSE)
 	if(SEND_SIGNAL(src, COMSIG_LIVING_CHECK_BLOCK, hit_by, damage, attack_text, attack_type, armour_penetration, damage_type) & SUCCESSFUL_BLOCK)
 		return SUCCESSFUL_BLOCK
@@ -980,7 +993,7 @@
 			report_cyberpunk_defense_break(hit_by, "dodge")
 			return FAILED_BLOCK
 	// Shots use the perk-gated dodge in bullet_act. Thrown items still use this check.
-	if(attack_type != PROJECTILE_ATTACK && has_active_cyberpunk_dodge() && can_dodge())
+	if(attack_type != PROJECTILE_ATTACK && can_cyberpunk_dodge_attack(hit_by, attack_type))
 		var/dodge_chance = clamp(round((20 + get_cyberpunk_skill_perk_bonus(SKILL_EVASION, 1)) * get_cyberpunk_inspiration_guard_multiplier()), 5, 95)
 		if(prob(dodge_chance))
 			cyberpunk_dodge_until = 0
@@ -1065,7 +1078,7 @@
 		visible_message(span_warning("[capitalize(declent_ru(NOMINATIVE))] vanishes after dodging [attack_text]!"), span_notice("You vanish after dodging [attack_text]."))
 
 /mob/living/proc/try_cyberpunk_successful_dodge_move(atom/hit_by)
-	if(get_cyberpunk_skill_perk_bonus(SKILL_EVASION, 5) > 0)
+	if(get_cyberpunk_skill_perk_bonus(SKILL_EVASION, 5) >= 2)
 		return FALSE
 	if(!isturf(loc) || buckled)
 		return FALSE
