@@ -1,4 +1,5 @@
 /obj/item/clothing/suit/jacket
+	slot_flags = ITEM_SLOT_BACK | ITEM_SLOT_OCLOTHING
 	icon = 'icons/obj/clothing/suits/jacket.dmi'
 	worn_icon = 'icons/mob/clothing/suits/jacket.dmi'
 	abstract_type = /obj/item/clothing/suit/jacket
@@ -21,6 +22,7 @@
 	allowed += GLOB.personal_carry_allowed
 
 /obj/item/clothing/suit/toggle/jacket
+	slot_flags = ITEM_SLOT_BACK | ITEM_SLOT_OCLOTHING
 	icon = 'icons/obj/clothing/suits/jacket.dmi'
 	worn_icon = 'icons/mob/clothing/suits/jacket.dmi'
 	abstract_type = /obj/item/clothing/suit/toggle/jacket
@@ -55,6 +57,7 @@
 	flags_1 = IS_PLAYER_COLORABLE_1
 
 /obj/item/clothing/suit/toggle/jacket/trenchcoat
+	slot_flags = ITEM_SLOT_BACK
 	name = "trenchcoat"
 	desc = "A multi-purpose trenchcoat."
 	icon = 'icons/map_icons/clothing/suit/_suit.dmi'

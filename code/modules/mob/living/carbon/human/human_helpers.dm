@@ -13,7 +13,7 @@
 	if(id)
 		. = id.assignment
 	else
-		var/obj/item/modular_computer/pda = wear_id
+		var/obj/item/modular_computer/pda/pda = belt
 		if(istype(pda))
 			. = pda.saved_job
 		else
@@ -57,7 +57,7 @@
 		return if_no_id
 	if(id)
 		return id.registered_name
-	var/obj/item/modular_computer/pda = wear_id
+	var/obj/item/modular_computer/pda/pda = belt
 	if(istype(pda))
 		return pda.saved_identification
 	return if_no_id
@@ -174,15 +174,23 @@
 		return identity[VISIBLE_NAME_FORCED] ? identity[VISIBLE_NAME_FACE] : if_no_id
 
 	// either results in an ID card, a generic card, or null
-	var/obj/item/card/id = wear_id?.GetID() || astype(wear_id, /obj/item/card)
+	var/obj/item/card/id = cp13_visible_card()
 	return id?.get_displayed_name(honorifics) || if_no_id
 
+/// Only an exposed badge supplies a visible name. A PDA is an access reader.
+/mob/living/carbon/human/proc/cp13_visible_card()
+	RETURN_TYPE(/obj/item/card/id)
+	if(istype(belt, /obj/item/modular_computer/pda))
+		return wear_neck?.GetID()
+	return wear_neck?.GetID() || belt?.GetID()
+
 /mob/living/carbon/human/get_idcard(hand_first = TRUE)
-	. = ..()
-	if(. && hand_first)
-		return
-	//Check inventory slots
-	return (wear_id?.GetID() || belt?.GetID())
+	RETURN_TYPE(/obj/item/card/id)
+	if(hand_first)
+		. = ..()
+		if(.)
+			return
+	return wear_neck?.GetID() || belt?.GetID()
 
 /mob/living/carbon/human/can_use_guns(obj/item/G)
 	. = ..()

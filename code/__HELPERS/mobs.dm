@@ -746,8 +746,10 @@ GLOBAL_LIST_INIT(skin_tone_names, list(
 		slot_strings += "legcuff"
 	if(slot_flags & ITEM_SLOT_BELT)
 		slot_strings += "belt"
-	if(slot_flags & ITEM_SLOT_ID)
-		slot_strings += "id"
+	if(slot_flags & ITEM_SLOT_SHOULDERS)
+		slot_strings += "shoulder"
+	if(slot_flags & ITEM_SLOT_PANTS)
+		slot_strings += "pants"
 	if(slot_flags & ITEM_SLOT_EARS)
 		slot_strings += "ear"
 	if(slot_flags & ITEM_SLOT_EYES)

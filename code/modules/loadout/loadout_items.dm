@@ -358,6 +358,8 @@ GLOBAL_LIST_INIT(all_loadout_categories, init_loadout_categories())
 	formatted_item["icon"] = ui_icon
 	formatted_item["icon_state"] = ui_icon_state
 	formatted_item["slot_flags"] = initial(item_path.slot_flags)
+	if(ispath(item_path, /obj/item/modular_computer/pda))
+		formatted_item["slot_flags"] |= ITEM_SLOT_POCKETS
 	return formatted_item
 
 /**

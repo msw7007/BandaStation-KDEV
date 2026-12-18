@@ -10,7 +10,7 @@
 	var/list/nodrop_slots = list(
 		ITEM_SLOT_OCLOTHING, ITEM_SLOT_GLOVES, ITEM_SLOT_FEET,
 		ITEM_SLOT_ICLOTHING, ITEM_SLOT_EARS, ITEM_SLOT_BELT,
-		ITEM_SLOT_MASK, ITEM_SLOT_EYES, ITEM_SLOT_ID,
+		ITEM_SLOT_MASK, ITEM_SLOT_EYES, ITEM_SLOT_PANTS, ITEM_SLOT_SHOULDER_LEFT, ITEM_SLOT_SHOULDER_RIGHT,
 		ITEM_SLOT_HEAD, ITEM_SLOT_BACK, ITEM_SLOT_NECK,
 	)
 	//Chance for the wearer to have their height increased. This is repeated three times for maximum height.
@@ -22,7 +22,7 @@
 	var/list/no_drops = list()
 
 	if(has_card)
-		var/obj/item/card/id/idcard = human_to_equip.wear_id
+		var/obj/item/card/id/idcard = human_to_equip.get_idcard(FALSE)
 		no_drops += idcard
 		idcard.registered_name = human_to_equip.real_name
 		idcard.update_label()
@@ -101,7 +101,7 @@
 /datum/outfit/basketball/lusty_xenomorphs/post_equip(mob/living/carbon/human/human_to_equip, visuals_only=FALSE)
 	. = ..()
 
-	var/obj/item/card/id/idcard = human_to_equip.wear_id
+	var/obj/item/card/id/idcard = human_to_equip.get_idcard(FALSE)
 	var/hive_num = rand(1, 1000)
 	idcard.registered_name = "Alien ([hive_num])"
 	idcard.update_label()

@@ -96,8 +96,8 @@
 	var/obj/item/card/id/advanced/worker_id = allocate(__IMPLIED_TYPE__)
 	orderer_id.registered_account = orderer_account
 	worker_id.registered_account = worker_account
-	orderer.equip_to_slot(orderer_id, ITEM_SLOT_ID)
-	worker.equip_to_slot(worker_id, ITEM_SLOT_ID)
+	orderer.equip_to_slot(orderer_id, ITEM_SLOT_NECK)
+	worker.equip_to_slot(worker_id, ITEM_SLOT_NECK)
 	orderer_account.account_balance = 300
 	worker_account.account_balance = 50
 
@@ -417,7 +417,7 @@
 	var/datum/bank_account/payer = allocate(__IMPLIED_TYPE__, "Customer", null)
 	var/obj/item/card/id/advanced/badge = allocate(__IMPLIED_TYPE__)
 	badge.registered_account = personal
-	worker.equip_to_slot(badge, ITEM_SLOT_ID)
+	worker.equip_to_slot(badge, ITEM_SLOT_NECK)
 	business.account_id = funds.account_id
 	funds.account_balance = 0
 	personal.account_balance = 0
@@ -475,7 +475,7 @@
 		var/obj/item/card/id/advanced/badge = allocate(__IMPLIED_TYPE__)
 		badge.registered_account = allocate(/datum/bank_account, "Rider [index]", null)
 		badge.registered_account.account_balance = 100
-		rider.equip_to_slot(badge, ITEM_SLOT_ID)
+		rider.equip_to_slot(badge, ITEM_SLOT_NECK)
 		seats += rider
 	var/mob/living/driver = seats[1]
 	var/mob/living/first = seats[2]
@@ -1106,7 +1106,7 @@
 	var/datum/bank_account/personal = allocate(__IMPLIED_TYPE__, worker.real_name, null)
 	var/obj/item/card/id/advanced/badge = allocate(__IMPLIED_TYPE__)
 	badge.registered_account = personal
-	worker.equip_to_slot(badge, ITEM_SLOT_ID)
+	worker.equip_to_slot(badge, ITEM_SLOT_NECK)
 	company.account_id = funds.account_id
 	funds.account_balance = 500
 	personal.account_balance = 0
@@ -2854,7 +2854,8 @@
 	var/mob/living/carbon/human/runner = cp13_demon_subject()
 	var/mob/living/carbon/human/other = cp13_demon_subject()
 	var/obj/item/organ/cyberimp/brain/operating_system/cyberdeck/t2/network_os = allocate(__IMPLIED_TYPE__)
-	TEST_ASSERT(network_os.Insert(runner), "Could not install the network OCYBER_DEMON_SPECIAL_")
+	TEST_ASSERT(network_os.Insert(runner), "Could not install the network OS.")
+	TEST_ASSERT(!length(network_os.actions) && !network_os.can_skill_interface_toggle(), "The network OS must not grant a duplicate HUD action.")
 	var/obj/item/clothing/gloves/cyberdeck/implanted = runner.get_cyberpunk_memory_deck()
 	TEST_ASSERT(implanted && implanted.loc == runner, "Implanted deck is not in the wearer's inventory.")
 	var/obj/item/clothing/gloves/cyberdeck/manual = allocate(__IMPLIED_TYPE__)
@@ -2986,26 +2987,26 @@
 /datum/unit_test/cp13_demon_prices/Run()
 	var/list/params = list("cast_time" = 2, "stamina_cost" = 10, "power" = 1, "duration" = 5, "target_skill" = "[SKILL_HACKING]", "effect" = CYBER_DEMON_EFFECT_SKILL)
 	var/datum/cyberspace_demon/program = create_custom_cyberdemon_from_params(params)
-	TEST_ASSERT_EQUAL(program.net_data_cost, 4, "Single skill point priced incorrectly.")
+	TEST_ASSERT_EQUAL(program.net_data_cost, 20, "Single skill point priced incorrectly.")
 	qdel(program)
 	params["power"] = -6
 	program = create_custom_cyberdemon_from_params(params)
-	TEST_ASSERT_EQUAL(program.net_data_cost, 18, "Large debuff priced incorrectly.")
+	TEST_ASSERT_EQUAL(program.net_data_cost, 34, "Large debuff priced incorrectly.")
 	qdel(program)
 	params["effect"] = CYBER_DEMON_EFFECT_BURN
 	params["power"] = 10
 	program = create_custom_cyberdemon_from_params(params)
-	TEST_ASSERT_EQUAL(program.net_data_cost, 6, "Unexpected cost for five hits.")
+	TEST_ASSERT_EQUAL(program.net_data_cost, 17, "Unexpected cost for five hits.")
 	qdel(program)
 	params["frequency"] = 10
 	program = create_custom_cyberdemon_from_params(params)
-	TEST_ASSERT_EQUAL(program.net_data_cost, 30, "Fifty hits should cost more than five.")
+	TEST_ASSERT_EQUAL(program.net_data_cost, 41, "Fifty hits should cost more than five.")
 	TEST_ASSERT_EQUAL(program.memory_cost, 7, "Wrong footprint for fifty hits.")
 	qdel(program)
 	params["cast_time"] = 60
 	params["activation_delay"] = 120
 	program = create_custom_cyberdemon_from_params(params)
-	TEST_ASSERT_EQUAL(program.net_data_cost, 18, "Waiting saved more than forty percent.")
+	TEST_ASSERT_EQUAL(program.net_data_cost, 25, "Waiting saved more than forty percent.")
 	TEST_ASSERT_EQUAL(program.memory_cost, 7, "Delayed deployment compressed memory.")
 	qdel(program)
 	params["cast_time"] = 2
@@ -3018,24 +3019,24 @@
 	params["effect"] = CYBER_DEMON_EFFECT_ERASE_MEMORY
 	params["physical_range"] = 20
 	program = create_custom_cyberdemon_from_params(params)
-	TEST_ASSERT_EQUAL(program.net_data_cost, 20, "Network-only editor charged for physical range or power.")
+	TEST_ASSERT_EQUAL(program.net_data_cost, 100, "Network-only editor charged for physical range or power.")
 	qdel(program)
 	params["effect"] = CYBER_DEMON_EFFECT_EMP
 	params["mode"] = "physical"
 	params["physical_range"] = 6
 	params["specials"] = list(CYBER_DEMON_SPECIAL_MASS, CYBER_DEMON_SPECIAL_STEALTH)
 	program = create_custom_cyberdemon_from_params(params)
-	TEST_ASSERT_EQUAL(program.net_data_cost, 32, "Modifier multipliers must be applied together.")
+	TEST_ASSERT_EQUAL(program.net_data_cost, 141, "Modifier multipliers must be applied together.")
 	TEST_ASSERT_EQUAL(program.memory_cost, 6, "Modifier memory costs must add.")
 	qdel(program)
 	params["specials"] = list(CYBER_DEMON_SPECIAL_STEALTH, CYBER_DEMON_SPECIAL_MASS)
 	program = create_custom_cyberdemon_from_params(params)
-	TEST_ASSERT_EQUAL(program.net_data_cost, 32, "Selection order changed price.")
+	TEST_ASSERT_EQUAL(program.net_data_cost, 141, "Selection order changed price.")
 	qdel(program)
 	params["network_range"] = 30
 	params["stamina_cost"] = 0
 	program = create_custom_cyberdemon_from_params(params)
-	TEST_ASSERT(program.net_data_cost > 32 && program.memory_cost > 6, "Extra range and zero stamina had no cost.")
+	TEST_ASSERT(program.net_data_cost > 141 && program.memory_cost > 6, "Extra range and zero stamina had no cost.")
 	qdel(program)
 
 /datum/unit_test/cp13_demon_installer/Run()
@@ -3087,26 +3088,26 @@
 	var/datum/cyberspace_demon/program = create_custom_cyberdemon_from_params(params, runner)
 	TEST_ASSERT(program, "An EMP must compile without a target skill or attribute.")
 	TEST_ASSERT_EQUAL(program.physical_range, 6, "EMP lost its physical range.")
-	TEST_ASSERT_EQUAL(program.compile_price(runner), 10, "Client price override accepted.")
+	TEST_ASSERT_EQUAL(program.compile_price(runner), 45, "Client price override accepted.")
 	runner.mind.cyber_net_data = 9
 	TEST_ASSERT(!terminal.store_compiled_demon(program, runner, disk), "Disk bypassed balance check.")
 	TEST_ASSERT(!terminal.store_compiled_demon(program, runner), "Terminal bypassed balance check.")
 	TEST_ASSERT_EQUAL(runner.mind.cyber_net_data, 9, "Rejected order debited.")
 	runner.mind.grant_character_giga_perk(ATTRIBUTE_INTELLIGENCE)
 	runner.mind.add_cyberdemon_skill_modifier(SKILL_HACKING, 1, 10 SECONDS)
-	TEST_ASSERT_EQUAL(program.compile_price(runner), 9, "Botanist bonus not applied.")
-	runner.mind.cyber_net_data = 18
+	TEST_ASSERT_EQUAL(program.compile_price(runner), 40, "Botanist bonus not applied.")
+	runner.mind.cyber_net_data = 80
 	params["target"] = "deck"
 	params["disk_ref"] = REF(disk)
 	TEST_ASSERT(!terminal.handle_action("compile_custom", params, runner), "Compiled straight to a deck.")
 	params["target"] = "terminal"
 	TEST_ASSERT(terminal.handle_action("compile_custom", params, runner), "Could not compile on terminal.")
-	TEST_ASSERT_EQUAL(runner.mind.cyber_net_data, 9, "Wrong terminal debit.")
+	TEST_ASSERT_EQUAL(runner.mind.cyber_net_data, 40, "Wrong terminal debit.")
 	params["target"] = "disk"
 	TEST_ASSERT(!terminal.handle_action("compile_custom", params, runner), "Writing to disk bypassed the cooldown.")
 	var/list/request = list("index" = 1, "disk_ref" = REF(disk))
 	TEST_ASSERT(terminal.handle_action("copy_terminal_disk", request, runner), "Could not copy to an inserted shard.")
-	TEST_ASSERT_EQUAL(runner.mind.cyber_net_data, 9, "Copy charged twice.")
+	TEST_ASSERT_EQUAL(runner.mind.cyber_net_data, 40, "Copy charged twice.")
 	host.click_ctrl_shift(runner)
 	TEST_ASSERT(!terminal.get_shard() && disk.loc == runner, "Shard stayed in the station.")
 	TEST_ASSERT(!terminal.handle_action("copy_terminal_disk", request, runner), "Station wrote to a held shard.")
@@ -3123,7 +3124,7 @@
 	TEST_ASSERT(terminal.handle_action("compile_custom", params, runner), "Could not compile to an inserted shard.")
 	TEST_ASSERT_EQUAL(runner.mind.cyber_net_data, 0, "Wrong write debit.")
 	var/datum/cyberspace_demon/stored = deck.demons[1]
-	TEST_ASSERT_EQUAL(stored.net_data_cost, 10, "Personal discount persisted in a copy.")
+	TEST_ASSERT_EQUAL(stored.net_data_cost, 45, "Personal discount persisted in a copy.")
 	program.net_data_cost = 1
 	TEST_ASSERT_EQUAL(program.compile_price(runner), 1, "Botanist made a program free.")
 	qdel(program)
@@ -3154,7 +3155,7 @@
 	TEST_ASSERT_EQUAL(program.profile_for(TRUE).effect_power, 10, "Physical power lost.")
 	TEST_ASSERT_EQUAL(program.profile_for(TRUE).effect, CYBER_DEMON_EFFECT_BURN, "Second effect injected.")
 	TEST_ASSERT_EQUAL(program.memory_cost, 4, "Dual memory should be max + 1.")
-	TEST_ASSERT_EQUAL(program.net_data_cost, 8, "Dual data should be ceil(max * 1.25).")
+	TEST_ASSERT_EQUAL(program.net_data_cost, 22, "Dual data should be ceil(max * 1.25).")
 	var/datum/cyberspace_demon/duplicate = program.copy()
 	qdel(program)
 	TEST_ASSERT_EQUAL(duplicate.physical_profile.parent_program.resolve(), duplicate, "Profile still points at original.")
@@ -3167,7 +3168,7 @@
 	TEST_ASSERT(!create_custom_cyberdemon_from_params(params), "Invalid mode accepted.")
 	program = create_custom_cyberdemon_from_params(list("effect" = CYBER_DEMON_EFFECT_STIM, "mode" = "physical", "power" = 10, "duration" = 5, "frequency" = 1, "cast_time" = 2))
 	TEST_ASSERT_EQUAL(program.periodic_hit_count(program.duration), 5, "Physical stimulant lost ticks.")
-	TEST_ASSERT_EQUAL(program.net_data_cost, 6, "Physical stimulant priced as one tick.")
+	TEST_ASSERT_EQUAL(program.net_data_cost, 17, "Physical stimulant priced as one tick.")
 	qdel(program)
 	TEST_ASSERT_EQUAL(length(get_cyberdemon_effect_choices()), 25, "Unexpected number of effects.")
 	TEST_ASSERT(!is_valid_cyberdemon_effect(CYBER_DEMON_EFFECT_TOX) && !is_valid_cyberdemon_effect(CYBER_DEMON_EFFECT_ACID), "Retired effects remain editable.")
@@ -4115,10 +4116,10 @@
 	var/obj/item/wrench/tool = allocate(__IMPLIED_TYPE__, bag)
 	var/obj/item/clothing/under/color/grey/uniform = allocate(__IMPLIED_TYPE__)
 	var/obj/item/screwdriver/loot = allocate(__IMPLIED_TYPE__)
-	victim.equip_to_slot_if_possible(bag, ITEM_SLOT_BACK)
+	victim.equip_to_slot_if_possible(bag, ITEM_SLOT_SHOULDER_LEFT)
 	victim.equip_to_slot_if_possible(uniform, ITEM_SLOT_ICLOTHING)
 	victim.equip_to_slot_if_possible(loot, ITEM_SLOT_LPOCKET)
-	var/datum/strippable_item/mob_item_slot/back/pack = allocate(__IMPLIED_TYPE__)
+	var/datum/strippable_item/mob_item_slot/shoulder_left/pack = allocate(__IMPLIED_TYPE__)
 	var/datum/strippable_item/mob_item_slot/pocket/left/pocket = allocate(__IMPLIED_TYPE__)
 	TEST_ASSERT(pack.get_item(victim) == bag && pocket.get_item(victim) == loot, "Theft fixture could not equip items.")
 	thief.set_character_skill_level(SKILL_THEFT, 0, free = TRUE)
@@ -4575,7 +4576,7 @@
 	var/turf/second = get_step(nearby, EAST)
 	victim.forceMove(nearby)
 	var/obj/item/storage/backpack/bag = allocate(__IMPLIED_TYPE__)
-	victim.equip_to_slot_if_possible(bag, ITEM_SLOT_BACK)
+	victim.equip_to_slot_if_possible(bag, ITEM_SLOT_SHOULDER_LEFT)
 	victim.set_body_position(LYING_DOWN)
 	thief.zone_selected = BODY_ZONE_CHEST
 	thief.set_cp13_sleight_mode(CP13_SLEIGHT_STEAL)
@@ -4847,7 +4848,12 @@
 	person.equip_to_slot_or_del(tool, ITEM_SLOT_LPOCKET)
 	person.set_handcuffed(allocate(/obj/item/restraints/handcuffs, person))
 	officer.start_pulling(person, supress_message = TRUE)
+	var/obj/item/storage/backpack/pack = allocate(/obj/item/storage/backpack, person)
+	var/obj/item/modular_computer/pda/terminal = allocate(__IMPLIED_TYPE__, person)
+	TEST_ASSERT(person.equip_to_slot_or_del(pack, ITEM_SLOT_SHOULDER_LEFT), "Equip prisoner backpack.")
+	TEST_ASSERT(person.equip_to_slot_or_del(terminal, ITEM_SLOT_BELT), "Equip prisoner PDA.")
 	TEST_ASSERT(box.store_outfit(person, officer, "нападение"), "Seizure must succeed in contact.")
+	TEST_ASSERT(pack.loc == box && terminal.loc == box && !person.wear_shoulder_l && !person.belt, "Seize the backpack and PDA.")
 	TEST_ASSERT(tool.loc == box && uniform.loc == box && istype(person.w_uniform, /obj/item/clothing/under/rank/prisoner), "Empty pockets before changing uniforms.")
 	TEST_ASSERT(!box.switch_lock(person, pass) && box.switch_lock(officer, badge) && !box.locked && box.switch_lock(officer, badge) && box.locked, "Badge must both lock and unlock.")
 	for(var/company in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids())
@@ -4945,38 +4951,409 @@
 	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, get_step(start, EAST))
 	var/obj/structure/closet/secure_closet/cyb_evidence/box = allocate(__IMPLIED_TYPE__, get_step(start, NORTH))
 	box.company = CYBERPUNK_CORP_BENN
-	var/obj/item/clothing/under/color/grey/uniform = allocate(__IMPLIED_TYPE__, person)
+	var/obj/item/clothing/under/cyberpunk_shirt/uniform = allocate(__IMPLIED_TYPE__, person)
 	var/obj/item/clothing/suit/armor/vest/armor = allocate(__IMPLIED_TYPE__, person)
 	var/obj/item/card/id/badge = allocate(/obj/item/card/id/cyberpunk_access/benn, person)
-	var/obj/item/pants = allocate(/obj/item/clothing/under/color/black, person)
-	var/obj/item/top = allocate(/obj/item/clothing/under/color/blue, person)
-	pants.slot_flags = ITEM_SLOT_PANTS
-	top.slot_flags = ITEM_SLOT_CHEST
+	var/obj/item/clothing/under/pants/jeans/pants = allocate(__IMPLIED_TYPE__, person)
 	person.equip_to_slot_or_del(uniform, ITEM_SLOT_ICLOTHING)
-	person.equip_to_slot_or_del(badge, ITEM_SLOT_ID)
-	TEST_ASSERT(!person.can_equip(pants, ITEM_SLOT_CHEST, TRUE), "Pants and chest IDs must not alias.")
 	TEST_ASSERT(person.equip_to_slot_or_del(pants, ITEM_SLOT_PANTS), "Equip pants before detention.")
-	TEST_ASSERT(person.equip_to_slot_or_del(top, ITEM_SLOT_CHEST), "Equip chest clothing before detention.")
 	person.equip_to_slot_or_del(armor, ITEM_SLOT_OCLOTHING)
-	TEST_ASSERT(person.wear_pants == pants && person.wear_chest == top && person.w_uniform == uniform && person.wear_id == badge && person.wear_suit == armor, "Incomplete outfit before seizure.")
+	var/obj/item/modular_computer/pda/device = allocate(__IMPLIED_TYPE__, person)
+	TEST_ASSERT(device.insert_id(badge) && person.equip_to_slot_or_del(device, ITEM_SLOT_BELT), "Test an ID in the belt PDA.")
+	TEST_ASSERT(person.wear_pants == pants && person.w_uniform == uniform && person.get_idcard(FALSE) == badge && person.wear_suit == armor, "Incomplete outfit before seizure.")
 	person.set_handcuffed(allocate(/obj/item/restraints/handcuffs, person))
 	guard.start_pulling(person, supress_message = TRUE)
 	TEST_ASSERT(box.store_outfit(person, guard, "кража") && armor.loc == box && box.locked, "Corporate seizure must remove outer armor.")
+	TEST_ASSERT(device.loc == box && !device.GetID() && person.wear_neck == badge, "Keep the credential, confiscate the PDA.")
 	TEST_ASSERT_EQUAL(person.wear_pants, pants, "Corporate seizure must retain pants.")
-	TEST_ASSERT_EQUAL(person.wear_chest, top, "Corporate seizure must retain chest clothing.")
 	TEST_ASSERT_EQUAL(person.w_uniform, uniform, "Corporate seizure must retain the base uniform.")
-	TEST_ASSERT_EQUAL(person.wear_id, badge, "Corporate seizure must retain ID.")
+	TEST_ASSERT_EQUAL(person.get_idcard(FALSE), badge, "Corporate seizure must retain ID.")
 
-/datum/unit_test/cyberpunk_extended_slots/Run()
+/datum/unit_test/cyberpunk_job_case/Run()
 	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
-	var/list/slots = list(ITEM_SLOT_FINGER, ITEM_SLOT_BRACERS, ITEM_SLOT_PANTS, ITEM_SLOT_CHEST)
-	for(var/slot in slots)
-		var/obj/item/item = allocate(/obj/item/clothing/under/color/grey, person)
-		item.slot_flags = slot
-		TEST_ASSERT(slot && !(slot & ITEM_SLOT_ON_BODY), "An extended slot must never overlap a body mask.")
-		TEST_ASSERT(person.equip_to_slot_or_del(item, slot), "Could not equip slot [slot].")
-		TEST_ASSERT_EQUAL(person.get_item_by_slot(slot), item, "Missing item in slot [slot].")
-		TEST_ASSERT_EQUAL(person.get_slot_by_item(item), slot, "Item must map back to its own slot.")
-	for(var/slot in slots)
-		var/obj/item/item = person.get_item_by_slot(slot)
-		TEST_ASSERT(item && person.dropItemToGround(item) && !person.get_item_by_slot(slot), "Could not unequip slot [slot].")
+	var/datum/outfit/job/engineer/cyberpunk_ryaznov_engineer/specialist/outfit = new
+	TEST_ASSERT(outfit.equip(person), "Issue specialist equipment.")
+	var/obj/item/storage/briefcase/cyberpunk_kit/kit = person.is_holding_item_of_type(/obj/item/storage/briefcase/cyberpunk_kit)
+	TEST_ASSERT(kit && !person.belt, "The issued tool belt should be packed.")
+	var/obj/item/storage/belt/utility/toolbelt = locate() in kit
+	TEST_ASSERT(toolbelt && length(toolbelt.contents), "Pack the complete tool belt.")
+	TEST_ASSERT(locate(/obj/item/construction/rcd) in kit, "Pack the specialist's construction tool.")
+	TEST_ASSERT(locate(/obj/item/cyberpunk_corporate_analyzer) in kit, "Pack the specialist's analyzer.")
+	TEST_ASSERT(istype(person.l_store, /obj/item/modular_computer/pda/engineering) && person.cp13_outfit_pda(ITEM_SLOT_LPOCKET) == person.l_store, "Use the engineer's left pocket for the job PDA.")
+	TEST_ASSERT(person.get_idcard(FALSE), "The employee must retain access.")
+	TEST_ASSERT(kit.atom_storage.attempt_remove(toolbelt, get_turf(person)), "Unpack the tool belt.")
+	TEST_ASSERT(person.equip_to_slot_if_possible(toolbelt, ITEM_SLOT_BELT), "Wear the belt after arrival.")
+	qdel(outfit)
+
+/datum/unit_test/cyberpunk_police_case/Run()
+	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/datum/outfit/job/cyberpunk_police_officer/outfit = new
+	TEST_ASSERT(outfit.equip(person), "Issue the city response kit.")
+	var/obj/item/storage/briefcase/cyberpunk_kit/kit = person.is_holding_item_of_type(/obj/item/storage/briefcase/cyberpunk_kit)
+	TEST_ASSERT(kit && !person.belt && person.get_idcard(FALSE), "Pack the police belt without removing the badge.")
+	var/obj/item/storage/belt/security/cyberpunk_police/service_belt = locate() in kit
+	TEST_ASSERT(service_belt && (locate(/obj/item/assembly/flash/handheld) in service_belt), "The job flash should travel in the belt.")
+	TEST_ASSERT(istype(person.r_store, /obj/item/modular_computer/pda/security), "Keep the security PDA in the right pocket.")
+	qdel(outfit)
+
+/datum/unit_test/cyberpunk_representative_case/Run()
+	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/datum/outfit/job/cyberpunk_representative/ryaznov/outfit = new
+	TEST_ASSERT(outfit.equip(person), "Issue representative equipment.")
+	var/obj/item/storage/briefcase/cyberpunk_representative/ryaznov/kit = person.is_holding_item_of_type(/obj/item/storage/briefcase/cyberpunk_representative/ryaznov)
+	TEST_ASSERT(kit && !person.is_holding_item_of_type(/obj/item/storage/briefcase/cyberpunk_kit), "Reuse the representative's own case.")
+	TEST_ASSERT(locate(/obj/item/storage/belt/utility/chief) in kit, "Tool belt missing from the representative's case.")
+	TEST_ASSERT(locate(/obj/item/construction/rcd/ce) in kit, "Do not lose the original case contents.")
+	TEST_ASSERT(!person.belt && istype(person.l_store, /obj/item/modular_computer/pda/heads/ce), "Keep the representative's belt slot free and PDA accessible.")
+	qdel(outfit)
+
+/datum/unit_test/cyberpunk_staff_cases/Run()
+	for(var/outfit_type in list(
+		/datum/outfit/job/doctor/cyberpunk_benn_ripper,
+		/datum/outfit/job/doctor/cyberpunk_benn_ripper/field_medical,
+		/datum/outfit/job/engineer/cyberpunk_ryaznov_engineer,
+		/datum/outfit/job/engineer/cyberpunk_ryaznov_engineer/ho_shi,
+		/datum/outfit/job/cargo_tech/cyberpunk_starlight_logist,
+	))
+		var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+		var/datum/outfit/job/outfit = new outfit_type
+		TEST_ASSERT(outfit.equip(person), "Could not issue [outfit_type].")
+		var/obj/item/storage/briefcase/cyberpunk_kit/staff/kit = person.is_holding_item_of_type(/obj/item/storage/briefcase/cyberpunk_kit/staff)
+		TEST_ASSERT(kit && !person.wear_shoulder_l && !person.wear_shoulder_r && !person.back, "[outfit_type] should carry the service bag by hand.")
+		for(var/obj/item/other in person.held_items)
+			TEST_ASSERT(other == kit, "Unexpected second case or unpacked tool [other] in [outfit_type].")
+		for(var/gear_type in outfit.backpack_contents)
+			TEST_ASSERT(locate(gear_type) in kit, "[outfit_type] lost [gear_type] from the service bag.")
+		if(istype(outfit, /datum/outfit/job/engineer))
+			TEST_ASSERT(locate(/obj/item/storage/belt/utility) in kit, "Engineer tool belt missing.")
+		if(istype(outfit, /datum/outfit/job/doctor))
+			TEST_ASSERT(locate(/obj/item/storage/medkit/surgery) in kit, "Surgery kit missing.")
+		TEST_ASSERT(person.dropItemToGround(kit), "Could not put the service bag down.")
+		for(var/slot in list(ITEM_SLOT_SHOULDER_LEFT, ITEM_SLOT_SHOULDER_RIGHT, ITEM_SLOT_BACK, ITEM_SLOT_BELT, ITEM_SLOT_SUITSTORE))
+			TEST_ASSERT(!person.can_equip(kit, slot, TRUE), "Service bag accepted wearable slot [slot].")
+		TEST_ASSERT(person.put_in_hands(kit), "Could not pick up the service bag again.")
+		qdel(outfit)
+
+/datum/unit_test/cyberpunk_shoulder_gear/Run()
+	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/obj/item/storage/backpack/pack = allocate(/obj/item/storage/backpack, person)
+	var/obj/item/storage/backpack/satchel/first = allocate(__IMPLIED_TYPE__, person)
+	var/obj/item/storage/backpack/satchel/second = allocate(__IMPLIED_TYPE__, person)
+	TEST_ASSERT(!person.can_equip(pack, ITEM_SLOT_BACK, TRUE), "Backpacks must not use the coat slot")
+	TEST_ASSERT(person.equip_to_slot_or_del(pack, ITEM_SLOT_SHOULDER_RIGHT), "Cannot equip a backpack")
+	TEST_ASSERT(person.cp13_reserved_slot(ITEM_SLOT_SHOULDER_LEFT), "Second strap not reserved")
+	TEST_ASSERT(!person.can_equip(first, ITEM_SLOT_SHOULDER_LEFT, TRUE), "Bag overlaps second strap")
+	TEST_ASSERT_EQUAL(person.cp13_pack(), pack, "Backpack not found")
+	TEST_ASSERT(!person.has_movespeed_modifier(/datum/movespeed_modifier/equipment_speedmod), "Two straps should be balanced.")
+	TEST_ASSERT(person.base_click_alt_secondary(pack) && !pack.cp13_two_straps(), "Alt-RMB failed on a worn backpack.")
+	TEST_ASSERT(!person.cp13_reserved_slot(ITEM_SLOT_SHOULDER_LEFT) && person.has_movespeed_modifier(/datum/movespeed_modifier/equipment_speedmod), "One strap must free the opposite shoulder and slow the wearer.")
+	TEST_ASSERT(person.equip_to_slot_if_possible(first, ITEM_SLOT_SHOULDER_LEFT), "Cannot use the freed shoulder.")
+	TEST_ASSERT(pack.click_alt_secondary(person) == CLICK_ACTION_BLOCKING && !pack.cp13_two_straps() && person.wear_shoulder_l == first, "Switch displaced another bag.")
+	TEST_ASSERT(person.dropItemToGround(first), "Cannot remove the second bag.")
+	TEST_ASSERT(person.base_click_alt_secondary(pack) && pack.cp13_two_straps(), "Cannot put both straps back on.")
+	TEST_ASSERT(!person.has_movespeed_modifier(/datum/movespeed_modifier/equipment_speedmod), "Strap penalty persisted.")
+	TEST_ASSERT(person.dropItemToGround(pack), "Cannot unequip a backpack")
+	TEST_ASSERT(person.equip_to_slot_or_del(first, ITEM_SLOT_SHOULDER_LEFT), "First satchel failed")
+	TEST_ASSERT(!person.can_equip(pack, ITEM_SLOT_SHOULDER_RIGHT, TRUE), "Backpack overlaps left satchel")
+	TEST_ASSERT(!person.has_movespeed_modifier(/datum/movespeed_modifier/equipment_speedmod), "Single satchel slows wearer.")
+	TEST_ASSERT(person.equip_to_slot_or_del(second, ITEM_SLOT_SHOULDER_RIGHT), "Second satchel failed")
+	var/datum/movespeed_modifier/small_pair = person.has_movespeed_modifier(/datum/movespeed_modifier/equipment_speedmod)
+	TEST_ASSERT(small_pair && small_pair.multiplicative_slowdown > 0, "Missing small bag penalty.")
+	var/small_penalty = small_pair.multiplicative_slowdown
+	person.dropItemToGround(second)
+	TEST_ASSERT(!person.has_movespeed_modifier(/datum/movespeed_modifier/equipment_speedmod), "Removing the second bag left a speed penalty.")
+	TEST_ASSERT(person.put_in_active_hand(pack) && person.base_click_alt_secondary(pack) && !pack.cp13_two_straps(), "Cannot prepare a backpack in hand.")
+	TEST_ASSERT(person.equip_to_slot_if_possible(pack, ITEM_SLOT_SHOULDER_RIGHT), "Prepared pack should fit next to a satchel.")
+	person.dropItemToGround(pack)
+	person.dropItemToGround(first)
+	var/obj/item/storage/backpack/duffelbag/zip_left = allocate(__IMPLIED_TYPE__)
+	var/obj/item/storage/backpack/duffelbag/zip_right = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(zip_left.atom_storage.get_cyberpunk_grid_capacity() > pack.atom_storage.get_cyberpunk_grid_capacity() && pack.atom_storage.get_cyberpunk_grid_capacity() > first.atom_storage.get_cyberpunk_grid_capacity(), "Unexpected shoulder bag capacities.")
+	TEST_ASSERT(person.equip_to_slot_if_possible(zip_left, ITEM_SLOT_SHOULDER_LEFT), "Cannot equip duffel.")
+	TEST_ASSERT(!person.has_movespeed_modifier(/datum/movespeed_modifier/equipment_speedmod), "Closed duffel slows wearer.")
+	zip_left.set_zipper(FALSE)
+	zip_left.set_zipper(FALSE)
+	TEST_ASSERT_EQUAL(zip_left.slowdown, zip_left.zip_slowdown, "Repeated opening stacked the penalty.")
+	TEST_ASSERT(person.has_movespeed_modifier(/datum/movespeed_modifier/equipment_speedmod), "Unzipped duffel has no movement penalty.")
+	zip_left.set_zipper(TRUE)
+	TEST_ASSERT(!person.has_movespeed_modifier(/datum/movespeed_modifier/equipment_speedmod), "Closing the duffel didn't remove the penalty.")
+	TEST_ASSERT(person.equip_to_slot_if_possible(zip_right, ITEM_SLOT_SHOULDER_RIGHT), "Cannot equip second duffel.")
+	var/datum/movespeed_modifier/zip_pair = person.has_movespeed_modifier(/datum/movespeed_modifier/equipment_speedmod)
+	TEST_ASSERT(zip_pair && zip_pair.multiplicative_slowdown > small_penalty, "Two duffels must be heavier than two satchels.")
+	person.dropItemToGround(zip_left)
+	TEST_ASSERT(!person.has_movespeed_modifier(/datum/movespeed_modifier/equipment_speedmod), "Stale duffel penalty.")
+
+/datum/unit_test/cyberpunk_shared_slot_hud/Run()
+	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__)
+	person.set_hud_used(new /datum/hud/human(person))
+	SEND_SIGNAL(person, COMSIG_MOB_HUD_CREATED)
+	var/atom/movable/screen/inventory/chest = person.hud_used.screen_objects[HUD_KEY_ITEM_SLOT(ITEM_SLOT_ICLOTHING)]
+	var/atom/movable/screen/inventory/pants = person.hud_used.screen_objects[HUD_KEY_ITEM_SLOT(ITEM_SLOT_PANTS)]
+	var/atom/movable/screen/inventory/left = person.hud_used.screen_objects[HUD_KEY_ITEM_SLOT(ITEM_SLOT_SHOULDER_LEFT)]
+	var/atom/movable/screen/inventory/right = person.hud_used.screen_objects[HUD_KEY_ITEM_SLOT(ITEM_SLOT_SHOULDER_RIGHT)]
+	var/obj/item/clothing/under/color/grey/coverall = allocate(__IMPLIED_TYPE__)
+	var/obj/item/storage/backpack/pack = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(person.equip_to_slot_or_del(coverall, ITEM_SLOT_ICLOTHING), "Cannot equip coverall.")
+	TEST_ASSERT((coverall in chest.vis_contents) && (coverall in pants.vis_contents), "Both slots must show the same coverall.")
+	TEST_ASSERT(pants.icon_state == "occupied" && pants.get_displayed_item() == coverall && !person.get_item_by_slot(ITEM_SLOT_PANTS), "Pants display must point to the chest item only.")
+	TEST_ASSERT(person.equip_to_slot_or_del(pack, ITEM_SLOT_SHOULDER_RIGHT), "Cannot equip backpack.")
+	TEST_ASSERT((pack in left.vis_contents) && (pack in right.vis_contents) && !person.wear_shoulder_l, "Backpack must be displayed twice but equipped once.")
+	var/datum/element/strippable/element = SSdcs.GetElement(list(/datum/element/strippable, GLOB.strippable_human_items, TYPE_PROC_REF(/mob/living/carbon/human/, should_strip)), FALSE)
+	TEST_ASSERT(element, "Missing strip element.")
+	var/datum/strip_menu/menu = allocate(__IMPLIED_TYPE__, person, element)
+	var/list/items = menu.ui_data(person)["items"]
+	var/list/bottom = items[STRIPPABLE_ITEM_PANTS]
+	TEST_ASSERT(bottom["icon"] && bottom["icon"] == items[STRIPPABLE_ITEM_JUMPSUIT]["icon"] && !bottom["alternate"], "Strip preview must show the coverall without extra actions.")
+	TEST_ASSERT(bottom["obscured"] == STRIPPABLE_OBSCURING_INACCESSIBLE && items[STRIPPABLE_ITEM_SHOULDER_LEFT]["name"] == pack.name, "Incorrect secondary slot preview.")
+	person.obscured_slots |= HIDEJUMPSUIT
+	items = menu.ui_data(person)["items"]
+	TEST_ASSERT(!items[STRIPPABLE_ITEM_PANTS]["icon"] && !items[STRIPPABLE_ITEM_PANTS]["name"], "Secondary slot revealed a hidden uniform.")
+	person.obscured_slots &= ~HIDEJUMPSUIT
+	TEST_ASSERT(person.dropItemToGround(coverall) && !length(chest.vis_contents) && !length(pants.vis_contents) && pants.icon_state == pants.icon_empty, "Stale coverall after removal.")
+	TEST_ASSERT(person.base_click_alt_secondary(pack) && !length(left.vis_contents) && (pack in right.vis_contents), "Removing a strap must clear only the linked slot.")
+	TEST_ASSERT(person.base_click_alt_secondary(pack) && left.get_displayed_item() == pack && (pack in left.vis_contents), "Second strap did not restore the backpack icon.")
+	TEST_ASSERT(person.dropItemToGround(pack) && !length(left.vis_contents) && !length(right.vis_contents), "Stale backpack after removal.")
+	TEST_ASSERT(person.equip_to_slot_or_del(pack, ITEM_SLOT_SHOULDER_LEFT) && (pack in right.vis_contents) && !person.wear_shoulder_r, "Missing right strap display.")
+
+/datum/unit_test/cyberpunk_benn_legwear/Run()
+	for(var/build in list(FEMALE, MALE))
+		var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+		person.physique = build
+		person.set_hud_used(new /datum/hud/human(person))
+		SEND_SIGNAL(person, COMSIG_MOB_HUD_CREATED)
+		var/datum/outfit/job/doctor/cyberpunk_benn_ripper/outfit = new
+		TEST_ASSERT(outfit.equip(person), "Could not issue the Benn agent outfit.")
+		qdel(outfit)
+		var/obj/item/clothing/under/cyberpunk_formal/shirt/top = person.w_uniform
+		var/obj/item/clothing/under/pants/cyberpunk_formal/bottom = person.wear_pants
+		TEST_ASSERT(istype(top) && istype(bottom) && !person.cp13_reserved_slot(ITEM_SLOT_PANTS), "Agent uniform must have two independent pieces.")
+		TEST_ASSERT_EQUAL(bottom.type, build == FEMALE ? /obj/item/clothing/under/pants/cyberpunk_formal/skirt : /obj/item/clothing/under/pants/cyberpunk_formal, "Unexpected legwear.")
+		var/atom/movable/screen/inventory/slot = person.hud_used.screen_objects[HUD_KEY_ITEM_SLOT(ITEM_SLOT_PANTS)]
+		TEST_ASSERT(slot && (bottom in slot.vis_contents), "Issued legwear does not appear on the HUD.")
+		for(var/facing in GLOB.cardinals)
+			var/icon/shirt_sprite = icon(top.worn_icon, top.icon_state, facing)
+			var/icon/bottom_sprite = icon(bottom.worn_icon, bottom.icon_state, facing)
+			TEST_ASSERT(shirt_sprite.GetPixel(16, 16) && !shirt_sprite.GetPixel(16, 10), "Shirt has missing or overlapping pixels facing [facing].")
+			TEST_ASSERT(bottom_sprite.GetPixel(16, 10) && !bottom_sprite.GetPixel(16, 16), "Legwear has missing or overlapping pixels facing [facing].")
+		var/obj/item/pda = person.cp13_outfit_pda()
+		TEST_ASSERT(pda && (pda == person.l_store || pda == person.r_store), "Missing pocket PDA.")
+		var/obj/item/clothing/under/pants/track/trousers = allocate(__IMPLIED_TYPE__)
+		TEST_ASSERT(person.put_in_hands(trousers), "No free hand for track pants.")
+		if(person.get_active_held_item() != trousers)
+			person.swap_hand()
+		TEST_ASSERT_EQUAL(bottom.item_interaction(person, trousers, list()), ITEM_INTERACT_SUCCESS, "Could not exchange the issued bottom.")
+		TEST_ASSERT(person.w_uniform == top && person.wear_pants == trousers && person.get_active_held_item() == bottom, "Clothes were lost during the exchange.")
+		TEST_ASSERT((trousers in slot.vis_contents) && !(bottom in slot.vis_contents), "Stale legwear HUD after the exchange.")
+		TEST_ASSERT(pda == person.l_store || pda == person.r_store, "Swapping legwear emptied the pocket.")
+		TEST_ASSERT(person.dropItemToGround(top) && person.wear_pants == trousers, "Taking off the shirt also removed the trousers.")
+
+/datum/unit_test/cyberpunk_track_pants_hud/Run()
+	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	person.set_hud_used(new /datum/hud/human(person))
+	SEND_SIGNAL(person, COMSIG_MOB_HUD_CREATED)
+	var/datum/hud/human/player_hud = person.hud_used
+	var/atom/movable/screen/inventory/pants_slot = player_hud.screen_objects[HUD_KEY_ITEM_SLOT(ITEM_SLOT_PANTS)]
+	var/atom/movable/screen/inventory/belt_slot = player_hud.screen_objects[HUD_KEY_ITEM_SLOT(ITEM_SLOT_BELT)]
+	TEST_ASSERT(pants_slot && belt_slot, "Missing pants or belt target.")
+	var/obj/item/clothing/suit/jacket/cyberpunk_formal/benn/jacket = allocate(__IMPLIED_TYPE__)
+	var/obj/item/clothing/under/cyberpunk_formal/shirt/benn/uniform = allocate(__IMPLIED_TYPE__)
+	var/obj/item/clothing/under/pants/track/trousers = allocate(__IMPLIED_TYPE__)
+	var/obj/item/modular_computer/pda/device = allocate(__IMPLIED_TYPE__)
+	var/obj/item/card/id/badge = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(person.equip_to_slot_if_possible(jacket, ITEM_SLOT_OCLOTHING), "Cannot wear Benn jacket.")
+	TEST_ASSERT(person.equip_to_slot_if_possible(uniform, ITEM_SLOT_ICLOTHING), "Cannot wear Benn uniform.")
+	TEST_ASSERT(person.put_in_active_hand(trousers), "Pick up the track pants.")
+	TEST_ASSERT(!person.wear_pants && !person.cp13_reserved_slot(ITEM_SLOT_PANTS), "A loose shirt must leave the trouser slot free.")
+	TEST_ASSERT(person.attack_ui(pants_slot.slot_id, "left=1"), "Cannot equip track pants from the hand.")
+	TEST_ASSERT(person.wear_pants == trousers && person.w_uniform == uniform && person.wear_suit == jacket, "Putting on trousers touched another layer.")
+	TEST_ASSERT((trousers in pants_slot.vis_contents) && !person.get_active_held_item(), "Track pants should move from the hand to the HUD.")
+	TEST_ASSERT(person.put_in_active_hand(badge) && person.attack_ui(belt_slot.slot_id, "left=1"), "Equip the badge on the belt.")
+	TEST_ASSERT(person.put_in_active_hand(device) && !person.can_equip(device, ITEM_SLOT_BELT, TRUE), "A PDA must not share a belt slot with a badge.")
+	TEST_ASSERT(person.dropItemToGround(badge) && person.attack_ui(belt_slot.slot_id, "left=1"), "Wear the PDA on the vacant belt slot.")
+	TEST_ASSERT((device in belt_slot.vis_contents) && person.belt == device && belt_slot.name == "Пояс" && !belt_slot.maptext, "The belt should show one item and a plain label.")
+	TEST_ASSERT(person.dropItemToGround(device) && !length(belt_slot.vis_contents), "Removing the PDA should clear the belt.")
+	TEST_ASSERT(person.dropItemToGround(trousers) && !length(pants_slot.vis_contents), "The trouser slot should clear on removal.")
+	TEST_ASSERT(person.put_in_active_hand(trousers) && person.equip_to_appropriate_slot(trousers) && person.wear_pants == trousers, "Quick equip should select the pants slot.")
+
+/datum/unit_test/cyberpunk_pda_pockets/Run()
+	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/obj/item/clothing/under/pants/track/trousers = allocate(__IMPLIED_TYPE__)
+	var/obj/item/modular_computer/pda/device = allocate(__IMPLIED_TYPE__)
+	var/obj/item/card/id/badge = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(person.equip_to_slot_if_possible(trousers, ITEM_SLOT_PANTS) && device.insert_id(badge), "Prepare a PDA with a credential.")
+	for(var/pocket in list(ITEM_SLOT_RPOCKET, ITEM_SLOT_LPOCKET))
+		TEST_ASSERT(person.equip_to_slot_if_possible(device, pocket, initial = TRUE), "Initial PDA pocket placement failed.")
+		TEST_ASSERT(person.get_item_by_slot(pocket) == device && person.can_equip(device, pocket, TRUE, ignore_equipped = TRUE) && !person.belt && !person.get_idcard(FALSE), "A stowed PDA must not take the belt or provide access.")
+		TEST_ASSERT(person.dropItemToGround(device) && !person.can_equip(device, pocket, TRUE), "Normal equip must not bypass the belt restriction.")
+	TEST_ASSERT(person.equip_to_slot_if_possible(device, ITEM_SLOT_BELT) && person.get_idcard(FALSE) == badge && !person.cp13_visible_card(), "A belt PDA reads the card without displaying it.")
+
+/datum/unit_test/cyberpunk_waist_gear/Run()
+	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/obj/item/card/id/card = allocate(__IMPLIED_TYPE__, person)
+	var/obj/item/clothing/under/pants/jeans/jeans = allocate(__IMPLIED_TYPE__, person)
+	var/obj/item/clothing/under/color/grey/coverall = allocate(__IMPLIED_TYPE__, person)
+	var/obj/item/modular_computer/pda/device = allocate(__IMPLIED_TYPE__, person)
+	TEST_ASSERT_EQUAL(card.slot_flags, ITEM_SLOT_NECK | ITEM_SLOT_BELT, "ID cards use only the neck or belt.")
+	TEST_ASSERT(person.equip_to_slot_or_del(card, ITEM_SLOT_NECK), "Cannot wear ID on neck")
+	TEST_ASSERT_EQUAL(person.get_idcard(FALSE), card, "Cannot read neck ID")
+	TEST_ASSERT(person.equip_to_slot_or_del(jeans, ITEM_SLOT_PANTS), "Cannot wear jeans")
+	TEST_ASSERT(!person.can_equip(coverall, ITEM_SLOT_ICLOTHING, TRUE), "Coverall overlaps jeans")
+	TEST_ASSERT(!person.can_equip(device, ITEM_SLOT_LPOCKET, TRUE), "PDA equipped in a pocket")
+	TEST_ASSERT(person.equip_to_slot_or_del(device, ITEM_SLOT_BELT), "Cannot equip PDA on the belt")
+	TEST_ASSERT(person.dropItemToGround(jeans), "Cannot remove pants")
+	TEST_ASSERT_NULL(person.belt, "PDA stayed without support")
+	TEST_ASSERT_EQUAL(person.wear_neck, card, "Card lost when taking off pants")
+	TEST_ASSERT(person.equip_to_slot_or_del(coverall, ITEM_SLOT_ICLOTHING), "Coverall failed")
+	TEST_ASSERT(person.cp13_reserved_slot(ITEM_SLOT_PANTS), "Coverall must reserve pants")
+
+/datum/unit_test/cyberpunk_outerwear/Run()
+	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/obj/item/clothing/suit/jacket/blazer/coat = allocate(__IMPLIED_TYPE__, person)
+	var/obj/item/clothing/suit/jacket/blazer/second = allocate(__IMPLIED_TYPE__, person)
+	var/obj/item/clothing/under/pants/jeans/pants = allocate(__IMPLIED_TYPE__, person)
+	var/obj/item/card/id/card = allocate(__IMPLIED_TYPE__, person)
+	TEST_ASSERT(person.equip_to_slot_or_del(coat, ITEM_SLOT_BACK), "Cannot wear a jacket on the back.")
+	TEST_ASSERT(!person.can_equip(second, ITEM_SLOT_OCLOTHING, TRUE), "Stacked jackets.")
+	TEST_ASSERT(person.equip_to_slot_or_del(card, ITEM_SLOT_BELT), "Jacket should support the belt.")
+	TEST_ASSERT(person.equip_to_slot_or_del(pants, ITEM_SLOT_PANTS), "Jacket incorrectly reserved the pants slot.")
+	TEST_ASSERT(person.dropItemToGround(coat) && person.belt == card, "Pants must keep the belt when removing outerwear.")
+	TEST_ASSERT(person.equip_to_slot_or_del(second, ITEM_SLOT_OCLOTHING), "Cannot wear a jacket as a vest.")
+	TEST_ASSERT(person.dropItemToGround(pants) && person.belt == card, "Vest must keep the belt when removing pants.")
+	TEST_ASSERT(person.dropItemToGround(second) && !person.belt, "Belt stayed after the last support was removed.")
+
+/datum/unit_test/cyberpunk_tattoo_layers/Run()
+	var/list/legacy = list("feature_human_tattoo_chest_4" = "Tribal Tattoo")
+	for(var/index in 1 to 6)
+		legacy["feature_human_tattoo_head_[index]"] = "Circuit Tattoo"
+	cp13_upgrade_tattoo_layers(legacy)
+	TEST_ASSERT_EQUAL(legacy["feature_human_tattoo_head_1"], SPRITE_ACCESSORY_NONE, "Unwanted legacy tattoos survived.")
+	TEST_ASSERT_EQUAL(legacy["feature_human_tattoo_chest_1"], "Tribal Tattoo", "Lost a tattoo in a higher slot.")
+	var/list/backup = legacy["cp13_legacy_tattoos"]
+	TEST_ASSERT_EQUAL(backup["feature_human_tattoo_chest_4"], "Tribal Tattoo", "Missing migration backup.")
+	legacy["feature_human_tattoo_chest_1"] = SPRITE_ACCESSORY_NONE
+	cp13_upgrade_tattoo_layers(legacy)
+	TEST_ASSERT_EQUAL(legacy["feature_human_tattoo_chest_1"], SPRITE_ACCESSORY_NONE, "Repeated migration overwrote a later edit.")
+
+	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	for(var/zone in cp13_tattoo_zones())
+		for(var/index in 1 to 2)
+			var/datum/preference/choiced/species_feature/human_tattoo/choice = GLOB.preference_entries_by_key["feature_human_tattoo_[zone]_[index]"]
+			TEST_ASSERT(istype(choice) && (choice.relevant_body_markings in person.dna.species.body_markings), "Missing tattoo layer [index] on [zone].")
+			TEST_ASSERT_EQUAL(choice.create_default_value(), SPRITE_ACCESSORY_NONE, "Tattoos must default to off.")
+		TEST_ASSERT_NULL(GLOB.preference_entries_by_key["feature_human_tattoo_[zone]_3"], "A third layer is still selectable.")
+		for(var/pattern in list("circuit", "tribal", "contour"))
+			var/icon/sheet = cp13_tattoo_preset(pattern, zone, "m")
+			var/icon/frame = icon(sheet, "ink", SOUTH, 1)
+			TEST_ASSERT(length(cyberpunk_icon_to_sparse_pixel_payload(frame)), "Missing [zone] tattoo for [pattern].")
+
+	var/list/ink = cp13_tattoo_pixels(list("south" = "0:#ffffff;399:#123abc"), BODY_ZONE_CHEST, "m")
+	TEST_ASSERT_EQUAL(ink["south"], "399:#123abc", "Ink leaked off the skin or a valid pixel vanished.")
+	TEST_ASSERT_NULL(cp13_tattoo_pixels(list("north" = "1024:#123456"), BODY_ZONE_CHEST, "m"), "Accepted invalid coordinates.")
+	TEST_ASSERT_NULL(cp13_tattoo_pixels(list("east" = "399:bad"), BODY_ZONE_CHEST, "m"), "Accepted invalid ink.")
+	var/obj/item/bodypart/chest/chest = person.get_bodypart(BODY_ZONE_CHEST)
+	var/datum/bodypart_overlay/simple/body_marking/human_tattoo/chest_1/marking = locate() in chest.bodypart_overlays
+	TEST_ASSERT(marking, "Human chest has no tattoo overlay.")
+	person.cp13_tattoo_designs = list(FEATURE_HUMAN_TATTOO_CHEST_1 = ink)
+	person.dna.features[FEATURE_HUMAN_TATTOO_CHEST_1] = "Custom Tattoo"
+	person.update_body(is_creating = TRUE)
+	TEST_ASSERT(marking.can_draw_on_bodypart(chest, person) && marking.icon_state == "custom", "Body update ignored custom ink.")
+	var/mutable_appearance/art = marking.get_image(EXTERNAL_ADJACENT, chest)
+	var/icon/preview = icon(art.icon, art.icon_state, SOUTH, 1)
+	TEST_ASSERT_EQUAL(lowertext(preview.GetPixel(16, 20)), "#123abc", "Custom tattoo colour or location changed.")
+	person.dna.features[FEATURE_HUMAN_TATTOO_CHEST_1] = SPRITE_ACCESSORY_NONE
+	person.update_body(is_creating = TRUE)
+	TEST_ASSERT(!marking.can_draw_on_bodypart(chest, person), "Tattoo is still visible after removal.")
+
+/datum/unit_test/cp13_market_catalog/Run()
+	TEST_ASSERT_EQUAL(cp13_stock_batch(89 MINUTES), 0, "Early T2 supply.")
+	TEST_ASSERT_EQUAL(cp13_stock_batch(90 MINUTES), 1, "First T2 shipment.")
+	TEST_ASSERT_EQUAL(cp13_stock_batch(180 MINUTES), 2, "Second T2 shipment.")
+	TEST_ASSERT_EQUAL(cp13_resale_price(100, 3), 300, "Wrong T3 price.")
+	TEST_ASSERT_EQUAL(cp13_resale_price(100, 4), 500, "Wrong T4 price.")
+	var/obj/item/storage/cp13_order_bag/box = allocate(__IMPLIED_TYPE__)
+	var/obj/item/storage/backpack/bag = allocate(__IMPLIED_TYPE__, box)
+	allocate(/obj/item/cyberpunk_item_module/armor_plate/t3, bag)
+	TEST_ASSERT(!cp13_market_package_allowed(box, TRUE), "Rare module imported in nested storage.")
+	var/list/products = cyberpunk_city_shop_items(null)
+	var/list/seen = list()
+	for(var/datum/cyberpunk_npc_shop_item/entry as anything in products)
+		TEST_ASSERT(!seen[entry.id], "Duplicate city product [entry.id].")
+		seen[entry.id] = TRUE
+		if(entry.category in list("armor", "weapons"))
+			var/obj/item/gear = allocate(entry.item_path)
+			TEST_ASSERT(cp13_market_package_allowed(gear), "Blocked shop equipment [entry.id].")
+		if(entry.category == "tools")
+			TEST_ASSERT(cyberpunk_external_export_price(entry.item_path) < entry.buy_price, "Export arbitrage for [entry.id].")
+		TEST_ASSERT(entry.market_tier in list(1, 2), "Rare product auto-stocked.")
+		TEST_ASSERT(entry.buy_price > entry.sell_price && entry.stock_limit > 0, "Invalid quote for [entry.id].")
+		if(entry.category == "parts" && entry.market_tier == 2)
+			TEST_ASSERT_EQUAL(entry.buy_price, 210, "Wrong T2 electronics multiplier.")
+	TEST_ASSERT(seen["sidearm"] && seen["deck"] && seen["library"] && seen["bin2"], "Missing specialist stock.")
+	TEST_ASSERT_EQUAL(cp13_market_tier(/obj/item/cyberpunk_item_module/armor_plate/t3), 3, "T3 part eligible for restock.")
+	var/list/items = cp13_counter_products()
+	TEST_ASSERT(/obj/item/stack/sheet/iron in items, "Materials missing from express orders.")
+	TEST_ASSERT(/obj/item/stock_parts/capacitor in items, "No basic components.")
+	TEST_ASSERT(!(/obj/item/stock_parts/capacitor/adv in items), "Counter bypasses T2 restock.")
+	for(var/product as anything in items)
+		TEST_ASSERT(ispath(product, /obj/item) && cp13_market_tier(product) == 1, "Equipment or rare product in express catalog.")
+		TEST_ASSERT(cp13_counter_price(product) > cyberpunk_external_trade_price(product), "Missing delivery premium.")
+	TEST_ASSERT_EQUAL(cp13_counter_multiplier(/obj/item/stack/sheet/iron), 1.25, "Material tariff.")
+	TEST_ASSERT_EQUAL(cp13_counter_multiplier(/obj/item/stock_parts/capacitor), 1.5, "Part tariff.")
+	TEST_ASSERT_EQUAL(cp13_counter_multiplier(/obj/item/food/sandwich), 2, "Finished goods tariff.")
+	QDEL_LIST(products)
+
+/datum/unit_test/cp13_market_services/Run()
+	var/datum/cyberpunk_npc_service/healing/medic = allocate(__IMPLIED_TYPE__)
+	var/obj/item/organ/heart/heart = allocate(__IMPLIED_TYPE__)
+	var/obj/item/organ/liver/liver = allocate(__IMPLIED_TYPE__)
+	var/obj/item/organ/lungs/lungs = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(medic.organ_rate(heart) > medic.organ_rate(liver) && medic.organ_rate(liver) > medic.organ_rate(lungs), "Organ fees should follow the relative decay rate.")
+	var/mob/living/carbon/human/customer = cp13_demon_subject()
+	var/datum/bank_account/account = allocate(__IMPLIED_TYPE__, "Market test", null)
+	var/obj/item/card/id/advanced/card = allocate(__IMPLIED_TYPE__)
+	card.registered_account = account
+	customer.equip_to_slot(card, ITEM_SLOT_NECK)
+	account.account_balance = 10000
+	var/datum/mind/buyer = customer.mind
+	var/list/goods = cp13_counter_products()
+	var/index = goods.Find(/obj/item/stock_parts/capacitor)
+	var/total = 2 * cp13_counter_price(goods[index])
+	var/list/request = list("lines" = list(index, index), "total" = 1)
+	buyer.cp13_counter_order(customer, request)
+	TEST_ASSERT(!buyer.cp13_pending_package && account.account_balance == 10000, "Forged quote was accepted.")
+	request["total"] = total
+	buyer.cp13_counter_order(customer, request)
+	var/obj/item/storage/cp13_order_bag/bag = buyer.cp13_pending_package
+	TEST_ASSERT(bag && !bag.slot_flags && bag.atom_storage.max_slots == 20 && length(bag.contents) == 2, "Wrong express delivery.")
+	buyer.cp13_counter_order(customer, request)
+	buyer.cp13_counter_order(customer, list("collect" = TRUE))
+	TEST_ASSERT(buyer.cp13_pending_package == bag && account.account_balance == 10000 - total, "Duplicate or early collection.")
+	buyer.cp13_pickup_time = world.time
+	buyer.cp13_counter_order(customer, list("collect" = TRUE))
+	TEST_ASSERT(!buyer.cp13_pending_package && bag.loc == customer, "Ready package not delivered.")
+	qdel(bag)
+	var/datum/cyberdemon_commission/order = allocate(__IMPLIED_TYPE__, customer, customer)
+	var/list/params = list("effect" = CYBER_DEMON_EFFECT_EMP, "mode" = "physical", "cast_time" = 2)
+	var/balance = account.account_balance
+	buyer.cyber_net_data = 0
+	TEST_ASSERT(!order.complete_order(params) && account.account_balance == balance, "Failed compilation billed.")
+	buyer.cyber_net_data = 45
+	TEST_ASSERT(order.complete_order(params), "Commission failed.")
+	var/obj/item/cyberdemon_disk/shard = locate() in customer.held_items
+	TEST_ASSERT(shard && length(shard.demons) == 1, "Commission missing its physical shard.")
+	TEST_ASSERT(!order.complete_order(params) && buyer.cyber_net_data == 0 && account.account_balance == balance - 2000, "Repeated commission or wrong debit.")
+	qdel(shard)
+
+/datum/unit_test/cp13_market_garage/Run()
+	var/list/record = list("dealer_order" = "test_pending_order")
+	GLOB.cp13_dealer_deadlines[record["dealer_order"]] = world.time + 1 MINUTES
+	TEST_ASSERT_EQUAL(cp13_dealer_eta(record), 1, "Dealer released car early.")
+	GLOB.cp13_dealer_deadlines -= record["dealer_order"]
+	TEST_ASSERT_EQUAL(cp13_dealer_eta(record), 0, "Dealer blocks garage after round change.")
+	var/obj/vehicle/sealed/car/cyberpunk/standard_car/car = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	TEST_ASSERT(!car.cp13_needs_service(), "Intact parts billed for repair.")
+	var/datum/cyberpunk_vehicle_part/engine = car.get_vehicle_part("engine")
+	engine.take_damage(5)
+	TEST_ASSERT(car.cp13_needs_service(), "Damage not detected.")
+	engine.repair(engine.max_health)
+	TEST_ASSERT(!car.cp13_needs_service(), "Repeated repair possible.")

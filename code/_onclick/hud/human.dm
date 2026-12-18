@@ -42,16 +42,8 @@
 	var/mob/living/carbon/human/human_mob = mymob
 	if(istype(human_mob))
 		blocked_slots |= human_mob.dna?.species?.no_equip_flags
-		if((isnull(human_mob.w_uniform) || !(human_mob.w_uniform.item_flags & IN_INVENTORY)) && !HAS_TRAIT(human_mob, TRAIT_NO_JUMPSUIT))
-			var/obj/item/bodypart/chest = human_mob.get_bodypart(BODY_ZONE_CHEST)
-			if(isnull(chest) || IS_ORGANIC_LIMB(chest))
-				blocked_slots |= ITEM_SLOT_ID|ITEM_SLOT_BELT
-			var/obj/item/bodypart/left_leg = human_mob.get_bodypart(BODY_ZONE_L_LEG)
-			if(isnull(left_leg) || IS_ORGANIC_LIMB(left_leg))
-				blocked_slots |= ITEM_SLOT_LPOCKET
-			var/obj/item/bodypart/right_leg = human_mob.get_bodypart(BODY_ZONE_R_LEG)
-			if(isnull(right_leg) || IS_ORGANIC_LIMB(right_leg))
-				blocked_slots |= ITEM_SLOT_RPOCKET
+		if(!human_mob.cp13_has_waist_support())
+			blocked_slots |= ITEM_SLOT_BELT|ITEM_SLOT_LPOCKET|ITEM_SLOT_RPOCKET
 		if(isnull(human_mob.wear_suit) || !(human_mob.wear_suit.item_flags & IN_INVENTORY))
 			blocked_slots |= ITEM_SLOT_SUITSTORE
 		if(human_mob.num_hands <= 0)
@@ -69,7 +61,7 @@
 		var/atom/movable/screen/inventory/inv = screen_objects[slot_key]
 		if(!istype(inv) || !inv.slot_id)
 			continue
-		inv.alpha = (blocked_slots & inv.slot_id) ? 128 : initial(inv.alpha)
+		inv.alpha = ((blocked_slots & inv.slot_id) || (istype(human_mob) && human_mob.cp13_reserved_slot(inv.slot_id))) ? 128 : initial(inv.alpha)
 
 /mob/living/carbon/human/verb/toggle_hotkey_verbs()
 	set category = null // BANDASTATION REPLACEMENT: Original: "OOC"
@@ -100,14 +92,6 @@
 	icon_state = "suit"
 	icon_full = "template"
 	screen_loc = ui_oclothing
-	screen_group = HUD_GROUP_TOGGLEABLE_INVENTORY
-
-/datum/inventory_slot/human/id
-	name = "id"
-	icon_state = "id"
-	icon_full = "template_small"
-	screen_loc = ui_id
-	slot_id = ITEM_SLOT_ID
 	screen_group = HUD_GROUP_TOGGLEABLE_INVENTORY
 
 /datum/inventory_slot/human/mask

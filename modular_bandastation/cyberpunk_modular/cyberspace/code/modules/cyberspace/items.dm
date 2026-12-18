@@ -2432,26 +2432,38 @@
 /// The same tariffs are sent to the editor. Stock firmware keeps its authored footprint.
 /proc/cyberdemon_base_price(effect)
 	switch(effect)
-		if(CYBER_DEMON_EFFECT_SCAN, CYBER_DEMON_EFFECT_OVERHEAT, CYBER_DEMON_EFFECT_OVERHEAT_DELTA)
-			return list("base_memory" = 1, "base_data" = 2)
-		if(CYBER_DEMON_EFFECT_DAMAGE, CYBER_DEMON_EFFECT_BURN, CYBER_DEMON_EFFECT_STAMINA, CYBER_DEMON_EFFECT_STIM, CYBER_DEMON_EFFECT_ATTRIBUTE, CYBER_DEMON_EFFECT_SKILL, CYBER_DEMON_EFFECT_MOVE_SPEED, CYBER_DEMON_EFFECT_INTERACTION_SPEED)
-			return list("base_memory" = 2, "base_data" = 4)
+		if(CYBER_DEMON_EFFECT_SCAN)
+			return list("base_memory" = 1, "base_data" = 5)
+		if(CYBER_DEMON_EFFECT_OVERHEAT, CYBER_DEMON_EFFECT_OVERHEAT_DELTA)
+			return list("base_memory" = 1, "base_data" = 8)
+		if(CYBER_DEMON_EFFECT_DAMAGE, CYBER_DEMON_EFFECT_BURN, CYBER_DEMON_EFFECT_STAMINA, CYBER_DEMON_EFFECT_STIM)
+			return list("base_memory" = 2, "base_data" = 15)
+		if(CYBER_DEMON_EFFECT_ATTRIBUTE, CYBER_DEMON_EFFECT_SKILL, CYBER_DEMON_EFFECT_MOVE_SPEED, CYBER_DEMON_EFFECT_INTERACTION_SPEED)
+			return list("base_memory" = 2, "base_data" = 20)
 		if(CYBER_DEMON_EFFECT_DEAF, CYBER_DEMON_EFFECT_SILENCE)
-			return list("base_memory" = 2, "base_data" = 5)
+			return list("base_memory" = 2, "base_data" = 20)
 		if(CYBER_DEMON_EFFECT_BLIND)
-			return list("base_memory" = 2, "base_data" = 6)
-		if(CYBER_DEMON_EFFECT_CRYPTOKEY, CYBER_DEMON_EFFECT_PROTECTION, CYBER_DEMON_EFFECT_WALL)
-			return list("base_memory" = 3, "base_data" = 6)
-		if(CYBER_DEMON_EFFECT_BUFF, CYBER_DEMON_EFFECT_DEBUFF, CYBER_DEMON_EFFECT_EMP)
-			return list("base_memory" = 3, "base_data" = 10)
-		if(CYBER_DEMON_EFFECT_BLOCK_IMPLANTS, CYBER_DEMON_EFFECT_BLOCK_DEMONS, CYBER_DEMON_EFFECT_MOVEMENT, CYBER_DEMON_EFFECT_CLOAK)
-			return list("base_memory" = 4, "base_data" = 12)
+			return list("base_memory" = 2, "base_data" = 30)
+		if(CYBER_DEMON_EFFECT_CRYPTOKEY)
+			return list("base_memory" = 3, "base_data" = 35)
+		if(CYBER_DEMON_EFFECT_PROTECTION, CYBER_DEMON_EFFECT_WALL)
+			return list("base_memory" = 3, "base_data" = 25)
+		if(CYBER_DEMON_EFFECT_BUFF, CYBER_DEMON_EFFECT_DEBUFF)
+			return list("base_memory" = 3, "base_data" = 40)
+		if(CYBER_DEMON_EFFECT_EMP)
+			return list("base_memory" = 3, "base_data" = 45)
+		if(CYBER_DEMON_EFFECT_BLOCK_IMPLANTS)
+			return list("base_memory" = 4, "base_data" = 60)
+		if(CYBER_DEMON_EFFECT_BLOCK_DEMONS)
+			return list("base_memory" = 4, "base_data" = 50)
+		if(CYBER_DEMON_EFFECT_MOVEMENT, CYBER_DEMON_EFFECT_CLOAK)
+			return list("base_memory" = 4, "base_data" = 45)
 		if(CYBER_DEMON_EFFECT_VANISH, CYBER_DEMON_EFFECT_ENGRAM_STUN)
-			return list("base_memory" = 5, "base_data" = 16)
+			return list("base_memory" = 5, "base_data" = 70)
 		if(CYBER_DEMON_EFFECT_PLANT_MEMORY)
-			return list("base_memory" = 5, "base_data" = 15)
+			return list("base_memory" = 5, "base_data" = 80)
 		if(CYBER_DEMON_EFFECT_ERASE_MEMORY)
-			return list("base_memory" = 6, "base_data" = 20)
+			return list("base_memory" = 6, "base_data" = 100)
 
 /proc/cyberdemon_special_price(special)
 	switch(special)
@@ -4159,3 +4171,78 @@
 	to_chat(user, span_notice("ЛЁД сервера и его узла перезапущен. Криптоключ сохранён."))
 	qdel(src)
 	return ITEM_INTERACT_SUCCESS
+
+/// Paid construction uses the regular server-side compiler, with no virtual library or test permissions.
+/datum/cyberdemon_commission
+	var/mob/living/customer
+	var/mob/living/vendor
+	var/finished = FALSE
+	var/fee = 2000
+
+/datum/cyberdemon_commission/New(mob/living/buyer, mob/living/seller)
+	customer = buyer
+	vendor = seller
+
+/datum/cyberdemon_commission/ui_state(mob/user)
+	return GLOB.always_state
+
+/datum/cyberdemon_commission/ui_interact(mob/user, datum/tgui/ui)
+	ui = SStgui.try_update_ui(user, src, ui)
+	if(!ui)
+		ui = new(user, src, "CyberDemonCompiler", "Нетраннер")
+		ui.open()
+
+/datum/cyberdemon_commission/ui_close(mob/user)
+	qdel(src)
+
+/datum/cyberdemon_commission/ui_static_data(mob/user)
+	return cyberdemon_compiler_static_data()
+
+/datum/cyberdemon_commission/ui_data(mob/user)
+	var/list/data = cyberdemon_storage_ui_data(null, null, null, user, TRUE, "Нетраннер")
+	data["commission"] = fee
+	data["balance"] = customer.get_bank_account()?.account_balance || 0
+	data["terminal"]["free_memory"] = CYBER_DEMON_DISK_MEMORY
+	data["terminal"]["memory_capacity"] = CYBER_DEMON_DISK_MEMORY
+	return data
+
+/datum/cyberdemon_commission/ui_act(action, list/params, datum/tgui/ui)
+	. = ..()
+	if(. || finished || action != "compile_custom" || ui.user != customer || params["target"] != "terminal")
+		return
+	if(QDELETED(vendor) || !vendor.cyberpunk_can_talk_to_npc(customer) || !vendor.cyberpunk_vendor_is_open())
+		to_chat(customer, span_warning("Вернитесь к нетраннеру."))
+		return TRUE
+	if(complete_order(params))
+		ui.close()
+		return FALSE
+	return TRUE
+
+/datum/cyberdemon_commission/proc/complete_order(list/params)
+	if(finished || !customer?.mind || !isturf(customer.loc))
+		return FALSE
+	var/datum/cyberspace_demon/program = create_custom_cyberdemon_from_params(params, customer)
+	if(!program)
+		return FALSE
+	var/cost = program.compile_price(customer)
+	var/datum/bank_account/account = customer.get_bank_account()
+	if(program.memory_cost > min(CYBER_DEMON_DISK_MEMORY, CYBER_DEMON_MAX_COMPILED_MEMORY) || customer.mind.cyber_net_data < cost || !account?.has_money(fee))
+		to_chat(customer, span_warning("Проверьте размер программы, баланс и запас сетевых данных."))
+		qdel(program)
+		return FALSE
+	finished = TRUE
+	var/obj/item/cyberdemon_disk/shard = new(null)
+	if(!shard.store_demon(program, customer))
+		qdel(program)
+		qdel(shard)
+		finished = FALSE
+		return FALSE
+	if(!account.adjust_money(-fee, "Сборка демона"))
+		qdel(shard)
+		finished = FALSE
+		return FALSE
+	customer.mind.cyber_net_data -= cost
+	shard.forceMove(get_turf(vendor))
+	customer.put_in_hands(shard)
+	to_chat(customer, span_notice("Демон записан на новую щепку. Списано [fee] кр. и [cost] ед. данных."))
+	return TRUE

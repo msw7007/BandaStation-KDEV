@@ -598,7 +598,7 @@ DEFINE_BITFIELD(turret_flags, list(
 			return 0
 
 	if(turret_flags & TURRET_FLAG_AUTH_WEAPONS) //check for weapon authorization
-		if(!istype(perp.wear_id?.GetID(), /obj/item/card/id/advanced/chameleon))
+		if(!istype(perp.get_idcard(FALSE), /obj/item/card/id/advanced/chameleon))
 
 			if(allowed(perp)) //if the perp has security access, return 0
 				return 0
@@ -813,7 +813,7 @@ DEFINE_BITFIELD(turret_flags, list(
 	armor_type = /datum/armor/syndicate_turret
 
 /obj/machinery/porta_turret/syndicate/energy/ruin/assess_perp(mob/living/carbon/human/perp)
-	if (!check_access(perp.wear_id?.GetID()))
+	if (!check_access(perp.get_idcard(FALSE)))
 		return 10
 	return 0
 

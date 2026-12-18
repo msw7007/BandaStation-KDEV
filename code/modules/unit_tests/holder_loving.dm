@@ -9,7 +9,7 @@
 	//put wrench in bag & equip bag on human
 	tool.AddComponent(/datum/component/holderloving, bag)
 	bag.atom_storage.attempt_insert(tool, person, messages = FALSE)
-	person.equip_to_slot_if_possible(bag, ITEM_SLOT_BACK)
+	person.equip_to_slot_if_possible(bag, ITEM_SLOT_SHOULDER_LEFT)
 
 	//Test 1: Should be able to move wrench from bag to hand
 	person.putItemFromInventoryInHandIfPossible(tool, 1)

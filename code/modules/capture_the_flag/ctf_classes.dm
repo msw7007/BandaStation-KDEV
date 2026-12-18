@@ -34,7 +34,7 @@
 	var/list/no_drops = list()
 
 	if(has_card)
-		var/obj/item/card/id/idcard = human_to_equip.wear_id
+		var/obj/item/card/id/idcard = human_to_equip.get_idcard(FALSE)
 		no_drops += idcard
 		idcard.registered_name = human_to_equip.real_name
 		idcard.update_label()

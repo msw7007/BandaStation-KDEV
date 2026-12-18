@@ -120,7 +120,7 @@ ADMIN_VERB(cmd_admin_grantfullaccess, R_DEBUG, "Grant Full Access", "Grant full 
 		return
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M
-		var/obj/item/worn = H.wear_id
+		var/obj/item/worn = H.get_idcard(FALSE)
 		var/obj/item/card/id/id = null
 
 		if(worn)
@@ -147,7 +147,7 @@ ADMIN_VERB(cmd_admin_grantfullaccess, R_DEBUG, "Grant Full Access", "Grant full 
 				id.forceMove(W)
 				W.update_icon()
 		else
-			H.equip_to_slot(id, ITEM_SLOT_ID)
+			H.equip_to_slot(id, ITEM_SLOT_NECK)
 
 	else
 		tgui_alert(user,"Invalid mob")

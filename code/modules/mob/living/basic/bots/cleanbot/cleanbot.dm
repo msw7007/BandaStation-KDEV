@@ -307,7 +307,7 @@
 
 	if(ishuman(shanked_victim))
 		var/mob/living/carbon/human/stabbed_human = shanked_victim
-		var/obj/item/card/id/id = stabbed_human.wear_id?.GetID()
+		var/obj/item/card/id/id = stabbed_human.get_idcard(FALSE)
 		if(!isnull(id))
 			var/assigned_role = id.assignment
 			if(!isnull(assigned_role))

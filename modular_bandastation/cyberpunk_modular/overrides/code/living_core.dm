@@ -1045,16 +1045,16 @@
 /// Minimal test setup for temporary city NPCs until map roles bind real profiles.
 /mob/living/proc/cyberpunk_setup_default_npc_vendor()
 	var/list/dialog = list(
-		new /datum/cyberpunk_npc_dialog_option("rumors", "Ask about the street", "Work moves through contracts, corps move through debt, and everyone else moves when credits do."),
-		new /datum/cyberpunk_npc_dialog_option("services", "Ask about services", "I can trade, patch you up, repair your gear, or route you to a stylist/designer booth."),
+		new /datum/cyberpunk_npc_dialog_option("rumors", "Что слышно в городе?", "У корпораций долги, у нас контракты. Город крутится, пока платят."),
+		new /datum/cyberpunk_npc_dialog_option("services", "Чем можешь помочь?", "Покупаю и продаю вещи, лечу и чиню снаряжение. Можно сменить причёску, переделать одежду или набить тату."),
 	)
 	var/list/shop = list(
-		new /datum/cyberpunk_npc_shop_item("food_bread", "Ready food", "Cheap ready meal.", /obj/item/food/bread/plain, "food", 35, 10, 8),
-		new /datum/cyberpunk_npc_shop_item("water", "Water", "Sealed drinking water.", /obj/item/reagent_containers/cup/soda_cans/sodawater, "water", 20, 5, 12),
-		new /datum/cyberpunk_npc_shop_item("cigarettes", "Cigarettes", "A disposable pack of smokes.", /obj/item/storage/fancy/cigarettes, "cigarettes", 45, 8, 6),
-		new /datum/cyberpunk_npc_shop_item("toy_ball", "Toy", "Cheap distraction.", /obj/item/toy/basketball, "toys", 70, 15, 2),
-		new /datum/cyberpunk_npc_shop_item("jumpsuit", "Equipment", "Basic clothes.", /obj/item/clothing/under/color/grey, "equipment", 90, 20, 3),
-		new /datum/cyberpunk_npc_shop_item("parts", "Machine parts", "Generic stock part.", /obj/item/stock_parts/scanning_module, "parts", 120, 25, 4),
+		new /datum/cyberpunk_npc_shop_item("food_bread", "Хлеб", "Буханка простого хлеба.", /obj/item/food/bread/plain, "food", 35, 10, 8),
+		new /datum/cyberpunk_npc_shop_item("water", "Газированная вода", "Банка содовой.", /obj/item/reagent_containers/cup/soda_cans/sodawater, "water", 20, 5, 12),
+		new /datum/cyberpunk_npc_shop_item("cigarettes", "Сигареты", "Пачка сигарет.", /obj/item/storage/fancy/cigarettes, "cigarettes", 45, 8, 6),
+		new /datum/cyberpunk_npc_shop_item("toy_ball", "Баскетбольный мяч", "Мяч для уличной игры.", /obj/item/toy/basketball, "toys", 70, 15, 2),
+		new /datum/cyberpunk_npc_shop_item("jumpsuit", "Серый комбинезон", "Занимает слоты груди и штанов.", /obj/item/clothing/under/color/grey, "equipment", 90, 20, 3),
+		new /datum/cyberpunk_npc_shop_item("parts", "Модуль сканирования", "Деталь для сборки оборудования.", /obj/item/stock_parts/scanning_module, "parts", 120, 25, 4),
 	)
 	var/list/services = list(
 		new /datum/cyberpunk_npc_service/healing,
@@ -1062,7 +1062,7 @@
 		new /datum/cyberpunk_npc_service/designer,
 		new /datum/cyberpunk_npc_service/stylist,
 	)
-	return cyberpunk_setup_npc_profile("What are you buying?", "street vendor", "independent", dialog, shop, services)
+	return cyberpunk_setup_npc_profile("Что ищешь?", "Универсальная лавка", "independent", dialog, shop, services)
 
 /mob/living/proc/cyberpunk_can_talk_to_npc(mob/living/user)
 	if(!cyberpunk_npc_profile || QDELETED(cyberpunk_npc_profile))
@@ -1137,6 +1137,8 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		"designer" = /mob/living/carbon/human/cyberpunk_npc/vendor/designer,
 		"implant vendor" = /mob/living/carbon/human/cyberpunk_npc/vendor/implants,
 		"parts vendor" = /mob/living/carbon/human/cyberpunk_npc/vendor/parts,
+		"supplies and equipment" = /mob/living/carbon/human/cyberpunk_npc/vendor/supplies,
+		"garage and dealership" = /mob/living/carbon/human/cyberpunk_npc/vendor/motor,
 		"bystander" = /mob/living/carbon/human/cyberpunk_npc/bystander,
 		"runner" = /mob/living/carbon/human/cyberpunk_npc/runner,
 		"worker" = /mob/living/carbon/human/cyberpunk_npc/worker,
@@ -1169,14 +1171,15 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	name = "city local"
 	ai_controller = /datum/ai_controller/basic_controller/simple/cyberpunk_city
 	var/cyberpunk_stationary_npc = FALSE
-	var/cyberpunk_vendor_profile = "local"
+	var/cyberpunk_vendor_profile = "Горожанин"
 	var/list/cyberpunk_vendor_categories
 	var/list/cyberpunk_vendor_services
 	var/cyberpunk_vendor_active = TRUE
 	var/cyberpunk_vendor_night_cycle = FALSE
 	var/turf/cyberpunk_vendor_stall_turf
 	var/turf/cyberpunk_vendor_home_turf
-	var/cyberpunk_vendor_last_restock_day = 0
+	var/cyberpunk_vendor_last_restock_day = 1
+	var/last_tier_two_batch = 0
 	var/cyberpunk_ambient_phrase_key = "bystander"
 	var/cyberpunk_ambient_speech_interval = 1 MINUTES
 	var/cyberpunk_next_ambient_speech = 0
@@ -1238,7 +1241,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		id_card.registered_name = real_name
 		id_card.assignment = "Служебный пропуск"
 		id_card.update_label()
-		if(equip_to_slot_or_del(id_card, ITEM_SLOT_ID, initial = TRUE))
+		if(equip_to_slot_or_del(id_card, ITEM_SLOT_NECK, initial = TRUE))
 			grant_cyberpunk_role_keys(access_ids, card_only = TRUE)
 	if(staff)
 		cyberpunk_equip_staff()
@@ -1263,12 +1266,14 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 			return
 
 	var/uniform_type = cyberpunk_staff_uniform(cyberpunk_corporation_id, role, physique == FEMALE)
-	equip_to_slot_or_del(new uniform_type(src), ITEM_SLOT_ICLOTHING, initial = TRUE)
+	var/obj/item/uniform = new uniform_type(src)
+	if(equip_to_slot_or_del(uniform, ITEM_SLOT_ICLOTHING, initial = TRUE))
+		uniform.on_outfit_equip(src, FALSE, ITEM_SLOT_ICLOTHING)
 	switch(role)
 		if("guard", "police")
 			equip_to_slot_or_del(new /obj/item/clothing/gloves/color/black(src), ITEM_SLOT_GLOVES, initial = TRUE)
 			equip_to_slot_or_del(new /obj/item/clothing/shoes/jackboots(src), ITEM_SLOT_FEET, initial = TRUE)
-			equip_to_slot_or_del(new /obj/item/storage/backpack/satchel/leather/cyberpunk_staff(src), ITEM_SLOT_BACK, initial = TRUE)
+			equip_to_slot_or_del(new /obj/item/storage/backpack/satchel/leather(src), ITEM_SLOT_SHOULDER_LEFT, initial = TRUE)
 			var/vest_type = /obj/item/clothing/suit/armor/vest/cyberpunk
 			if(role == "police")
 				vest_type = /obj/item/clothing/suit/armor/vest/cyberpunk/city_issue/police
@@ -1397,36 +1402,59 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 
 /mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_setup_city_npc_profile()
 	var/list/dialog = list(
-		new /datum/cyberpunk_npc_dialog_option("street", "Ask about the street", "The city never sleeps. It just changes who pays the electric bill."),
-		new /datum/cyberpunk_npc_dialog_option("work", "Ask about work", "Contracts are cleaner than favors. Favors always come back with interest."),
+		new /datum/cyberpunk_npc_dialog_option("street", "Что слышно в городе?", "Город не спит. Только счёт за свет каждый раз приходит кому-то другому."),
+		new /datum/cyberpunk_npc_dialog_option("work", "Как здесь с работой?", "Лучше подписать контракт. За одолжения здесь платят с процентами."),
 	)
 	var/list/services = list()
-	if(cyberpunk_stationary_npc || istype(src, /mob/living/carbon/human/cyberpunk_npc/vendor))
-		var/list/service_pool = list(
-			"healing" = /datum/cyberpunk_npc_service/healing,
-			"repair" = /datum/cyberpunk_npc_service/repair,
-			"designer" = /datum/cyberpunk_npc_service/designer,
-			"stylist" = /datum/cyberpunk_npc_service/stylist,
-		)
-		if(length(cyberpunk_vendor_services))
-			for(var/service_id in cyberpunk_vendor_services)
-				var/service_type = service_pool[service_id]
-				if(service_type)
-					services += new service_type
-		else
-			for(var/service_id in service_pool)
-				var/service_type = service_pool[service_id]
+	var/static/list/service_pool = list(
+		"healing" = /datum/cyberpunk_npc_service/healing,
+		"repair" = /datum/cyberpunk_npc_service/repair,
+		"designer" = /datum/cyberpunk_npc_service/designer,
+		"stylist" = /datum/cyberpunk_npc_service/stylist,
+	)
+	var/list/products = list()
+	if(istype(src, /mob/living/carbon/human/cyberpunk_npc/vendor) || cyberpunk_stationary_npc)
+		for(var/service_id in cyberpunk_vendor_services)
+			var/service_type = service_pool[service_id]
+			if(service_type)
 				services += new service_type
-	cyberpunk_setup_npc_profile("Need something?", cyberpunk_vendor_profile, "independent", dialog, cyberpunk_city_shop_items(cyberpunk_vendor_categories), services)
+			else
+				services += new /datum/cyberpunk_npc_service/city(service_id)
+		if(length(cyberpunk_vendor_categories))
+			products = cyberpunk_city_shop_items(cyberpunk_vendor_categories)
+	cyberpunk_setup_npc_profile("Чем могу помочь?", cyberpunk_vendor_profile, "independent", dialog, products, services)
 
 /mob/living/carbon/human/cyberpunk_npc/cyberpunk_vendor_is_open()
 	return TRUE
 
+/proc/cp13_stock_batch(elapsed)
+	return FLOOR(max(0, elapsed) / (90 MINUTES), 1)
+
 /mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_vendor_restock(day = 0)
-	if(day && cyberpunk_vendor_last_restock_day == day)
+	var/batch = cp13_stock_batch(world.time - SScyberpunk_round.cyberpunk_round_started_at)
+	var/refill_common = day > cyberpunk_vendor_last_restock_day
+	var/refill_advanced = batch > last_tier_two_batch
+	if(!refill_common && !refill_advanced)
 		return FALSE
 	cyberpunk_vendor_last_restock_day = day
-	cyberpunk_setup_city_npc_profile()
+	last_tier_two_batch = batch
+	var/mob/living/carbon/human/cyberpunk_npc/vendor/seller = src
+	if(!istype(seller) || !cyberpunk_npc_profile)
+		return FALSE
+	var/datum/cyberpunk_business/business = seller.cyb_get_stall_business(FALSE)
+	if(cyberpunk_work_point && !istype(business, /datum/cyberpunk_business/city_stall))
+		return FALSE
+	for(var/datum/cyberpunk_npc_shop_item/entry as anything in cyberpunk_npc_profile.shop_items)
+		if(entry.market_tier > 2 || !(entry.market_tier == 2 ? refill_advanced : refill_common))
+			continue
+		if(!business)
+			entry.stock = entry.stock_limit
+			continue
+		var/item_label = entry.stock_label(business)
+		var/missing = entry.stock_limit - business.get_stock_amount(item_label)
+		if(missing > 0)
+			business.set_stock_item_type(item_label, entry.item_path)
+			business.add_stock(item_label, missing)
 	return TRUE
 
 /mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_set_vendor_open(open)
@@ -1435,29 +1463,104 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 
 /proc/cyberpunk_city_shop_items(list/categories)
 	var/list/items = list(
-		new /datum/cyberpunk_npc_shop_item("food_bread", "Ready food", "Cheap ready meal.", /obj/item/food/bread/plain, "food", 35, 10, 8),
-		new /datum/cyberpunk_npc_shop_item("water", "Water", "Sealed drinking water.", /obj/item/reagent_containers/cup/soda_cans/sodawater, "water", 20, 5, 12),
-		new /datum/cyberpunk_npc_shop_item("cigarettes", "Cigarettes", "A disposable pack of smokes.", /obj/item/storage/fancy/cigarettes, "cigarettes", 45, 8, 6),
-		new /datum/cyberpunk_npc_shop_item("toy_ball", "Toy", "Cheap distraction.", /obj/item/toy/basketball, "toys", 70, 15, 2),
-		new /datum/cyberpunk_npc_shop_item("plush", "Plush toy", "Soft shelf toy.", /obj/item/toy/plush, "toys", 80, 15, 3),
-		new /datum/cyberpunk_npc_shop_item("jumpsuit", "Equipment", "Basic clothes.", /obj/item/clothing/under/color/grey, "equipment", 90, 20, 3),
-		new /datum/cyberpunk_npc_shop_item("grey_clothes", "Basic clothes", "Clean streetwear basics.", /obj/item/clothing/under/color/grey, "clothing", 90, 20, 5),
-		new /datum/cyberpunk_npc_shop_item("formal_shirt", "Белая рубашка с брюками", "Официальная одежда, которую можно перекрасить.", /obj/item/clothing/under/cyberpunk_formal/shirt, "clothing", 90, 20, 5),
-		new /datum/cyberpunk_npc_shop_item("formal_skirt", "Белая рубашка с юбкой", "Официальная одежда, которую можно перекрасить.", /obj/item/clothing/under/cyberpunk_formal/shirt/skirt, "clothing", 90, 20, 5),
-		new /datum/cyberpunk_npc_shop_item("black_sneakers", "Black sneakers", "Cheap walking shoes.", /obj/item/clothing/shoes/sneakers/black, "clothing", 60, 15, 5),
-		new /datum/cyberpunk_npc_shop_item("paper", "Paper", "Blank city paperwork.", /obj/item/paper, "misc", 5, 1, 20),
-		new /datum/cyberpunk_npc_shop_item("pen", "Pen", "Disposable writing tool.", /obj/item/pen, "misc", 10, 2, 12),
-		new /datum/cyberpunk_npc_shop_item("flashlight", "Flashlight", "Small utility light.", /obj/item/flashlight, "misc", 45, 10, 6),
-		new /datum/cyberpunk_npc_shop_item("parts", "Machine parts", "Generic stock part.", /obj/item/stock_parts/scanning_module, "parts", 120, 25, 4),
-		new /datum/cyberpunk_npc_shop_item("medkit", "First-aid kit", "Basic medical supplies.", /obj/item/storage/medkit/regular, "supplies", 240, 40, 2),
-		new /datum/cyberpunk_npc_shop_item("toolbox", "Toolbox", "Common repair tools.", /obj/item/storage/toolbox/mechanical, "supplies", 180, 25, 3),
-		new /datum/cyberpunk_npc_shop_item("cable_coil", "Cable coil", "Basic infrastructure supply.", /obj/item/stack/cable_coil, "supplies", 50, 8, 8),
+		new /datum/cyberpunk_npc_shop_item("food_bread", "Хлеб", "Буханка простого хлеба.", /obj/item/food/bread/plain, "food", 35, 10, 8),
+		new /datum/cyberpunk_npc_shop_item("water", "Газированная вода", "Банка содовой.", /obj/item/reagent_containers/cup/soda_cans/sodawater, "water", 20, 5, 12),
+		new /datum/cyberpunk_npc_shop_item("cigarettes", "Сигареты", "Пачка сигарет.", /obj/item/storage/fancy/cigarettes, "cigarettes", 45, 8, 6),
+		new /datum/cyberpunk_npc_shop_item("toy_ball", "Баскетбольный мяч", "Мяч для уличной игры.", /obj/item/toy/basketball, "toys", 70, 15, 2),
+		new /datum/cyberpunk_npc_shop_item("plush", "Мягкая игрушка", "Плюшевая игрушка.", /obj/item/toy/plush, "toys", 80, 15, 3),
+		new /datum/cyberpunk_npc_shop_item("grey_clothes", "Серый комбинезон", "Занимает слоты груди и штанов.", /obj/item/clothing/under/color/grey, "clothing", 90, 20, 5),
+		new /datum/cyberpunk_npc_shop_item("separate_shirt", "Матроска", "Рубашка без брюк.", /obj/item/clothing/under/cyberpunk_shirt, "clothing", 45, 20, 5),
+		new /datum/cyberpunk_npc_shop_item("separate_jeans", "Джинсы", "Брюки с карманами и креплением для пояса.", /obj/item/clothing/under/pants/jeans, "clothing", 45, 20, 5),
+		new /datum/cyberpunk_npc_shop_item("formal_shirt", "Белая рубашка", "Форменная рубашка, которую можно перекрасить.", /obj/item/clothing/under/cyberpunk_formal/shirt, "clothing", 45, 20, 5),
+		new /datum/cyberpunk_npc_shop_item("formal_pants", "Форменные брюки", "Тёмные брюки прямого кроя.", /obj/item/clothing/under/pants/cyberpunk_formal, "clothing", 45, 20, 5),
+		new /datum/cyberpunk_npc_shop_item("formal_skirt", "Форменная юбка", "Тёмная юбка с карманами.", /obj/item/clothing/under/pants/cyberpunk_formal/skirt, "clothing", 45, 20, 5),
+		new /datum/cyberpunk_npc_shop_item("black_sneakers", "Чёрные кроссовки", "Повседневная обувь.", /obj/item/clothing/shoes/sneakers/black, "clothing", 60, 15, 5),
+		new /datum/cyberpunk_npc_shop_item("paper", "Бумага", "Чистый лист для записей.", /obj/item/paper, "misc", 5, 1, 20),
+		new /datum/cyberpunk_npc_shop_item("pen", "Ручка", "Обычная шариковая ручка.", /obj/item/pen, "misc", 10, 2, 12),
+		new /datum/cyberpunk_npc_shop_item("flashlight", "Фонарик", "Переносной источник света.", /obj/item/flashlight, "misc", 45, 10, 6),
+		new /datum/cyberpunk_npc_shop_item("parts", "Модуль сканирования", "Деталь для сборки оборудования.", /obj/item/stock_parts/scanning_module, "parts", 120, 25, 4),
+		new /datum/cyberpunk_npc_shop_item("medkit", "Аптечка", "Набор для оказания первой помощи.", /obj/item/storage/medkit/regular, "supplies", 240, 40, 2),
+		new /datum/cyberpunk_npc_shop_item("toolbox", "Ящик инструментов", "Механические инструменты для ремонта.", /obj/item/storage/toolbox/mechanical, "supplies", 180, 25, 3),
+		new /datum/cyberpunk_npc_shop_item("cable_coil", "Кабель", "Проводка для электросети.", /obj/item/stack/cable_coil, "supplies", 50, 8, 8),
+		new /datum/cyberpunk_npc_shop_item("sandwich", "Бутерброд", "", /obj/item/food/sandwich, "food", 48, 9, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("burger", "Бургер", "", /obj/item/food/burger/plain, "food", 65, 13, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("chips", "Чипсы", "", /obj/item/food/chips, "food", 25, 5, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("cola", "Кола", "", /obj/item/reagent_containers/cup/soda_cans/cola, "water", 30, 6, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("briefs", "Бельё", "", /obj/item/clothing/cyberpunk_underwear/underwear/city, "clothing", 25, 5, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("undershirt", "Майка", "", /obj/item/clothing/cyberpunk_underwear/undershirt/city, "clothing", 30, 6, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("tights", "Чулки", "", /obj/item/clothing/cyberpunk_underwear/tights/city, "clothing", 30, 6, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("cap", "Кепка", "", /obj/item/clothing/head/soft, "clothing", 85, 17, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("gloves", "Перчатки", "", /obj/item/clothing/gloves/color/black, "clothing", 60, 12, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("glasses", "Солнечные очки", "", /obj/item/clothing/glasses/sunglasses, "clothing", 130, 26, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("scarf", "Шарф", "", /obj/item/clothing/neck/scarf, "clothing", 65, 13, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("mask", "Маска", "", /obj/item/clothing/mask/bandana, "clothing", 40, 8, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("earpiece", "Гарнитура", "", /obj/item/radio/headset, "clothing", 120, 24, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("jacket", "Куртка", "", /obj/item/clothing/suit/jacket, "clothing", 180, 36, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("vest", "Модульный жилет", "Тканевая основа под модули.", /obj/item/clothing/suit/armor/vest/cyberpunk, "armor", 420, 84, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("guard_vest", "Бронежилет Street Guard", "Керамика, бронепластина, сетка и датчики.", /obj/item/clothing/suit/armor/vest/cyberpunk/street_guard, "armor", 850, 170, 2, 2),
+		new /datum/cyberpunk_npc_shop_item("helmet", "Модульный шлем", "Тканевая основа под модули.", /obj/item/clothing/head/helmet/cyberpunk, "armor", 250, 50, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("patrol_helmet", "Шлем Patrol", "Керамика, баллистическая ткань, сетка и датчики.", /obj/item/clothing/head/helmet/cyberpunk/patrol, "armor", 450, 90, 2, 2),
+		new /datum/cyberpunk_npc_shop_item("plate", "Бронепластина", "", /obj/item/cyberpunk_item_module/armor_plate, "armor", 280, 56, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("lining", "Защитная подкладка", "", /obj/item/cyberpunk_item_module/armor_lining, "armor", 250, 50, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("gel", "Амортизатор", "", /obj/item/cyberpunk_item_module/impact_gel, "armor", 240, 48, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("plate2", "Бронепластина Т2", "Пополнение раз в 90 минут.", /obj/item/cyberpunk_item_module/armor_plate/t2, "armor", 600, 120, 2, 2),
+		new /datum/cyberpunk_npc_shop_item("sidearm", "Пистолет Sidearm", "Пополнение раз в 90 минут.", /obj/item/gun/ballistic/automatic/pistol/cyberpunk/sidearm, "weapons", 2400, 480, 2, 2),
+		new /datum/cyberpunk_npc_shop_item("magazine", "Магазин 9 мм", "", /obj/item/ammo_box/magazine/m9mm, "weapons", 180, 36, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("frame", "Рамка пистолета", "", /obj/item/gun/ballistic/automatic/pistol/cyberpunk, "weapons", 480, 96, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("core", "Оружейное ядро", "", /obj/item/cyberpunk_item_module/firearm_core, "weapons", 290, 58, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("barrel", "Ствол пистолета", "", /obj/item/cyberpunk_item_module/pistol_barrel, "weapons", 230, 46, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("magwell", "Шахта магазина 9 мм", "", /obj/item/cyberpunk_item_module/pistol_magwell_9mm, "weapons", 190, 38, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("receiver", "Точный ресивер", "", /obj/item/cyberpunk_item_module/precision_receiver, "weapons", 270, 54, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("trigger", "Спусковой механизм", "", /obj/item/cyberpunk_item_module/speed_trigger, "weapons", 190, 38, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("barrel2", "Ствол пистолета Т2", "Пополнение раз в 90 минут.", /obj/item/cyberpunk_item_module/pistol_barrel/t2, "weapons", 480, 96, 2, 2),
+		new /datum/cyberpunk_npc_shop_item("neural", "Нейроинтерфейс", "", /obj/item/organ/cyberimp/brain/neural_interface, "implants", 1500, 300, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("deck", "Сетевая ОС с декой", "", /obj/item/organ/cyberimp/brain/operating_system/cyberdeck, "implants", 2300, 460, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("deck2", "Сетевая ОС с декой Т2", "Пополнение раз в 90 минут.", /obj/item/organ/cyberimp/brain/operating_system/cyberdeck/t2, "implants", 4600, 920, 2, 2),
+		new /datum/cyberpunk_npc_shop_item("exdisk", "Расширение памяти", "", /obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk, "implants", 1000, 200, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("shield", "Дополнительный ЛЁД", "", /obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice, "implants", 1200, 240, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("epi", "Эпинефрин · шприц", "", /obj/item/reagent_containers/syringe/epinephrine, "pharma", 120, 24, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("oxygen", "Сальбутамол · таблетка", "", /obj/item/reagent_containers/applicator/pill/salbutamol, "pharma", 75, 15, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("iron", "Железо · таблетка", "", /obj/item/reagent_containers/applicator/pill/iron, "pharma", 55, 11, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("blocker", "Альфа-блокатор", "", /obj/item/reagent_containers/applicator/pill/cp13_alpha_blocker, "pharma", 200, 40, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("shard", "Чистая щепка", "", /obj/item/cyberdemon_disk, "net", 200, 40, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("reset", "Щепка перезапуска ЛЬДа", "", /obj/item/cp13_ice_reset, "net", 600, 120, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("library", "Библиотека демонов", "Пополнение раз в 90 минут.", /obj/item/cyberdemon_disk/prebuilt, "net", 2400, 480, 2, 2),
+		new /datum/cyberpunk_npc_shop_item("honk", "Демон КПК · Гудок", "Меняет звук чужого КПК на гудок.", /obj/item/disk/computer/virus/clown, "toys", 180, 30, 4),
+		new /datum/cyberpunk_npc_shop_item("mute", "Демон КПК · Тишина", "Отключает оповещения мессенджера.", /obj/item/disk/computer/virus/mime, "toys", 220, 40, 4),
+		new /datum/cyberpunk_npc_shop_item("pet", "Карманный демон · КПК", "", /obj/item/disk/computer/advanced/cp13_pet, "toys", 150, 30, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("satchel", "Малая сумка", "", /obj/item/storage/backpack/satchel, "bags", 180, 36, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("duffel", "Зип-сумка", "", /obj/item/storage/backpack/duffelbag, "bags", 420, 84, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("pack", "Рюкзак", "", /obj/item/storage/backpack, "bags", 350, 70, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("medical", "Медицинский пояс", "", /obj/item/storage/belt/medical, "bags", 200, 40, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("utility", "Пояс инструментов", "", /obj/item/storage/belt/utility, "bags", 200, 40, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("screwdriver", "Отвёртка", "", /obj/item/screwdriver, "tools", 55, 11, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("wrench", "Гаечный ключ", "", /obj/item/wrench, "tools", 65, 13, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("crowbar", "Лом", "", /obj/item/crowbar, "tools", 75, 15, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("wirecutters", "Кусачки", "", /obj/item/wirecutters, "tools", 55, 11, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("multitool", "Мультитул", "", /obj/item/multitool, "tools", 160, 32, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("welder", "Сварочный аппарат", "", /obj/item/weldingtool, "tools", 140, 28, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("scalpel", "Скальпель", "", /obj/item/scalpel, "medicine", 105, 21, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("hemostat", "Кровоостанавливающий зажим", "", /obj/item/hemostat, "medicine", 90, 18, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("retractor", "Ретрактор", "", /obj/item/retractor, "medicine", 85, 17, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("bonesetter", "Костоправ", "", /obj/item/bonesetter, "medicine", 90, 18, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("drapes", "Хирургическая простыня", "", /obj/item/surgical_drapes, "medicine", 60, 12, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("vendor_board", "Плата торгового автомата", "", /obj/item/circuitboard/machine/vendor, "parts", 320, 64, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("lathe_board", "Плата автолата", "", /obj/item/circuitboard/machine/autolathe, "parts", 480, 96, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("capacitor", "Конденсатор", "", /obj/item/stock_parts/capacitor, "parts", 120, 24, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("bin", "Контейнер материи", "", /obj/item/stock_parts/matter_bin, "parts", 120, 24, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("laser", "Микролазер", "", /obj/item/stock_parts/micro_laser, "parts", 120, 24, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("scan2", "Модуль сканирования Т2", "Пополнение раз в 90 минут.", /obj/item/stock_parts/scanning_module/adv, "parts", 120, 24, 2, 2),
+		new /datum/cyberpunk_npc_shop_item("capacitor2", "Конденсатор Т2", "Пополнение раз в 90 минут.", /obj/item/stock_parts/capacitor/adv, "parts", 120, 24, 2, 2),
+		new /datum/cyberpunk_npc_shop_item("bin2", "Контейнер материи Т2", "Пополнение раз в 90 минут.", /obj/item/stock_parts/matter_bin/adv, "parts", 120, 24, 2, 2),
+		new /datum/cyberpunk_npc_shop_item("laser2", "Микролазер Т2", "Пополнение раз в 90 минут.", /obj/item/stock_parts/micro_laser/high, "parts", 120, 24, 2, 2),
+		new /datum/cyberpunk_npc_shop_item("engine", "Двигатель", "", /obj/item/cyberpunk_vehicle_part/engine, "cars", 950, 190, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("drive", "Привод", "", /obj/item/cyberpunk_vehicle_part/drivetrain, "cars", 650, 130, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("hull", "Корпус", "", /obj/item/cyberpunk_vehicle_part/hull, "cars", 1200, 240, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("taxi", "Таксометр", "", /obj/item/cyberpunk_vehicle_part/taximeter, "cars", 350, 70, 4, 1),
 	)
-	if(!length(categories))
-		return items
 	var/list/filtered = list()
 	for(var/datum/cyberpunk_npc_shop_item/item as anything in items)
-		if(item.category in categories)
+		if(item.market_tier < 3 && (isnull(categories) || (item.category in categories)))
 			filtered += item
 		else
 			qdel(item)
@@ -1466,9 +1569,11 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 /mob/living/carbon/human/cyberpunk_npc/vendor
 	real_name = "street vendor"
 	name = "street vendor"
-	cyberpunk_vendor_profile = "street vendor"
 	cyberpunk_vendor_night_cycle = TRUE
 	cyberpunk_ambient_phrase_key = "vendor"
+	cyberpunk_vendor_profile = "Оружейная · защита и оружие"
+	cyberpunk_vendor_categories = list("armor", "weapons")
+	cyberpunk_vendor_services = list()
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/cyberpunk_vendor_is_open()
 	return cyberpunk_vendor_active && SScyberpunk_city_ai.city_vendors_enabled && stat == CONSCIOUS && !IsSleeping() && !QDELETED(src) && isturf(loc) && !pulledby && !buckled && !HAS_TRAIT(src, TRAIT_RESTRAINED) && loc == cyberpunk_vendor_stall_turf && !ai_controller?.blackboard_key_exists(BB_CP_THREAT_TARGET) && !SScyberpunk_city_ai.cyberpunk_district_outage(cyberpunk_work_point)
@@ -1482,95 +1587,102 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	if(!istype(living_user) || living_user.combat_mode || LAZYACCESS(modifiers, RIGHT_CLICK) || LAZYACCESS(modifiers, CTRL_CLICK))
 		return ..()
 	if(!cyberpunk_vendor_is_open())
-		to_chat(user, span_notice("[src] is closed right now."))
+		to_chat(user, span_notice("[src] сейчас не торгует."))
 		return TRUE
 	return cyberpunk_open_npc_dialog(living_user)
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/food
 	real_name = "food vendor"
 	name = "food vendor"
-	cyberpunk_vendor_profile = "food vendor"
-	cyberpunk_vendor_categories = list("food", "water")
+	cyberpunk_vendor_profile = "Продукты и табак"
+	cyberpunk_vendor_categories = list("food", "water", "cigarettes")
+	cyberpunk_vendor_services = list()
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/water
 	real_name = "water vendor"
 	name = "water vendor"
-	cyberpunk_vendor_profile = "water vendor"
+	cyberpunk_vendor_profile = "Напитки"
 	cyberpunk_vendor_categories = list("water")
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/smokes
 	real_name = "smoke vendor"
 	name = "smoke vendor"
-	cyberpunk_vendor_profile = "smoke vendor"
+	cyberpunk_vendor_profile = "Табак"
 	cyberpunk_vendor_categories = list("cigarettes")
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/gear
 	real_name = "gear vendor"
 	name = "gear vendor"
-	cyberpunk_vendor_profile = "gear vendor"
-	cyberpunk_vendor_categories = list("equipment", "toys", "supplies")
+	cyberpunk_vendor_profile = "Снаряжение"
+	cyberpunk_vendor_categories = list("armor", "weapons", "bags")
+	cyberpunk_vendor_services = list()
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/misc
 	real_name = "city goods vendor"
 	name = "city goods vendor"
-	cyberpunk_vendor_profile = "city goods vendor"
+	cyberpunk_vendor_profile = "Городское бюро · выдача заказов"
 	cyberpunk_vendor_categories = list("misc")
+	cyberpunk_vendor_services = list("pickup", "informant", "directions")
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/toys
 	real_name = "toy vendor"
 	name = "toy vendor"
-	cyberpunk_vendor_profile = "toy vendor"
-	cyberpunk_vendor_categories = list("toys")
+	cyberpunk_vendor_profile = "Нетраннер · демоны и игрушки"
+	cyberpunk_vendor_categories = list("toys", "net")
+	cyberpunk_vendor_services = list("commission", "data")
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/clothing
 	real_name = "clothing vendor"
 	name = "clothing vendor"
-	cyberpunk_vendor_profile = "clothing vendor"
+	cyberpunk_vendor_profile = "Ателье · одежда и бельё"
 	cyberpunk_vendor_categories = list("clothing")
+	cyberpunk_vendor_services = list("designer")
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/stylist
 	real_name = "stylist"
 	name = "stylist"
-	cyberpunk_vendor_profile = "stylist"
-	cyberpunk_vendor_categories = list("clothing")
-	cyberpunk_vendor_services = list("stylist")
+	cyberpunk_vendor_profile = "Парикмахерская"
+	cyberpunk_vendor_categories = list()
+	cyberpunk_vendor_services = list("hair", "stylist")
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/designer
 	real_name = "designer"
 	name = "designer"
-	cyberpunk_vendor_profile = "designer"
-	cyberpunk_vendor_categories = list("clothing")
-	cyberpunk_vendor_services = list("designer")
+	cyberpunk_vendor_profile = "Дизайнер · тату-салон"
+	cyberpunk_vendor_categories = list()
+	cyberpunk_vendor_services = list("tattoo", "ink", "designer")
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/implants
 	real_name = "implant vendor"
 	name = "implant vendor"
-	cyberpunk_vendor_profile = "implant vendor"
-	cyberpunk_vendor_categories = list("implants")
+	cyberpunk_vendor_profile = "Клиника · импланты и лекарства"
+	cyberpunk_vendor_categories = list("implants", "pharma")
+	cyberpunk_vendor_services = list("install", "healing")
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/parts
 	real_name = "parts vendor"
 	name = "parts vendor"
-	cyberpunk_vendor_profile = "parts vendor"
+	cyberpunk_vendor_profile = "Детали"
 	cyberpunk_vendor_categories = list("parts", "supplies")
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/supplies
 	real_name = "supply vendor"
 	name = "supply vendor"
-	cyberpunk_vendor_profile = "supply vendor"
-	cyberpunk_vendor_categories = list("supplies", "misc")
+	cyberpunk_vendor_profile = "Мастерская · электроника и инструменты"
+	cyberpunk_vendor_categories = list("parts", "supplies", "bags", "tools", "medicine")
+	cyberpunk_vendor_services = list("repair")
 
 /mob/living/carbon/human/cyberpunk_npc/bystander
 	real_name = "bystander"
 	name = "bystander"
-	cyberpunk_vendor_profile = "bystander"
+	cyberpunk_vendor_profile = "Прохожий"
 	cyberpunk_vendor_categories = list()
 
 /mob/living/carbon/human/cyberpunk_npc/runner
 	real_name = "runner"
 	name = "runner"
 	ai_controller = /datum/ai_controller/basic_controller/simple/cyberpunk_city/runner
-	cyberpunk_vendor_profile = "runner"
+	cyberpunk_vendor_profile = "Бегун"
 	cyberpunk_vendor_categories = list()
 	cyberpunk_ambient_phrase_key = "runner"
 
@@ -1578,7 +1690,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	real_name = "worker"
 	name = "worker"
 	ai_controller = /datum/ai_controller/basic_controller/simple/cyberpunk_city/worker
-	cyberpunk_vendor_profile = "worker"
+	cyberpunk_vendor_profile = "Рабочий"
 	cyberpunk_vendor_categories = list("parts", "water")
 	cyberpunk_ambient_phrase_key = "worker"
 
@@ -1586,7 +1698,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	real_name = "corporate specialist"
 	name = "corporate specialist"
 	ai_controller = /datum/ai_controller/basic_controller/simple/cyberpunk_city/corporate/staff
-	cyberpunk_vendor_profile = "corporate specialist"
+	cyberpunk_vendor_profile = "Специалист корпорации"
 	cyberpunk_vendor_categories = list("parts", "water")
 	cyberpunk_ambient_phrase_key = "worker"
 
@@ -1609,7 +1721,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	real_name = "security contractor"
 	name = "security contractor"
 	ai_controller = /datum/ai_controller/basic_controller/simple/cyberpunk_city/security
-	cyberpunk_vendor_profile = "security contractor"
+	cyberpunk_vendor_profile = "Охрана"
 	cyberpunk_vendor_categories = list("equipment")
 	cyberpunk_ambient_phrase_key = "security"
 
@@ -1680,11 +1792,15 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 
 /datum/cyberpunk_npc_profile
 	var/mob/living/owner
-	var/greeting = "Need something?"
+	var/greeting = "Чем могу помочь?"
 	var/title = "contact"
 	var/faction = "independent"
 	var/list/dialog_options = list()
 	var/list/shop_items = list()
+	/// Actual consigned items are local to this round and never auto-restocked.
+	var/obj/effect/cp13_resale_shelf/shelf
+	var/list/resale = list()
+	var/next_lot = 0
 	var/list/services = list()
 	var/selected_dialog
 	var/last_message
@@ -1702,6 +1818,8 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	owner = null
 	QDEL_LIST(dialog_options)
 	QDEL_LIST(shop_items)
+	QDEL_NULL(shelf)
+	resale = null
 	QDEL_LIST(services)
 	return ..()
 
@@ -1748,8 +1866,13 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		var/list/entry = item.to_ui_data()
 		if(business)
 			var/obj/item/product = item.item_path
-			entry["stock"] = business.get_sellable_stock_amount(initial(product.name), product)
+			entry["stock"] = business.get_sellable_stock_amount(item.stock_label(business), product)
 		items += list(entry)
+	for(var/key in resale)
+		var/list/lot = resale[key]
+		var/obj/item/product = lot["item"]
+		if(!QDELETED(product) && product.loc == shelf)
+			items += list(list("id" = key, "name" = product.name, "category" = "resale", "description" = "Единственный экземпляр · от игрока", "tier" = lot["tier"], "stock" = 1, "buyPrice" = lot["price"], "sellPrice" = 0))
 	data["items"] = items
 	data["sellable"] = get_sellable_items(user)
 	return data
@@ -1786,16 +1909,70 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		))
 	return sellable
 
+/obj/effect/cp13_resale_shelf
+	invisibility = INVISIBILITY_ABSTRACT
+
+/obj/effect/cp13_resale_shelf/Destroy()
+	for(var/obj/item/product in contents)
+		qdel(product)
+	return ..()
+
+/proc/cp13_resale_price(cost, tier)
+	return cost * (tier == 3 ? 3 : 5)
+
+/proc/cp13_resale_tier(obj/item/product)
+	var/tier = max(cp13_market_tier(product.type), product.get_cyberpunk_item_tier(), product.cyberpunk_item_tier)
+	for(var/datum/cyberpunk_item_module/upgrade as anything in product.cyberpunk_modules)
+		tier = max(tier, upgrade.module_tier)
+	return clamp(tier, 1, 4)
+
+/proc/cp13_market_tier(item_type)
+	var/obj/item/product = item_type
+	var/tier = max(get_cyberpunk_item_tier_for_type(item_type), initial(product.cyberpunk_item_tier))
+	if(ispath(item_type, /obj/item/stock_parts))
+		var/obj/item/stock_parts/part = item_type
+		tier = max(tier, initial(part.rating))
+	else if(ispath(item_type, /obj/item/organ/cyberimp))
+		var/obj/item/organ/cyberimp/implant = item_type
+		tier = max(tier, initial(implant.implant_tier))
+	else if(ispath(item_type, /obj/item/cyberpunk_item_module))
+		var/obj/item/cyberpunk_item_module/component = item_type
+		tier = max(tier, initial(component.module_tier))
+	return clamp(tier, 1, 4)
+
+/// Check generated contents too. Cargo bundles can build nested goods in PopulateContents().
+/proc/cp13_market_package_allowed(atom/delivery, counter = FALSE)
+	for(var/atom/movable/thing as anything in delivery.get_all_contents())
+		if(counter && (ismachinery(thing) || isstructure(thing) || istype(thing, /obj/vehicle)))
+			return FALSE
+		if(!isitem(thing))
+			continue
+		var/obj/item/product = thing
+		if(cp13_resale_tier(product) >= 3)
+			return FALSE
+	return TRUE
+
 /datum/cyberpunk_npc_profile/proc/get_sell_price(obj/item/sold_item)
+	if(!length(shop_items) || QDELETED(sold_item) || sold_item.cyberpunk_contract_id || (sold_item.item_flags & ABSTRACT) || (sold_item.flags_1 & (HOLOGRAM_1 | ADMIN_SPAWNED_1)) || (sold_item.atom_storage && length(sold_item.contents)))
+		return 0
+	if(cp13_resale_tier(sold_item) >= 3)
+		var/mob/living/carbon/human/cyberpunk_npc/vendor/seller = owner
+		if(istype(seller) && seller.cyberpunk_work_point)
+			return max(1, round(sold_item.get_cyberpunk_price() / 4))
+		return 0
 	for(var/datum/cyberpunk_npc_shop_item/item as anything in shop_items)
-		if(istype(sold_item, item.item_path) && item.sell_price > 0)
+		if(sold_item.type == item.item_path && item.sell_price > 0)
 			return item.sell_price
 	return 0
 
 /datum/cyberpunk_npc_profile/proc/buy_item(mob/living/user, item_id)
 	if(owner && !owner.cyberpunk_vendor_is_open())
-		last_message = "Closed right now."
+		last_message = "Прилавок закрыт."
 		return FALSE
+	if(!istext(item_id) || !owner?.cyberpunk_can_talk_to_npc(user))
+		return FALSE
+	if(resale[item_id])
+		return buy_resale(user, item_id)
 	var/datum/cyberpunk_npc_shop_item/item = get_shop_item(item_id)
 	if(!item)
 		return FALSE
@@ -1816,19 +1993,21 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 
 /datum/cyberpunk_npc_profile/proc/sell_item(mob/living/user, item_ref)
 	if(owner && !owner.cyberpunk_vendor_is_open())
-		last_message = "Closed right now."
+		last_message = "Прилавок закрыт."
+		return FALSE
+	if(!owner?.cyberpunk_can_talk_to_npc(user))
 		return FALSE
 	var/obj/item/sold_item = locate(item_ref)
 	if(!sold_item || !(sold_item in user.held_items))
-		last_message = "Hold the item you want to sell."
+		last_message = "Возьмите товар в руку."
 		return FALSE
 	var/price = get_sell_price(sold_item)
 	if(price <= 0)
-		last_message = "This trader is not buying that."
+		last_message = "Здесь такое не покупают."
 		return FALSE
 	var/datum/bank_account/account = user.get_bank_account()
 	if(!account)
-		last_message = "No account found."
+		last_message = "Не удалось найти ваш счёт."
 		return FALSE
 	var/mob/living/carbon/human/cyberpunk_npc/vendor/vendor = owner
 	if(istype(vendor) && vendor.cyberpunk_work_point)
@@ -1840,6 +2019,21 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		if(!cash_register || cash_register == account || !cash_register.has_money(price) || !SSeconomy.is_cyberpunk_bank_online())
 			last_message = "В кассе недостаточно денег."
 			return FALSE
+		var/tier = cp13_resale_tier(sold_item)
+		if(tier >= 3)
+			if(!shelf)
+				shelf = new(null)
+			if(!user.transferItemToLoc(sold_item, shelf))
+				return FALSE
+			if(QDELETED(sold_item) || sold_item.loc != shelf || !account.transfer_money(cash_register, price, "Скупка Т[tier]"))
+				if(!QDELETED(sold_item))
+					user.put_in_hands(sold_item)
+				return FALSE
+			next_lot++
+			resale["lot_[next_lot]"] = list("item" = sold_item, "tier" = tier, "price" = cp13_resale_price(price, tier))
+			business.add_history("Скупка Т[tier] за [price] кр.")
+			last_message = "Получено [price] кр."
+			return TRUE
 		var/item_name = reject_bad_text(sold_item.name, max_length = 64, ascii_only = FALSE)
 		if(!item_name || !user.transferItemToLoc(sold_item, location))
 			return FALSE
@@ -1847,23 +2041,32 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		if(!entry || !account.transfer_money(cash_register, price, "Скупка: [item_name]"))
 			user.put_in_hands(sold_item)
 			return FALSE
-		business.receive_stock(item_name, list("amount" = entry["stack_amount"] || 1, "items" = list(entry)))
+		var/datum/cyberpunk_npc_shop_item/matching
+		for(var/datum/cyberpunk_npc_shop_item/product as anything in shop_items)
+			if(sold_item.type == product.item_path)
+				matching = product
+				break
+		business.receive_stock(matching.stock_label(business), list("amount" = entry["stack_amount"] || 1, "items" = list(entry)))
 		qdel(sold_item)
 		business.add_history("Скупка: [item_name] за [price] кр.")
 	else
-		account.adjust_money(price, "NPC trade: [sold_item.name]")
+		if(cp13_resale_tier(sold_item) >= 3 || !account.adjust_money(price, "NPC trade: [sold_item.name]"))
+			return FALSE
 		qdel(sold_item)
-	last_message = "Sold for [price] credits."
+	last_message = "Получено [price] кр."
 	return TRUE
 
-/datum/cyberpunk_npc_profile/proc/use_service(mob/living/user, service_id)
+/datum/cyberpunk_npc_profile/proc/use_service(mob/living/user, service_id, list/params)
 	if(owner && !owner.cyberpunk_vendor_is_open())
-		last_message = "Closed right now."
+		last_message = "Прилавок закрыт."
 		return FALSE
 	var/datum/cyberpunk_npc_service/service = get_service(service_id)
 	if(!service)
 		return FALSE
-	last_message = service.perform(user, owner)
+	var/datum/cyberpunk_npc_service/city/city_service = service
+	var/result = istype(city_service) ? city_service.request(user, owner, params) : service.perform(user, owner)
+	if(result)
+		to_chat(user, span_notice(result))
 	return TRUE
 
 /datum/cyberpunk_npc_dialog_option
@@ -1892,8 +2095,17 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	var/buy_price = 100
 	var/sell_price = 10
 	var/stock = -1
+	var/stock_limit
+	var/market_tier
 
-/datum/cyberpunk_npc_shop_item/New(new_id, new_name, new_description, new_item_path, new_category, new_buy_price, new_sell_price, new_stock = -1)
+/datum/cyberpunk_npc_shop_item/proc/stock_label(datum/cyberpunk_business/business)
+	// City shelves may contain two generations with the same base item name.
+	if(istype(business, /datum/cyberpunk_business/city_stall) && market_tier == 2)
+		return name
+	var/obj/item/product = item_path
+	return initial(product.name)
+
+/datum/cyberpunk_npc_shop_item/New(new_id, new_name, new_description, new_item_path, new_category, new_buy_price, new_sell_price, new_stock = -1, tier = 1)
 	id = new_id
 	name = new_name
 	description = new_description
@@ -1901,7 +2113,11 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	category = new_category
 	buy_price = new_buy_price
 	sell_price = new_sell_price
-	stock = new_stock
+	market_tier = max(tier, cp13_market_tier(item_path))
+	if(category == "parts" && market_tier == 2)
+		buy_price = round(buy_price * 1.75)
+	stock = market_tier == 2 ? min(2, new_stock) : new_stock
+	stock_limit = stock
 
 /datum/cyberpunk_npc_shop_item/proc/to_ui_data()
 	return list(
@@ -1912,29 +2128,29 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		"buyPrice" = buy_price,
 		"sellPrice" = sell_price,
 		"stock" = stock,
+		"tier" = market_tier,
 	)
 
 /datum/cyberpunk_npc_shop_item/proc/buy(mob/living/user, mob/living/vendor)
 	if(stock == 0)
-		return "Out of stock."
+		return "Товар закончился."
 	var/datum/bank_account/account = user.get_bank_account()
 	if(!account)
-		return "No account found."
+		return "Не удалось найти ваш счёт."
 	if(!account.adjust_money(-buy_price, "NPC trade: [name]"))
-		return "Not enough credits."
+		return "Недостаточно средств."
 	var/obj/item/bought = new item_path(get_turf(user))
 	if(!user.put_in_hands(bought))
 		bought.forceMove(get_turf(user))
 	if(stock > 0)
 		stock--
-	return "Bought [bought.name] for [buy_price] credits."
+	return "Куплено [bought.name] за [buy_price] кр."
 
 /datum/cyberpunk_npc_shop_item/proc/buy_from_business(datum/cyberpunk_business/business, datum/bank_account/account, turf/destination)
 	var/datum/bank_account/cash_register = business?.get_account()
 	if(!cash_register || !account || cash_register == account || !destination || !account.has_money(buy_price) || !SSeconomy.is_cyberpunk_bank_online())
 		return null
-	var/obj/item/template = item_path
-	var/item_label = initial(template.name)
+	var/item_label = stock_label(business)
 	if(!business.get_sellable_stock_amount(item_label, item_path))
 		return null
 	var/list/packet = business.take_stock(item_label, 1, item_path)
@@ -1946,7 +2162,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		bought = cyberpunk_persistent_restore_movable(lots[1], destination, null, destination, null)
 	else
 		bought = new item_path(destination)
-	if(QDELETED(bought) || !cash_register.transfer_money(account, buy_price, "Прилавок: [name]"))
+	if(QDELETED(bought) || !cp13_market_package_allowed(bought) || !cash_register.transfer_money(account, buy_price, "Прилавок: [name]"))
 		qdel(bought)
 		business.receive_stock(item_label, packet)
 		return null
@@ -1960,13 +2176,19 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	var/base_price = 0
 
 /datum/cyberpunk_npc_service/proc/to_ui_data(mob/living/user, mob/living/vendor)
+	var/price = get_price(user, vendor)
+	var/datum/bank_account/account = user.get_bank_account()
 	return list(
 		"id" = id,
 		"name" = name,
 		"description" = description,
-		"price" = get_price(user, vendor),
-		"available" = TRUE,
+		"price" = price,
+		"available" = price > 0 && account?.has_money(minimum_payment(user, price)),
 	)
+
+/// Treatment and repairs allow partial payment. Salon visits have a fixed price.
+/datum/cyberpunk_npc_service/proc/minimum_payment(mob/living/user, price)
+	return price
 
 /datum/cyberpunk_npc_service/proc/get_price(mob/living/user, mob/living/vendor)
 	return base_price
@@ -1975,47 +2197,95 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	var/datum/bank_account/account = user.get_bank_account()
 	var/price = get_price(user, vendor)
 	if(price > 0 && (!account || !account.adjust_money(-price, "NPC service: [name]")))
-		return "Not enough credits."
+		return "Недостаточно средств."
 	return "Service queued."
 
 /datum/cyberpunk_npc_service/healing
 	id = "healing"
-	name = "Treatment"
-	description = "Heal damage. Body damage costs 5 credits per unit; organ damage costs 10."
+	name = "Лечение"
+	description = "За ед. · удушье 3, травма 5, ожог 6, токсины 8, органы 10–30 кр. При нехватке средств лечение частичное."
+
+/datum/cyberpunk_npc_service/healing/proc/quote(mob/living/user)
+	var/list/fees = list()
+	for(var/kind in list(OXY, BRUTE, BURN, TOX))
+		if(user.get_current_damage_of_type(kind) <= 0)
+			continue
+		switch(kind)
+			if(OXY)
+				fees[kind] = 3
+			if(BRUTE)
+				fees[kind] = 5
+			if(BURN)
+				fees[kind] = 6
+			if(TOX)
+				fees[kind] = 8
+	var/mob/living/carbon/patient = user
+	if(!istype(patient))
+		return fees
+	for(var/obj/item/organ/part as anything in patient.organs)
+		if(!(part.organ_flags & ORGAN_ORGANIC) || (part.organ_flags & ORGAN_EXTERNAL) || part.damage <= 0)
+			continue
+		fees[part] = organ_rate(part)
+	return fees
+
+/datum/cyberpunk_npc_service/healing/proc/organ_rate(obj/item/organ/part)
+	// Decay is a fraction of max health per second. Price the time until failure.
+	return clamp(10 + round(8 * part.decay_factor / STANDARD_ORGAN_DECAY), 10, 30)
+
+/datum/cyberpunk_npc_service/healing/proc/amount(mob/living/user, kind)
+	var/obj/item/organ/part = kind
+	return CEILING(istype(part) ? part.damage : user.get_current_damage_of_type(kind), 1)
 
 /datum/cyberpunk_npc_service/healing/get_price(mob/living/user, mob/living/vendor)
-	return round(user.get_total_damage() * 5 + user.get_organ_loss(ORGAN_SLOT_BRAIN) * 10)
+	var/list/fees = quote(user)
+	var/total = 0
+	for(var/kind in fees)
+		total += fees[kind] * amount(user, kind)
+	return total
+
+/datum/cyberpunk_npc_service/healing/to_ui_data(mob/living/user, mob/living/vendor)
+	var/list/data = ..()
+	var/list/fees = quote(user)
+	var/list/bill = list()
+	for(var/obj/item/organ/part in fees)
+		bill += "[part.name] · [amount(user, part)] × [fees[part]] кр."
+	if(length(bill))
+		data["description"] = "[description] [jointext(bill, ", ")]"
+	return data
+
+/datum/cyberpunk_npc_service/healing/minimum_payment(mob/living/user, price)
+	var/list/fees = quote(user)
+	for(var/kind in fees)
+		price = min(price, fees[kind])
+	return price
 
 /datum/cyberpunk_npc_service/healing/perform(mob/living/user, mob/living/vendor)
 	var/datum/bank_account/account = user.get_bank_account()
 	if(!account)
-		return "No account found."
-	var/credits = account.account_balance
-	var/healed_body = 0
-	var/list/damage_types = list(BRUTE, BURN, TOX, OXY)
-	for(var/damage_type in damage_types)
-		var/damage = round(user.get_current_damage_of_type(damage_type))
-		var/can_heal = min(damage, FLOOR(credits / 5, 1))
-		if(can_heal <= 0)
+		return "Не удалось найти ваш счёт."
+	var/list/fees = quote(user)
+	var/spent = 0
+	for(var/kind in fees)
+		var/before_damage = amount(user, kind)
+		var/units = min(before_damage, FLOOR(account.account_balance / fees[kind], 1))
+		if(units <= 0 || !account.adjust_money(-units * fees[kind], "Лечение"))
 			continue
-		if(!account.adjust_money(-(can_heal * 5), "NPC treatment: body damage"))
-			break
-		user.heal_damage_type(can_heal, damage_type)
-		credits -= can_heal * 5
-		healed_body += can_heal
-	var/brain_damage = round(user.get_organ_loss(ORGAN_SLOT_BRAIN))
-	var/healed_organs = min(brain_damage, FLOOR(credits / 10, 1))
-	if(healed_organs > 0 && account.adjust_money(-(healed_organs * 10), "NPC treatment: organ damage"))
-		user.adjust_organ_loss(ORGAN_SLOT_BRAIN, -healed_organs)
+		var/obj/item/organ/part = kind
+		if(istype(part))
+			part.apply_organ_damage(-units)
+		else
+			user.heal_damage_type(units, kind)
+		var/refund = min(units, max(0, units - (before_damage - amount(user, kind))))
+		if(refund)
+			account.adjust_money(refund * fees[kind], "Возврат за лечение")
+		spent += (units - refund) * fees[kind]
 	user.updatehealth()
-	if(!healed_body && !healed_organs)
-		return "No treatable damage or not enough credits."
-	return "Treated [healed_body] body damage and [healed_organs] organ damage."
+	return spent ? "Лечение обошлось в [spent] кр." : "Лечение не требуется или не хватает средств."
 
 /datum/cyberpunk_npc_service/repair
 	id = "repair"
-	name = "Gear repair"
-	description = "Repair held and worn gear. Costs 4 credits per integrity unit."
+	name = "Ремонт снаряжения"
+	description = "Экипировка, протезы и вещи в руках и карманах. За единицу прочности — 5 кр."
 
 /datum/cyberpunk_npc_service/repair/proc/get_repairable_items(mob/living/user)
 	var/list/items = list()
@@ -2027,8 +2297,11 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 /datum/cyberpunk_npc_service/repair/get_price(mob/living/user, mob/living/vendor)
 	var/total = 0
 	for(var/obj/item/item as anything in get_repairable_items(user))
-		total += max(0, item.max_integrity - item.get_integrity()) * 4
+		total += max(0, item.max_integrity - item.get_integrity()) * 5
 	return round(total)
+
+/datum/cyberpunk_npc_service/repair/minimum_payment(mob/living/user, price)
+	return 5
 
 /datum/cyberpunk_npc_service/repair/to_ui_data(mob/living/user, mob/living/vendor)
 	var/list/data = ..()
@@ -2045,27 +2318,27 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 /datum/cyberpunk_npc_service/repair/perform(mob/living/user, mob/living/vendor)
 	var/datum/bank_account/account = user.get_bank_account()
 	if(!account)
-		return "No account found."
+		return "Не удалось найти ваш счёт."
 	var/credits = account.account_balance
 	var/repaired = 0
 	for(var/obj/item/item as anything in get_repairable_items(user))
 		var/missing = max(0, item.max_integrity - item.get_integrity())
-		var/can_repair = min(missing, FLOOR(credits / 4, 1))
+		var/can_repair = min(missing, FLOOR(credits / 5, 1))
 		if(can_repair <= 0)
 			continue
-		if(!account.adjust_money(-(can_repair * 4), "NPC repair: [item.name]"))
+		if(!account.adjust_money(-(can_repair * 5), "NPC repair: [item.name]"))
 			break
 		item.repair_damage(can_repair)
-		credits -= can_repair * 4
+		credits -= can_repair * 5
 		repaired += can_repair
 	if(!repaired)
-		return "No damaged gear or not enough credits."
-	return "Repaired [repaired] integrity."
+		return "Ремонт не требуется или не хватает средств."
+	return "Восстановлено [repaired] ед. прочности."
 
 /datum/cyberpunk_npc_service/designer
 	id = "designer"
-	name = "Designer"
-	description = "Open clothing design routing for modular clothes."
+	name = "Дизайнер"
+	description = "Дизайн модульной одежды. Оплата за сеанс."
 	base_price = 700
 
 /datum/cyberpunk_npc_service/designer/perform(mob/living/user, mob/living/vendor)
@@ -2074,13 +2347,13 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		return .
 	var/datum/cyberpunk_style_designer_ui/designer = new("clothing")
 	designer.ui_interact(user)
-	return "Designer routing paid. Clothing design module opened."
+	return "Сеанс у дизайнера оплачен."
 
 /datum/cyberpunk_npc_service/stylist
 	id = "stylist"
-	name = "Stylist"
-	description = "Open hairstyle styling and persistent custom hair cache."
-	base_price = 500
+	name = "Стилист"
+	description = "Модельная стрижка по вашему эскизу. Оплата за сеанс."
+	base_price = 1000
 
 /datum/cyberpunk_npc_service/stylist/perform(mob/living/user, mob/living/vendor)
 	. = ..()
@@ -2088,7 +2361,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		return .
 	var/datum/cyberpunk_style_designer_ui/stylist = new("hair")
 	stylist.ui_interact(user)
-	return "Stylist routing paid. Style module opened."
+	return "Сеанс у стилиста оплачен."
 
 #define CYBERPUNK_STYLE_DESIGNER_HAIR "hair"
 #define CYBERPUNK_STYLE_DESIGNER_CLOTHING "clothing"
@@ -2612,6 +2885,8 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	return (!removing || can_be_reached_by(removing)) && ..()
 
 /datum/cyberpunk_style_designer_ui
+	var/tattoo_open = FALSE
+	var/tattoo_slot
 	var/mode = CYBERPUNK_STYLE_DESIGNER_HAIR
 	var/last_message
 	var/datum/weakref/property_fixture
@@ -2633,12 +2908,99 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 	ui = SStgui.try_update_ui(user, src, ui)
 	if(!ui)
 		ui = new(user, src, "CyberpunkStyleDesigner")
+		if(tattoo_open)
+			ui.set_autoupdate(FALSE)
 		ui.open()
 
 /datum/cyberpunk_style_designer_ui/ui_close(mob/user)
 	qdel(src)
 
+/// Build each skin stencil once, then reuse the sparse grid for the editor.
+/proc/cp13_tattoo_masks(build)
+	var/static/list/cached = list()
+	if(!cached[build])
+		var/list/zones = list()
+		var/list/facings = cp13_tattoo_directions()
+		for(var/zone in cp13_tattoo_zones())
+			var/list/frames = list()
+			for(var/side in facings)
+				frames[side] = cyberpunk_icon_to_sparse_pixel_payload(cp13_tattoo_mask(zone, build, facings[side]))
+			zones[zone] = frames
+		cached[build] = zones
+	return cached[build]
+
+/datum/cyberpunk_style_designer_ui/proc/tattoo_data(mob/living/carbon/human/person)
+	var/list/choices = list()
+	var/list/designs = person.cp13_tattoo_designs?.Copy() || list()
+	var/build = person.physique == FEMALE ? "f" : "m"
+	var/list/facings = cp13_tattoo_directions()
+	var/tint = sanitize_hexcolor(person.dna.features[FEATURE_HUMAN_TATTOO_COLOR], default = COLOR_ALMOST_BLACK)
+	for(var/zone in cp13_tattoo_zones())
+		var/obj/item/bodypart/limb = person.get_bodypart(zone)
+		if(!limb || !IS_ORGANIC_LIMB(limb))
+			continue
+		for(var/index in 1 to 2)
+			var/key = "human_tattoo_[zone]_[index]"
+			choices[key] = person.dna.features[key] || SPRITE_ACCESSORY_NONE
+			// Edit a copy of the worn preset, never the shared cached sprite.
+			var/datum/sprite_accessory/accessory = SSaccessories.feature_list[key]?[choices[key]]
+			if(!accessory?.icon_state || choices[key] == SPRITE_ACCESSORY_NONE)
+				continue
+			var/icon/sheet = cp13_tattoo_preset(accessory.icon_state, zone, build)
+			var/list/frames = list()
+			for(var/side in facings)
+				var/icon/frame = icon(sheet, "ink", facings[side], 1)
+				frame.Blend(tint, ICON_MULTIPLY)
+				frames[side] = cyberpunk_icon_to_sparse_pixel_payload(frame)
+			designs[key] = frames
+	return list(
+		"mode" = "tattoo",
+		"lastMessage" = last_message,
+		"masks" = cp13_tattoo_masks(build),
+		"choices" = choices,
+		"designs" = designs,
+	)
+
+/datum/cyberpunk_style_designer_ui/proc/save_tattoo(mob/living/carbon/human/person, list/params, erase)
+	var/datum/preferences/preferences = person.cyberpunk_prefs()
+	if(!preferences || tattoo_slot != preferences.default_slot || person.stat != CONSCIOUS)
+		return "Профиль недоступен. Откройте редактор заново."
+	var/zone = params["zone"]
+	var/index = params["layer"]
+	if(!istext(zone) || !(zone in cp13_tattoo_zones()) || !(index in list(1, 2)))
+		return "Выберите зону и слой."
+	var/obj/item/bodypart/limb = person.get_bodypart(zone)
+	var/key = "human_tattoo_[zone]_[index]"
+	var/datum/preference/choice = GLOB.preference_entries_by_key["feature_[key]"]
+	if(!limb || !IS_ORGANIC_LIMB(limb) || !choice || !(choice.relevant_body_markings in person.dna.species.body_markings))
+		return "Татуировка на этом участке недоступна."
+	var/datum/preference/store = GLOB.preference_entries[/datum/preference/cyberpunk_tattoo_designs]
+	var/list/existing = preferences.read_preference(store.type)
+	var/list/designs = existing.Copy()
+	if(erase)
+		designs -= key
+	else
+		var/list/ink = cp13_tattoo_pixels(params["directions"], zone, person.physique == FEMALE ? "f" : "m")
+		if(!length(ink))
+			return "Нанесите рисунок внутри контура кожи."
+		designs[key] = ink
+	if(!preferences.write_preference(store, designs))
+		return "Не удалось сохранить рисунок."
+	if(!preferences.write_preference(choice, erase ? SPRITE_ACCESSORY_NONE : "Custom Tattoo"))
+		preferences.write_preference(store, existing)
+		return "Не удалось сохранить выбор слоя."
+	preferences.recently_updated_keys |= list(store.type, choice.type)
+	store.apply_to_human(person, preferences.read_preference(store.type))
+	choice.apply_to_human(person, preferences.read_preference(choice.type))
+	person.update_body(is_creating = TRUE)
+	preferences.character_preview_view?.update_body()
+	preferences.save_character()
+	preferences.save_preferences()
+	return erase ? "Слой удалён." : "Рисунок нанесён и сохранён."
+
 /datum/cyberpunk_style_designer_ui/ui_data(mob/user)
+	if(tattoo_open && ishuman(user))
+		return tattoo_data(user)
 	var/mob/living/living_user = user
 	var/hair_mode = mode == CYBERPUNK_STYLE_DESIGNER_HAIR
 	var/wardrobe_mode = mode == CYBERPUNK_STYLE_DESIGNER_WARDROBE
@@ -2698,6 +3060,17 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 		return
 	var/mob/living/user = ui.user
 	if(!istype(user))
+		return TRUE
+	if(action == "close_salon")
+		ui.close()
+		return FALSE
+	if((action in list("save_hair", "apply_hair")) && mode != CYBERPUNK_STYLE_DESIGNER_HAIR)
+		return TRUE
+	if(mode == CYBERPUNK_STYLE_DESIGNER_HAIR && (action in list("save_clothing", "apply_clothing")))
+		return TRUE
+	if(tattoo_open)
+		if(ishuman(user) && (action == "save_tattoo" || action == "erase_tattoo"))
+			last_message = save_tattoo(user, params, action == "erase_tattoo")
 		return TRUE
 	switch(action)
 		if("save_hair")
@@ -2794,9 +3167,12 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 		if("select_dialog")
 			profile.selected_dialog = params["id"]
 		if("service")
-			profile.use_service(user, params["id"])
+			profile.use_service(user, params["id"], params)
 		if("trade")
-			profile.open_trade(user)
+			if(length(profile.shop_items))
+				profile.open_trade(user)
+				ui.close()
+				return FALSE
 	return TRUE
 
 /datum/cyberpunk_npc_trade_ui
@@ -2834,6 +3210,8 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 			profile.sell_item(user, params["ref"])
 		if("dialog")
 			profile.open_dialog(user)
+			ui.close()
+			return FALSE
 	return TRUE
 // CYBERPUNK BUILD - rebuild and delete before release
 
@@ -5270,3 +5648,437 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 	if(HAS_TRAIT(src, TRAIT_ANALGESIA) && !force)
 		return
 	INVOKE_ASYNC(src, PROC_REF(emote), "scream")
+
+/mob/living/carbon/human/cyberpunk_npc/vendor/motor
+	name = "автомеханик"
+	real_name = "автомеханик"
+	cyberpunk_vendor_profile = "Пит-стоп · автосалон"
+	cyberpunk_vendor_categories = list("cars")
+	cyberpunk_vendor_services = list("motor", "tune", "dealer")
+
+/obj/effect/landmark/cyberpunk_npc_trader/implants
+	trader_type = /mob/living/carbon/human/cyberpunk_npc/vendor/implants
+
+/obj/effect/landmark/cyberpunk_npc_trader/motor
+	trader_type = /mob/living/carbon/human/cyberpunk_npc/vendor/motor
+
+/obj/item/disk/computer/advanced/cp13_pet
+	name = "диск «Карманный демон»"
+	starting_programs = list(/datum/computer_file/program/arcade/cp13_pet)
+
+/datum/computer_file/program/arcade/cp13_pet
+	filename = "pocketdemon"
+	filedesc = "Карманный демон"
+	extended_desc = "Учебные поединки с карманным демоном на КПК."
+	program_flags = PROGRAM_UNIQUE_COPY
+	boss_name = "Глитч"
+	heads_up = "Глитч готов к поединку."
+
+/obj/item/clothing/cyberpunk_underwear/underwear/city/Initialize(mapload)
+	. = ..()
+	for(var/choice in SSaccessories.underwear_list)
+		if(choice != "Nude" && choice != "None")
+			set_accessory(choice, COLOR_WHITE)
+			break
+
+/obj/item/clothing/cyberpunk_underwear/undershirt/city/Initialize(mapload)
+	. = ..()
+	for(var/choice in SSaccessories.undershirt_list)
+		if(choice != "Nude" && choice != "None")
+			set_accessory(choice, COLOR_WHITE)
+			break
+
+/obj/item/clothing/cyberpunk_underwear/tights/city/Initialize(mapload)
+	. = ..()
+	for(var/choice in SSaccessories.socks_list)
+		if(choice != "Nude" && choice != "None")
+			set_accessory(choice, COLOR_WHITE)
+			break
+
+/datum/cyberpunk_npc_profile/proc/buy_resale(mob/living/user, key)
+	var/mob/living/carbon/human/cyberpunk_npc/vendor/vendor = owner
+	var/datum/cyberpunk_business/business = vendor.cyb_get_stall_business()
+	var/datum/bank_account/cash_register = business?.get_account()
+	var/datum/bank_account/account = user.get_bank_account()
+	var/list/lot = resale[key]
+	var/obj/item/product = lot["item"]
+	if(QDELETED(product) || product.loc != shelf)
+		resale -= key
+		last_message = "Лот недоступен."
+		return FALSE
+	var/price = lot["price"]
+	if(!account || account == cash_register || !SSeconomy.is_cyberpunk_bank_online() || !cash_register?.transfer_money(account, price, "Лот Т[lot["tier"]]"))
+		last_message = "Не удалось оплатить лот."
+		return FALSE
+	resale -= key
+	product.forceMove(get_turf(user))
+	user.put_in_hands(product)
+	last_message = "Лот куплен за [price] кр."
+	business.add_history(last_message)
+	return TRUE
+
+/datum/cyberpunk_npc_service/city/New(kind)
+	id = kind
+	switch(id)
+		if("data")
+			name = "50 нетданных"
+			description = "Зачисление в личную память."
+			base_price = 5000
+		if("commission")
+			name = "Собрать демона"
+			description = "Одна щепка. Платите при записи, нетданные ваши."
+			base_price = 2000
+		if("hair")
+			name = "Базовая стрижка"
+			description = "Выбор причёски по каталогу."
+			base_price = 500
+		if("tattoo")
+			name = "Тату по каталогу"
+			description = "Стандартный рисунок на один слой."
+			base_price = 500
+		if("ink")
+			name = "Авторская татуировка"
+			description = "Нарисуйте эскиз на теле. По два слоя на участок."
+			base_price = 1000
+		if("directions")
+			name = "Куда идти?"
+			description = "Направление к району города."
+		if("install")
+			name = "Установка импланта"
+			description = "Положите имплант в смартфридж клиники. Установка 500 кр. × тир. Забрать можно бесплатно."
+		if("pickup")
+			name = "Глобальный рынок"
+			description = "Выдача через минуту. Материалы +25%, модули +50%, товары +100%. До 20 вещей."
+		if("informant")
+			name = "Информатор"
+			description = "Shift + ЛКМ по человеку или аватару. Внешность, одежда и работа. Отчёт в мессенджер КПК через 5 минут."
+			base_price = 200
+		if("motor")
+			name = "Починить машину"
+			description = "Все установленные детали за 10 секунд. Оставьте свою машину на пит-стопе."
+			base_price = 500
+		if("tune")
+			name = "Перенастройка"
+			description = "Установка детали из руки на вашу машину. Снятая деталь возвращается."
+			base_price = 1000
+		if("dealer")
+			name = "Автосалон"
+			description = "Доставка в личный гараж через игровые сутки или при завершении раунда."
+
+/datum/cyberpunk_npc_service/city/to_ui_data(mob/living/user, mob/living/vendor)
+	var/list/data = ..()
+	if(!base_price)
+		data["available"] = TRUE
+	if(id == "informant")
+		user.mind?.cp13_informant_data(data)
+	if(id == "pickup" && user.mind?.cp13_pending_package)
+		data["eta"] = max(0, CEILING((user.mind.cp13_pickup_time - world.time) / 10, 1))
+	return data
+
+/datum/cyberpunk_npc_service/city/proc/request(mob/living/carbon/human/user, mob/living/vendor, list/params)
+	if(!istype(user) || !user.mind || !vendor.cyberpunk_can_talk_to_npc(user) || !vendor.cyberpunk_vendor_is_open())
+		return "Услуга недоступна."
+	switch(id)
+		if("commission")
+			var/datum/cyberdemon_commission/order = new(user, vendor)
+			order.ui_interact(user)
+			return
+		if("data")
+			var/datum/bank_account/account = user.get_bank_account()
+			if(!account?.adjust_money(-base_price, name))
+				return "Не удалось оплатить нетданные."
+			user.mind.add_cyber_net_data(50)
+			return "Баланс нетданных · [user.mind.cyber_net_data]."
+		if("hair", "tattoo", "ink")
+			return salon(user, vendor)
+		if("install")
+			return fit_implant(user, vendor)
+		if("informant")
+			return user.mind.cp13_request_report(user, params)
+		if("pickup")
+			return user.mind.cp13_counter_order(user, params)
+		if("motor", "tune", "dealer")
+			return garage_service(user, vendor)
+		if("directions")
+			var/list/districts = SScyberpunk_city_ai.cyb_patrol_districts()
+			var/list/options = list()
+			for(var/key in districts)
+				var/area/sector = districts[key]
+				options[sector.cyberpunk_district_name || sector.name] = key
+			var/choice = tgui_input_list(user, "Какой район ищешь?", name, options)
+			if(!choice || !vendor.cyberpunk_can_talk_to_npc(user))
+				return
+			var/turf/destination = SScyberpunk_city_ai.cyb_district_destination(options[choice])
+			if(!destination)
+				return "Маршрут пока недоступен."
+			if(user.z != destination.z)
+				return "[choice] · уровень [destination.z], координаты [destination.x], [destination.y]."
+			var/static/list/compass = list("north" = "север", "south" = "юг", "east" = "восток", "west" = "запад", "northeast" = "северо-восток", "northwest" = "северо-запад", "southeast" = "юго-восток", "southwest" = "юго-запад")
+			var/heading = compass[dir2text(get_dir(user, destination))]
+			return "[choice] · [heading || "рядом"], примерно [get_dist(user, destination)] м."
+
+/datum/cyberpunk_npc_service/city/proc/salon(mob/living/carbon/human/user, mob/living/vendor)
+	var/datum/preferences/prefs = user.cyberpunk_prefs()
+	if(!prefs || (id != "hair" && !(/datum/bodypart_overlay/simple/body_marking/human_tattoo/head_1 in user.dna.species.body_markings)))
+		return "Профиль недоступен."
+	var/slot = prefs.default_slot
+	var/datum/preference/choiced/choice
+	var/selected
+	if(id == "hair")
+		choice = GLOB.preference_entries[/datum/preference/choiced/hairstyle]
+		selected = tgui_input_list(user, "Выберите причёску", name, choice.get_choices() - "Custom Hair")
+	else if(id == "tattoo")
+		var/list/areas = list("Голова" = BODY_ZONE_HEAD, "Торс" = BODY_ZONE_CHEST, "Левая рука" = BODY_ZONE_L_ARM, "Правая рука" = BODY_ZONE_R_ARM, "Левая нога" = BODY_ZONE_L_LEG, "Правая нога" = BODY_ZONE_R_LEG)
+		var/zone = areas[tgui_input_list(user, "Участок тела", name, areas)]
+		if(!zone)
+			return
+		var/layer = tgui_input_list(user, "Слой", name, list("1", "2"))
+		if(!layer)
+			return
+		choice = GLOB.preference_entries_by_key["feature_human_tattoo_[zone]_[layer]"]
+		var/obj/item/bodypart/limb = user.get_bodypart(zone)
+		if(!limb || !IS_ORGANIC_LIMB(limb) || !choice)
+			return "Участок недоступен."
+		selected = tgui_input_list(user, "Рисунок", name, choice.get_choices() - "Custom Tattoo")
+	if((!selected && id != "ink") || prefs.default_slot != slot || !vendor.cyberpunk_can_talk_to_npc(user) || !vendor.cyberpunk_vendor_is_open())
+		return
+	if(choice && prefs.read_preference(choice.type) == selected)
+		return "Этот вариант уже выбран."
+	var/datum/bank_account/account = user.get_bank_account()
+	if(!account?.adjust_money(-base_price, name))
+		return "Не удалось оплатить услугу."
+	if(id == "ink")
+		var/datum/cyberpunk_style_designer_ui/editor = new("tattoo")
+		editor.tattoo_open = TRUE
+		editor.tattoo_slot = slot
+		editor.ui_interact(user)
+		return
+	if(!prefs.write_preference(choice, selected))
+		account.adjust_money(base_price, "Возврат за услугу")
+		return "Не удалось сохранить выбор."
+	prefs.recently_updated_keys |= choice.type
+	choice.apply_to_human(user, selected)
+	user.update_body(is_creating = TRUE)
+	prefs.character_preview_view?.update_body()
+	prefs.save_character()
+	prefs.save_preferences()
+	return "Готово. Выбор сохранён."
+
+/obj/machinery/smartfridge/organ/ripper
+	name = "смартфридж клиники"
+	desc = "Сдайте имплант перед установкой. Возврат через рипера."
+	var/list/depositors = list()
+
+/obj/machinery/smartfridge/organ/ripper/accept_check(obj/item/weapon)
+	return istype(weapon, /obj/item/organ/cyberimp)
+
+/obj/machinery/smartfridge/organ/ripper/load(obj/item/item, mob/user)
+	if(!user?.mind || !istype(item, /obj/item/organ/cyberimp))
+		return FALSE
+	. = ..()
+	if(.)
+		depositors[item] = WEAKREF(user.mind)
+
+/obj/machinery/smartfridge/organ/ripper/Exited(atom/movable/gone, direction)
+	. = ..()
+	depositors -= gone
+
+/obj/machinery/smartfridge/organ/ripper/ui_interact(mob/user, datum/tgui/ui)
+	balloon_alert(user, "обратитесь к риперу")
+
+/datum/cyberpunk_npc_service/city/proc/fit_implant(mob/living/carbon/human/user, mob/living/vendor)
+	var/obj/machinery/smartfridge/organ/ripper/fridge = locate() in range(1, vendor)
+	if(!fridge || fridge.machine_stat)
+		return "Смартфридж недоступен."
+	var/list/options = list()
+	for(var/obj/item/organ/cyberimp/part in fridge)
+		var/datum/weakref/depositor = fridge.depositors[part]
+		if(depositor?.resolve() == user.mind)
+			options["[length(options) + 1] · [part.name]"] = part
+	if(!length(options))
+		return "Сдайте свой имплант в смартфридж рядом с рипером."
+	var/obj/item/organ/cyberimp/implant = options[tgui_input_list(user, "Выберите имплант", name, options)]
+	if(!implant)
+		return
+	var/fee = 500 * cp13_resale_tier(implant)
+	var/decision = tgui_alert(user, "[implant.name] · [fee] кр.", name, list("Установить", "Забрать", "Отмена"))
+	if(QDELETED(fridge) || QDELETED(implant) || implant.loc != fridge || fridge.machine_stat || !fridge.Adjacent(vendor) || !vendor.cyberpunk_can_talk_to_npc(user) || !vendor.cyberpunk_vendor_is_open())
+		return
+	var/datum/weakref/depositor = fridge.depositors[implant]
+	if(depositor?.resolve() != user.mind)
+		return
+	if(decision == "Забрать")
+		implant.forceMove(get_turf(user))
+		user.put_in_hands(implant)
+		return "Имплант возвращён."
+	if(decision != "Установить")
+		return
+	var/zone = deprecise_zone(implant.zone)
+	if(length(implant.valid_zones))
+		zone = null
+		for(var/possible_zone in implant.valid_zones)
+			if(user.get_bodypart(possible_zone) && implant.get_available_slot_for_zone(user, possible_zone))
+				zone = possible_zone
+				break
+	var/obj/item/bodypart/limb = zone && user.get_bodypart(zone)
+	if(!limb || (implant.organ_flags & (ORGAN_FAILING | ORGAN_UNUSABLE)) || !implant.biogenic_can_implant(user))
+		return "Слот занят или имплант несовместим."
+	implant.pre_surgical_insertion(vendor, user, zone)
+	if(user.organs_slot[implant.get_slot_storage_key()])
+		return "Слот занят или имплант несовместим."
+	var/datum/bank_account/account = user.get_bank_account()
+	if(!account?.adjust_money(-fee, name))
+		return "Недостаточно средств."
+	if(!implant.Insert(user))
+		account.adjust_money(fee, "Возврат за установку")
+		return "Установка не удалась."
+	implant.on_surgical_insertion(vendor, limb)
+	return "Имплант установлен за [fee] кр."
+
+/mob/living/var/list/cp13_witnessed_offenses
+
+/datum/mind
+	var/datum/weakref/cp13_subject
+	var/cp13_subject_label
+	var/cp13_avatar_subject = FALSE
+	var/list/cp13_reports
+
+/datum/mind/proc/cp13_mark_subject(atom/target)
+	var/mob/eye/cyberspace_avatar/avatar = target
+	var/obj/effect/cyberspace_avatar_shell/shell = target
+	if(istype(shell))
+		avatar = shell.avatar_ref?.resolve()
+	var/mob/living/carbon/human/person = istype(avatar) ? avatar.body_ref?.resolve() : target
+	if(!istype(person) || person == current || !current?.client || !(target in view(current.client.view, current.client.eye || current)))
+		return
+	cp13_subject = WEAKREF(person)
+	cp13_avatar_subject = istype(avatar)
+	cp13_subject_label = cp13_avatar_subject ? avatar.name : person.name
+
+/proc/cp13_report_fees()
+	var/static/list/fees = list("Медицина" = 2000, "Имущество" = 1000, "Полиция" = 500, "Сеть" = 2500, "Слежка" = 50)
+	return fees
+
+/datum/mind/proc/cp13_informant_data(list/data)
+	if(cp13_subject?.resolve())
+		data["subject"] = cp13_subject_label
+		data["subjectId"] = REF(cp13_subject)
+	data["fees"] = cp13_report_fees()
+
+/datum/mind/proc/cp13_report_device()
+	for(var/obj/item/modular_computer/pda/device in current?.contents)
+		if(!device.enabled)
+			continue
+		var/datum/computer_file/program/messenger/app = locate() in device.stored_files
+		if(app?.sending_and_receiving)
+			return app
+
+/datum/mind/proc/cp13_request_report(mob/living/buyer, list/params)
+	if(!cp13_subject?.resolve() || params["subjectId"] != REF(cp13_subject))
+		return "Сначала осмотрите цель через Shift + ЛКМ."
+	if(!cp13_report_device())
+		return "Держите включённый КПК с доступным мессенджером при себе."
+	var/list/extras = params["extras"]
+	var/list/fees = cp13_report_fees()
+	if(!islist(extras) || length(extras) > length(fees))
+		return
+	var/price = 200
+	for(var/key in fees)
+		if(key in extras)
+			price += fees[key]
+	var/datum/bank_account/account = buyer.get_bank_account()
+	if(price != params["total"] || !account?.adjust_money(-price, "Информатор"))
+		return "Оплата не прошла."
+	addtimer(CALLBACK(src, PROC_REF(cp13_complete_report), cp13_subject, cp13_subject_label, cp13_avatar_subject, extras.Copy(), account, price), 5 MINUTES)
+	return "Заказ принят. Отчёт придёт на КПК через пять минут."
+
+/proc/cp13_location_name(atom/target)
+	var/area/location = get_area(target)
+	return location?.cyberpunk_district_name || location?.name || "нет сигнала"
+
+/mob/living/carbon/human/proc/cp13_property_report()
+	var/list/owned = list()
+	var/key = SScyberpunk_property.get_cyberpunk_business_key(src, get_bank_account())
+	if(!key)
+		return "нет записей"
+	for(var/number in SScyberpunk_property.cyberpunk_apartments)
+		var/datum/cyberpunk_apartment/home = SScyberpunk_property.cyberpunk_apartments[number]
+		if(home.terminal && !home.restore_pending && !home.restoring && home.owner_character_key == key && (!home.owner_ckey || home.owner_ckey == ckey))
+			owned += "[home.name] · [cp13_location_name(home.terminal)]"
+	for(var/number in SScyberpunk_property.cyberpunk_businesses)
+		var/datum/cyberpunk_business/shop = SScyberpunk_property.cyberpunk_businesses[number]
+		if(shop.terminal && shop.is_owner(src) && !shop.restoring && (!length(shop.restore_snapshot) || shop.loaded_this_round))
+			owned += "[shop.name] · [cp13_location_name(shop.terminal)]"
+	return length(owned) ? jointext(owned, ", ") : "нет записей"
+
+/mob/living/carbon/human/proc/cp13_employment_report()
+	var/list/roles = list()
+	for(var/company_id in SScyberpunk_corporations.cyberpunk_corporations)
+		var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation(company_id)
+		var/list/record = company?.get_employee(src)
+		if(record)
+			roles += "[company.name] · [record["role"]]"
+	for(var/number in SScyberpunk_property.cyberpunk_businesses)
+		var/datum/cyberpunk_business/shop = SScyberpunk_property.cyberpunk_businesses[number]
+		if(shop.terminal && shop.holopay_employee(src))
+			roles += "[shop.name] · сотрудник"
+	if(!length(roles))
+		roles += mind?.assigned_role?.title || job || "нет записи"
+	return jointext(roles, ", ")
+
+/datum/mind/proc/cp13_complete_report(datum/weakref/subject, label, from_avatar, list/extras, datum/bank_account/account, price)
+	var/mob/living/carbon/human/person = subject?.resolve()
+	if(!person)
+		account?.adjust_money(price, "Возврат за недоступное досье")
+		if(current)
+			to_chat(current, span_notice("Информатор · цель недоступна, оплата возвращена."))
+		return
+	var/list/clothes = list()
+	for(var/obj/item/item as anything in person.get_equipped_items())
+		if(!istype(item, /obj/item/card/id) && !istype(item, /obj/item/clothing/cyberpunk_underwear))
+			clothes += from_avatar ? initial(item.name) : item.name
+	var/list/lines = list("Досье · [label] · [round_timestamp("hh:mm")]", "Внешность · [person.hairstyle], волосы [person.hair_color], глаза [person.eye_color_left]", "Одежда · [length(clothes) ? jointext(clothes, ", ") : "нет"]", "Работа · [person.cp13_employment_report()]")
+	if("Медицина" in extras)
+		var/list/medical = list()
+		for(var/obj/item/organ/part as anything in person.organs)
+			var/obj/item/organ/cyberimp/implant = part
+			var/model = istype(implant) ? " · [implant.corp_manufacturer] T[implant.implant_tier]" : ""
+			medical += "[initial(part.name)][model] [round(part.damage)]/[part.maxHealth]"
+		for(var/datum/mutation/mutation in person.dna?.mutations)
+			medical += mutation.name
+		lines += "Органы, модели имплантов и мутации · [jointext(medical, ", ")]"
+	if("Имущество" in extras)
+		lines += "Имущество · [person.cp13_property_report()]"
+	if("Полиция" in extras)
+		var/datum/record/crew/record = cyberpunk_find_security_record_for_mob(person)
+		var/list/violations = person.cp13_witnessed_offenses?.Copy() || list()
+		for(var/datum/crime/crime in record?.crimes)
+			if(crime.valid)
+				violations |= crime.name
+		lines += "Розыск · [record?.wanted_status || "нет записи"]. Нарушения · [length(violations) ? jointext(violations, ", ") : "нет"]"
+	if("Сеть" in extras)
+		lines += "Сеть · [from_avatar ? label : person.get_cyberspace_avatar_name()] / [person.real_name]"
+	if("Слежка" in extras)
+		var/atom/locator = from_avatar && !("Сеть" in extras) ? person.cyberspace_session?.avatar : person
+		var/turf/spot = get_turf(locator)
+		if(spot)
+			lines += "На момент отправки · [cp13_location_name(locator)] ([spot.x], [spot.y], Z[spot.z])"
+		else
+			lines += "Слежка · цель вне Сети"
+	var/report = jointext(lines, " · ")
+	if(from_avatar && !("Сеть" in extras) && person.real_name && person.real_name != label)
+		report = replacetext(report, person.real_name, "скрыто")
+	LAZYADD(cp13_reports, html_encode(report))
+	cp13_send_reports()
+
+/datum/mind/proc/cp13_send_reports()
+	if(!length(cp13_reports))
+		return
+	var/datum/computer_file/program/messenger/app = cp13_report_device()
+	if(!app)
+		return
+	var/list/ready = cp13_reports
+	cp13_reports = null
+	for(var/report in ready)
+		var/datum/signal/subspace/messaging/tablet_message/signal = new(app.computer, list("message" = report, "automated" = TRUE, "fakename" = "Информатор", "fakejob" = "Городское бюро"))
+		app.receive_message(signal)

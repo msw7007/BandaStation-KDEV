@@ -59,11 +59,12 @@
 
 /// "Retro" ID card that renders itself as the icon state with no overlays.
 /obj/item/card/id
+	worn_icon = 'icons/mob/clothing/id.dmi'
 	name = "retro identification card"
 	desc = "A card used to provide ID and determine access across the station."
 	icon_state = "card_grey"
 	worn_icon_state = "nothing"
-	slot_flags = ITEM_SLOT_ID
+	slot_flags = ITEM_SLOT_NECK | ITEM_SLOT_BELT
 	interaction_flags_click = FORBID_TELEKINESIS_REACH
 	armor_type = /datum/armor/card_id
 	resistance_flags = FIRE_PROOF | ACID_PROOF
@@ -178,12 +179,12 @@
 
 /obj/item/card/id/equipped(mob/user, slot)
 	. = ..()
-	if (slot & ITEM_SLOT_ID)
+	if (slot & (ITEM_SLOT_NECK|ITEM_SLOT_BELT))
 		RegisterSignal(user, COMSIG_MOVABLE_POINTED, PROC_REF(on_pointed))
 		if(ishuman(user))
 			var/mob/living/carbon/human/as_human = user
 			as_human.update_visible_name()
-	if (slot & (ITEM_SLOT_ID|ITEM_SLOT_HANDS))
+	if (slot & (ITEM_SLOT_NECK|ITEM_SLOT_BELT|ITEM_SLOT_HANDS))
 		RegisterSignal(user, COMSIG_MOB_RETRIEVE_ACCESS, PROC_REF(retrieve_access))
 	if (slot & ITEM_SLOT_POCKETS)
 		//putting it in your pocket doesn't let you use it as access.
@@ -229,9 +230,9 @@
 /obj/item/card/id/proc/on_loc_equipped(datum/source, mob/equipper, slot)
 	SIGNAL_HANDLER
 
-	if (slot & ITEM_SLOT_ID)
+	if (slot & (ITEM_SLOT_NECK|ITEM_SLOT_BELT))
 		RegisterSignal(equipper, COMSIG_MOVABLE_POINTED, PROC_REF(on_pointed))
-	if (slot & (ITEM_SLOT_ID|ITEM_SLOT_HANDS))
+	if (slot & (ITEM_SLOT_NECK|ITEM_SLOT_BELT|ITEM_SLOT_HANDS))
 		RegisterSignal(equipper, COMSIG_MOB_RETRIEVE_ACCESS, PROC_REF(retrieve_access))
 
 /obj/item/card/id/proc/on_loc_dropped(datum/source, mob/dropper)
@@ -1757,7 +1758,7 @@
 
 /obj/item/card/id/advanced/chameleon/equipped(mob/user, slot)
 	. = ..()
-	if (slot & ITEM_SLOT_ID)
+	if (slot & (ITEM_SLOT_NECK|ITEM_SLOT_BELT))
 		RegisterSignal(user, COMSIG_LIVING_CAN_TRACK, PROC_REF(can_track))
 
 /obj/item/card/id/advanced/chameleon/dropped(mob/user)
@@ -2144,7 +2145,7 @@
 	inhand_icon_state = "cardboard-id"
 	worn_icon_state = "nothing"
 	resistance_flags = FLAMMABLE
-	slot_flags = ITEM_SLOT_ID
+	slot_flags = ITEM_SLOT_NECK | ITEM_SLOT_BELT
 	custom_materials = list(/datum/material/cardboard = SHEET_MATERIAL_AMOUNT)
 	///The "name" of the "owner" of this "ID"
 	var/scribbled_name

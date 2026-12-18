@@ -81,7 +81,7 @@
 
 	var/mob/living/carbon/human/player = owner.current
 
-	var/obj/item/card/id/outfit_id = player.wear_id
+	var/obj/item/card/id/outfit_id = player.get_idcard(FALSE)
 	if(isnull(outfit_id))
 		return
 

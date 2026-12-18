@@ -324,7 +324,7 @@
 
 	if(ishuman(loc))
 		var/mob/living/carbon/human/human_wearer = loc
-		if(human_wearer.wear_id == src)
+		if(human_wearer.belt == src)
 			human_wearer.update_ID_card()
 
 	update_appearance()
@@ -407,7 +407,7 @@
 
 	if(ishuman(loc))
 		var/mob/living/carbon/human/human_wearer = loc
-		if(human_wearer.wear_id == src)
+		if(human_wearer.belt == src)
 			human_wearer.update_ID_card()
 
 	update_slot_icon()
@@ -588,6 +588,8 @@
 			if(open_ui)
 				update_tablet_open_uis(user)
 		SEND_SIGNAL(src, COMSIG_MODULAR_COMPUTER_TURNED_ON, user)
+		if(user?.mind?.cp13_reports && loc == user && istype(src, /obj/item/modular_computer/pda))
+			user.mind.cp13_send_reports()
 		return TRUE
 	else // Unpowered
 		if(user)

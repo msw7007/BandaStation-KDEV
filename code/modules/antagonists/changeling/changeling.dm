@@ -93,7 +93,6 @@
 		"gloves" = /obj/item/clothing/gloves/changeling,
 		"glasses" = /obj/item/clothing/glasses/changeling,
 		"ears" = /obj/item/changeling,
-		"wear_id" = /obj/item/changeling/id,
 		"s_store" = /obj/item/changeling,
 	)
 
@@ -568,9 +567,9 @@
 	new_profile.profile_snapshot = entry
 
 	// Grab the target's sechut icon.
-	new_profile.id_icon = target.wear_id?.get_sechud_job_icon_state()
+	new_profile.id_icon = target.cp13_visible_card()?.get_sechud_job_icon_state()
 
-	var/list/slots = list("head", "wear_mask", "wear_neck", "back", "wear_suit", "w_uniform", "shoes", "belt", "gloves", "glasses", "ears", "wear_id", "s_store")
+	var/list/slots = list("head", "wear_mask", "wear_neck", "back", "wear_suit", "w_uniform", "shoes", "belt", "gloves", "glasses", "ears", "s_store")
 	for(var/slot in slots)
 		if(!(slot in target.vars))
 			continue
@@ -765,7 +764,6 @@
 		"gloves" = ITEM_SLOT_GLOVES,
 		"glasses" = ITEM_SLOT_EYES,
 		"ears" = ITEM_SLOT_EARS,
-		"wear_id" = ITEM_SLOT_ID,
 		"s_store" = ITEM_SLOT_SUITSTORE,
 	)
 
@@ -836,9 +834,6 @@
 
 		if((user.vars[slot] && !istype(user.vars[slot], slot2type[slot])) || !(chosen_profile.exists_list[slot]))
 			continue
-
-		if(istype(user.vars[slot], slot2type[slot]) && slot == "wear_id") // Always remove old flesh IDs - so they get properly updated.
-			qdel(user.vars[slot])
 
 		var/obj/item/new_flesh_item
 		var/equip = FALSE

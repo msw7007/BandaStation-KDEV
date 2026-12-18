@@ -20,6 +20,7 @@
 		return worn_icon
 	var/static/list/worn_files = list(
 		"[ITEM_SLOT_OCLOTHING]" = DEFAULT_SUIT_FILE,
+		"[ITEM_SLOT_PANTS]" = DEFAULT_UNIFORM_FILE,
 		"[ITEM_SLOT_ICLOTHING]" = 'icons/mob/clothing/under/default.dmi',
 		"[ITEM_SLOT_HEAD]" = 'icons/mob/clothing/head/default.dmi',
 		"[ITEM_SLOT_MASK]" = 'icons/mob/clothing/mask.dmi',
@@ -185,6 +186,18 @@
 		materials += "[material.type]:[custom_materials[material]]"
 	return jointext(materials, ";")
 
+/// Separate top for the chest slot.
+/obj/item/clothing/under/cyberpunk_shirt
+	name = "матроска"
+	desc = "Форменная рубашка с отложным воротником. Носится с отдельными брюками."
+	icon = 'icons/obj/clothing/under/costume.dmi'
+	worn_icon = 'icons/mob/clothing/under/costume.dmi'
+	icon_state = "seifuku_shirt"
+	body_parts_covered = CHEST|ARMS
+	can_adjust = FALSE
+	female_sprite_flags = NO_FEMALE_UNIFORM
+	bodyshapes_with_variations = NONE
+
 /obj/item/clothing/under/cyberpunk_formal
 	abstract_type = /obj/item/clothing/under/cyberpunk_formal
 	icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/clothing/uniform_items.dmi'
@@ -196,64 +209,130 @@
 	bodyshapes_with_variations = NONE
 
 /obj/item/clothing/under/cyberpunk_formal/shirt
-	name = "белая рубашка с брюками"
-	desc = "Официальная рубашка с тёмными брюками. Расцветку ткани можно менять в стиральной машине."
+	name = "белая рубашка"
+	desc = "Форменная рубашка. Цвет ткани можно менять в стиральной машине."
 	icon_state = "shirt_white"
 	inhand_icon_state = "shirt_white"
 	dying_key = "cyberpunk_formal_shirt"
+	body_parts_covered = CHEST|ARMS
+	female_sprite_flags = FEMALE_UNIFORM_TOP_ONLY
+	/// Only job outfits issue a matching bottom. Equipping a loose shirt never creates clothes.
+	var/issued_bottom = /obj/item/clothing/under/pants/cyberpunk_formal
+
+/obj/item/clothing/under/cyberpunk_formal/shirt/Initialize(mapload)
+	. = ..()
+	cp13_formal_sprites(FALSE)
+
+/obj/item/clothing/under/cyberpunk_formal/shirt/dye_item(dye_color, dye_key)
+	. = ..()
+	if(ispath(., /obj/item/clothing/under/cyberpunk_formal/shirt))
+		cp13_formal_sprites(FALSE)
+
+/obj/item/clothing/under/cyberpunk_formal/shirt/on_outfit_equip(mob/living/carbon/human/outfit_wearer, visuals_only, item_slot)
+	. = ..()
+	if(item_slot != ITEM_SLOT_ICLOTHING || outfit_wearer.w_uniform != src || outfit_wearer.wear_pants)
+		return
+	outfit_wearer.equip_to_slot_or_del(SSwardrobe.provide_type(issued_bottom, outfit_wearer), ITEM_SLOT_PANTS, initial = TRUE)
 
 /obj/item/clothing/under/cyberpunk_formal/shirt/skirt
-	name = "белая рубашка с юбкой"
-	desc = "Официальная рубашка с тёмной юбкой. Расцветку ткани можно менять в стиральной машине."
 	icon_state = "skirt_white"
 	inhand_icon_state = "skirt_white"
 	dying_key = "cyberpunk_formal_skirt"
-	body_parts_covered = CHEST|GROIN|ARMS
-	female_sprite_flags = FEMALE_UNIFORM_TOP_ONLY
+	issued_bottom = /obj/item/clothing/under/pants/cyberpunk_formal/skirt
 
 /obj/item/clothing/under/cyberpunk_formal/shirt/benn
-	name = "красная рубашка с брюками"
+	name = "красная рубашка"
 	icon_state = "shirt_red"
 	inhand_icon_state = "shirt_red"
 
 /obj/item/clothing/under/cyberpunk_formal/shirt/benn/skirt
 	parent_type = /obj/item/clothing/under/cyberpunk_formal/shirt/skirt
-	name = "красная рубашка с юбкой"
+	name = "красная рубашка"
 	icon_state = "skirt_red"
 	inhand_icon_state = "skirt_red"
 
 /obj/item/clothing/under/cyberpunk_formal/shirt/starlight
-	name = "фиолетовая рубашка с брюками"
+	name = "фиолетовая рубашка"
 	icon_state = "shirt_purple"
 	inhand_icon_state = "shirt_purple"
 
 /obj/item/clothing/under/cyberpunk_formal/shirt/starlight/skirt
 	parent_type = /obj/item/clothing/under/cyberpunk_formal/shirt/skirt
-	name = "фиолетовая рубашка с юбкой"
+	name = "фиолетовая рубашка"
 	icon_state = "skirt_purple"
 	inhand_icon_state = "skirt_purple"
 
 /obj/item/clothing/under/cyberpunk_formal/shirt/ryaznov
-	name = "оранжевая рубашка с брюками"
+	name = "оранжевая рубашка"
 	icon_state = "shirt_orange"
 	inhand_icon_state = "shirt_orange"
 
 /obj/item/clothing/under/cyberpunk_formal/shirt/ryaznov/skirt
 	parent_type = /obj/item/clothing/under/cyberpunk_formal/shirt/skirt
-	name = "оранжевая рубашка с юбкой"
+	name = "оранжевая рубашка"
 	icon_state = "skirt_orange"
 	inhand_icon_state = "skirt_orange"
 
 /obj/item/clothing/under/cyberpunk_formal/shirt/black
-	name = "чёрная рубашка с брюками"
+	name = "чёрная рубашка"
 	icon_state = "shirt_black"
 	inhand_icon_state = "shirt_black"
 
 /obj/item/clothing/under/cyberpunk_formal/shirt/black/skirt
 	parent_type = /obj/item/clothing/under/cyberpunk_formal/shirt/skirt
-	name = "чёрная рубашка с юбкой"
+	name = "чёрная рубашка"
 	icon_state = "skirt_black"
 	inhand_icon_state = "skirt_black"
+
+/obj/item/clothing/under/pants/cyberpunk_formal
+	name = "тёмные форменные брюки"
+	desc = "Брюки прямого кроя с карманами и шлёвками для ремня."
+	icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/clothing/uniform_items.dmi'
+	worn_icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/clothing/uniform_worn.dmi'
+	icon_state = "shirt_white"
+	inhand_icon_state = "lawyer_black"
+	can_adjust = FALSE
+	has_sensor = NO_SENSORS
+	dying_key = null
+	bodyshapes_with_variations = NONE
+
+/obj/item/clothing/under/pants/cyberpunk_formal/skirt
+	name = "тёмная форменная юбка"
+	desc = "Юбка с боковыми карманами и шлёвками для ремня."
+	gender = FEMALE
+	icon_state = "skirt_white"
+	inhand_icon_state = "blackskirt"
+	body_parts_covered = GROIN
+
+/obj/item/clothing/under/pants/cyberpunk_formal/Initialize(mapload)
+	. = ..()
+	cp13_formal_sprites(TRUE)
+
+/// The original DMI combines both garments. Cache each half once, retaining the named states and all directions.
+/obj/item/clothing/under/proc/cp13_formal_sprites(lower)
+	var/static/list/parts = list()
+	var/key = "[icon_state]-[lower]"
+	if(!parts[key])
+		var/skirt = findtext(icon_state, "skirt_") == 1
+		var/waist = skirt ? 13 : 15
+		var/icon/item_layer = icon(icon, icon_state)
+		var/icon/worn_layer = icon(worn_icon, icon_state)
+		// The inventory sprites are centred differently. All worn sprites meet at row 12.
+		if(lower)
+			item_layer.DrawBox(null, 1, waist + 1, 32, 32)
+			item_layer.Shift(NORTH, 5)
+			worn_layer.DrawBox(null, 1, 13, 32, 32)
+		else
+			item_layer.DrawBox(null, 1, 1, 32, waist)
+			item_layer.Shift(SOUTH, skirt ? 2 : 4)
+			worn_layer.DrawBox(null, 1, 1, 32, 12)
+		var/icon/item_sheet = icon()
+		var/icon/worn_sheet = icon()
+		item_sheet.Insert(item_layer, icon_state)
+		worn_sheet.Insert(worn_layer, icon_state)
+		parts[key] = list(item_sheet, worn_sheet)
+	icon = parts[key][1]
+	worn_icon = parts[key][2]
 
 /obj/item/clothing/under/cyberpunk_formal/three_piece
 	name = "официальный костюм-тройка"
@@ -419,16 +498,6 @@
 	inhand_icon_state = "police_hud"
 	glass_colour_type = /datum/client_colour/glass_colour/lightblue
 
-/obj/item/storage/backpack/satchel/leather/cyberpunk_staff
-	name = "малая служебная сумка"
-	desc = "Компактная сумка для вещей, которые нужны на выезде."
-	w_class = WEIGHT_CLASS_NORMAL
-	storage_type = /datum/storage/backpack/cyberpunk_staff
-
-/datum/storage/backpack/cyberpunk_staff
-	max_slots = 7
-	max_total_storage = 14
-
 /obj/item/storage/belt/security/cyberpunk_police
 	name = "оружейный пояс городской полиции"
 	desc = "Держит служебное оружие, наручники и боеприпасы."
@@ -501,7 +570,38 @@
 					return feminine ? /obj/item/clothing/under/cyberpunk_formal/shirt/starlight/skirt : /obj/item/clothing/under/cyberpunk_formal/shirt/starlight
 	return /obj/item/clothing/under/cyberpunk_formal/shirt
 
+/// Work equipment travels in one case. Its own size prevents recursive case storage.
+/obj/item/storage/briefcase/cyberpunk_kit
+	name = "служебный чемодан"
+	desc = "Чемодан для рабочего снаряжения."
+	w_class = WEIGHT_CLASS_HUGE
+	storage_type = /datum/storage/briefcase/cyberpunk_kit
+
+/obj/item/storage/briefcase/cyberpunk_kit/PopulateContents()
+	return
+
+/datum/storage/briefcase/cyberpunk_kit
+	max_specific_storage = WEIGHT_CLASS_BULKY
+	cyberpunk_grid_width = 6
+	cyberpunk_grid_height = 5
+
+/obj/item/storage/briefcase/cyberpunk_kit/staff
+	name = "служебная сумка"
+	desc = "Портфель с рабочим снаряжением. Носится в руке."
+
+/// Existing saves can still reference the former shoulder bag.
+/obj/item/storage/backpack/satchel/leather/cyberpunk_staff
+	parent_type = /obj/item/storage/briefcase/cyberpunk_kit/staff
+
+/datum/storage/briefcase/cyberpunk_kit/representative
+	max_slots = 9
+	max_total_storage = 26
+	cyberpunk_grid_width = 7
+	cyberpunk_grid_height = 6
+
 /obj/item/storage/briefcase/cyberpunk_representative
+	w_class = WEIGHT_CLASS_HUGE
+	storage_type = /datum/storage/briefcase/cyberpunk_kit/representative
 	name = "портфель представителя"
 	desc = "Официальный портфель для бумаг и служебного снаряжения."
 	var/list/cyberpunk_case_contents

@@ -6,6 +6,7 @@
 	worn_icon = 'modular_bandastation/objects/icons/mob/inhands/rings-hands.dmi'
 	slot_flags = ITEM_SLOT_GLOVES
 	attachment_slot = HANDS
+	var/attachment_region = "wrist"
 	icon_state_is_worn = FALSE
 	body_parts_covered = 0
 	icon_state = "ringgold"
@@ -24,6 +25,12 @@
 		if(user)
 			attach_to.balloon_alert(user, "нельзя надеть сюда!")
 		return FALSE
+
+	for(var/obj/item/clothing/accessory/gloves_accessory/current as anything in attach_to.attached_accessories)
+		if(current.attachment_region == attachment_region)
+			if(user)
+				attach_to.balloon_alert(user, "это место уже занято!")
+			return FALSE
 
 	if(length(attach_to.attached_accessories) >= attach_to.max_number_of_accessories)
 		if(user)
@@ -72,6 +79,7 @@
 
 // MARK: rings
 /obj/item/clothing/accessory/gloves_accessory/ring
+	attachment_region = "finger"
 	icon = 'modular_bandastation/objects/icons/obj/items/rings.dmi'
 	worn_icon = 'modular_bandastation/objects/icons/mob/inhands/rings-hands.dmi'
 	name = "gold ring"
@@ -100,6 +108,7 @@
 
 // MARK: cyberpunk bracers
 /obj/item/clothing/accessory/gloves_accessory/bracer
+	attachment_region = "forearm"
 	name = "modular bracers"
 	desc = "Cyberpunk modular arm bracers. Their final protection depends on material and installed modules."
 	icon = 'icons/obj/clothing/gloves.dmi'

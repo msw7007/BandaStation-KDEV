@@ -377,6 +377,8 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 	if(IS_DATA_OBSOLETE(data_validity_integer)) //fatal, can't load any data
 		return FALSE
 
+	cp13_upgrade_tattoo_layers(save_data)
+
 	// Read everything into cache
 	// Uses priority order as some values may rely on others for creating default values
 	for (var/datum/preference/preference as anything in get_preferences_in_priority_order())

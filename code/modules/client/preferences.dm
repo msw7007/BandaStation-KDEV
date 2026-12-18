@@ -469,7 +469,7 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 		"pants" = ITEM_SLOT_PANTS,
 		"gloves" = ITEM_SLOT_GLOVES,
 		"shoes" = ITEM_SLOT_FEET,
-		"bag" = ITEM_SLOT_BACK,
+		"back" = ITEM_SLOT_BACK,
 		"undershirt" = ITEM_SLOT_UNDERSHIRT,
 		"underwear" = ITEM_SLOT_UNDERWEAR,
 		"tights" = ITEM_SLOT_TIGHTS,
@@ -480,10 +480,6 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	)
 	for(var/slot in equipment_slots)
 		worn_items[slot] = body.get_item_by_slot(equipment_slots[slot])
-	worn_items["neck"] ||= body.get_item_by_slot(ITEM_SLOT_ID)
-	worn_items["suit"] ||= body.get_item_by_slot(ITEM_SLOT_CHEST)
-	worn_items["gloves"] ||= body.get_item_by_slot(ITEM_SLOT_FINGER) || body.get_item_by_slot(ITEM_SLOT_BRACERS)
-
 	preview_equipment = list()
 	for(var/slot in worn_items)
 		var/obj/item/item = worn_items[slot]

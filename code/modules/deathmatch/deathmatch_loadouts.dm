@@ -1171,7 +1171,7 @@
 
 /datum/outfit/deathmatch_loadout/syndicate_spaceman/post_equip(mob/living/carbon/human/syndicate_spaceman, visuals_only)
 	. = ..()
-	var/obj/item/card/id/id_card = syndicate_spaceman.get_item_by_slot(ITEM_SLOT_ID)
+	var/obj/item/card/id/id_card = syndicate_spaceman.get_idcard(FALSE)
 	var/obj/item/storage/belt/belt = syndicate_spaceman.get_item_by_slot(ITEM_SLOT_BELT)
 	if(belt)
 		new /obj/item/gun/ballistic/automatic/pistol/m1911(belt)
@@ -1206,7 +1206,7 @@
 
 /datum/outfit/deathmatch_loadout/cargo_spaceman/post_equip(mob/living/carbon/human/cargo_spaceman, visuals_only)
 	. = ..()
-	var/obj/item/card/id/id_card = cargo_spaceman.get_item_by_slot(ITEM_SLOT_ID)
+	var/obj/item/card/id/id_card = cargo_spaceman.get_idcard(FALSE)
 	if(id_card)
 		SSid_access.apply_trim_to_card(id_card, /datum/id_trim/job/cargo_technician)
 		id_card.registered_name = cargo_spaceman.real_name
@@ -1241,7 +1241,7 @@
 /datum/outfit/deathmatch_loadout/spacetider/post_equip(mob/living/carbon/human/spacetider, visuals_only)
 	. = ..()
 	spacetider.reagents.add_reagent(/datum/reagent/consumable/coffee, 30) //pre prime the coffee
-	var/obj/item/card/id/id_card = spacetider.get_item_by_slot(ITEM_SLOT_ID)
+	var/obj/item/card/id/id_card = spacetider.get_idcard(FALSE)
 	if(!id_card)
 		return
 	SSid_access.apply_trim_to_card(id_card, /datum/id_trim/job/assistant)

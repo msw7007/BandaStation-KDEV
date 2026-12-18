@@ -342,6 +342,8 @@
 	return static_data
 
 /datum/computer_file/program/messenger/ui_data(mob/user)
+	if(user?.mind?.cp13_reports && computer.loc == user)
+		user.mind.cp13_send_reports()
 	var/list/data = list()
 
 	var/list/chats_data = list()

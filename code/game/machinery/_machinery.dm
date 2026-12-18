@@ -193,16 +193,17 @@
 /mob/living/proc/held_or_neck_card_has_cyberpunk_crypto_key(datum/cyberpunk_crypto_key/key_datum, required_right)
 	if(!key_datum)
 		return TRUE
-	for(var/obj/item/item as anything in held_items)
-		if(!istype(item, /obj/item/card/id))
-			continue
-		if(item.has_cyberpunk_crypto_key(key_datum, required_right))
+	// The caller checks neural memory first. A badge without this key must
+	// not mask a different, valid credential further down the priority list.
+	for(var/slot in list(ITEM_SLOT_NECK, ITEM_SLOT_BELT))
+		var/obj/item/holder = get_item_by_slot(slot)
+		var/obj/item/card/id/badge = holder?.GetID()
+		if(badge?.has_cyberpunk_crypto_key(key_datum, required_right))
 			return TRUE
-	var/obj/item/neck_item = get_item_by_slot(ITEM_SLOT_NECK)
-	if(istype(neck_item, /obj/item/card/id) && neck_item.has_cyberpunk_crypto_key(key_datum, required_right))
-		return TRUE
-	var/obj/item/card/id/worn_id = get_idcard(FALSE)
-	return worn_id?.has_cyberpunk_crypto_key(key_datum, required_right)
+	for(var/obj/item/card/id/held in held_items)
+		if(held.has_cyberpunk_crypto_key(key_datum, required_right))
+			return TRUE
+	return FALSE
 
 /mob/living/proc/sync_cyberpunk_access_card_to_neural_interface(obj/item/card/id/card)
 	if(!can_use_cyberpunk_crypto_memory())
@@ -210,7 +211,7 @@
 	if(!card)
 		card = get_cyberpunk_access_card()
 	if(!card)
-		return "Hold an ID card or wear it on your neck to synchronize access keys."
+		return "Для синхронизации возьмите карту в руку, наденьте на шею или пояс либо вставьте в КПК на поясе."
 	card.sync_cyberpunk_crypto_access_keys()
 	var/synced_keys = 0
 	for(var/datum/cyberpunk_crypto_key/key_datum as anything in card.cyberpunk_crypto_keys)

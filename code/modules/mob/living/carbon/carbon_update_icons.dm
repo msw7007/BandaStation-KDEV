@@ -603,13 +603,11 @@ GLOBAL_LIST_EMPTY(masked_leg_icons_cache)
 			return 'icons/mob/clothing/mask.dmi'
 		if(ITEM_SLOT_NECK)
 			return 'icons/mob/clothing/neck.dmi'
-		if(ITEM_SLOT_BACK)
+		if(ITEM_SLOT_BACK, ITEM_SLOT_SHOULDER_LEFT, ITEM_SLOT_SHOULDER_RIGHT)
 			return 'icons/mob/clothing/back.dmi'
 		if(ITEM_SLOT_BELT)
 			return 'icons/mob/clothing/belt.dmi'
-		if(ITEM_SLOT_ID)
-			return 'icons/mob/clothing/id.dmi'
-		if(ITEM_SLOT_ICLOTHING)
+		if(ITEM_SLOT_ICLOTHING, ITEM_SLOT_PANTS)
 			return DEFAULT_UNIFORM_FILE
 		if(ITEM_SLOT_OCLOTHING)
 			return DEFAULT_SUIT_FILE
@@ -630,13 +628,11 @@ GLOBAL_LIST_EMPTY(masked_leg_icons_cache)
 			return FACEMASK_LAYER
 		if(ITEM_SLOT_NECK)
 			return NECK_LAYER
-		if(ITEM_SLOT_BACK)
+		if(ITEM_SLOT_BACK, ITEM_SLOT_SHOULDER_LEFT, ITEM_SLOT_SHOULDER_RIGHT)
 			return BACK_LAYER
 		if(ITEM_SLOT_BELT)
 			return BELT_LAYER
-		if(ITEM_SLOT_ID)
-			return ID_LAYER
-		if(ITEM_SLOT_ICLOTHING)
+		if(ITEM_SLOT_ICLOTHING, ITEM_SLOT_PANTS)
 			return UNIFORM_LAYER
 		if(ITEM_SLOT_OCLOTHING)
 			return SUIT_LAYER

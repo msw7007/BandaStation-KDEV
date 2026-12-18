@@ -774,7 +774,7 @@
 	var/obj/item/surgery_tray/unreachable_tray = allocate(/obj/item/surgery_tray, run_loc_floor_top_right)
 	var/obj/item/storage/backpack/bag = allocate(/obj/item/storage/backpack)
 	var/obj/item/storage/belt/medical/belt = allocate(/obj/item/storage/belt/medical)
-	surgeon.equip_to_slot(bag, ITEM_SLOT_BACK)
+	surgeon.equip_to_slot(bag, ITEM_SLOT_SHOULDER_LEFT)
 	surgeon.equip_to_slot(belt, ITEM_SLOT_BELT)
 	var/list/containers = list("tray" = tray, "bag" = bag, "belt" = belt)
 
@@ -1073,7 +1073,7 @@
 	TEST_ASSERT_EQUAL(tray.atom_storage.cyberpunk_insert_delay, 1 SECONDS, "The surgical tray insertion delay was not halved")
 	TEST_ASSERT_EQUAL(tray.atom_storage.cyberpunk_remove_delay, 1 SECONDS, "The surgical tray removal delay was not halved")
 	var/obj/item/storage/backpack/bag = allocate(/obj/item/storage/backpack)
-	surgeon.equip_to_slot(bag, ITEM_SLOT_BACK)
+	surgeon.equip_to_slot(bag, ITEM_SLOT_SHOULDER_LEFT)
 	var/obj/item/scalpel/scalpel = allocate(/obj/item/scalpel)
 	var/obj/item/retractor/retractor = allocate(/obj/item/retractor)
 	var/obj/item/wrench/wrench = allocate(/obj/item/wrench)

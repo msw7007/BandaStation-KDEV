@@ -4,7 +4,8 @@
 	icon_state = "wallet"
 	w_class = WEIGHT_CLASS_SMALL
 	resistance_flags = FLAMMABLE
-	slot_flags = ITEM_SLOT_ID
+	worn_icon = 'icons/mob/clothing/id.dmi'
+	slot_flags = ITEM_SLOT_NECK | ITEM_SLOT_BELT
 	storage_type = /datum/storage/wallet
 
 	var/obj/item/card/id/front_id = null
@@ -50,7 +51,7 @@
 
 	if(ishuman(loc))
 		var/mob/living/carbon/human/wearing_human = loc
-		if(wearing_human.wear_id == src)
+		if(wearing_human.wear_neck == src || wearing_human.belt == src)
 			wearing_human.update_ID_card()
 
 	update_label()

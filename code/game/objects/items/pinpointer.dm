@@ -152,8 +152,8 @@
 			continue
 
 		var/crewmember_name = "Unknown"
-		if(H.wear_id)
-			var/obj/item/card/id/I = H.wear_id.GetID()
+		if(H.get_idcard(FALSE))
+			var/obj/item/card/id/I = H.get_idcard(FALSE)
 			if(I?.registered_name)
 				crewmember_name = I.registered_name
 

@@ -14,7 +14,7 @@
 
 	// Alright, now let's test that someone with access can open a door that requires access when only req_access is set.
 	subject.equipOutfit(/datum/outfit/job/assistant/consistent) // set up the outfit here to ensure the last check is pure.
-	var/obj/item/card/id/advanced/keycard = subject.wear_id
+	var/obj/item/card/id/advanced/keycard = subject.get_idcard(FALSE)
 
 	// Test two accesses at once just to make sure the script hasn't changed on us.
 	keycard.set_access(list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS))
@@ -96,7 +96,7 @@
 	subject.dna.add_mutation(/datum/mutation/telekinesis, list(INNATE_TRAIT))
 	subject.equipOutfit(/datum/outfit/job/assistant/consistent)
 
-	var/obj/item/card/id/advanced/keycard = subject.wear_id
+	var/obj/item/card/id/advanced/keycard = subject.get_idcard(FALSE)
 	keycard.set_access(list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS))
 
 	// Test TK on an access-free airlock
@@ -126,7 +126,7 @@
 	subject_mech.accesses = list()
 	subject_mech.mob_enter(subject_pilot)
 
-	var/obj/item/card/id/advanced/keycard = subject_pilot.wear_id
+	var/obj/item/card/id/advanced/keycard = subject_pilot.get_idcard(FALSE)
 	keycard.set_access(list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS))
 
 	// Test bumping an access-free airlock - this should open
@@ -155,7 +155,7 @@
 	subject.equipOutfit(/datum/outfit/job/assistant/consistent)
 	ADD_TRAIT(subject, TRAIT_HANDS_BLOCKED, INNATE_TRAIT)
 
-	var/obj/item/card/id/advanced/keycard = subject.wear_id
+	var/obj/item/card/id/advanced/keycard = subject.get_idcard(FALSE)
 	keycard.set_access(list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS))
 
 	// Test that you can bump open an access-free airlock with hands blocked.
@@ -184,7 +184,7 @@
 
 	var/mob/living/carbon/human/subject = EASY_ALLOCATE()
 	subject.equipOutfit(/datum/outfit/job/assistant/consistent)
-	var/obj/item/card/id/advanced/keycard = subject.wear_id
+	var/obj/item/card/id/advanced/keycard = subject.get_idcard(FALSE)
 	keycard.set_access(list(ACCESS_ENGINEERING, ACCESS_MAINT_TUNNELS))
 
 	subject.Bump(door)

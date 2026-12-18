@@ -133,6 +133,27 @@
 	business.validate_premises(owner)
 	business.validate_warehouse(owner)
 	return business
+
+/// Display group only. The existing product keys are used for orders.
+/proc/cyberpunk_external_trade_category(product)
+	var/datum/cyberpunk_npc_shop_item/entry = cp13_import_goods()[product]
+	if(entry)
+		var/static/list/groups = list("parts" = "Электроника", "medicine" = "Медицина", "pharma" = "Медицина", "tools" = "Инструменты", "bags" = "Сумки и пояса", "supplies" = "Снабжение", "food" = "Продукты", "water" = "Напитки", "net" = "Щепки", "toys" = "Игрушки", "cars" = "Автодетали", "clothing" = "Одежда")
+		return groups[entry.category] || "Модули"
+	if(ispath(product, /obj/item/stack/medical))
+		return "Медицина"
+	if(ispath(product, /obj/item/stack))
+		return "Материалы"
+	if(ispath(product, /obj/item/disk/computer))
+		return "Программы"
+	if(ispath(product, /obj/item/reagent_containers/cup/glass/bottle))
+		return "Бар · Напитки"
+	if(ispath(product, /obj/item/reagent_containers/cup/glass))
+		return "Бар · Посуда"
+	if(ispath(product, /obj/item/screwdriver) || ispath(product, /obj/item/wrench) || ispath(product, /obj/item/crowbar) || ispath(product, /obj/item/wirecutters) || ispath(product, /obj/item/multitool))
+		return "Инструменты"
+	return "Внешний рынок"
+
 /// Public off-map suppliers trade standard civilian hardware and consumables.
 /proc/cyberpunk_external_trade_catalog()
 	RETURN_TYPE(/list)
@@ -163,6 +184,10 @@
 	var/static/list/catalog
 	if(!catalog)
 		catalog = cyberpunk_external_trade_catalog().Copy()
+		for(var/obj/item/product as anything in cp13_import_goods())
+			var/key = lowertext(initial(product.name))
+			if(!catalog[key])
+				catalog[key] = product
 		for(var/obj/item/product as anything in list(
 			/obj/item/reagent_containers/cup/glass/drinkingglass,
 			/obj/item/reagent_containers/cup/glass/drinkingglass/shotglass,
@@ -199,13 +224,35 @@
 	var/list/catalog = cyberpunk_external_trade_catalog()
 	return catalog[key] || mined_products[key]
 
+/// Only basic civilian stock goes to the import market. Never enlarge the export whitelist.
+/proc/cp13_import_goods()
+	var/static/list/catalog
+	if(!catalog)
+		catalog = list()
+		for(var/datum/cyberpunk_npc_shop_item/entry as anything in cyberpunk_city_shop_items(null))
+			var/obj/item/product = entry.item_path
+			if(entry.market_tier != 1 || (entry.category in list("implants", "cigarettes", "misc")) || ((entry.category in list("armor", "weapons")) && !ispath(product, /obj/item/cyberpunk_item_module)))
+				qdel(entry)
+				continue
+			catalog[product] = entry
+	return catalog
+
 /proc/cyberpunk_external_trade_price(item_type)
+	var/datum/cyberpunk_npc_shop_item/entry = cp13_import_goods()[item_type]
+	var/obj/item/product = item_type
+	if(entry && !cyberpunk_external_trade_catalog()[lowertext(initial(product.name))])
+		return entry.buy_price
 	if(item_type == /obj/item/disk/computer/advanced/demon_compiler)
 		return 5000
 	return get_cyberpunk_sale_price_for_type(item_type, "vendor", default_price = CYBERPUNK_BUSINESS_EXTERNAL_UNIT_COST)
 
 /proc/cyberpunk_external_export_price(item_type)
-	return FLOOR(cyberpunk_external_trade_price(item_type) * 0.65, 1)
+	// Common tools can be purchased at a city stall or as part of a mechanical toolbox.
+	var/price = cyberpunk_external_trade_price(item_type)
+	var/datum/cyberpunk_npc_shop_item/entry = cp13_import_goods()[item_type]
+	if(entry)
+		price = min(price, entry.buy_price)
+	return FLOOR(price * 0.65, 1)
 
 /datum/controller/subsystem/cyberpunk_property/proc/create_cyberpunk_business_delivery(datum/cyberpunk_business/business, item_label, amount, source_label = "external supplier", destination_label = "business warehouse", required_type, allow_debt = FALSE)
 	if(!business)
@@ -284,3 +331,104 @@
 	if(SScyberpunk_corporations.cyberpunk_corporation_has_edict(CYBERPUNK_CORP_STARLIGHT, "starlight_log_observation"))
 		SScyberpunk_corporations.record_cyberpunk_corporate_activity(CYBERPUNK_CORP_STARLIGHT, "route", max(1, round(amount / 4)), 0, "log observation: delivery #[delivery.id]")
 	return delivery
+
+/obj/item/storage/cp13_order_bag
+	name = "мешок глобального рынка"
+	desc = "Мешок на двадцать предметов. Переносится в руках."
+	icon = 'icons/obj/storage/backpack.dmi'
+	icon_state = "duffel"
+	w_class = WEIGHT_CLASS_HUGE
+	slot_flags = NONE
+	storage_type = /datum/storage/cp13_order_bag
+
+/obj/item/storage/cp13_order_bag/proc/cancel_order()
+	for(var/obj/item/product in contents)
+		qdel(product)
+	qdel(src)
+
+/datum/storage/cp13_order_bag
+	max_slots = 20
+	max_specific_storage = WEIGHT_CLASS_BULKY
+	max_total_storage = 20 * WEIGHT_CLASS_BULKY
+	cyberpunk_grid_width = 10
+	cyberpunk_grid_height = 8
+
+/proc/cp13_counter_multiplier(product)
+	if(ispath(product, /obj/item/stack) && !ispath(product, /obj/item/stack/medical))
+		return 1.25
+	if(ispath(product, /obj/item/cyberpunk_item_module) || ispath(product, /obj/item/cyberpunk_vehicle_part) || ispath(product, /obj/item/stock_parts) || ispath(product, /obj/item/circuitboard))
+		return 1.5
+	return 2
+
+/proc/cp13_counter_products()
+	var/static/list/products
+	if(!products)
+		products = list()
+		var/list/catalog = cyberpunk_business_import_catalog()
+		for(var/key in catalog)
+			var/obj/item/product = catalog[key]
+			if(!ispath(product, /obj/item) || initial(product.w_class) > WEIGHT_CLASS_BULKY || cp13_market_tier(product) > 1)
+				continue
+			products += product
+	return products
+
+/proc/cp13_counter_price(product)
+	return CEILING(cyberpunk_external_trade_price(product) * cp13_counter_multiplier(product), 1)
+
+/datum/mind
+	var/obj/item/storage/cp13_order_bag/cp13_pending_package
+	var/cp13_pickup_time = 0
+
+/datum/cyberpunk_npc_dialog_ui/ui_static_data(mob/user)
+	if(!profile?.get_service("pickup"))
+		return list()
+	var/list/offers = list()
+	for(var/product as anything in cp13_counter_products())
+		offers += list(list("label" = cyberpunk_external_trade_product_name(product), "group" = cyberpunk_external_trade_category(product), "price" = cp13_counter_price(product)))
+	return list("offers" = offers)
+
+/datum/mind/proc/cp13_counter_order(mob/living/buyer, list/params)
+	if(params["collect"])
+		if(!cp13_pending_package || world.time < cp13_pickup_time)
+			return "Заказ ещё не готов."
+		var/obj/item/storage/cp13_order_bag/bag = cp13_pending_package
+		cp13_pending_package = null
+		bag.forceMove(get_turf(buyer))
+		buyer.put_in_hands(bag)
+		return "Заказ выдан."
+	var/list/lines = params["lines"]
+	if(cp13_pending_package || !islist(lines) || !length(lines) || length(lines) > 20)
+		return "Проверьте заказ."
+	var/list/catalog = cp13_counter_products()
+	var/total = 0
+	for(var/index in lines)
+		if(!isnum(index) || index < 1 || index > length(catalog) || round(index) != index)
+			return "Позиция недоступна."
+		total += cp13_counter_price(catalog[index])
+	if(params["total"] != total)
+		return "Цена изменилась. Проверьте сумму."
+	var/datum/bank_account/account = buyer.get_bank_account()
+	if(!account?.has_money(total))
+		return "Недостаточно средств."
+	var/obj/item/storage/cp13_order_bag/package = new(null)
+	for(var/index in lines)
+		var/product = catalog[index]
+		var/obj/item/item = new product(null)
+		if(QDELETED(item) || !package.atom_storage.attempt_insert(item, null, messages = FALSE))
+			qdel(item)
+			package.cancel_order()
+			return "Заказ не помещается в мешок. Уменьшите количество."
+	if(!cp13_market_package_allowed(package, TRUE))
+		package.cancel_order()
+		return "Этот комплект нельзя заказать в пункте выдачи."
+	if(!account.adjust_money(-total, "Глобальный рынок · ускоренная доставка"))
+		package.cancel_order()
+		return "Не удалось оплатить заказ."
+	cp13_pending_package = package
+	cp13_pickup_time = world.time + 1 MINUTES
+	addtimer(CALLBACK(src, PROC_REF(cp13_counter_notify)), 1 MINUTES)
+	return "Заказ принят на [total] кр. Возвращайтесь через минуту."
+
+/datum/mind/proc/cp13_counter_notify()
+	if(cp13_pending_package && world.time >= cp13_pickup_time && current)
+		to_chat(current, span_notice("Глобальный рынок · ваш заказ готов к выдаче."))

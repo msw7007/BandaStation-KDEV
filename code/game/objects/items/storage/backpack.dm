@@ -19,7 +19,9 @@
 	lefthand_file = 'icons/mob/inhands/equipment/backpack_lefthand.dmi'
 	righthand_file = 'icons/mob/inhands/equipment/backpack_righthand.dmi'
 	w_class = WEIGHT_CLASS_BULKY
-	slot_flags = ITEM_SLOT_BACK //ERROOOOO
+	slot_flags = ITEM_SLOT_SHOULDERS
+	/// Adjustable packs start with both straps in use, even when first picked up.
+	var/cp13_one_shoulder = FALSE
 	resistance_flags = NONE
 	max_integrity = 300
 	storage_type = /datum/storage/backpack
@@ -31,6 +33,40 @@
 /obj/item/storage/backpack/Initialize(mapload)
 	. = ..()
 	AddElement(/datum/element/attack_equip)
+
+/obj/item/storage/backpack/proc/cp13_small_bag()
+	return istype(src, /obj/item/storage/backpack/satchel) || istype(src, /obj/item/storage/backpack/messenger)
+
+/obj/item/storage/backpack/proc/cp13_adjustable_straps()
+	return (slot_flags & ITEM_SLOT_SHOULDERS) && !cp13_small_bag() && !istype(src, /obj/item/storage/backpack/duffelbag)
+
+/obj/item/storage/backpack/cp13_two_straps()
+	return !cp13_one_shoulder && cp13_adjustable_straps()
+
+/obj/item/storage/backpack/examine(mob/user)
+	. = ..()
+	if(cp13_adjustable_straps())
+		. += span_notice("[cp13_one_shoulder ? "Одна лямка. Рюкзак замедляет движение." : "Две лямки. Рюкзак занимает оба плеча."] Alt + ПКМ — сменить лямки.")
+	else if(cp13_small_bag())
+		. += span_notice("Занимает одно плечо. Две малые сумки замедляют движение.")
+
+/obj/item/storage/backpack/click_alt_secondary(mob/user)
+	var/mob/living/carbon/human/wearer = user
+	if(!istype(wearer) || loc != wearer || !cp13_adjustable_straps())
+		return ..()
+	var/worn = wearer.wear_shoulder_l == src || wearer.wear_shoulder_r == src
+	if(!worn && !wearer.is_holding(src))
+		return ..()
+	if(worn && cp13_one_shoulder && wearer.wear_shoulder_l && wearer.wear_shoulder_r)
+		balloon_alert(wearer, "освободите второе плечо")
+		return CLICK_ACTION_BLOCKING
+	cp13_one_shoulder = !cp13_one_shoulder
+	if(worn)
+		wearer.update_worn_back()
+		wearer.hud_used?.update_locked_slots()
+		wearer.update_equipment_speed_mods()
+	balloon_alert(wearer, cp13_one_shoulder ? "на одно плечо" : "на оба плеча")
+	return CLICK_ACTION_SUCCESS
 
 /*
  * Backpack Types

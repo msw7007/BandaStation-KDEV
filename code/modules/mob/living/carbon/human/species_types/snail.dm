@@ -88,6 +88,7 @@
 		qdel(bag)
 
 /obj/item/storage/backpack/snail
+	slot_flags = ITEM_SLOT_BACK
 	name = "snail shell"
 	desc = "Worn by snails as armor and storage compartment."
 	icon_state = "snailshell"

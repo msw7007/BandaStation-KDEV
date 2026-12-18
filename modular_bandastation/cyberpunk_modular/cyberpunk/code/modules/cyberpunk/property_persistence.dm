@@ -841,11 +841,15 @@ GLOBAL_LIST_EMPTY(cyberpunk_garage_terminals)
 	if(!owner_key || !savefile || length(slots) > CYBERPUNK_GARAGE_CAPACITY)
 		return FALSE
 	var/list/garages = read_preference(/datum/preference/cyberpunk_garage_records)
+	var/list/original_garages = garages
 	garages = garages.Copy()
 	garages[owner_key] = slots
 	if(!write_preference(GLOB.preference_entries[/datum/preference/cyberpunk_garage_records], garages))
 		return FALSE
-	return save_preferences()
+	if(save_preferences())
+		return TRUE
+	write_preference(GLOB.preference_entries[/datum/preference/cyberpunk_garage_records], original_garages)
+	return FALSE
 
 /proc/cyberpunk_garage_vehicle_type(list/record)
 	var/obj/vehicle/sealed/car/cyberpunk/vehicle_type = text2path(record?["type"])
@@ -877,6 +881,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_garage_terminals)
 	return preferences.cyberpunk_write_garage_slots(registered_owner, slots)
 
 /proc/cyberpunk_autosave_garages()
+	GLOB.cp13_dealer_deadlines.Cut()
 	for(var/owner_key in GLOB.cyberpunk_registered_vehicles)
 		var/obj/vehicle/sealed/car/cyberpunk/car = cyberpunk_registered_vehicle(owner_key)
 		if(!car || car.garage_saved_at_round_end)
@@ -1006,6 +1011,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_garage_terminals)
 		data["slots"] += list(list(
 			"index" = index,
 			"name" = record["name"],
+			"eta" = cp13_dealer_eta(record),
 			"integrity" = round(100 * (vehicle_record["integrity"] || 0) / max(1, vehicle_record["max_integrity"] || 1)),
 		))
 	data["active"] = active?.name
@@ -1056,7 +1062,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_garage_terminals)
 			if(!isnum(index) || index != round(index) || index < 1 || index > length(slots))
 				return TRUE
 			var/list/record = slots[index]
-			if(!cyberpunk_garage_vehicle_type(record))
+			var/model = cyberpunk_garage_vehicle_type(record)
+			if(!model || cp13_dealer_eta(record) || (record["dealer_order"] && !(model in cp13_dealer_catalog())))
 				return TRUE
 			var/list/remaining = slots.Copy()
 			remaining.Cut(index, index + 1)
@@ -1066,7 +1073,11 @@ GLOBAL_LIST_EMPTY(cyberpunk_garage_terminals)
 			var/list/spawn_record = record.Copy()
 			spawn_record["pixel_x"] = 0
 			spawn_record["pixel_y"] = 0
-			var/obj/vehicle/sealed/car/cyberpunk/car = cyberpunk_persistent_restore_movable(spawn_record, landing, get_area(landing), landing, src)
+			var/obj/vehicle/sealed/car/cyberpunk/car
+			if(record["dealer_order"])
+				car = new model(landing)
+			else
+				car = cyberpunk_persistent_restore_movable(spawn_record, landing, get_area(landing), landing, src)
 			if(!car)
 				preferences.cyberpunk_write_garage_slots(owner_key, slots)
 				balloon_alert(driver, "не удалось выдать машину")
@@ -1074,6 +1085,96 @@ GLOBAL_LIST_EMPTY(cyberpunk_garage_terminals)
 			car.set_garage_owner(driver)
 			balloon_alert(driver, "машина подана")
 			return TRUE
+
+/// Paid orders reserve an existing garage slot. Only the wait is round-local.
+GLOBAL_LIST_EMPTY(cp13_dealer_deadlines)
+
+/proc/cp13_dealer_catalog()
+	var/static/list/models = list(
+		/obj/vehicle/sealed/car/cyberpunk/bike = 6000,
+		/obj/vehicle/sealed/car/cyberpunk/standard_car = 12000,
+		/obj/vehicle/sealed/car/cyberpunk/coupe = 18000,
+		/obj/vehicle/sealed/car/cyberpunk/cargo_minivan = 22000,
+		/obj/vehicle/sealed/car/cyberpunk/grav_car = 30000,
+	)
+	return models
+
+/proc/cp13_dealer_eta(list/record)
+	var/token = record?["dealer_order"]
+	if(!istext(token))
+		return 0
+	return max(0, CEILING((GLOB.cp13_dealer_deadlines[token] - world.time) / (1 MINUTES), 1))
+
+/datum/cyberpunk_npc_service/city/proc/order_vehicle(mob/living/user, mob/living/vendor)
+	var/list/models = cp13_dealer_catalog()
+	var/list/options = list()
+	for(var/obj/vehicle/sealed/car/cyberpunk/model as anything in models)
+		options["[initial(model.name)] · [models[model]] кр."] = model
+	var/obj/vehicle/sealed/car/cyberpunk/selected = options[tgui_input_list(user, "Доставка в гараж через игровые сутки", name, options)]
+	if(!selected || tgui_alert(user, "Заказать [initial(selected.name)] за [models[selected]] кр.?", name, list("Заказать", "Отмена")) != "Заказать")
+		return
+	var/owner_key = cyberpunk_vehicle_owner_key(user)
+	var/datum/preferences/prefs = user.client?.prefs
+	if(!prefs || !owner_key || !vendor.cyberpunk_can_talk_to_npc(user) || !vendor.cyberpunk_vendor_is_open())
+		return
+	var/datum/bank_account/account = user.get_bank_account()
+	var/list/slots = prefs.cyberpunk_garage_slots(owner_key, SScyberpunk_property.get_cyberpunk_business_key(user, account))
+	if(length(slots) >= CYBERPUNK_GARAGE_CAPACITY)
+		return "В гараже нет места."
+	var/price = models[selected]
+	if(!account?.adjust_money(-price, "Автосалон"))
+		return "Не удалось оплатить машину."
+	var/token = generate_cyberpunk_crypto_code()
+	var/list/record = list("type" = "[selected]", "name" = initial(selected.name), "dealer_order" = token, "cyberpunk_vehicle" = list("integrity" = 100, "max_integrity" = 100))
+	var/list/updated = slots.Copy()
+	updated += list(record)
+	GLOB.cp13_dealer_deadlines[token] = world.time + SScyberpunk_round.cyberpunk_round_real_day
+	if(!prefs.cyberpunk_write_garage_slots(owner_key, updated))
+		GLOB.cp13_dealer_deadlines -= token
+		account.adjust_money(price, "Возврат авто заказа")
+		return "Гараж не принял заказ. Средства возвращены."
+	return "Место в гараже зарезервировано. Ключ получите при выдаче."
+
+/obj/vehicle/sealed/car/cyberpunk/proc/cp13_needs_service()
+	var/datum/cyberpunk_vehicle_part/worst = get_most_damaged_part()
+	return worst && worst.health < worst.max_health
+
+/datum/cyberpunk_npc_service/city/proc/garage_service(mob/living/user, mob/living/vendor)
+	if(id == "dealer")
+		return order_vehicle(user, vendor)
+	var/obj/vehicle/sealed/car/cyberpunk/car = cyberpunk_registered_vehicle(cyberpunk_vehicle_owner_key(user))
+	var/obj/machinery/cyberpunk_garage_terminal/garage = locate() in range(2, vendor)
+	if(!car || !garage || !garage.car_in_bay(car) || car.occupant_amount() || car.cy_get_speed() >= 1 || car.taxi_trip)
+		return "Оставьте зарегистрированную машину на свободном пит-стопе и выйдите из неё."
+	var/datum/bank_account/account = user.get_bank_account()
+	if(!account?.has_money(base_price))
+		return "Недостаточно средств."
+	if(id == "tune")
+		var/obj/item/cyberpunk_vehicle_part/part = user.get_active_held_item()
+		if(!istype(part) || (part.part_category == "taximeter" && (car.max_drivers < 1 || car.max_occupants < 2)))
+			return "Возьмите совместимую деталь в активную руку."
+		if(!user.transferItemToLoc(part, car))
+			return "Не удалось передать деталь."
+		var/datum/cyberpunk_vehicle_part/replacement = part.build_part_datum()
+		if(!replacement || !account.adjust_money(-base_price, name))
+			qdel(replacement)
+			user.put_in_hands(part)
+			return "Замена отменена."
+		car.install_vehicle_part(replacement, user)
+		qdel(part)
+		return "Деталь установлена."
+	if(!car.cp13_needs_service())
+		return "Все детали исправны."
+	if(!do_after(user, 10 SECONDS, target = car))
+		return "Ремонт прерван."
+	if(QDELETED(car) || QDELETED(garage) || !garage.car_in_bay(car) || car.occupant_amount() || car.cy_get_speed() >= 1 || car != cyberpunk_registered_vehicle(cyberpunk_vehicle_owner_key(user)) || !vendor.cyberpunk_can_talk_to_npc(user) || !vendor.cyberpunk_vendor_is_open() || !car.cp13_needs_service())
+		return "Ремонт отменён."
+	if(!account.adjust_money(-base_price, name))
+		return "Оплата не прошла."
+	for(var/datum/cyberpunk_vehicle_part/part as anything in car.vehicle_parts)
+		part.repair(part.max_health)
+	car.recalculate_vehicle_body()
+	return "Все установленные детали отремонтированы за [base_price] кр."
 
 #undef CYBERPUNK_GARAGE_CAPACITY
 #undef CYBERPUNK_GARAGE_REGISTRATION_TIME

@@ -947,7 +947,7 @@
 	SIGNAL_HANDLER
 
 	// Anywhere where an ID or a gun would count
-	if (slot & (ITEM_SLOT_BELT | ITEM_SLOT_ID | ITEM_SLOT_HANDS | ITEM_SLOT_BACK))
+	if (slot & (ITEM_SLOT_BELT | ITEM_SLOT_NECK | ITEM_SLOT_HANDS | ITEM_SLOT_BACK | ITEM_SLOT_SHOULDERS))
 		refresh_overlay(source)
 
 /obj/item/organ/eyes/robotic/tacvisor/proc/on_exited(mob/living/source)

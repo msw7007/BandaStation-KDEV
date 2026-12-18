@@ -19,7 +19,7 @@
 		var/obj/item/item = dummy_items[slot]
 		if(item.slot_flags & ITEM_SLOT_ICLOTHING)
 			continue
-		else if(item.slot_flags & (ITEM_SLOT_BACK|ITEM_SLOT_FEET))
+		else if(item.slot_flags & (ITEM_SLOT_SHOULDERS|ITEM_SLOT_FEET|ITEM_SLOT_NECK))
 			TEST_ASSERT_EQUAL(item.loc, dummy, "[item] should not have been dropped when unequipping the jumpsuit from \a [/datum/species/human::name].")
 		else
 			TEST_ASSERT_EQUAL(item.loc, dummy.loc, "[item] should have been dropped when unequipping the jumpsuit from \a [/datum/species/human::name].")
@@ -46,8 +46,8 @@
 		"[ITEM_SLOT_ICLOTHING]" = allocate(/obj/item/clothing/under/color/rainbow), // do this one first, it holds everything
 		"[ITEM_SLOT_FEET]" = allocate(/obj/item/clothing/shoes/jackboots),
 		"[ITEM_SLOT_BELT]" = allocate(/obj/item/storage/belt/utility),
-		"[ITEM_SLOT_BACK]" = allocate(/obj/item/storage/backpack),
-		"[ITEM_SLOT_ID]" = allocate(/obj/item/card/id/advanced/gold/captains_spare),
+		"[ITEM_SLOT_SHOULDER_LEFT]" = allocate(/obj/item/storage/backpack),
+		"[ITEM_SLOT_NECK]" = allocate(/obj/item/card/id/advanced/gold/captains_spare),
 		"[ITEM_SLOT_RPOCKET]" = allocate(/obj/item/assembly/flash/handheld),
 		"[ITEM_SLOT_LPOCKET]" = allocate(/obj/item/toy/plush/lizard_plushie),
 	)

@@ -277,24 +277,25 @@
 	UnregisterSignal(source, COMSIG_HUMAN_CHARACTER_SETUP_FINISHED)
 
 /datum/loadout_item/pocket_items/wallet/proc/equip_wallet(mob/living/carbon/human/equipper)
-	var/obj/item/card/id/advanced/id_card = equipper.get_item_by_slot(ITEM_SLOT_ID)
-	if(istype(id_card, /obj/item/storage/wallet)) // Wallets station trait guard
+	var/obj/item/card/id/advanced/id_card = equipper.get_idcard(FALSE)
+	if(istype(id_card?.loc, /obj/item/storage/wallet)) // Wallets station trait guard
 		return
 
 	//var/obj/item/storage/wallet/wallet = new(equipper) // BANDASTATION REMOVAL: Loadout wallets
 	var/obj/item/storage/wallet/wallet = new src.item_path(equipper) // BANDASTATION ADDITION: Loadout wallets fix
 
-	if(!istype(id_card))
-		// They must have a PDA or some other thing in their ID slot, abort
+	if(!istype(id_card) || id_card.loc != equipper)
 		if(!equipper.equip_to_storage(wallet, ITEM_SLOT_BACK, indirect_action = TRUE))
 			wallet.forceMove(equipper.drop_location())
 		return
 
+	var/badge_slot = equipper.get_slot_by_item(id_card)
 	equipper.temporarilyRemoveItemFromInventory(id_card, force = TRUE)
-	equipper.equip_to_slot_if_possible(wallet, ITEM_SLOT_ID, initial = TRUE)
+	if(!equipper.equip_to_slot_if_possible(wallet, badge_slot, initial = TRUE))
+		equipper.put_in_hands(wallet)
 	id_card.forceMove(wallet)
 
-	for(var/obj/item/thing in equipper?.back)
+	for(var/obj/item/thing in equipper.cp13_pack())
 		// leaves a slot free for whatever they may want
 		if(length(wallet.contents) >= wallet.atom_storage.max_slots - 1)
 			break

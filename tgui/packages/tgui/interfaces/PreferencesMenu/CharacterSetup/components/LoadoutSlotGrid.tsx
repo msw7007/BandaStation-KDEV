@@ -7,11 +7,12 @@ type EquipmentSlot = [id: string, label: string, icon: string];
 
 const equipmentSlotGroups: Record<string, EquipmentSlot[]> = {
   top: [
-    ['glasses', 'Очки', 'glasses'],
+    ['glasses', 'Глаза', 'glasses'],
     ['head', 'Голова', 'helmet-safety'],
     ['ears', 'Уши', 'headphones'],
     ['mask', 'Маска', 'mask'],
-    ['neck', 'Шея / ID', 'link'],
+    ['back', 'Спина', 'user'],
+    ['neck', 'Шея', 'link'],
   ],
   left: [
     ['shoulder_l', 'Левое плечо', 'bag-shopping'],
@@ -24,15 +25,15 @@ const equipmentSlotGroups: Record<string, EquipmentSlot[]> = {
     ['pocket_r', 'Правый карман', 'box'],
   ],
   bottom: [
-    ['suit', 'Сьют / грудь', 'vest'],
-    ['uniform', 'Униформа', 'shirt'],
+    ['suit', 'Жилет', 'vest'],
+    ['uniform', 'Грудь', 'shirt'],
     ['belt', 'Пояс', 'toolbox'],
     ['pants', 'Штаны', 'person'],
     ['gloves', 'Руки', 'mitten'],
     ['shoes', 'Обувь', 'shoe-prints'],
   ],
   underwear: [
-    ['bag', 'Сумка', 'briefcase'],
+    ['bag', 'В сумку', 'briefcase'],
     ['undershirt', 'Майка', 'shirt'],
     ['underwear', 'Белье', 'person'],
     ['tights', 'Носки', 'socks'],
@@ -58,8 +59,9 @@ export function LoadoutSlotGrid(props: LoadoutSlotGridProps) {
         label={label}
         selected={selectedSlot === id}
         itemName={item?.name}
-        itemIcon={item && (
-          item.image ? (
+        itemIcon={
+          item &&
+          (item.image ? (
             <Image
               height="30px"
               src={`data:image/png;base64,${item.image}`}
@@ -73,8 +75,8 @@ export function LoadoutSlotGrid(props: LoadoutSlotGridProps) {
               icon_state={item.icon_state ?? ''}
               width="30px"
             />
-          ) : undefined
-        )}
+          ) : undefined)
+        }
         onClick={() => onSelect?.(id)}
       />
     );

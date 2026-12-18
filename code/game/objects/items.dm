@@ -1311,7 +1311,7 @@
 
 	RegisterSignals(src, list(SIGNAL_ADDTRAIT(TRAIT_NO_WORN_ICON), SIGNAL_REMOVETRAIT(TRAIT_NO_WORN_ICON)), PROC_REF(update_slot_icon), override = TRUE)
 
-	if(!initial && ITEM_MATCHES_SLOT(slot_flags, slot) && play_equip_sound())
+	if(!initial && (slot_flags & slot) && play_equip_sound())
 		return
 
 	if(slot & ITEM_SLOT_HANDS)
@@ -1336,11 +1336,11 @@
 	if(slot & (ITEM_SLOT_HANDCUFFED|ITEM_SLOT_LEGCUFFED)) // These aren't true slots, so avoid granting actions there
 		return FALSE
 	if(istype(action, /datum/action/item_action/cyberpunk_active_module))
-		return isliving(user) && ((slot & ITEM_SLOT_HANDS) || (istype(src, /obj/item/clothing) && ITEM_MATCHES_SLOT(slot_flags, slot)))
+		return isliving(user) && ((slot & ITEM_SLOT_HANDS) || (istype(src, /obj/item/clothing) && (slot_flags & slot)))
 	if(!isnull(action_slots))
 		return (slot & action_slots)
 	else if (slot_flags)
-		return ITEM_MATCHES_SLOT(slot_flags, slot)
+		return slot_flags & slot
 	return TRUE
 
 /**
@@ -1354,11 +1354,11 @@
  * * ignore_equipped ignores any already equipped items in that slot
  * * indirect_action allows inserting into "soft locked" bags, things that can be easily opened by the owner
  */
-/obj/item/proc/mob_can_equip(mob/living/M, slot, disable_warning = FALSE, bypass_equip_delay_self = FALSE, ignore_equipped = FALSE, indirect_action = FALSE)
+/obj/item/proc/mob_can_equip(mob/living/M, slot, disable_warning = FALSE, bypass_equip_delay_self = FALSE, ignore_equipped = FALSE, indirect_action = FALSE, initial = FALSE)
 	if(!M)
 		return FALSE
 
-	return M.can_equip(src, slot, disable_warning, bypass_equip_delay_self, ignore_equipped, indirect_action = indirect_action)
+	return M.can_equip(src, slot, disable_warning, bypass_equip_delay_self, ignore_equipped, indirect_action, initial)
 
 /obj/item/verb/verb_pickup()
 	set src in oview(1)
@@ -2366,10 +2366,10 @@
  * Currently supports the jumpsuit, outersuit, backpack, belt, gloves, hat, ears, neck, mask, eyes, and feet slots. All other slots will auto return FALSE.
  */
 /obj/item/proc/compare_zone_to_item_slot(zone)
+	if(slot_flags & (ITEM_SLOT_SHOULDERS|ITEM_SLOT_BACK|ITEM_SLOT_OCLOTHING|ITEM_SLOT_ICLOTHING))
+		return zone == BODY_ZONE_CHEST
 	switch(slot_flags)
-		if(ITEM_SLOT_ICLOTHING, ITEM_SLOT_OCLOTHING, ITEM_SLOT_BACK)
-			return (zone == BODY_ZONE_CHEST)
-		if(ITEM_SLOT_BELT)
+		if(ITEM_SLOT_BELT, ITEM_SLOT_PANTS)
 			return (zone == BODY_ZONE_PRECISE_GROIN)
 		if(ITEM_SLOT_GLOVES)
 			return (zone == BODY_ZONE_R_ARM || zone == BODY_ZONE_L_ARM)

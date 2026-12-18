@@ -77,7 +77,7 @@
 			new /obj/item/flashlight,
 		)
 
-	var/obj/item/card/id/outfit_id = avatar.wear_id
+	var/obj/item/card/id/outfit_id = avatar.get_idcard(FALSE)
 	if(outfit_id)
 		outfit_id.set_account(new /datum/bank_account)
 		outfit_id.registered_account.replaceable = FALSE

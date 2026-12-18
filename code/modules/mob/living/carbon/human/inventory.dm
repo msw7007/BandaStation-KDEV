@@ -13,26 +13,24 @@
 	if((include_flags & INCLUDE_ACCESSORIES) && w_uniform)
 		var/obj/item/clothing/under/worn_under = w_uniform
 		items += worn_under.attached_accessories
-	if((include_flags & (INCLUDE_ACCESSORIES|INCLUDE_ABSTRACT)) && gloves)
+	if((include_flags & (INCLUDE_ACCESSORIES|INCLUDE_ABSTRACT)) && istype(gloves, /obj/item/clothing/gloves))
 		var/obj/item/clothing/gloves/worn_gloves = gloves
 		items += worn_gloves.attached_accessories
 	return items
 
-/mob/living/carbon/human/can_equip(obj/item/equip_target, slot, disable_warning = FALSE, bypass_equip_delay_self = FALSE, ignore_equipped = FALSE, indirect_action = FALSE)
+/mob/living/carbon/human/can_equip(obj/item/equip_target, slot, disable_warning = FALSE, bypass_equip_delay_self = FALSE, ignore_equipped = FALSE, indirect_action = FALSE, initial = FALSE)
 	if(SEND_SIGNAL(src, COMSIG_HUMAN_EQUIPPING_ITEM, equip_target, slot) == COMPONENT_BLOCK_EQUIP)
 		return FALSE
 	if(HAS_TRAIT(equip_target, TRAIT_NODROP) && (equip_target in held_items))
 		if(!disable_warning)
 			to_chat(src, span_warning("[equip_target] won't budge, it's impossible to put it on!"))
 		return FALSE
-	return dna.species.can_equip(equip_target, slot, disable_warning, src, bypass_equip_delay_self, ignore_equipped, indirect_action)
+	return dna.species.can_equip(equip_target, slot, disable_warning, src, bypass_equip_delay_self, ignore_equipped, indirect_action, initial)
 
 /mob/living/carbon/human/get_item_by_slot(slot_id)
 	switch(slot_id)
 		if(ITEM_SLOT_BELT)
 			return belt
-		if(ITEM_SLOT_ID)
-			return wear_id
 		if(ITEM_SLOT_EARS)
 			return ears
 		if(ITEM_SLOT_EYES)
@@ -55,14 +53,8 @@
 			return wear_shoulder_l
 		if(ITEM_SLOT_SHOULDER_RIGHT)
 			return wear_shoulder_r
-		if(ITEM_SLOT_FINGER)
-			return wear_finger
-		if(ITEM_SLOT_BRACERS)
-			return wear_bracers
 		if(ITEM_SLOT_PANTS)
 			return wear_pants
-		if(ITEM_SLOT_CHEST)
-			return wear_chest
 		if(ITEM_SLOT_LPOCKET)
 			return l_store
 		if(ITEM_SLOT_RPOCKET)
@@ -75,9 +67,6 @@
 /mob/living/carbon/human/get_slot_by_item(obj/item/looking_for)
 	if(looking_for == belt)
 		return ITEM_SLOT_BELT
-
-	if(looking_for == wear_id)
-		return ITEM_SLOT_ID
 
 	if(looking_for == ears)
 		return ITEM_SLOT_EARS
@@ -115,17 +104,8 @@
 	if(looking_for == wear_shoulder_r)
 		return ITEM_SLOT_SHOULDER_RIGHT
 
-	if(looking_for == wear_finger)
-		return ITEM_SLOT_FINGER
-
-	if(looking_for == wear_bracers)
-		return ITEM_SLOT_BRACERS
-
 	if(looking_for == wear_pants)
 		return ITEM_SLOT_PANTS
-
-	if(looking_for == wear_chest)
-		return ITEM_SLOT_CHEST
 
 	if(looking_for == r_store)
 		return ITEM_SLOT_RPOCKET
@@ -154,7 +134,6 @@
 		wear_shoulder_r,
 		wear_pants,
 		belt,
-		wear_id,
 		l_store,
 		r_store,
 		w_uniform
@@ -172,6 +151,8 @@
 /mob/living/carbon/human/proc/get_storage_slots()
 	return list(
 		back,
+		wear_shoulder_l,
+		wear_shoulder_r,
 		belt,
 		l_store,
 		r_store,
@@ -201,12 +182,8 @@
 				return
 			belt = equipping
 			update_worn_belt()
-		if(ITEM_SLOT_ID)
-			if(wear_id)
-				return
-			wear_id = equipping
-			update_ID_card()
-			update_worn_id()
+			if(istype(belt, /obj/item/modular_computer/pda))
+				update_ID_card()
 		if(ITEM_SLOT_EARS)
 			if(ears)
 				return
@@ -262,35 +239,14 @@
 			wear_tights = tights_item
 			update_body()
 		if(ITEM_SLOT_SHOULDER_LEFT)
-			if(wear_shoulder_l)
-				return
 			wear_shoulder_l = equipping
-			update_body()
+			update_worn_back()
 		if(ITEM_SLOT_SHOULDER_RIGHT)
-			if(wear_shoulder_r)
-				return
 			wear_shoulder_r = equipping
-			update_body()
-		if(ITEM_SLOT_FINGER)
-			if(wear_finger)
-				return
-			wear_finger = equipping
-			update_body()
-		if(ITEM_SLOT_BRACERS)
-			if(wear_bracers)
-				return
-			wear_bracers = equipping
-			update_body()
+			update_worn_back()
 		if(ITEM_SLOT_PANTS)
-			if(wear_pants)
-				return
 			wear_pants = equipping
-			update_body()
-		if(ITEM_SLOT_CHEST)
-			if(wear_chest)
-				return
-			wear_chest = equipping
-			update_body()
+			update_worn_undersuit()
 		if(ITEM_SLOT_LPOCKET)
 			l_store = equipping
 			update_pockets()
@@ -313,6 +269,7 @@
 	return not_handled //For future deeper overrides
 
 /mob/living/carbon/human/doUnEquip(obj/item/item_dropping, force, newloc, no_move, invdrop = TRUE, silent = FALSE)
+	var/removed_slot = get_slot_by_item(item_dropping)
 	. = ..() //See mob.dm for an explanation on this and some rage about people copypasting instead of calling ..() like they should.
 	if(!. || !item_dropping)
 		return
@@ -330,15 +287,6 @@
 		w_uniform = null
 		if(!QDELETED(src))
 			update_worn_undersuit()
-		if(invdrop)
-			if(r_store && !can_equip(r_store, ITEM_SLOT_RPOCKET, TRUE, ignore_equipped = TRUE))
-				dropItemToGround(r_store, TRUE) //Again, makes sense for pockets to drop.
-			if(l_store && !can_equip(l_store, ITEM_SLOT_LPOCKET, TRUE, ignore_equipped = TRUE))
-				dropItemToGround(l_store, TRUE)
-			if(wear_id && !can_equip(wear_id, ITEM_SLOT_ID, TRUE, ignore_equipped = TRUE))
-				dropItemToGround(wear_id)
-			if(belt && !can_equip(belt, ITEM_SLOT_BELT, TRUE, ignore_equipped = TRUE))
-				dropItemToGround(belt)
 	else if(item_dropping == wear_undershirt)
 		wear_undershirt = null
 		if(!QDELETED(src))
@@ -351,30 +299,17 @@
 		wear_tights = null
 		if(!QDELETED(src))
 			update_body()
-	else if(item_dropping == wear_shoulder_l)
-		wear_shoulder_l = null
+	else if(item_dropping == wear_shoulder_l || item_dropping == wear_shoulder_r)
+		if(item_dropping == wear_shoulder_l)
+			wear_shoulder_l = null
+		else
+			wear_shoulder_r = null
 		if(!QDELETED(src))
-			update_body()
-	else if(item_dropping == wear_shoulder_r)
-		wear_shoulder_r = null
-		if(!QDELETED(src))
-			update_body()
-	else if(item_dropping == wear_finger)
-		wear_finger = null
-		if(!QDELETED(src))
-			update_body()
-	else if(item_dropping == wear_bracers)
-		wear_bracers = null
-		if(!QDELETED(src))
-			update_body()
+			update_worn_back()
 	else if(item_dropping == wear_pants)
 		wear_pants = null
 		if(!QDELETED(src))
-			update_body()
-	else if(item_dropping == wear_chest)
-		wear_chest = null
-		if(!QDELETED(src))
-			update_body()
+			update_worn_undersuit()
 	else if(item_dropping == gloves)
 		gloves = null
 		if(!QDELETED(src))
@@ -398,11 +333,6 @@
 		belt = null
 		if(!QDELETED(src))
 			update_worn_belt()
-	else if(item_dropping == wear_id)
-		wear_id = null
-		update_ID_card()
-		if(!QDELETED(src))
-			update_worn_id()
 	else if(item_dropping == r_store)
 		r_store = null
 		if(!QDELETED(src))
@@ -415,6 +345,16 @@
 		s_store = null
 		if(!QDELETED(src))
 			update_suit_storage()
+
+	if(QDELETED(src))
+		return
+	if(removed_slot in list(ITEM_SLOT_BELT, ITEM_SLOT_NECK))
+		update_ID_card()
+		update_visible_name()
+	if(invdrop && (removed_slot in list(ITEM_SLOT_PANTS, ITEM_SLOT_ICLOTHING, ITEM_SLOT_OCLOTHING, ITEM_SLOT_BACK)))
+		cp13_check_waist_support()
+	if(removed_slot != ITEM_SLOT_HANDS)
+		hud_used?.update_locked_slots()
 
 /mob/living/carbon/human/item_coverage_changed(added_slots, removed_slots)
 	. = ..()
@@ -570,3 +510,104 @@
 			new_bodypart.try_attach_limb(src, TRUE)
 			hand_bodyparts[i] = new_bodypart
 	..() //Don't redraw hands until we have organs for them
+
+/// Only the physical item occupies a slot. Its second strap / built-in trousers
+/// block the other slot without creating another reference for strip or damage.
+/obj/item/proc/cp13_two_straps()
+	return FALSE
+
+/// Called during equipment changes. A removed item loses IN_INVENTORY before its slot is cleared.
+/mob/living/carbon/human/proc/cp13_shoulder_slowdown()
+	var/obj/item/storage/backpack/left = wear_shoulder_l
+	var/obj/item/storage/backpack/right = wear_shoulder_r
+	if(!istype(left) || !(left.item_flags & IN_INVENTORY))
+		left = null
+	if(!istype(right) || !(right.item_flags & IN_INVENTORY))
+		right = null
+	if(left && right)
+		if(istype(left, /obj/item/storage/backpack/duffelbag) && istype(right, /obj/item/storage/backpack/duffelbag))
+			return 0.30
+		if(left.cp13_small_bag() && right.cp13_small_bag())
+			return 0.08
+	return (left?.cp13_one_shoulder ? 0.10 : 0) + (right?.cp13_one_shoulder ? 0.10 : 0)
+
+/obj/item/proc/cp13_covers_waist()
+	return istype(src, /obj/item/clothing/under) && (body_parts_covered & (LEGS|GROIN))
+
+/mob/living/carbon/human/proc/cp13_has_waist_support()
+	return wear_pants || w_uniform?.cp13_covers_waist() || wear_suit || istype(back, /obj/item/clothing/suit) || HAS_TRAIT(src, TRAIT_NO_JUMPSUIT) || istype(dna?.species, /datum/species/android)
+
+/mob/living/carbon/human/proc/cp13_check_waist_support()
+	if(cp13_has_waist_support())
+		return
+	for(var/obj/item/dependent in list(l_store, r_store, belt))
+		dropItemToGround(dependent, TRUE)
+
+/// One item can occupy a second HUD slot without being equipped or counted twice.
+/mob/living/carbon/human/proc/cp13_reserving_item(slot)
+	switch(slot)
+		if(ITEM_SLOT_SHOULDER_LEFT)
+			return wear_shoulder_r?.cp13_two_straps() ? wear_shoulder_r : null
+		if(ITEM_SLOT_SHOULDER_RIGHT)
+			return wear_shoulder_l?.cp13_two_straps() ? wear_shoulder_l : null
+		if(ITEM_SLOT_PANTS)
+			return w_uniform?.cp13_covers_waist() ? w_uniform : null
+	return null
+
+/mob/living/carbon/human/proc/cp13_reserved_slot(slot)
+	return !isnull(cp13_reserving_item(slot))
+
+/obj/item/proc/cp13_is_jacket()
+	return (slot_flags & ITEM_SLOT_BACK) && (slot_flags & ITEM_SLOT_OCLOTHING) && istype(src, /obj/item/clothing/suit)
+
+/mob/living/carbon/human/proc/cp13_slot_compatible(obj/item/candidate, slot, silent)
+	var/reason
+	if(istype(candidate, /obj/item/storage/briefcase) && slot != ITEM_SLOT_HANDS)
+		reason = "Портфель можно носить только в руках."
+	else if(cp13_reserved_slot(slot))
+		reason = slot == ITEM_SLOT_PANTS ? "Сначала снимите цельный наряд «[w_uniform.name]»." : "Место уже занято частью экипировки."
+	else
+		switch(slot)
+			if(ITEM_SLOT_BELT, ITEM_SLOT_RPOCKET, ITEM_SLOT_LPOCKET)
+				if(!cp13_has_waist_support())
+					reason = "Нужны штаны, цельный костюм, жилет или верхняя одежда."
+			if(ITEM_SLOT_ICLOTHING)
+				if(wear_pants && candidate.cp13_covers_waist())
+					reason = "Сначала снимите штаны."
+			if(ITEM_SLOT_SHOULDER_LEFT, ITEM_SLOT_SHOULDER_RIGHT)
+				if(candidate.cp13_two_straps() && (slot == ITEM_SLOT_SHOULDER_LEFT ? wear_shoulder_r : wear_shoulder_l))
+					reason = "Для рюкзака нужны оба плеча."
+			if(ITEM_SLOT_BACK, ITEM_SLOT_OCLOTHING)
+				var/obj/item/outer = slot == ITEM_SLOT_BACK ? candidate : back
+				var/obj/item/vest = slot == ITEM_SLOT_OCLOTHING ? candidate : wear_suit
+				if(outer?.cp13_is_jacket() && (vest?.cp13_is_jacket() || istype(vest, /obj/item/clothing/suit/armor/cyberpunk)))
+					reason = "Куртка не помещается поверх этой одежды."
+	if(!reason)
+		return TRUE
+	if(!silent)
+		to_chat(src, span_warning(reason))
+	return FALSE
+
+/// Outfit and quick-store code should prefer an actual bag over a rifle or coat.
+/mob/living/carbon/human/proc/cp13_pack()
+	RETURN_TYPE(/obj/item)
+	if(wear_shoulder_l?.atom_storage)
+		return wear_shoulder_l
+	if(wear_shoulder_r?.atom_storage)
+		return wear_shoulder_r
+	return back
+
+/mob/living/carbon/human/proc/cp13_outfit_slot(obj/item/item, slot)
+	if(istype(item, /obj/item/modular_computer/pda) && !(slot & ITEM_SLOT_POCKETS))
+		return ITEM_SLOT_BELT
+	if(slot == ITEM_SLOT_BACK && (item.slot_flags & ITEM_SLOT_SHOULDERS))
+		return wear_shoulder_l ? ITEM_SLOT_SHOULDER_RIGHT : ITEM_SLOT_SHOULDER_LEFT
+	if(slot == ITEM_SLOT_ICLOTHING && (item.slot_flags & ITEM_SLOT_PANTS))
+		return ITEM_SLOT_PANTS
+	if(slot == ITEM_SLOT_OCLOTHING && !(item.slot_flags & ITEM_SLOT_OCLOTHING) && (item.slot_flags & ITEM_SLOT_BACK))
+		return ITEM_SLOT_BACK
+	return slot
+
+/// Trousers share concealment with the uniform.
+/proc/cp13_coverage_slot(slot)
+	return slot == ITEM_SLOT_PANTS ? ITEM_SLOT_ICLOTHING : slot

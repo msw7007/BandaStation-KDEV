@@ -66,7 +66,7 @@
 /datum/outfit/job/bartender/post_equip(mob/living/carbon/human/H, visuals_only)
 	. = ..()
 
-	var/obj/item/card/id/W = H.wear_id
+	var/obj/item/card/id/W = H.get_idcard(FALSE)
 	if(H.age < AGE_MINOR)
 		W.registered_age = AGE_MINOR
 		to_chat(H, span_notice("Формально вы еще не совершеннолетний, чтобы иметь доступ к алкоголю или подавать его, но ваше удостоверение личности было незаметно изменено, чтобы отображать ваш возраст как [AGE_MINOR]. Постарайтесь сохранить это в тайне!"))

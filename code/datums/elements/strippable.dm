@@ -258,6 +258,12 @@
 		return FALSE
 
 	var/mob/mob_source = source
+	// The other shoulder or the last waist support can change during the strip delay.
+	if(ishuman(source))
+		var/mob/living/carbon/human/person = source
+		if(!person.cp13_slot_compatible(equipping, item_slot, TRUE))
+			user.put_in_hands(equipping)
+			return FALSE
 	mob_source.equip_to_slot(equipping, item_slot)
 
 	return finish_equip_mob(equipping, source, user)
@@ -267,10 +273,15 @@
 		return STRIPPABLE_OBSCURING_NONE
 
 	var/mob/living/carbon/carbon_source = source
-	if (hidden_slots_to_inventory_slots(carbon_source.obscured_slots) & item_slot)
+	var/coverage_slot = cp13_coverage_slot(item_slot)
+	if(ishuman(source))
+		var/mob/living/carbon/human/person = source
+		if(person.cp13_reserved_slot(item_slot))
+			return STRIPPABLE_OBSCURING_INACCESSIBLE
+	if (hidden_slots_to_inventory_slots(carbon_source.obscured_slots) & coverage_slot)
 		return STRIPPABLE_OBSCURING_COMPLETELY
 
-	if (hidden_slots_to_inventory_slots(carbon_source.covered_slots) & item_slot)
+	if (hidden_slots_to_inventory_slots(carbon_source.covered_slots) & coverage_slot)
 		return STRIPPABLE_OBSCURING_INACCESSIBLE
 
 	return STRIPPABLE_OBSCURING_NONE
@@ -389,6 +400,17 @@
 
 		items[strippable_key] = result
 
+	// Both shoulders can be the primary slot. Mirror only after all visibility checks,
+	// without exposing hidden clothing, generating another icon or copying actions.
+	if(ishuman(owner))
+		var/mob/living/carbon/human/person = owner
+		if(person.cp13_reserved_slot(ITEM_SLOT_PANTS))
+			mirror_occupied_slot(items, STRIPPABLE_ITEM_JUMPSUIT, STRIPPABLE_ITEM_PANTS)
+		if(person.cp13_reserved_slot(ITEM_SLOT_SHOULDER_LEFT))
+			mirror_occupied_slot(items, STRIPPABLE_ITEM_SHOULDER_RIGHT, STRIPPABLE_ITEM_SHOULDER_LEFT)
+		else if(person.cp13_reserved_slot(ITEM_SLOT_SHOULDER_RIGHT))
+			mirror_occupied_slot(items, STRIPPABLE_ITEM_SHOULDER_LEFT, STRIPPABLE_ITEM_SHOULDER_RIGHT)
+
 	data["items"] = items
 
 	// While most `\the`s are implicit, this one is not.
@@ -399,6 +421,14 @@
 	data["name"] = "\the [owner]"
 
 	return data
+
+/datum/strip_menu/proc/mirror_occupied_slot(list/items, primary_key, secondary_key)
+	var/list/primary = items[primary_key]
+	var/list/secondary = items[secondary_key]
+	if(!primary?["icon"] || secondary?["obscured"] != STRIPPABLE_OBSCURING_INACCESSIBLE)
+		return
+	secondary["icon"] = primary["icon"]
+	secondary["name"] = primary["name"]
 
 /datum/strip_menu/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	. = ..()

@@ -96,7 +96,7 @@
 
 	var/blood_slots = ITEM_SLOT_GLOVES
 	var/blood_lost = 3
-	if (slot & (ITEM_SLOT_LPOCKET | ITEM_SLOT_RPOCKET | ITEM_SLOT_ID))
+	if (slot & ITEM_SLOT_POCKETS)
 		blood_slots |= ITEM_SLOT_ICLOTHING
 		blood_lost += 1
 	else if (slot & (ITEM_SLOT_SUITSTORE | ITEM_SLOT_BELT | ITEM_SLOT_BACK | ITEM_SLOT_NECK))

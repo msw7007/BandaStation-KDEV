@@ -1497,7 +1497,8 @@
 
 /// Apply a proper movespeed modifier based on items we have equipped
 /mob/proc/update_equipment_speed_mods()
-	var/speedies = 0
+	var/mob/living/carbon/human/wearer = src
+	var/speedies = istype(wearer) ? wearer.cp13_shoulder_slowdown() : 0
 	var/immutable_speedies = 0
 	for(var/obj/item/thing in get_equipped_speed_mod_items())
 		if(thing.item_flags & IMMUTABLE_SLOW)

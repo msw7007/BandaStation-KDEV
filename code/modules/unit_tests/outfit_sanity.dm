@@ -1,12 +1,14 @@
 #define CHECK_OUTFIT_SLOT(outfit_key, slot_name) if (outfit.##outfit_key) { \
-	H.equip_to_slot_or_del(new outfit.##outfit_key(H), ##slot_name, TRUE); \
+	var/obj/item/issued = new outfit.##outfit_key(H); \
+	var/actual_slot = H.cp13_outfit_slot(issued, ##slot_name); \
+	H.equip_to_slot_or_del(issued, actual_slot, TRUE); \
 	/* We don't check the result of equip_to_slot_or_del because it returns false for random jumpsuits, as they delete themselves on init */ \
-	var/obj/item/outfit_item = H.get_item_by_slot(##slot_name); \
+	var/obj/item/outfit_item = H.get_item_by_slot(actual_slot); \
 	if (!outfit_item) { \
 		TEST_FAIL("[outfit.name]'s [#outfit_key] is invalid! Could not equip a [outfit.##outfit_key] into that slot."); \
 	} \
 	else { \
-		outfit_item.on_outfit_equip(H, FALSE, ##slot_name); \
+		outfit_item.on_outfit_equip(H, FALSE, actual_slot); \
 	} \
 }
 
@@ -65,15 +67,19 @@
 		CHECK_OUTFIT_SLOT(shoes, ITEM_SLOT_FEET)
 		CHECK_OUTFIT_SLOT(head, ITEM_SLOT_HEAD)
 		CHECK_OUTFIT_SLOT(mask, ITEM_SLOT_MASK)
-		CHECK_OUTFIT_SLOT(neck, ITEM_SLOT_NECK)
+		if(!outfit.id || !H.belt)
+			CHECK_OUTFIT_SLOT(neck, ITEM_SLOT_NECK)
 		CHECK_OUTFIT_SLOT(ears, ITEM_SLOT_EARS)
 		CHECK_OUTFIT_SLOT(glasses, ITEM_SLOT_EYES)
 		CHECK_OUTFIT_SLOT(back, ITEM_SLOT_BACK)
-		CHECK_OUTFIT_SLOT(id, ITEM_SLOT_ID)
+		CHECK_OUTFIT_SLOT(id, H.wear_neck ? ITEM_SLOT_BELT : ITEM_SLOT_NECK)
 		CHECK_OUTFIT_SLOT(l_pocket, ITEM_SLOT_LPOCKET)
 		CHECK_OUTFIT_SLOT(r_pocket, ITEM_SLOT_RPOCKET)
 		CHECK_OUTFIT_SLOT(suit_store, ITEM_SLOT_SUITSTORE)
 		if (outfit.backpack_contents || outfit.box)
+			var/obj/item/storage/briefcase/cyberpunk_kit/staff/issued_case
+			if(ispath(outfit.r_hand, /obj/item/storage/briefcase/cyberpunk_kit/staff))
+				issued_case = new outfit.r_hand(H)
 			var/list/backpack_contents = outfit.backpack_contents?.Copy()
 			if (outfit.box)
 				if (!backpack_contents)
@@ -84,8 +90,14 @@
 			for (var/path in backpack_contents)
 				var/number = backpack_contents[path] || 1
 				for (var/_ in 1 to number)
-					if (!H.equip_to_storage(new path(H), ITEM_SLOT_BACK, indirect_action = TRUE, del_on_fail = TRUE))
+					var/obj/item/gear = new path(H)
+					if(issued_case)
+						if(!issued_case.atom_storage.attempt_insert(gear, H, override = TRUE, messages = FALSE))
+							TEST_FAIL("[outfit.name] could not fit [path] in its service case.")
+							qdel(gear)
+					else if(!H.equip_to_storage(gear, ITEM_SLOT_BACK, indirect_action = TRUE, del_on_fail = TRUE))
 						TEST_FAIL("[outfit.name]'s backpack_contents are invalid! Couldn't add [path] to backpack.")
+			qdel(issued_case)
 
 		if (outfit.belt_contents)
 			var/list/belt_contents = outfit.belt_contents?.Copy()

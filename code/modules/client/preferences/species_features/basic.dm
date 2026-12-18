@@ -240,28 +240,21 @@
 	abstract_type = /datum/preference/choiced/species_feature/human_tattoo
 	savefile_identifier = PREFERENCE_CHARACTER
 	category = PREFERENCE_CATEGORY_FEATURES
-	should_generate_icons = TRUE
+	can_randomize = FALSE
+	randomize_by_default = FALSE
 
-/datum/preference/choiced/species_feature/human_tattoo/icon_for(value)
-	var/datum/sprite_accessory/sprite_accessory = get_accessory_for_value(value)
-	var/datum/universal_icon/final_icon = uni_icon('icons/mob/human/bodyparts_greyscale.dmi', "human_chest_m")
-	final_icon.blend_color(skintone2hex("caucasian1"), ICON_MULTIPLY)
-
-	if(sprite_accessory?.icon_state != SPRITE_ACCESSORY_NONE)
-		var/datum/universal_icon/tattoo_icon = uni_icon(
-			sprite_accessory.icon,
-			"male_[sprite_accessory.icon_state]_chest",
-		)
-		tattoo_icon.blend_color(COLOR_ALMOST_BLACK, ICON_MULTIPLY)
-		final_icon.blend_icon(tattoo_icon, ICON_OVERLAY)
-
-	final_icon.crop(10, 8, 22, 23)
-	final_icon.scale(26, 32)
-	final_icon.crop(-2, 1, 29, 32)
-	return final_icon
+/datum/preference/choiced/species_feature/human_tattoo/create_default_value()
+	return SPRITE_ACCESSORY_NONE
 
 /datum/preference/choiced/species_feature/human_tattoo/compile_constant_data()
 	var/list/data = ..()
+	data[CHOICED_PREFERENCE_DISPLAY_NAMES] = list(
+		SPRITE_ACCESSORY_NONE = "Нет",
+		"Circuit Tattoo" = "Микросхема",
+		"Tribal Tattoo" = "Шипы",
+		"Torso Tattoo" = "Контур",
+		"Custom Tattoo" = "Авторская татуировка",
+	)
 	data[SUPPLEMENTAL_FEATURE_KEY] = /datum/preference/color/human_tattoo_color::savefile_key
 	return data
 
@@ -275,26 +268,6 @@
 	main_feature_name = "Tattoo: Head 2"
 	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/head_2
 
-/datum/preference/choiced/species_feature/human_tattoo/head_3
-	savefile_key = "feature_human_tattoo_head_3"
-	main_feature_name = "Tattoo: Head 3"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/head_3
-
-/datum/preference/choiced/species_feature/human_tattoo/head_4
-	savefile_key = "feature_human_tattoo_head_4"
-	main_feature_name = "Tattoo: Head 4"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/head_4
-
-/datum/preference/choiced/species_feature/human_tattoo/head_5
-	savefile_key = "feature_human_tattoo_head_5"
-	main_feature_name = "Tattoo: Head 5"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/head_5
-
-/datum/preference/choiced/species_feature/human_tattoo/head_6
-	savefile_key = "feature_human_tattoo_head_6"
-	main_feature_name = "Tattoo: Head 6"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/head_6
-
 /datum/preference/choiced/species_feature/human_tattoo/chest_1
 	savefile_key = "feature_human_tattoo_chest_1"
 	main_feature_name = "Tattoo: Torso 1"
@@ -304,26 +277,6 @@
 	savefile_key = "feature_human_tattoo_chest_2"
 	main_feature_name = "Tattoo: Torso 2"
 	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/chest_2
-
-/datum/preference/choiced/species_feature/human_tattoo/chest_3
-	savefile_key = "feature_human_tattoo_chest_3"
-	main_feature_name = "Tattoo: Torso 3"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/chest_3
-
-/datum/preference/choiced/species_feature/human_tattoo/chest_4
-	savefile_key = "feature_human_tattoo_chest_4"
-	main_feature_name = "Tattoo: Torso 4"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/chest_4
-
-/datum/preference/choiced/species_feature/human_tattoo/chest_5
-	savefile_key = "feature_human_tattoo_chest_5"
-	main_feature_name = "Tattoo: Torso 5"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/chest_5
-
-/datum/preference/choiced/species_feature/human_tattoo/chest_6
-	savefile_key = "feature_human_tattoo_chest_6"
-	main_feature_name = "Tattoo: Torso 6"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/chest_6
 
 /datum/preference/choiced/species_feature/human_tattoo/l_arm_1
 	savefile_key = "feature_human_tattoo_l_arm_1"
@@ -335,26 +288,6 @@
 	main_feature_name = "Tattoo: Left Arm 2"
 	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/l_arm_2
 
-/datum/preference/choiced/species_feature/human_tattoo/l_arm_3
-	savefile_key = "feature_human_tattoo_l_arm_3"
-	main_feature_name = "Tattoo: Left Arm 3"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/l_arm_3
-
-/datum/preference/choiced/species_feature/human_tattoo/l_arm_4
-	savefile_key = "feature_human_tattoo_l_arm_4"
-	main_feature_name = "Tattoo: Left Arm 4"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/l_arm_4
-
-/datum/preference/choiced/species_feature/human_tattoo/l_arm_5
-	savefile_key = "feature_human_tattoo_l_arm_5"
-	main_feature_name = "Tattoo: Left Arm 5"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/l_arm_5
-
-/datum/preference/choiced/species_feature/human_tattoo/l_arm_6
-	savefile_key = "feature_human_tattoo_l_arm_6"
-	main_feature_name = "Tattoo: Left Arm 6"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/l_arm_6
-
 /datum/preference/choiced/species_feature/human_tattoo/r_arm_1
 	savefile_key = "feature_human_tattoo_r_arm_1"
 	main_feature_name = "Tattoo: Right Arm 1"
@@ -364,26 +297,6 @@
 	savefile_key = "feature_human_tattoo_r_arm_2"
 	main_feature_name = "Tattoo: Right Arm 2"
 	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/r_arm_2
-
-/datum/preference/choiced/species_feature/human_tattoo/r_arm_3
-	savefile_key = "feature_human_tattoo_r_arm_3"
-	main_feature_name = "Tattoo: Right Arm 3"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/r_arm_3
-
-/datum/preference/choiced/species_feature/human_tattoo/r_arm_4
-	savefile_key = "feature_human_tattoo_r_arm_4"
-	main_feature_name = "Tattoo: Right Arm 4"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/r_arm_4
-
-/datum/preference/choiced/species_feature/human_tattoo/r_arm_5
-	savefile_key = "feature_human_tattoo_r_arm_5"
-	main_feature_name = "Tattoo: Right Arm 5"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/r_arm_5
-
-/datum/preference/choiced/species_feature/human_tattoo/r_arm_6
-	savefile_key = "feature_human_tattoo_r_arm_6"
-	main_feature_name = "Tattoo: Right Arm 6"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/r_arm_6
 
 /datum/preference/choiced/species_feature/human_tattoo/l_leg_1
 	savefile_key = "feature_human_tattoo_l_leg_1"
@@ -395,26 +308,6 @@
 	main_feature_name = "Tattoo: Left Leg 2"
 	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/l_leg_2
 
-/datum/preference/choiced/species_feature/human_tattoo/l_leg_3
-	savefile_key = "feature_human_tattoo_l_leg_3"
-	main_feature_name = "Tattoo: Left Leg 3"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/l_leg_3
-
-/datum/preference/choiced/species_feature/human_tattoo/l_leg_4
-	savefile_key = "feature_human_tattoo_l_leg_4"
-	main_feature_name = "Tattoo: Left Leg 4"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/l_leg_4
-
-/datum/preference/choiced/species_feature/human_tattoo/l_leg_5
-	savefile_key = "feature_human_tattoo_l_leg_5"
-	main_feature_name = "Tattoo: Left Leg 5"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/l_leg_5
-
-/datum/preference/choiced/species_feature/human_tattoo/l_leg_6
-	savefile_key = "feature_human_tattoo_l_leg_6"
-	main_feature_name = "Tattoo: Left Leg 6"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/l_leg_6
-
 /datum/preference/choiced/species_feature/human_tattoo/r_leg_1
 	savefile_key = "feature_human_tattoo_r_leg_1"
 	main_feature_name = "Tattoo: Right Leg 1"
@@ -425,27 +318,8 @@
 	main_feature_name = "Tattoo: Right Leg 2"
 	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/r_leg_2
 
-/datum/preference/choiced/species_feature/human_tattoo/r_leg_3
-	savefile_key = "feature_human_tattoo_r_leg_3"
-	main_feature_name = "Tattoo: Right Leg 3"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/r_leg_3
-
-/datum/preference/choiced/species_feature/human_tattoo/r_leg_4
-	savefile_key = "feature_human_tattoo_r_leg_4"
-	main_feature_name = "Tattoo: Right Leg 4"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/r_leg_4
-
-/datum/preference/choiced/species_feature/human_tattoo/r_leg_5
-	savefile_key = "feature_human_tattoo_r_leg_5"
-	main_feature_name = "Tattoo: Right Leg 5"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/r_leg_5
-
-/datum/preference/choiced/species_feature/human_tattoo/r_leg_6
-	savefile_key = "feature_human_tattoo_r_leg_6"
-	main_feature_name = "Tattoo: Right Leg 6"
-	relevant_body_markings = /datum/bodypart_overlay/simple/body_marking/human_tattoo/r_leg_6
-
 /datum/preference/color/human_tattoo_color
+	randomize_by_default = FALSE
 	savefile_key = "human_tattoo_color"
 	savefile_identifier = PREFERENCE_CHARACTER
 	category = PREFERENCE_CATEGORY_SUPPLEMENTAL_FEATURES
@@ -459,3 +333,112 @@
 
 /datum/preference/color/human_tattoo_color/is_accessible(datum/preferences/preferences)
 	return ..()
+
+/// Keep a copy of the old choices. Six identical default circuits were generated even
+/// for characters who never opened the tattoo tab.
+/proc/cp13_upgrade_tattoo_layers(list/save_data)
+	if(!islist(save_data) || save_data["cp13_legacy_tattoos"])
+		return
+	var/list/backup = list()
+	for(var/zone in cp13_tattoo_zones())
+		var/prefix = "feature_human_tattoo_[zone]_"
+		if(!("[prefix]3" in save_data) && !("[prefix]4" in save_data) && !("[prefix]5" in save_data) && !("[prefix]6" in save_data))
+			continue
+		var/list/selected = list()
+		var/all_defaults = TRUE
+		for(var/index in 1 to 6)
+			var/key = "[prefix][index]"
+			var/choice = save_data[key]
+			backup[key] = choice
+			if(choice != "Circuit Tattoo")
+				all_defaults = FALSE
+			if(choice in list("Circuit Tattoo", "Tribal Tattoo", "Torso Tattoo"))
+				selected += choice
+		for(var/index in 1 to 2)
+			save_data["[prefix][index]"] = !all_defaults && index <= length(selected) ? selected[index] : SPRITE_ACCESSORY_NONE
+	if(length(backup))
+		save_data["cp13_legacy_tattoos"] = backup
+
+/// Custom ink is stored on the character, one drawing per body zone and layer.
+/datum/preference/cyberpunk_tattoo_designs
+	savefile_key = "cyberpunk_tattoo_designs"
+	savefile_identifier = PREFERENCE_CHARACTER
+	category = PREFERENCE_CATEGORY_MANUALLY_RENDERED
+	priority = PREFERENCE_PRIORITY_PRE_SPECIES
+	can_randomize = FALSE
+
+/datum/preference/cyberpunk_tattoo_designs/create_default_value()
+	return list()
+
+/datum/preference/cyberpunk_tattoo_designs/is_valid(value, datum/preferences/preferences)
+	return islist(value)
+
+/datum/preference/cyberpunk_tattoo_designs/should_show_on_page(preference_tab)
+	return FALSE
+
+/datum/preference/cyberpunk_tattoo_designs/deserialize(input, datum/preferences/preferences)
+	var/list/designs = list()
+	if(!islist(input))
+		return designs
+	for(var/zone in cp13_tattoo_zones())
+		for(var/index in 1 to 2)
+			var/key = "human_tattoo_[zone]_[index]"
+			if(!islist(input[key]))
+				continue
+			var/list/ink = cp13_tattoo_pixels(input[key], zone)
+			if(length(ink))
+				designs[key] = ink
+	return designs
+
+/datum/preference/cyberpunk_tattoo_designs/apply_to_human(mob/living/carbon/human/target, value)
+	target.cp13_tattoo_designs = value
+
+/mob/living/carbon/human/var/list/cp13_tattoo_designs
+
+/proc/cp13_tattoo_zones()
+	var/static/list/zones = list(BODY_ZONE_HEAD, BODY_ZONE_CHEST, BODY_ZONE_L_ARM, BODY_ZONE_R_ARM, BODY_ZONE_L_LEG, BODY_ZONE_R_LEG)
+	return zones
+
+/proc/cp13_tattoo_directions()
+	var/static/list/facings = list("south" = SOUTH, "north" = NORTH, "east" = EAST, "west" = WEST)
+	return facings
+
+/// Accept only visible skin pixels. On profile load keep pixels valid on either physique.
+/proc/cp13_tattoo_pixels(list/input, zone, build)
+	if(!islist(input) || !istext(zone) || !(zone in cp13_tattoo_zones()))
+		return null
+	var/list/facings = cp13_tattoo_directions()
+	var/list/output = list()
+	var/static/regex/valid_pixel = regex("^\[0-9\]{1,4}:#\[0-9a-fA-F\]{6}$")
+	for(var/side in facings)
+		var/payload = input[side]
+		if(isnull(payload) || payload == "")
+			continue
+		if(!istext(payload) || length(payload) > 2048)
+			return null
+		var/icon/mask = cp13_tattoo_mask(zone, build || "m", facings[side])
+		var/icon/other = !build ? cp13_tattoo_mask(zone, "f", facings[side]) : null
+		var/list/pixels = list()
+		for(var/entry in splittext(payload, ";"))
+			if(!valid_pixel.Find(entry))
+				return null
+			var/index = text2num(copytext(entry, 1, findtext(entry, ":")))
+			if(index >= 1024)
+				return null
+			var/x = index % 32 + 1
+			var/y = 32 - round(index / 32)
+			if(cp13_tattoo_skin_pixel(mask, x, y) || cp13_tattoo_skin_pixel(other, x, y))
+				pixels += entry
+		if(length(pixels))
+			output[side] = pixels.Join(";")
+	return output
+
+/datum/preference/choiced/species_feature/human_tattoo/init_possible_values()
+	return ..() + "Custom Tattoo"
+
+/datum/preference/choiced/species_feature/human_tattoo/apply_to_human(mob/living/carbon/human/target, value)
+	if(value == "Custom Tattoo")
+		var/list/ink = target.cp13_tattoo_designs?[feature_key]
+		if(!length(ink))
+			value = SPRITE_ACCESSORY_NONE
+	..(target, value)

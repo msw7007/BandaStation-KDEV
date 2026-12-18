@@ -105,6 +105,8 @@
 	var/obj/item/new_item = new item_path(get_turf(src))
 	var/slot_id = cyberpunk_loadout_named_slot_to_item_slot(equip_slot)
 	if(slot_id)
+		slot_id = cp13_outfit_slot(new_item, slot_id)
+	if(slot_id)
 		var/obj/item/existing_item = get_item_by_slot(slot_id)
 		if(slot_id == ITEM_SLOT_GLOVES && istype(new_item, /obj/item/clothing/accessory/gloves_accessory) && istype(existing_item, /obj/item/clothing/gloves))
 			var/obj/item/clothing/gloves/worn_gloves = existing_item
@@ -113,11 +115,24 @@
 				gloves_accessory.attach(worn_gloves)
 				worn_gloves.update_appearance()
 				return TRUE
-		if(existing_item)
-			doUnEquip(existing_item, TRUE, get_turf(src), FALSE, invdrop = FALSE, silent = TRUE)
-			qdel(existing_item)
-		if(equip_to_slot_if_possible(new_item, slot_id, qdel_on_fail = FALSE, disable_warning = TRUE, initial = TRUE))
-			return TRUE
+		// Never delete a role credential or a filled bag when applying a personal loadout.
+		if((slot_id == ITEM_SLOT_NECK || slot_id == ITEM_SLOT_BELT) && existing_item?.GetID())
+			var/other_slot = slot_id == ITEM_SLOT_NECK ? ITEM_SLOT_BELT : ITEM_SLOT_NECK
+			if(!get_item_by_slot(other_slot) && can_equip(existing_item, other_slot, TRUE) && temporarilyRemoveItemFromInventory(existing_item))
+				equip_to_slot(existing_item, other_slot)
+				existing_item = null
+		if(!existing_item || (!existing_item.GetID() && !(existing_item.atom_storage && length(existing_item.contents)) && !HAS_TRAIT(existing_item, TRAIT_NODROP)))
+			if(!existing_item || doUnEquip(existing_item, FALSE, get_turf(src), FALSE, invdrop = FALSE, silent = TRUE))
+				if(equip_to_slot_if_possible(new_item, slot_id, disable_warning = TRUE, initial = TRUE))
+					if(existing_item)
+						if(istype(existing_item, /obj/item/modular_computer/pda))
+							cp13_issue_pda(existing_item, list(ITEM_SLOT_LPOCKET, ITEM_SLOT_RPOCKET, ITEM_SLOT_BELT))
+						else
+							qdel(existing_item)
+						cp13_check_waist_support()
+					return TRUE
+				if(existing_item)
+					equip_to_slot(existing_item, slot_id)
 	switch(equip_slot)
 		if("hand_l")
 			if(put_in_l_hand(new_item))
@@ -153,6 +168,8 @@
 			return ITEM_SLOT_EARS
 		if("neck")
 			return ITEM_SLOT_NECK
+		if("back")
+			return ITEM_SLOT_BACK
 		if("uniform")
 			return ITEM_SLOT_ICLOTHING
 		if("suit")

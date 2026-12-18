@@ -1360,7 +1360,7 @@
 		for(var/catalog_name in catalog)
 			var/obj/item/product = catalog[catalog_name]
 			var/import_price = cyberpunk_external_trade_price(product)
-			external_catalog += list(list("name" = initial(product.name), "price" = import_price))
+			external_catalog += list(list("name" = initial(product.name), "price" = import_price, "category" = cyberpunk_external_trade_category(product)))
 	var/list/stock_records = list()
 	for(var/stock_name in warehouse_stock)
 		var/export_type = legal ? cyberpunk_business_export_type(stock_name) : null

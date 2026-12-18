@@ -1,5 +1,5 @@
 /obj/item/clothing/gloves
-	var/max_number_of_accessories = 1
+	var/max_number_of_accessories = 3
 	var/list/obj/item/clothing/accessory/gloves_accessory/attached_accessories
 	var/mutable_appearance/accessory_overlay
 
@@ -34,11 +34,22 @@
 	return ..()
 
 /obj/item/clothing/gloves/click_alt_secondary(mob/user)
-	if(!LAZYLEN(attached_accessories))
-		balloon_alert(user, "нет аксессуара чтобы снять!")
-		return
-
-	pop_accessory(user)
+	if(!length(attached_accessories) || !isliving(user))
+		return ..()
+	var/mob/living/wearer = user
+	var/list/options = attached_accessories.Copy()
+	if(has_cyberpunk_technical_report())
+		options += "Модули перчаток"
+	var/choice = length(options) == 1 ? options[1] : tgui_input_list(wearer, "Выберите аксессуар для снятия или осмотрите перчатки.", name, options)
+	if(!choice || QDELETED(src) || QDELETED(wearer) || !wearer.can_perform_action(src, interaction_flags_click | SILENT_ADJACENCY))
+		return CLICK_ACTION_BLOCKING
+	if(choice == "Модули перчаток")
+		return ..()
+	if(!(choice in attached_accessories))
+		return CLICK_ACTION_BLOCKING
+	remove_accessory(choice)
+	wearer.put_in_hands(choice)
+	return CLICK_ACTION_SUCCESS
 
 /obj/item/clothing/gloves/worn_overlays(mutable_appearance/standing, isinhands = FALSE)
 	. = ..()

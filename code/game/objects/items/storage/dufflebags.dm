@@ -6,7 +6,7 @@
 	actions_types = list(/datum/action/item_action/zipper)
 	storage_type = /datum/storage/duffel
 	// How much to slow you down if your bag isn't zipped up
-	var/zip_slowdown = 1
+	var/zip_slowdown = 0.07
 	/// If this bag is zipped (contents hidden) up or not
 	/// Starts enabled so you're forced to interact with it to "get" it
 	var/zipped_up = TRUE
@@ -21,13 +21,13 @@
 
 /obj/item/storage/backpack/duffelbag/Initialize(mapload)
 	. = ..()
-	slowdown += zip_slowdown
 	set_zipper(TRUE)
 	RegisterSignal(src, COMSIG_SPEED_POTION_APPLIED, PROC_REF(on_speed_potioned))
 
 /obj/item/storage/backpack/duffelbag/examine(mob/user)
 	. = ..()
-	. += "[zipped_up ? "It's zipped up, preventing you from accessing its contents." : "It's unzipped, and harder to move in."]"
+	. += span_notice(zipped_up ? "Молния застёгнута. Содержимое недоступно." : "Сумка расстёгнута[zip_slowdown ? " и замедляет движение" : ""].")
+	. += span_notice("Занимает одно плечо. Две зип-сумки сильно замедляют движение.")
 
 /obj/item/storage/backpack/duffelbag/attack_self(mob/user, modifiers)
 	if(loc != user) // God fuck TK
@@ -85,14 +85,14 @@
 	return zipped_up == matching_value
 
 /obj/item/storage/backpack/duffelbag/proc/set_zipper(new_zip)
+	if(zipped_up != new_zip)
+		slowdown += new_zip ? -zip_slowdown : zip_slowdown
 	zipped_up = new_zip
 	SEND_SIGNAL(src, COMSIG_DUFFEL_ZIP_CHANGE, new_zip)
 	if(zipped_up)
-		slowdown -= zip_slowdown
 		atom_storage.set_locked(STORAGE_SOFT_LOCKED)
 		atom_storage.display_contents = FALSE
 	else
-		slowdown += zip_slowdown
 		atom_storage.set_locked(STORAGE_NOT_LOCKED)
 		atom_storage.display_contents = TRUE
 

@@ -117,6 +117,9 @@
 	COOLDOWN_DECLARE(flip_cooldown)
 
 /obj/item/gun/Initialize(mapload)
+	if((slot_flags & ITEM_SLOT_BACK) || istype(src, /obj/item/gun/ballistic/rifle) || istype(src, /obj/item/gun/ballistic/shotgun))
+		slot_flags = (slot_flags & ~ITEM_SLOT_BACK) | ITEM_SLOT_SHOULDERS
+		slowdown += w_class >= WEIGHT_CLASS_HUGE ? 0.07 : 0.03
 	. = ..()
 	if(ispath(pin))
 		pin = new pin

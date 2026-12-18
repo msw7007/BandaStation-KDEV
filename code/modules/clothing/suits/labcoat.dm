@@ -1,4 +1,5 @@
 /obj/item/clothing/suit/toggle/labcoat
+	slot_flags = ITEM_SLOT_BACK
 	name = "labcoat"
 	desc = "A suit that protects against minor chemical spills."
 	icon_state = "labcoat"

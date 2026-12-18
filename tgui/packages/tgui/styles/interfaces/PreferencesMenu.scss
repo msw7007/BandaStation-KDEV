@@ -3493,8 +3493,7 @@ $department_map: (
   }
 
   &__row--top {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    padding: 0 7%;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
   &__middle {

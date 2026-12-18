@@ -41,7 +41,7 @@
 	victim.Knockdown(5 SECONDS)
 
 	// If someone's already cursed, don't try to give them another
-	if(istype(victim.back, /obj/item/storage/backpack/duffelbag/cursed))
+	if(istype(victim.get_item_by_slot(ITEM_SLOT_SHOULDER_LEFT), /obj/item/storage/backpack/duffelbag/cursed) || istype(victim.get_item_by_slot(ITEM_SLOT_SHOULDER_RIGHT), /obj/item/storage/backpack/duffelbag/cursed))
 		to_chat(caster, span_warning("The burden of [victim]'s duffel bag becomes too much, shoving them to the floor!"))
 		to_chat(victim, span_warning("The weight of this bag becomes overburdening!"))
 		return TRUE
@@ -56,12 +56,17 @@
 	conjured_duffel.pickup(victim)
 	conjured_duffel.forceMove(victim)
 
-	// Put it on their back first
-	if(victim.dropItemToGround(victim.back))
-		victim.equip_to_slot_if_possible(conjured_duffel, ITEM_SLOT_BACK, TRUE, TRUE)
+	var/side = ITEM_SLOT_SHOULDER_LEFT
+	var/obj/item/old_bag = victim.get_item_by_slot(side)
+	if(!old_bag)
+		var/obj/item/right = victim.get_item_by_slot(ITEM_SLOT_SHOULDER_RIGHT)
+		if(right?.cp13_two_straps())
+			old_bag = right
+			side = ITEM_SLOT_SHOULDER_RIGHT
+	if((!old_bag || victim.dropItemToGround(old_bag)) && victim.equip_to_slot_if_possible(conjured_duffel, side, disable_warning = TRUE))
 		return TRUE
 
-	// If the back equip failed, put it in their hands first
+	// If the shoulder equip failed, put it in their hands first
 	if(victim.put_in_hands(conjured_duffel))
 		return TRUE
 

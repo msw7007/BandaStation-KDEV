@@ -22,6 +22,13 @@
 	slot_id = ITEM_SLOT_TIGHTS
 	screen_group = HUD_GROUP_TOGGLEABLE_INVENTORY
 
+/// Reuse the equipped item in vis_contents so changes to its appearance reach both slots.
+/datum/inventory_slot/human/get_slot_item(mob/owner)
+	. = ..()
+	if(!. && ishuman(owner))
+		var/mob/living/carbon/human/person = owner
+		return person.cp13_reserving_item(slot_id)
+
 /datum/inventory_slot/human/shoulder_left
 	name = "left shoulder"
 	icon_state = "back"
@@ -39,7 +46,7 @@
 	screen_group = HUD_GROUP_TOGGLEABLE_INVENTORY
 
 /datum/inventory_slot/human/pants
-	name = "pants"
+	name = "Штаны"
 	icon_state = "uniform"
 	icon_full = "template"
 	screen_loc = ui_pants
@@ -247,7 +254,6 @@
 	add_screen_object(/atom/movable/screen/cp13_jump, HUD_MOB_CP13_JUMP, HUD_GROUP_HOTKEYS)
 	add_screen_object(/atom/movable/screen/cp13_stealth, HUD_MOB_CP13_STEALTH, HUD_GROUP_HOTKEYS)
 	add_screen_object(/atom/movable/screen/cp13_underwear, "cp13_underwear", HUD_GROUP_TOGGLEABLE_INVENTORY)
-	add_screen_object(/atom/movable/screen/cp13_accessories, "cp13_accessories", HUD_GROUP_TOGGLEABLE_INVENTORY)
 	remove_screen_object(HUD_MOB_STAMINA, update = FALSE)
 	add_screen_object(/atom/movable/screen/cp13_vital_meter/experience, "cp13_experience_meter", HUD_GROUP_INFO)
 	add_screen_object(/atom/movable/screen/cp13_vital_meter/health, "cp13_health_meter", HUD_GROUP_INFO)
@@ -655,44 +661,45 @@
 
 /datum/hud/human/create_inventory_slots()
 	. = ..()
-	var/list/positions = list(
-		"[ITEM_SLOT_EYES]" = list("WEST:6,SOUTH+5:5", "glasses"),
-		"[ITEM_SLOT_HEAD]" = list("WEST+1:6,SOUTH+5:5", "head"),
-		"[ITEM_SLOT_EARS]" = list("WEST+2:6,SOUTH+5:5", "ears"),
-		"[ITEM_SLOT_MASK]" = list("WEST:6,SOUTH+4:5", "mask"),
-		"[ITEM_SLOT_OCLOTHING]" = list("WEST+1:6,SOUTH+4:5", "suit"),
-		"[ITEM_SLOT_NECK]" = list("WEST+2:6,SOUTH+4:5", "neck"),
-		"[ITEM_SLOT_SHOULDER_RIGHT]" = list("WEST:6,SOUTH+3:5", "shoulder_right"),
-		"[ITEM_SLOT_ICLOTHING]" = list("WEST+1:6,SOUTH+3:5", "uniform"),
-		"[ITEM_SLOT_SHOULDER_LEFT]" = list("WEST+2:6,SOUTH+3:5", "shoulder_left"),
-		"[ITEM_SLOT_GLOVES]" = list("WEST:6,SOUTH+2:5", "gloves"),
-		"[ITEM_SLOT_BELT]" = list("WEST+1:6,SOUTH+2:5", "belt"),
-		"[ITEM_SLOT_PANTS]" = list("WEST:6,SOUTH+1:5", "pants"),
-		"[ITEM_SLOT_FEET]" = list("WEST+1:6,SOUTH+1:5", "shoes"),
-		"[ITEM_SLOT_UNDERSHIRT]" = list("WEST+3:6,SOUTH+3:5", "undershirt"),
-		"[ITEM_SLOT_UNDERWEAR]" = list("WEST+3:6,SOUTH+2:5", "underwear"),
-		"[ITEM_SLOT_TIGHTS]" = list("WEST+3:6,SOUTH+1:5", "tights"),
-		"[ITEM_SLOT_LPOCKET]" = list("CENTER-2:16,SOUTH:5", "pocket"),
-		"[ITEM_SLOT_RPOCKET]" = list("CENTER+1:16,SOUTH:5", "pocket"),
-		"[ITEM_SLOT_BACK]" = list("WEST:6,SOUTH+6:5", "back"),
-		"[ITEM_SLOT_ID]" = list("WEST+1:6,SOUTH+6:5", "id"),
-		"[ITEM_SLOT_SUITSTORE]" = list("WEST+2:6,SOUTH+6:5", "suit_storage"),
+	var/list/positions = alist(
+		ITEM_SLOT_EYES = list("WEST:6,SOUTH+5:5", "glasses"),
+		ITEM_SLOT_HEAD = list("WEST+1:6,SOUTH+5:5", "head"),
+		ITEM_SLOT_EARS = list("WEST+2:6,SOUTH+5:5", "ears"),
+		ITEM_SLOT_MASK = list("WEST:6,SOUTH+4:5", "mask"),
+		ITEM_SLOT_BACK = list("WEST+1:6,SOUTH+4:5", "back"),
+		ITEM_SLOT_NECK = list("WEST+2:6,SOUTH+4:5", "neck"),
+		ITEM_SLOT_SHOULDER_RIGHT = list("WEST:6,SOUTH+3:5", "shoulder_right"),
+		ITEM_SLOT_OCLOTHING = list("WEST+1:6,SOUTH+3:5", "suit"),
+		ITEM_SLOT_SHOULDER_LEFT = list("WEST+2:6,SOUTH+3:5", "shoulder_left"),
+		ITEM_SLOT_GLOVES = list("WEST:6,SOUTH+2:5", "gloves"),
+		ITEM_SLOT_ICLOTHING = list("WEST+1:6,SOUTH+2:5", "uniform"),
+		ITEM_SLOT_BELT = list("WEST:6,SOUTH+1:5", "belt"),
+		ITEM_SLOT_PANTS = list("WEST+1:6,SOUTH+1:5", "pants"),
+		ITEM_SLOT_FEET = list("WEST+2:6,SOUTH+1:5", "shoes"),
+		ITEM_SLOT_UNDERSHIRT = list("WEST+3:6,SOUTH+3:5", "undershirt"),
+		ITEM_SLOT_UNDERWEAR = list("WEST+3:6,SOUTH+2:5", "underwear"),
+		ITEM_SLOT_TIGHTS = list("WEST+3:6,SOUTH+1:5", "tights"),
+		ITEM_SLOT_LPOCKET = list("CENTER-2:16,SOUTH:5", "pocket"),
+		ITEM_SLOT_RPOCKET = list("CENTER+1:16,SOUTH:5", "pocket"),
+		ITEM_SLOT_SUITSTORE = list("WEST+3:6,SOUTH+4:5", "suit_storage"),
 	)
-	var/list/slot_frames = list(
-		"[ITEM_SLOT_BACK]" = "cut_top_left",
-		"[ITEM_SLOT_SUITSTORE]" = "cut_top_right",
-		"[ITEM_SLOT_LPOCKET]" = "cut_bottom_left",
-		"[ITEM_SLOT_RPOCKET]" = "cut_bottom_right",
+	var/list/slot_frames = alist(
+		ITEM_SLOT_EYES = "cut_top_left",
+		ITEM_SLOT_EARS = "cut_top_right",
+		ITEM_SLOT_LPOCKET = "cut_bottom_left",
+		ITEM_SLOT_RPOCKET = "cut_bottom_right",
 	)
 	for(var/slot_key in positions)
-		var/atom/movable/screen/inventory/slot = screen_objects[HUD_KEY_ITEM_SLOT(text2num(slot_key))]
+		var/atom/movable/screen/inventory/slot = screen_objects[HUD_KEY_ITEM_SLOT(slot_key)]
 		if(!slot)
 			continue
-		if(slot.slot_id in list(ITEM_SLOT_BACK, ITEM_SLOT_ID, ITEM_SLOT_SUITSTORE))
+		if(slot.slot_id in list(ITEM_SLOT_BACK, ITEM_SLOT_SUITSTORE))
 			screen_groups[slot.hud_group_key] -= slot
 			screen_groups[HUD_GROUP_TOGGLEABLE_INVENTORY] |= slot
 			slot.hud_group_key = HUD_GROUP_TOGGLEABLE_INVENTORY
 		var/list/slot_settings = positions[slot_key]
+		if(slot.slot_id == ITEM_SLOT_BELT)
+			slot.name = "Пояс"
 		slot.icon = CP13_HUD_INVENTORY
 		slot.icon_empty = slot_settings[2]
 		slot.icon_full = "occupied"
@@ -715,7 +722,7 @@
 /datum/hud/human/proc/cp13_refresh_underwear(mob/viewer)
 	if(!viewer?.client)
 		return
-	for(var/slot_id in list(ITEM_SLOT_UNDERSHIRT, ITEM_SLOT_UNDERWEAR, ITEM_SLOT_TIGHTS))
+	for(var/slot_id in list(ITEM_SLOT_UNDERSHIRT, ITEM_SLOT_UNDERWEAR, ITEM_SLOT_TIGHTS, ITEM_SLOT_SUITSTORE))
 		var/atom/movable/screen/slot = screen_objects[HUD_KEY_ITEM_SLOT(slot_id)]
 		if(hud_version == HUD_STYLE_STANDARD && inventory_shown && cp13_underwear_shown)
 			viewer.client.screen |= slot
@@ -978,19 +985,15 @@
 		cp13_frame_state = owner.active_hand_index == held_index ? "active" : "idle"
 		cp13_refresh_frame()
 
-/// Keep the hover frame on the transient control instead of creating a persistent HUD button.
+/// Keep the silhouette, offsets and transparency of the original storage control.
 /atom/movable/screen/close/proc/cp13_storage_style()
 	name = "Закрыть хранилище"
-	mouse_opacity = MOUSE_OPACITY_OPAQUE
-	cp13_set_art(CP13_HUD_FRAME32, "idle")
-	var/static/icon/cross
-	if(!cross)
-		cross = icon('icons/effects/alphacolors.dmi', "white")
-		cross.DrawBox(null, 1, 1, 32, 32)
-		for(var/i in 10 to 20)
-			cross.DrawBox("#ff334d", i, i, i + 2, i + 2)
-			cross.DrawBox("#ff334d", i, 30 - i, i + 2, 32 - i)
-	add_overlay(mutable_appearance(cross, "", appearance_flags = APPEARANCE_UI))
+	var/static/icon/close_art
+	if(!close_art)
+		close_art = icon('icons/hud/screen_midnight.dmi', "storage_close")
+		close_art.MapColors(0.86, 0.04, 0.11, 0.2, 0.05, 0.12, 0.08, 0.11, 0.16)
+	icon = close_art
+	icon_state = ""
 
 /atom/movable/screen/combattoggle/cp13
 	name = "FIGHT • ЛКМ — боевой режим, СКМ — сдаться (Yield)"
@@ -1046,11 +1049,11 @@
 	owner_hud?.cp13_refresh_underwear(usr)
 
 /atom/movable/screen/cp13_underwear
-	name = "Underwear"
+	name = "Бельё и крепление жилета"
 	icon = CP13_HUD_FRAME32
 	icon_state = "idle"
 	cp13_frame_shape = "square"
-	screen_loc = "WEST+2:6,SOUTH+1:5"
+	screen_loc = "WEST+2:6,SOUTH+2:5"
 	maptext_width = 32
 	maptext_height = 32
 	mouse_over_pointer = MOUSE_HAND_POINTER
@@ -1066,27 +1069,6 @@
 	owner_hud.cp13_underwear_shown = !owner_hud.cp13_underwear_shown
 	cp13_set_art(CP13_HUD_LARGE_GLYPHS, "underwear", CP13_HUD_FRAME32, owner_hud.cp13_underwear_shown ? "active" : "idle")
 	owner_hud.cp13_refresh_underwear(usr)
-
-/atom/movable/screen/cp13_accessories
-	name = "Hand accessories"
-	icon = CP13_HUD_FRAME32
-	icon_state = "idle"
-	cp13_frame_shape = "square"
-	screen_loc = "WEST+2:6,SOUTH+2:5"
-	maptext_width = 32
-	maptext_height = 32
-	mouse_over_pointer = MOUSE_HAND_POINTER
-
-/atom/movable/screen/cp13_accessories/Initialize(mapload, datum/hud/hud_owner)
-	. = ..()
-	cp13_set_art(CP13_HUD_LARGE_GLYPHS, "accessories", CP13_HUD_FRAME32)
-
-/atom/movable/screen/cp13_accessories/Click(location, control, params)
-	var/mob/living/carbon/human/owner = get_mob()
-	if(usr != owner || !istype(owner) || owner.incapacitated)
-		return
-	if(owner.gloves)
-		owner.gloves.try_show_cyberpunk_technical_report(owner)
 
 /atom/movable/screen/drop/cp13
 	cp13_frame_shape = "square"
@@ -1570,7 +1552,7 @@
 		HUD_MOB_SWAPHAND_2, HUD_MOB_THROW, HUD_MOB_DROP, HUD_MOB_RESIST,
 		HUD_MOB_LANGUAGE_MENU, HUD_MOB_CRAFTING_MENU, HUD_MOB_MEMORIES,
 		"cp13_emotes", HUD_MOB_NAVIGATE_MENU, HUD_MOB_AREA_CREATOR,
-		"cp13_accessories", "cp13_underwear",
+		"cp13_underwear",
 	))
 		var/atom/movable/screen/control = owner_hud.screen_objects[key]
 		var/atom/movable/screen/frame = control?.cp13_frame

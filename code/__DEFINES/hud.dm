@@ -219,7 +219,6 @@
 
 //Lower center, persistent menu
 #define ui_sstore1 "CENTER-3:12,SOUTH:5"
-#define ui_id "WEST+3:12,SOUTH+3:11"
 #define ui_belt "WEST+1:8,SOUTH+1:7"
 #define ui_back "CENTER+2:20,SOUTH:5"
 #define ui_storage1 "CENTER-2:14,SOUTH:5"
@@ -280,10 +279,7 @@
 #define ui_tights "WEST+3:12,SOUTH:5"
 #define ui_shoulder_l "WEST:6,SOUTH+2:9"
 #define ui_shoulder_r "WEST+2:10,SOUTH+2:9"
-#define ui_finger "WEST+2:10,SOUTH+1:7"
-#define ui_bracers "WEST+3:12,SOUTH+4:13"
 #define ui_pants "WEST:6,SOUTH:5"
-#define ui_chest "WEST+2:10,SOUTH:5"
 
 //Generic living
 #define ui_living_pull "EAST-1:28,CENTER-3:15"

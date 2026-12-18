@@ -1,4 +1,5 @@
 /obj/item/clothing/suit/jacket/straight_jacket
+	slot_flags = ITEM_SLOT_OCLOTHING
 	name = "straight jacket"
 	desc = "A suit that completely restrains the wearer. Manufactured by Antyphun Corp." //Straight jacket is antifun
 	icon_state = "straight_jacket"

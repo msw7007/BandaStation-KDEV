@@ -83,6 +83,8 @@ type Storage = {
 
 type CyberDemonCompilerData = {
   practice?: boolean;
+  commission?: number;
+  balance?: number;
   last_build?: Demon;
   net_data: number;
   compile_discount?: number;
@@ -450,7 +452,7 @@ const DemonWorkshop = () => {
   const availableSpecials = data.specials.filter((item) => rule.allowed.includes(item.id));
   const keys = data.blocking_key_choices || [];
   const compiler = data.terminal;
-  const Frame = data.practice ? Window : NtosWindow;
+  const Frame = data.practice || data.commission ? Window : NtosWindow;
   const latest = data.last_build;
   return (
     <Frame title="Компилятор демонов" width={1180} height={760}>
@@ -608,7 +610,15 @@ const DemonWorkshop = () => {
                 <div className="CyberNet__danger">В библиотеке компьютера не хватает памяти.</div>
               ) : null}
               {insufficientData && <div className="CyberNet__danger">Не хватает данных · {netDataCost - (data.net_data || 0)}</div>}
-              {data.practice ? (
+              {data.commission ? (
+                <div className="CyberNet__actions">
+                  <CutButton icon="microchip" disabled={blocked || (data.balance || 0) < data.commission}
+                    confirmContent="Оплатить и записать?"
+                    onClick={() => compileCustom('terminal')}>
+                    Собрать · {data.commission} кр.
+                  </CutButton>
+                </div>
+              ) : data.practice ? (
                 <div className="CyberNet__actions">
                   <CutButton icon="microchip" disabled={overCustomLimit} onClick={() => compileCustom('terminal')}>Проверить сборку</CutButton>
                   <CutButton
@@ -632,7 +642,14 @@ const DemonWorkshop = () => {
               )}
             </CyberPanel>
           </div>
-          {data.practice ? (
+          {data.commission ? (
+            <CyberPanel title="Заказ" subtitle="Один демон на новой щепке">
+              <div className="CyberNet__row">На счету · {data.balance || 0} кр.</div>
+              <p>Сборка стоит {data.commission} кр. и {netDataCost} ед. ваших сетевых данных.</p>
+              <p>После записи вы получите щепку. Для переделки понадобится новый заказ.</p>
+              {(data.balance || 0) < data.commission && <div className="CyberNet__danger">Недостаточно средств</div>}
+            </CyberPanel>
+          ) : data.practice ? (
             <CyberPanel title="Тренажёр" scrollable>
               <CyberSectionHeader>{data.disk?.name || 'Щепка'}</CyberSectionHeader>
               {data.disk?.present ? (

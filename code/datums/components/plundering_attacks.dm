@@ -32,7 +32,7 @@
 	SIGNAL_HANDLER
 	if(!istype(target) || !success)
 		return
-	var/obj/item/card/id/id_card = target.wear_id?.GetID()
+	var/obj/item/card/id/id_card = target.get_idcard(FALSE)
 	if(isnull(id_card))
 		return
 	var/datum/bank_account/account_to_rob = id_card.registered_account

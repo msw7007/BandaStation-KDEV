@@ -1,5 +1,6 @@
 // Wintercoat
 /obj/item/clothing/suit/hooded/wintercoat
+	slot_flags = ITEM_SLOT_BACK
 	name = "winter coat"
 	desc = "A heavy jacket made from 'synthetic' animal furs."
 	icon = 'icons/obj/clothing/suits/wintercoat.dmi'

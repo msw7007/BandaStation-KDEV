@@ -1,13 +1,15 @@
-import { Box, Button, Section, Stack } from 'tgui-core/components';
+import { Icon } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { CutButton } from './common/CyberpunkControls';
+import { CyberPanel } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
 
 type Data = {
   capacity: number;
   registrationSeconds: number;
-  slots: { index: number; name: string; integrity: number }[];
+  slots: { index: number; name: string; eta: number; integrity: number }[];
   active?: string;
   parked?: BooleanLike;
   canStore?: BooleanLike;
@@ -35,84 +37,97 @@ export const CyberpunkGarage = () => {
   } = data;
 
   return (
-    <Window width={410} height={395}>
-      <Window.Content className="CyberpunkPanel" scrollable>
-        <Section
-          title="Транспорт в городе"
-          buttons={
-            <Button
-              icon="warehouse"
-              disabled={!canStore}
-              onClick={() => act('store')}
-            >
-              Поставить в гараж
-            </Button>
-          }
-        >
-          <Box bold>{active || 'Машина не выдана'}</Box>
-          {!!active && (
-            <Box className="CyberpunkPanel__Muted">
-              {parked
-                ? 'Машина в зоне. Остановитесь и освободите салон.'
-                : 'Для возврата поставьте машину целиком в зону 3×3.'}
-            </Box>
-          )}
-        </Section>
-        <Section
-          title="Регистрация"
-          buttons={
-            <Button
-              icon="id-card"
-              disabled={!canRegister}
-              onClick={() => act('register', { car: unregisteredRef })}
-            >
-              Зарегистрировать · {registrationSeconds} сек
-            </Button>
-          }
-        >
-          <Box className="CyberpunkPanel__Muted">
+    <Window width={490} height={506}>
+      <Window.Content scrollable>
+        <main className="CharacterSetup StyleGuide CityGarage">
+          <header className="StyleGuide__compactHeader">
+            <div>
+              <span className="StyleGuide__eyebrow">Транспорт</span>
+              <h1>
+                <Icon name="warehouse" /> Гараж
+              </h1>
+            </div>
+            <div className="StyleGuide__statusPill">
+              {slots.length} / {capacity}
+            </div>
+          </header>
+          <CyberPanel
+            title="В городе"
+            buttons={
+              <CutButton
+                icon="warehouse"
+                disabled={!canStore}
+                onClick={() => act('store')}
+              >
+                Вернуть в гараж
+              </CutButton>
+            }
+          >
+            <b>{active || 'Машина не выдана'}</b>
+            {!!active && !canStore && (
+              <p>
+                {parked
+                  ? 'Остановите машину и освободите салон.'
+                  : 'Поставьте машину целиком в зону возврата 3×3.'}
+              </p>
+            )}
+          </CyberPanel>
+          <CyberPanel
+            title="Регистрация"
+            buttons={
+              <CutButton
+                icon="id-card"
+                disabled={!canRegister || !!registering}
+                onClick={() => act('register', { car: unregisteredRef })}
+              >
+                {registering
+                  ? 'Регистрация…'
+                  : `Оформить · ${registrationSeconds} с`}
+              </CutButton>
+            }
+          >
             {registering
               ? 'Идёт регистрация. Оставайтесь у терминала.'
               : unregistered ||
                 'Поставьте свободную машину целиком в зону 3×3.'}
-          </Box>
-          {!!unregistered && !registering && !canRegister && (
-            <Box className="CyberpunkPanel__Muted">
-              Остановите машину, освободите салон и проверьте места в гараже.
-            </Box>
-          )}
-        </Section>
-        <Section title={`В гараже ${slots.length}/${capacity}`}>
-          {slots.length === 0 && <Box>Гараж пуст.</Box>}
-          <Stack vertical>
-            {slots.map(({ index, name, integrity }) => (
-              <Stack.Item key={index}>
-                <Stack align="center">
-                  <Stack.Item grow>
-                    <Box bold>{name}</Box>
-                    <Box className="CyberpunkPanel__Muted">
-                      Корпус {integrity}%
-                    </Box>
-                  </Stack.Item>
-                  <Stack.Item>
-                    <Button
-                      icon="car"
-                      disabled={!canDispatch}
-                      onClick={() => act('dispatch', { index })}
-                    >
-                      Вызвать
-                    </Button>
-                  </Stack.Item>
-                </Stack>
-              </Stack.Item>
+            {!!unregistered && !registering && !canRegister && (
+              <p>
+                Остановите машину, освободите салон и проверьте места в гараже.
+              </p>
+            )}
+          </CyberPanel>
+          <CyberPanel title="Мой транспорт">
+            {!slots.length && <p>Гараж пуст.</p>}
+            {slots.length > 0 && !active && !canDispatch && (
+              <p>Освободите зону выдачи.</p>
+            )}
+            {slots.map(({ index, name, integrity, eta }) => (
+              <div className="CityGarage__vehicle" key={index}>
+                <div>
+                  <b>{name}</b>
+                  <div className="StyleGuide__thinProgressMeta">
+                    <span>Корпус</span>
+                    <b>{integrity}%</b>
+                  </div>
+                  <div className="StyleGuide__thinProgressTrack">
+                    <div
+                      style={{
+                        width: `${Math.min(100, Math.max(0, integrity))}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+                <CutButton
+                  icon="car"
+                  disabled={!canDispatch || eta > 0}
+                  onClick={() => act('dispatch', { index })}
+                >
+                  {eta > 0 ? "Доставка · " + eta + " мин" : "Вызвать"}
+                </CutButton>
+              </div>
             ))}
-          </Stack>
-          {slots.length > 0 && !active && !canDispatch && (
-            <Box mt={1} className="CyberpunkPanel__Muted">
-              Освободите зону выдачи.
-            </Box>
-          )}
-        </Section>
+          </CyberPanel>
+        </main>
       </Window.Content>
     </Window>
   );

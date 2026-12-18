@@ -17,12 +17,8 @@ GLOBAL_LIST_INIT(strippable_human_items, create_strippable_list(list(
 	/datum/strippable_item/mob_item_slot/tights,
 	/datum/strippable_item/mob_item_slot/shoulder_left,
 	/datum/strippable_item/mob_item_slot/shoulder_right,
-	/datum/strippable_item/mob_item_slot/finger,
-	/datum/strippable_item/mob_item_slot/bracers,
 	/datum/strippable_item/mob_item_slot/pants,
-	/datum/strippable_item/mob_item_slot/chest,
 	/datum/strippable_item/mob_item_slot/suit_storage,
-	/datum/strippable_item/mob_item_slot/id,
 	/datum/strippable_item/mob_item_slot/belt,
 	/datum/strippable_item/mob_item_slot/pocket/left,
 	/datum/strippable_item/mob_item_slot/pocket/right,
@@ -197,21 +193,9 @@ GLOBAL_LIST_INIT(strippable_human_items, create_strippable_list(list(
 	key = STRIPPABLE_ITEM_SHOULDER_RIGHT
 	item_slot = ITEM_SLOT_SHOULDER_RIGHT
 
-/datum/strippable_item/mob_item_slot/finger
-	key = STRIPPABLE_ITEM_FINGER
-	item_slot = ITEM_SLOT_FINGER
-
-/datum/strippable_item/mob_item_slot/bracers
-	key = STRIPPABLE_ITEM_BRACERS
-	item_slot = ITEM_SLOT_BRACERS
-
 /datum/strippable_item/mob_item_slot/pants
 	key = STRIPPABLE_ITEM_PANTS
 	item_slot = ITEM_SLOT_PANTS
-
-/datum/strippable_item/mob_item_slot/chest
-	key = STRIPPABLE_ITEM_CHEST
-	item_slot = ITEM_SLOT_CHEST
 
 /datum/strippable_item/mob_item_slot/feet/get_alternate_actions(atom/source, mob/user, obj/item/item)
 	. = ..()
@@ -253,10 +237,6 @@ GLOBAL_LIST_INIT(strippable_human_items, create_strippable_list(list(
 		return
 	if(action_key in get_strippable_alternate_action_internals(item, source))
 		strippable_alternate_action_internals(item, source, user)
-
-/datum/strippable_item/mob_item_slot/id
-	key = STRIPPABLE_ITEM_ID
-	item_slot = ITEM_SLOT_ID
 
 /datum/strippable_item/mob_item_slot/belt
 	key = STRIPPABLE_ITEM_BELT

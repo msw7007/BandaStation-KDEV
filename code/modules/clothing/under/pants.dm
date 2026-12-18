@@ -1,4 +1,5 @@
 /obj/item/clothing/under/pants
+	slot_flags = ITEM_SLOT_PANTS
 	gender = PLURAL
 	body_parts_covered = GROIN|LEGS
 	female_sprite_flags = NO_FEMALE_UNIFORM
@@ -8,6 +9,27 @@
 	worn_icon = 'icons/mob/clothing/under/shorts_pants_shirts.dmi'
 	abstract_type = /obj/item/clothing/under/pants
 	species_exception = list(/datum/species/golem)
+
+/// Swap legwear on the wearer without briefly dropping the belt and both pockets.
+/obj/item/clothing/under/pants/item_interaction(mob/living/user, obj/item/tool, list/modifiers)
+	var/mob/living/carbon/human/wearer = user
+	if(!istype(wearer) || wearer.wear_pants != src || !istype(tool, /obj/item/clothing/under/pants) || wearer.get_active_held_item() != tool)
+		return ..()
+	if((wearer.obscured_slots & HIDEJUMPSUIT) || !wearer.canUnEquip(src))
+		balloon_alert(wearer, "не получается снять")
+		return ITEM_INTERACT_BLOCKING
+	if(!tool.mob_can_equip(wearer, ITEM_SLOT_PANTS, ignore_equipped = TRUE))
+		return ITEM_INTERACT_BLOCKING
+	// Equip delays can yield. Never exchange a different item or remove gear from another person.
+	if(QDELETED(tool) || wearer.wear_pants != src || wearer.get_active_held_item() != tool || (wearer.obscured_slots & HIDEJUMPSUIT))
+		return ITEM_INTERACT_BLOCKING
+	if(!wearer.temporarilyRemoveItemFromInventory(src, idrop = FALSE))
+		return ITEM_INTERACT_BLOCKING
+	if(!wearer.equip_to_slot_if_possible(tool, ITEM_SLOT_PANTS, bypass_equip_delay_self = TRUE))
+		wearer.equip_to_slot(src, ITEM_SLOT_PANTS)
+		return ITEM_INTERACT_BLOCKING
+	wearer.put_in_hands(src)
+	return ITEM_INTERACT_SUCCESS
 
 /obj/item/clothing/under/pants/slacks
 	name = "slacks"

@@ -4551,7 +4551,7 @@
 /turf/open/floor/iron,
 /area/cyberpunk/city/business)
 "jB" = (
-/obj/effect/landmark/cyberpunk_npc_trader/food,
+/obj/effect/landmark/cyberpunk_npc_trader/implants,
 /turf/open/floor/iron,
 /area/cyberpunk/city/business)
 "jC" = (
@@ -10898,6 +10898,22 @@
 /turf/open/floor/iron/dark,
 /area/cyberpunk/city/corporate/field_medical/lobby)
 
+"Qq" = (
+/obj/machinery/smartfridge/organ/ripper,
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+
+"Qw" = (
+/obj/effect/landmark/cyberpunk_npc_trader/motor,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+
+"Qe" = (
+/obj/effect/landmark/cyberpunk_npc_trader_home,
+/obj/structure/bed,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+
 (1,1,1) = {"
 aa
 aa
@@ -11269,7 +11285,7 @@ gE
 aF
 ax
 jC
-ab
+Qq
 jB
 ac
 ai
@@ -13776,9 +13792,9 @@ sF
 sF
 sI
 sc
+Qe
 dE
-dE
-dE
+Qw
 yb
 xZ
 xW

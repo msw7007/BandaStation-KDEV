@@ -75,10 +75,16 @@ There are several things that need to be remembered:
 /mob/living/carbon/human/update_worn_undersuit()
 	remove_overlay(UNIFORM_LAYER)
 	hud_used?.update_inventory_slot(ITEM_SLOT_ICLOTHING)
+	hud_used?.update_inventory_slot(ITEM_SLOT_PANTS)
+	if(wear_pants && !(obscured_slots & HIDEJUMPSUIT) && !HAS_TRAIT(wear_pants, TRAIT_NO_WORN_ICON))
+		var/mutable_appearance/lower = wear_pants.build_worn_icon(default_layer = UNIFORM_LAYER, default_icon_file = 'icons/mob/clothing/under/default.dmi', bodyshape = bodyshape)
+		apply_height(lower, ENTIRE_BODY)
+		overlays_standing[UNIFORM_LAYER] = list(lower)
 
 	if(istype(w_uniform, /obj/item/clothing/under))
 		var/obj/item/clothing/under/uniform = w_uniform
 		if(HAS_TRAIT(uniform, TRAIT_NO_WORN_ICON) || (obscured_slots & HIDEJUMPSUIT))
+			apply_overlay(UNIFORM_LAYER)
 			return
 
 		var/target_overlay = uniform.icon_state
@@ -131,30 +137,17 @@ There are several things that need to be remembered:
 		apply_height(uniform_overlay, ENTIRE_BODY)
 		var/obj/item/bodypart/chest/my_chest = get_bodypart(BODY_ZONE_CHEST)
 		my_chest?.worn_uniform_offset?.apply_offset(uniform_overlay)
-		overlays_standing[UNIFORM_LAYER] = uniform_overlay
+		if(islist(overlays_standing[UNIFORM_LAYER]))
+			overlays_standing[UNIFORM_LAYER] += uniform_overlay
+		else
+			overlays_standing[UNIFORM_LAYER] = uniform_overlay
 
 	apply_overlay(UNIFORM_LAYER)
 
 /mob/living/carbon/human/update_worn_id()
-	remove_overlay(ID_LAYER)
-	hud_used?.update_inventory_slot(ITEM_SLOT_ID)
-
-	if(wear_id)
-		var/obj/item/worn_item = wear_id
-
-		if(HAS_TRAIT(worn_item, TRAIT_NO_WORN_ICON))
-			return
-
-		var/icon_file = 'icons/mob/clothing/id.dmi'
-		var/mutable_appearance/id_overlay = wear_id.build_worn_icon(default_layer = ID_LAYER, default_icon_file = icon_file, bodyshape = bodyshape)
-
-		apply_height(id_overlay, UPPER_BODY)
-		var/obj/item/bodypart/chest/my_chest = get_bodypart(BODY_ZONE_CHEST)
-		my_chest?.worn_id_offset?.apply_offset(id_overlay)
-		overlays_standing[ID_LAYER] = id_overlay
-
-	apply_overlay(ID_LAYER)
-
+	// Legacy refresh hook. ID cards use their real neck or belt layer.
+	update_worn_neck()
+	update_worn_belt()
 
 /mob/living/carbon/human/update_worn_gloves()
 	remove_overlay(GLOVES_LAYER)
@@ -466,18 +459,35 @@ There are several things that need to be remembered:
 /mob/living/carbon/human/update_worn_back()
 	remove_overlay(BACK_LAYER)
 	hud_used?.update_inventory_slot(ITEM_SLOT_BACK)
-
-	if(back)
-		if(HAS_TRAIT(back, TRAIT_NO_WORN_ICON))
-			return
-
+	hud_used?.update_inventory_slot(ITEM_SLOT_SHOULDER_LEFT)
+	hud_used?.update_inventory_slot(ITEM_SLOT_SHOULDER_RIGHT)
+	var/list/layers = list()
+	var/obj/item/bodypart/chest/my_chest = get_bodypart(BODY_ZONE_CHEST)
+	for(var/obj/item/worn in list(back, wear_shoulder_l, wear_shoulder_r))
+		if(HAS_TRAIT(worn, TRAIT_NO_WORN_ICON))
+			continue
 		var/icon_file = 'icons/mob/clothing/back.dmi'
-
-		var/mutable_appearance/back_overlay = back.build_worn_icon(default_layer = BACK_LAYER, default_icon_file = icon_file, bodyshape = bodyshape)
-		apply_height(back_overlay, ENTIRE_BODY)
-		var/obj/item/bodypart/chest/my_chest = get_bodypart(BODY_ZONE_CHEST)
-		my_chest?.worn_back_offset?.apply_offset(back_overlay)
-		overlays_standing[BACK_LAYER] = back_overlay
+		if(istype(worn, /obj/item/clothing/suit))
+			icon_file = DEFAULT_SUIT_FILE
+		else if(istype(worn, /obj/item/clothing/neck))
+			icon_file = 'icons/mob/clothing/neck.dmi'
+		var/instrument = istype(worn, /obj/item/instrument)
+		var/mutable_appearance/overlay = worn.build_worn_icon(
+			default_layer = BACK_LAYER,
+			default_icon_file = icon_file,
+			override_file = instrument ? (worn == wear_shoulder_l ? worn.lefthand_file : worn.righthand_file) : null,
+			override_state = instrument ? worn.inhand_icon_state : null,
+			bodyshape = bodyshape,
+		)
+		apply_height(overlay, ENTIRE_BODY)
+		my_chest?.worn_back_offset?.apply_offset(overlay)
+		if(instrument)
+			overlay.pixel_y += 5
+		else if(worn != back && !worn.cp13_two_straps())
+			overlay.pixel_x += worn == wear_shoulder_l ? 4 : -4
+		layers += overlay
+	if(length(layers))
+		overlays_standing[BACK_LAYER] = layers
 	apply_overlay(BACK_LAYER)
 
 /mob/living/carbon/human/get_held_overlays()

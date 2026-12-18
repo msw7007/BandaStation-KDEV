@@ -585,7 +585,7 @@
 	bystander.forceMove(side)
 	TEST_ASSERT(!cyb_staff_clear_firing_line(rear, suspect, side), "A new bystander must cancel a previously safe shot.")
 	TEST_ASSERT_NULL(incident.find_firing_position(rear, suspect), "Do not move into an occupied reservation.")
-	var/obj/item/card/id/badge = rear.wear_id
+	var/obj/item/card/id/badge = rear.get_idcard(FALSE)
 	TEST_ASSERT(badge.icon_state in icon_states(badge.icon), "Dropped police ID needs a visible icon.")
 	TEST_ASSERT(finish_unequip_mob(badge, rear, suspect) && isturf(badge.loc), "Stripping the badge must drop the real card.")
 	TEST_ASSERT(!rear.has_cyberpunk_crypto_access("city:police"), "The stripped patrol should lose card access.")
@@ -619,8 +619,8 @@
 	var/mob/living/carbon/human/consistent/actor = allocate(__IMPLIED_TYPE__, get_step(start, EAST))
 	var/mob/living/carbon/human/consistent/victim = allocate(__IMPLIED_TYPE__, get_step(actor, NORTH))
 	var/datum/ai_controller/brain = cop.ai_controller
-	var/datum/strippable_item/mob_item_slot/id/strip_card = allocate(__IMPLIED_TYPE__)
-	cop.wear_id.strip_delay = 1
+	var/datum/strippable_item/mob_item_slot/neck/strip_card = allocate(__IMPLIED_TYPE__)
+	cop.get_idcard(FALSE).strip_delay = 1
 	strip_card.start_unequip(cop, actor)
 	var/datum/cyberpunk_law_case/report = brain.blackboard[BB_CP_LAW_CASE]
 	TEST_ASSERT(report?.suspect?.resolve() == actor && report.reason == "попытка кражи", "An attempt to strip the patrol should trigger a response before the card is removed.")
@@ -990,7 +990,7 @@
 	var/datum/bank_account/account = allocate(__IMPLIED_TYPE__, "Street test", null)
 	var/obj/item/card/id/advanced/badge = allocate(__IMPLIED_TYPE__)
 	badge.registered_account = account
-	person.equip_to_slot(badge, ITEM_SLOT_ID)
+	person.equip_to_slot(badge, ITEM_SLOT_NECK)
 	account.account_balance = 50
 	for(var/role in list("wealthy", "beggar", "prophet", "streamer", "musician", "paranoid", "informant", "unstable", "troublemaker", "pickpocket", "looter"))
 		var/mob/living/carbon/human/cyberpunk_npc/bystander/npc = allocate(__IMPLIED_TYPE__, start)

@@ -34,7 +34,10 @@
 	if(!damage_type)
 		return 0
 	var/protection = 100
-	var/list/covering_clothing = list(head, wear_mask, wear_suit, w_uniform, back, gloves, shoes, belt, s_store, glasses, ears, wear_id, wear_neck) //Everything but pockets. Pockets are l_store and r_store. (if pockets were allowed, putting something armored, gloves or hats for example, would double up on the armor)
+	var/list/covering_clothing = list(head, wear_mask, wear_suit, w_uniform, back, gloves, shoes, belt, s_store, glasses, ears, wear_pants, wear_neck) //Everything but pockets. Pockets are l_store and r_store. (if pockets were allowed, putting something armored, gloves or hats for example, would double up on the armor)
+	var/obj/item/arm_guard = get_worn_bracers()
+	if(arm_guard && arm_guard != gloves)
+		covering_clothing += arm_guard
 	for(var/obj/item/clothing/clothing_item in covering_clothing)
 		if(clothing_item.body_parts_covered & def_zone.body_part)
 			protection *= (100 - min(clothing_item.get_armor_rating(damage_type), 100)) * 0.01
@@ -54,8 +57,8 @@
 	return covering_part
 
 /mob/living/carbon/human/proc/get_worn_bracers()
-	if(wear_bracers)
-		return wear_bracers
+	if(istype(gloves, /obj/item/clothing/gloves/bracer) || istype(gloves, /obj/item/clothing/accessory/gloves_accessory/bracer))
+		return gloves
 	var/obj/item/clothing/gloves/worn_gloves = gloves
 	if(!istype(worn_gloves))
 		return null
@@ -566,8 +569,6 @@
 			. = get_bodypart(BODY_ZONE_CHEST)
 			if(.)
 				damaged += .
-			if(wear_id)
-				inventory_items_to_kill += wear_id
 			if(r_store)
 				inventory_items_to_kill += r_store
 			if(l_store)

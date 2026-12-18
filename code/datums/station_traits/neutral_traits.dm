@@ -337,10 +337,11 @@
 /datum/station_trait/wallets/proc/on_job_after_spawn(datum/source, datum/job/job, mob/living/living_mob, mob/M, joined_late)
 	SIGNAL_HANDLER
 
-	var/obj/item/card/id/advanced/id_card = living_mob.get_item_by_slot(ITEM_SLOT_ID)
-	if(!istype(id_card))
+	var/obj/item/card/id/advanced/id_card = living_mob.get_idcard(FALSE)
+	if(!istype(id_card) || id_card.loc != living_mob)
 		return
 
+	var/badge_slot = living_mob.get_slot_by_item(id_card)
 	living_mob.temporarilyRemoveItemFromInventory(id_card, force=TRUE)
 
 	// "Doc, what's wrong with me?"
@@ -348,7 +349,8 @@
 	// "You've got a wallet embedded in your chest."
 	wallet.add_fingerprint(living_mob, ignoregloves = TRUE)
 
-	living_mob.equip_to_slot_if_possible(wallet, ITEM_SLOT_ID, initial=TRUE)
+	if(!living_mob.equip_to_slot_if_possible(wallet, badge_slot, initial = TRUE))
+		living_mob.put_in_hands(wallet)
 
 	id_card.forceMove(wallet)
 

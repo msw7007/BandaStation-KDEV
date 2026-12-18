@@ -40,8 +40,8 @@
 #define ITEM_SLOT_HEAD (1<<6)
 /// Shoe slot
 #define ITEM_SLOT_FEET (1<<7)
-/// ID slot
-#define ITEM_SLOT_ID (1<<8)
+/// Separate trousers must participate in ordinary clothing masks.
+#define ITEM_SLOT_PANTS (1<<8)
 /// Belt slot
 #define ITEM_SLOT_BELT (1<<9)
 /// Back slot
@@ -72,22 +72,14 @@
 #define ITEM_SLOT_SHOULDER_LEFT (1<<22)
 /// Right shoulder carry slot
 #define ITEM_SLOT_SHOULDER_RIGHT (1<<23)
-// DM bitwise operators truncate to 24 bits. These are individual slot IDs,
-// exact powers of two with no low bits, never combined with a slot mask.
-#define ITEM_SLOT_FINGER 16777216
-#define ITEM_SLOT_BRACERS 33554432
-#define ITEM_SLOT_PANTS 67108864
-#define ITEM_SLOT_CHEST 134217728
-#define IS_EXTENDED_ITEM_SLOT(slot) ((slot) >= ITEM_SLOT_FINGER)
-#define ITEM_MATCHES_SLOT(flags, slot) (((flags) & (slot)) || (IS_EXTENDED_ITEM_SLOT(slot) && (flags) == (slot)))
-
 /// Total amount of slots
-#define SLOTS_AMT 28 // Keep this up to date!
+#define SLOTS_AMT 24 // Keep this up to date!
 
 ///Inventory slots that can be blacklisted by a species from being equipped into
 DEFINE_BITFIELD(no_equip_flags, list(
 	"EXOSUIT" = ITEM_SLOT_OCLOTHING,
 	"JUMPSUIT" = ITEM_SLOT_ICLOTHING,
+	"PANTS" = ITEM_SLOT_PANTS,
 	"GLOVES" = ITEM_SLOT_GLOVES,
 	"GLASSES" = ITEM_SLOT_EYES,
 	"EARPIECES" = ITEM_SLOT_EARS,
@@ -107,8 +99,8 @@ DEFINE_BITFIELD(no_equip_flags, list(
 #define ITEM_SLOT_POCKETS (ITEM_SLOT_LPOCKET|ITEM_SLOT_RPOCKET)
 #define ITEM_SLOT_SHOULDERS (ITEM_SLOT_SHOULDER_LEFT|ITEM_SLOT_SHOULDER_RIGHT)
 /// Slots that are physically on you
-#define ITEM_SLOT_ON_BODY (ITEM_SLOT_ICLOTHING | ITEM_SLOT_OCLOTHING | ITEM_SLOT_GLOVES | ITEM_SLOT_EYES | ITEM_SLOT_EARS | \
-	ITEM_SLOT_MASK | ITEM_SLOT_HEAD | ITEM_SLOT_FEET | ITEM_SLOT_ID | ITEM_SLOT_BELT | ITEM_SLOT_BACK | ITEM_SLOT_NECK | \
+#define ITEM_SLOT_ON_BODY (ITEM_SLOT_ICLOTHING | ITEM_SLOT_PANTS | ITEM_SLOT_OCLOTHING | ITEM_SLOT_GLOVES | ITEM_SLOT_EYES | ITEM_SLOT_EARS | \
+	ITEM_SLOT_MASK | ITEM_SLOT_HEAD | ITEM_SLOT_FEET | ITEM_SLOT_BELT | ITEM_SLOT_BACK | ITEM_SLOT_NECK | \
 	ITEM_SLOT_UNDERSHIRT | ITEM_SLOT_UNDERWEAR | ITEM_SLOT_TIGHTS | ITEM_SLOT_SHOULDERS )
 
 //Bit flags for the flags_inv variable, which determine when a piece of clothing hides another. IE a helmet hiding glasses.
@@ -424,5 +416,3 @@ GLOBAL_LIST_INIT(tool_items, list(
 #define LOCATION_HEAD "на голове"
 /// Items placed in the neck slot.
 #define LOCATION_NECK "на шее"
-/// Items placed in the id slot
-#define LOCATION_ID "в кармашке ID карты"

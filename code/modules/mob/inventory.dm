@@ -161,7 +161,7 @@
 
 //Returns if a certain item can be equipped to a certain slot.
 // Currently invalid for two-handed items - call obj/item/mob_can_equip() instead.
-/mob/proc/can_equip(obj/item/I, slot, disable_warning = FALSE, bypass_equip_delay_self = FALSE, ignore_equipped = FALSE, indirect_action = FALSE)
+/mob/proc/can_equip(obj/item/I, slot, disable_warning = FALSE, bypass_equip_delay_self = FALSE, ignore_equipped = FALSE, indirect_action = FALSE, initial = FALSE)
 	return FALSE
 
 /mob/proc/can_put_in_hand(I, hand_index)
@@ -521,7 +521,10 @@
 /mob/proc/equip_to_slot_if_possible(obj/item/W, slot, qdel_on_fail = FALSE, disable_warning = FALSE, redraw_mob = TRUE, bypass_equip_delay_self = FALSE, initial = FALSE, indirect_action = FALSE)
 	if(!istype(W) || QDELETED(W)) //This qdeleted is to prevent stupid behavior with things that qdel during init, like say stacks
 		return FALSE
-	if(!W.mob_can_equip(src, slot, disable_warning, bypass_equip_delay_self, indirect_action = indirect_action))
+	if(initial && ishuman(src))
+		var/mob/living/carbon/human/person = src
+		slot = person.cp13_outfit_slot(W, slot)
+	if(!W.mob_can_equip(src, slot, disable_warning, bypass_equip_delay_self, indirect_action = indirect_action, initial = initial))
 		if(qdel_on_fail)
 			qdel(W)
 		else if(!disable_warning)
@@ -583,8 +586,8 @@
 
 	if(!slot_priority)
 		slot_priority = list( \
-			ITEM_SLOT_BACK, ITEM_SLOT_ID,\
-			ITEM_SLOT_ICLOTHING, ITEM_SLOT_OCLOTHING,\
+			ITEM_SLOT_SHOULDER_LEFT, ITEM_SLOT_SHOULDER_RIGHT, ITEM_SLOT_BACK,\
+			ITEM_SLOT_PANTS, ITEM_SLOT_ICLOTHING, ITEM_SLOT_OCLOTHING,\
 			ITEM_SLOT_MASK, ITEM_SLOT_HEAD, ITEM_SLOT_NECK,\
 			ITEM_SLOT_FEET, ITEM_SLOT_GLOVES,\
 			ITEM_SLOT_EARS, ITEM_SLOT_EYES,\
@@ -615,6 +618,8 @@
 
 	var/static/list/equip_priorities = list(
 		ITEM_SLOT_BELT,
+		ITEM_SLOT_SHOULDER_LEFT,
+		ITEM_SLOT_SHOULDER_RIGHT,
 		ITEM_SLOT_BACK,
 		ITEM_SLOT_DEX_STORAGE,
 		ITEM_SLOT_OCLOTHING,
@@ -643,6 +648,9 @@
 /// del_on_fail - delete the item upon failure
 /mob/proc/equip_to_storage(obj/item/item, slot, indirect_action = FALSE, del_on_fail = FALSE, initial = FALSE)
 	var/obj/item/worn_item = get_item_by_slot(slot)
+	if(slot == ITEM_SLOT_BACK && ishuman(src))
+		var/mob/living/carbon/human/person = src
+		worn_item = person.cp13_pack()
 	if (worn_item?.atom_storage?.attempt_insert(item, src, override = TRUE, force = indirect_action ? STORAGE_SOFT_LOCKED : STORAGE_NOT_LOCKED, messages = FALSE))
 		return TRUE
 

@@ -17,7 +17,7 @@
 /datum/outfit/spacepol/post_equip(mob/living/carbon/human/H, visuals_only = FALSE)
 	if(visuals_only)
 		return
-	var/obj/item/card/id/W = H.wear_id
+	var/obj/item/card/id/W = H.get_idcard(FALSE)
 	W.registered_name = H.real_name
 	W.icon_state = "card_black" //Less flamey, more modest, still unique enough to convey that they're fugitive hunters.
 	W.update_label()
@@ -76,8 +76,8 @@
 	if(visuals_only)
 		return
 
-	if(istype(equip_to.wear_id, /obj/item/card/id))
-		var/obj/item/card/id/equipped_card = equip_to.wear_id
+	if(istype(equip_to.get_idcard(FALSE), /obj/item/card/id))
+		var/obj/item/card/id/equipped_card = equip_to.get_idcard(FALSE)
 		equipped_card.assignment = "Russian Bounty Hunter"
 		equipped_card.registered_name = equip_to.real_name
 		equipped_card.update_label()
@@ -121,7 +121,7 @@
 /datum/outfit/bountyarmor/post_equip(mob/living/carbon/human/H, visuals_only = FALSE)
 	if(visuals_only)
 		return
-	var/obj/item/card/id/W = H.wear_id
+	var/obj/item/card/id/W = H.get_idcard(FALSE)
 	W.registered_name = H.real_name
 	W.update_label()
 	W.update_icon()
@@ -146,7 +146,7 @@
 /datum/outfit/bountyhook/post_equip(mob/living/carbon/human/H, visuals_only = FALSE)
 	if(visuals_only)
 		return
-	var/obj/item/card/id/W = H.wear_id
+	var/obj/item/card/id/W = H.get_idcard(FALSE)
 	W.registered_name = H.real_name
 	W.update_label()
 	W.update_icon()
@@ -207,7 +207,7 @@
 /datum/outfit/psyker/post_equip(mob/living/carbon/human/equipped)
 	. = ..()
 	equipped.psykerize()
-	var/obj/item/card/id/wearing = equipped.wear_id
+	var/obj/item/card/id/wearing = equipped.get_idcard(FALSE)
 	wearing.registered_name = equipped.real_name
 	wearing.chosen_honorific = LAZYACCESS(wearing.trim.honorifics, 1)
 	wearing.honorific_position = (wearing.trim.honorific_positions & HONORIFIC_POSITION_FIRST_FULL)
@@ -229,7 +229,7 @@
 
 /datum/outfit/psyker_seer/post_equip(mob/living/carbon/human/equipped)
 	. = ..()
-	var/obj/item/card/id/wearing = equipped.wear_id
+	var/obj/item/card/id/wearing = equipped.get_idcard(FALSE)
 	wearing.registered_name = equipped.real_name
 	wearing.chosen_honorific = LAZYACCESS(wearing.trim.honorifics, 1)
 	wearing.honorific_position = (wearing.trim.honorific_positions & HONORIFIC_POSITION_FIRST_FULL)
@@ -275,7 +275,7 @@
 /datum/outfit/mi13_hunter/post_equip(mob/living/carbon/human/agent, visuals_only = FALSE)
 	if(visuals_only)
 		return
-	var/obj/item/card/id/wearing = agent.wear_id
+	var/obj/item/card/id/wearing = agent.get_idcard(FALSE)
 	wearing.registered_name = agent.real_name
 	wearing.update_label()
 

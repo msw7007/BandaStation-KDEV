@@ -565,10 +565,18 @@ GLOBAL_LIST_EMPTY(features_by_species)
 
 	return new_features
 
-/datum/species/proc/can_equip(obj/item/I, slot, disable_warning, mob/living/carbon/human/H, bypass_equip_delay_self = FALSE, ignore_equipped = FALSE, indirect_action = FALSE)
+/datum/species/proc/can_equip(obj/item/I, slot, disable_warning, mob/living/carbon/human/H, bypass_equip_delay_self = FALSE, ignore_equipped = FALSE, indirect_action = FALSE, initial = FALSE)
 	if(no_equip_flags & slot)
 		if(!I.species_exception || !is_type_in_list(src, I.species_exception))
 			return FALSE
+
+	// Starting outfits may stow a PDA in a pocket. It still uses the usual pocket checks.
+	if(istype(I, /obj/item/modular_computer/pda) && slot != ITEM_SLOT_HANDS && slot != ITEM_SLOT_BELT)
+		var/keeping_pda = ignore_equipped && H.get_item_by_slot(slot) == I
+		if(!(slot & ITEM_SLOT_POCKETS) || (!initial && !keeping_pda))
+			return FALSE
+	if(!H.cp13_slot_compatible(I, slot, disable_warning))
+		return FALSE
 
 	// if there's an item in the slot we want, fail
 	if(!ignore_equipped)
@@ -577,7 +585,7 @@ GLOBAL_LIST_EMPTY(features_by_species)
 
 	// this check prevents us from equipping something to a slot it doesn't support, WITH the exceptions of storage slots (pockets, suit storage, and backpacks)
 	// we don't require having those slots defined in the item's slot_flags, so we'll rely on their own checks further down
-	if(!ITEM_MATCHES_SLOT(I.slot_flags, slot))
+	if(!(I.slot_flags & slot))
 		var/excused = FALSE
 		// Anything that's small or smaller can fit into a pocket by default
 		if((slot & (ITEM_SLOT_RPOCKET|ITEM_SLOT_LPOCKET)) && I.w_class <= POCKET_WEIGHT_CLASS)
@@ -618,11 +626,6 @@ GLOBAL_LIST_EMPTY(features_by_species)
 					return FALSE
 			return equip_delay_self_check(I, H, bypass_equip_delay_self)
 		if(ITEM_SLOT_BELT)
-			var/obj/item/bodypart/O = H.get_bodypart(BODY_ZONE_CHEST)
-			if(!H.w_uniform && !HAS_TRAIT(H, TRAIT_NO_JUMPSUIT) && (!O || IS_ORGANIC_LIMB(O)))
-				if(!disable_warning)
-					to_chat(H, span_warning("Вам нужно сперва надеть комбинезон, чтобы прикрепить [I.declent_ru(ACCUSATIVE)]"))
-				return FALSE
 			return equip_delay_self_check(I, H, bypass_equip_delay_self)
 		if(ITEM_SLOT_EYES)
 			if(!H.get_bodypart(BODY_ZONE_HEAD))
@@ -659,55 +662,13 @@ GLOBAL_LIST_EMPTY(features_by_species)
 			if(!H.get_bodypart(BODY_ZONE_CHEST))
 				return FALSE
 			return equip_delay_self_check(I, H, bypass_equip_delay_self)
-		if(ITEM_SLOT_FINGER)
-			if(H.num_hands == 0)
-				return FALSE
-			return equip_delay_self_check(I, H, bypass_equip_delay_self)
-		if(ITEM_SLOT_BRACERS)
-			if(H.num_hands == 0)
-				return FALSE
-			return equip_delay_self_check(I, H, bypass_equip_delay_self)
 		if(ITEM_SLOT_PANTS)
 			if(H.num_legs < 2)
 				return FALSE
 			return equip_delay_self_check(I, H, bypass_equip_delay_self)
-		if(ITEM_SLOT_CHEST)
-			if(!H.get_bodypart(BODY_ZONE_CHEST))
-				return FALSE
-			return equip_delay_self_check(I, H, bypass_equip_delay_self)
-		if(ITEM_SLOT_ID)
-			var/obj/item/bodypart/O = H.get_bodypart(BODY_ZONE_CHEST)
-			if(!H.w_uniform && !HAS_TRAIT(H, TRAIT_NO_JUMPSUIT) && (!O || IS_ORGANIC_LIMB(O)))
-				if(!disable_warning)
-					to_chat(H, span_warning("Вам нужно сперва надеть комбинезон, чтобы прикрепить [I.declent_ru(ACCUSATIVE)]!"))
-				return FALSE
-			return equip_delay_self_check(I, H, bypass_equip_delay_self)
-		if(ITEM_SLOT_LPOCKET)
-			if(HAS_TRAIT(I, TRAIT_NODROP)) //Pockets aren't visible, so you can't move TRAIT_NODROP items into them.
-				return FALSE
-			if(!isnull(H.l_store) && H.l_store != I) // no pocket swaps at all
-				return FALSE
-
-			var/obj/item/bodypart/O = H.get_bodypart(BODY_ZONE_L_LEG)
-
-			if(!H.w_uniform && !HAS_TRAIT(H, TRAIT_NO_JUMPSUIT) && (!O || IS_ORGANIC_LIMB(O)))
-				if(!disable_warning)
-					to_chat(H, span_warning("Вам нужно сперва надеть комбинезон, чтобы прикрепить [I.declent_ru(ACCUSATIVE)]!"))
-				return FALSE
-			return TRUE
-		if(ITEM_SLOT_RPOCKET)
-			if(HAS_TRAIT(I, TRAIT_NODROP))
-				return FALSE
-			if(!isnull(H.r_store) && H.r_store != I)
-				return FALSE
-
-			var/obj/item/bodypart/O = H.get_bodypart(BODY_ZONE_R_LEG)
-
-			if(!H.w_uniform && !HAS_TRAIT(H, TRAIT_NO_JUMPSUIT) && (!O || IS_ORGANIC_LIMB(O)))
-				if(!disable_warning)
-					to_chat(H, span_warning("Вам нужно сперва надеть комбинезон, чтобы прикрепить [I.declent_ru(ACCUSATIVE)]!"))
-				return FALSE
-			return TRUE
+		if(ITEM_SLOT_LPOCKET, ITEM_SLOT_RPOCKET)
+			var/obj/item/current = H.get_item_by_slot(slot)
+			return !HAS_TRAIT(I, TRAIT_NODROP) && (!current || current == I)
 		if(ITEM_SLOT_SUITSTORE)
 			if(HAS_TRAIT(I, TRAIT_NODROP))
 				return FALSE

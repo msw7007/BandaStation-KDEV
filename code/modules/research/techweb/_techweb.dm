@@ -330,7 +330,7 @@
 	var/queue_first = FALSE
 	if(istype(user, /mob/living/carbon/human))
 		var/mob/living/carbon/human/human_user = user
-		var/list/access = human_user.wear_id?.GetAccess()
+		var/list/access = human_user.get_idcard(FALSE)?.GetAccess()
 		if(ACCESS_RD in access)
 			queue_first = TRUE
 

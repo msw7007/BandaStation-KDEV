@@ -20,9 +20,9 @@
 	if(!ishuman(user) || !(TRAIT_VOICE_MATCHES_ID in clothing_traits))
 		return
 	var/mob/living/carbon/human/mimicer = user
-	if(!mimicer.wear_id)
+	if(!mimicer.get_idcard(FALSE))
 		return
-	var/obj/item/card/id/idcard = mimicer.wear_id.GetID()
+	var/obj/item/card/id/idcard = mimicer.get_idcard(FALSE)
 	if(!istype(idcard))
 		return
 	var/datum/tts_seed/new_mimic_tts = GLOB.human_to_tts[idcard.registered_name]

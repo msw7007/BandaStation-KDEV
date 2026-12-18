@@ -36,7 +36,7 @@
 	user.set_hud_used(test_hud)
 	var/obj/item/storage/backpack/bag = allocate(__IMPLIED_TYPE__, floor_tile)
 	var/obj/item/storage/medkit/regular/kit = allocate(__IMPLIED_TYPE__, floor_tile)
-	TEST_ASSERT(user.equip_to_slot_if_possible(bag, ITEM_SLOT_BACK) && bag.atom_storage.attempt_insert(kit, user), "Could not nest medkit in equipped backpack.")
+	TEST_ASSERT(user.equip_to_slot_if_possible(bag, ITEM_SLOT_SHOULDER_LEFT) && bag.atom_storage.attempt_insert(kit, user), "Could not nest medkit in equipped backpack.")
 	var/datum/storage/grid = kit.atom_storage
 	grid.cyberpunk_remove_delay = 0
 	grid.cyberpunk_insert_delay = 0
@@ -132,7 +132,7 @@
 /datum/unit_test/cyberpunk_storage_drag_to_hand/Run()
 	var/mob/living/carbon/human/consistent/user = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
 	var/obj/item/storage/backpack/bag = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
-	TEST_ASSERT(user.equip_to_slot_if_possible(bag, ITEM_SLOT_BACK), "Could not equip the backpack")
+	TEST_ASSERT(user.equip_to_slot_if_possible(bag, ITEM_SLOT_SHOULDER_LEFT), "Could not equip the backpack")
 	var/atom/movable/screen/inventory/hand/hand = allocate(__IMPLIED_TYPE__)
 	hand.held_index = 2
 	var/result = SEND_SIGNAL(bag, COMSIG_MOUSEDROP_ONTO, hand, user)

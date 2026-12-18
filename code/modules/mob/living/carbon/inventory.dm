@@ -66,7 +66,7 @@
 	var/list/visible_items = list()
 	var/obscured_item_slots = hidden_slots_to_inventory_slots(obscured_slots)
 	for(var/obj/item/thing in get_equipped_items(INCLUDE_HELD|INCLUDE_PROSTHETICS))
-		if(!(get_slot_by_item(thing) & obscured_item_slots))
+		if(!(cp13_coverage_slot(get_slot_by_item(thing)) & obscured_item_slots))
 			visible_items += thing
 	return visible_items
 
@@ -80,7 +80,6 @@
 		LOCATION_MASK = ITEM_SLOT_MASK,
 		LOCATION_HEAD = ITEM_SLOT_HEAD,
 		LOCATION_NECK = ITEM_SLOT_NECK,
-		LOCATION_ID = ITEM_SLOT_ID,
 	)
 	var/static/list/storage_slots = list(
 		LOCATION_BACKPACK = ITEM_SLOT_BACK,
@@ -168,7 +167,7 @@
 		return
 
 	hud_used?.update_locked_slots()
-	if(!ITEM_MATCHES_SLOT(item.slot_flags, slot)) // Equipped, not held.
+	if(!(item.slot_flags & slot)) // Equipped, not held.
 		return
 	if(item.hair_mask)
 		LAZYADD(hair_masks, item.hair_mask)

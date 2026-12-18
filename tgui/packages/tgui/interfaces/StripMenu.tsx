@@ -1,42 +1,12 @@
-import { range } from 'es-toolkit';
-import type { CSSProperties } from 'react';
-import { Box, Button, Icon, Image, Stack } from 'tgui-core/components';
+import { useState } from 'react';
+import { Icon, Image } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
 
 import { resolveAsset } from '../assets';
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
-
-const ROWS = 7;
-const COLUMNS = 6;
-
-const BUTTON_DIMENSIONS = '64px';
-
-type GridSpotKey = string;
-
-const getGridSpotKey = (spot: [number, number]): GridSpotKey => {
-  return `${spot[0]}/${spot[1]}`;
-};
-
-const CornerText = (props: {
-  align: 'left' | 'right';
-  children: string;
-}): React.JSX.Element => {
-  const { align, children } = props;
-
-  return (
-    <Box
-      style={{
-        position: 'relative',
-        left: align === 'left' ? '2px' : '-2px',
-        textAlign: align,
-        textShadow: '1px 1px 1px #555',
-      }}
-    >
-      {children}
-    </Box>
-  );
-};
+import { CutButton } from './common/CyberpunkControls';
+import { CyberPanel } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
 
 type AlternateAction = {
   icon: string;
@@ -46,260 +16,117 @@ type AlternateAction = {
 const ALTERNATE_ACTIONS: Record<string, AlternateAction> = {
   knot: {
     icon: 'shoe-prints',
-    text: 'Knot',
+    text: 'Завязать узлом',
   },
 
   untie: {
     icon: 'shoe-prints',
-    text: 'Untie',
+    text: 'Развязать',
   },
 
   unknot: {
     icon: 'shoe-prints',
-    text: 'Unknot',
+    text: 'Распустить узел',
   },
 
   remove_item_cuffs: {
     icon: 'handcuffs',
-    text: 'Remove Handcuffs',
+    text: 'Снять наручники',
   },
 
   enable_internals: {
     icon: 'tg-air-tank',
-    text: 'Enable internals',
+    text: 'Открыть баллон',
   },
 
   disable_internals: {
     icon: 'tg-air-tank-slash',
-    text: 'Disable internals',
+    text: 'Закрыть баллон',
   },
 
   adjust_jumpsuit: {
     icon: 'tshirt',
-    text: 'Adjust jumpsuit',
+    text: 'Поправить одежду',
   },
 
   adjust_sensor: {
     icon: 'microchip',
-    text: 'Adjust sensors',
+    text: 'Датчики костюма',
   },
 
   strip_accessory: {
     icon: 'ribbon',
-    text: 'Strip accessory',
+    text: 'Снять аксессуар',
   },
 
   deploy: {
     icon: 'plus',
-    text: 'Deploy MOD',
+    text: 'Развернуть MOD',
   },
 
   undeploy: {
     icon: 'minus',
-    text: 'Undeploy MOD',
+    text: 'Свернуть MOD',
   },
 
   activate_mod: {
     icon: 'power-off',
-    text: 'Activate MOD',
+    text: 'Включить MOD',
   },
   deactivate_mod: {
     icon: 'power-off',
-    text: 'Deactivate MOD',
+    text: 'Отключить MOD',
   },
 };
 
-const SLOTS: Record<
-  string,
-  {
-    displayName: string;
-    gridSpot: GridSpotKey;
-    image?: string;
-    additionalComponent?: React.JSX.Element;
-  }
-> = {
-  eyes: {
-    displayName: 'eyewear',
-    gridSpot: getGridSpotKey([0, 1]),
-    image: 'inventory-glasses.png',
-  },
-
-  head: {
-    displayName: 'headwear',
-    gridSpot: getGridSpotKey([0, 2]),
-    image: 'inventory-head.png',
-  },
-
-  neck: {
-    displayName: 'neckwear',
-    gridSpot: getGridSpotKey([1, 1]),
-    image: 'inventory-neck.png',
-  },
-
-  mask: {
-    displayName: 'mask',
-    gridSpot: getGridSpotKey([1, 2]),
-    image: 'inventory-mask.png',
-  },
-
-  pet_collar: {
-    displayName: 'collar',
-    gridSpot: getGridSpotKey([1, 2]),
-    image: 'inventory-collar.png',
-  },
-
-  ears: {
-    displayName: 'earwear',
-    gridSpot: getGridSpotKey([1, 3]),
-    image: 'inventory-ears.png',
-  },
-
-  parrot_headset: {
-    displayName: 'headset',
-    gridSpot: getGridSpotKey([1, 3]),
-    image: 'inventory-ears.png',
-  },
-
-  handcuffs: {
-    displayName: 'handcuffs',
-    gridSpot: getGridSpotKey([1, 4]),
-  },
-
-  legcuffs: {
-    displayName: 'legcuffs',
-    gridSpot: getGridSpotKey([1, 5]),
-  },
-
-  jumpsuit: {
-    displayName: 'uniform',
-    gridSpot: getGridSpotKey([2, 1]),
-    image: 'inventory-uniform.png',
-  },
-
-  suit: {
-    displayName: 'suit',
-    gridSpot: getGridSpotKey([2, 2]),
-    image: 'inventory-suit.png',
-  },
-
-  gloves: {
-    displayName: 'gloves',
-    gridSpot: getGridSpotKey([2, 3]),
-    image: 'inventory-gloves.png',
-  },
-
-  right_hand: {
-    displayName: 'right hand',
-    gridSpot: getGridSpotKey([2, 4]),
-    image: 'inventory-hand_r.png',
-    additionalComponent: <CornerText align="left">R</CornerText>,
-  },
-
-  left_hand: {
-    displayName: 'left hand',
-    gridSpot: getGridSpotKey([2, 5]),
-    image: 'inventory-hand_l.png',
-    additionalComponent: <CornerText align="right">L</CornerText>,
-  },
-
-  shoes: {
-    displayName: 'shoes',
-    gridSpot: getGridSpotKey([3, 2]),
-    image: 'inventory-shoes.png',
-  },
-
-  undershirt: {
-    displayName: 'undershirt',
-    gridSpot: getGridSpotKey([3, 0]),
-    image: 'inventory-uniform.png',
-  },
-
-  underwear: {
-    displayName: 'underwear',
-    gridSpot: getGridSpotKey([3, 1]),
-    image: 'inventory-uniform.png',
-  },
-
-  tights: {
-    displayName: 'tights',
-    gridSpot: getGridSpotKey([3, 3]),
-    image: 'inventory-uniform.png',
-  },
-
-  bracers: {
-    displayName: 'bracers',
-    gridSpot: getGridSpotKey([3, 4]),
-    image: 'inventory-gloves.png',
-  },
-
-  finger: {
-    displayName: 'finger',
-    gridSpot: getGridSpotKey([3, 5]),
-    image: 'inventory-id.png',
-  },
-
-  suit_storage: {
-    displayName: 'suit storage item',
-    gridSpot: getGridSpotKey([4, 0]),
-    image: 'inventory-suit_storage.png',
-  },
-
-  id: {
-    displayName: 'ID',
-    gridSpot: getGridSpotKey([4, 1]),
-    image: 'inventory-id.png',
-  },
-
-  belt: {
-    displayName: 'belt',
-    gridSpot: getGridSpotKey([4, 2]),
-    image: 'inventory-belt.png',
-  },
-
-  back: {
-    displayName: 'backpack',
-    gridSpot: getGridSpotKey([4, 3]),
-    image: 'inventory-back.png',
-  },
-
-  left_pocket: {
-    displayName: 'left pocket',
-    gridSpot: getGridSpotKey([4, 4]),
-    image: 'inventory-pocket.png',
-  },
-
-  right_pocket: {
-    displayName: 'right pocket',
-    gridSpot: getGridSpotKey([4, 5]),
-    image: 'inventory-pocket.png',
-  },
-
-  shoulder_left: {
-    displayName: 'left shoulder',
-    gridSpot: getGridSpotKey([5, 1]),
-    image: 'inventory-back.png',
-    additionalComponent: <CornerText align="right">L</CornerText>,
-  },
-
-  shoulder_right: {
-    displayName: 'right shoulder',
-    gridSpot: getGridSpotKey([5, 2]),
-    image: 'inventory-back.png',
-    additionalComponent: <CornerText align="left">R</CornerText>,
-  },
-
-  pants: {
-    displayName: 'pants',
-    gridSpot: getGridSpotKey([5, 3]),
-    image: 'inventory-uniform.png',
-  },
-
-  chest: {
-    displayName: 'chest',
-    gridSpot: getGridSpotKey([5, 4]),
-    image: 'inventory-suit.png',
-  },
+const SLOTS: Record<string, [string, string?]> = {
+  eyes: ['Глаза', 'glasses'],
+  head: ['Голова', 'head'],
+  ears: ['Уши', 'ears'],
+  mask: ['Маска', 'mask'],
+  back: ['Спина', 'back'],
+  neck: ['Шея', 'neck'],
+  shoulder_right: ['Пр. плечо', 'back'],
+  suit: ['Жилет', 'suit'],
+  shoulder_left: ['Лев. плечо', 'back'],
+  gloves: ['Руки', 'gloves'],
+  jumpsuit: ['Грудь', 'uniform'],
+  belt: ['Пояс', 'belt'],
+  pants: ['Штаны', 'uniform'],
+  shoes: ['Обувь', 'shoes'],
+  right_hand: ['Пр. рука', 'hand_r'],
+  left_hand: ['Лев. рука', 'hand_l'],
+  right_pocket: ['Пр. карман', 'pocket'],
+  left_pocket: ['Лев. карман', 'pocket'],
+  suit_storage: ['Крепление', 'suit_storage'],
+  handcuffs: ['Наручники'],
+  legcuffs: ['Кандалы'],
+  undershirt: ['Майка', 'uniform'],
+  underwear: ['Бельё', 'uniform'],
+  tights: ['Носки', 'uniform'],
+  pet_collar: ['Ошейник', 'collar'],
+  parrot_headset: ['Гарнитура', 'ears'],
+  id: ['Карта', 'id'],
 };
+
+const equipment = [
+  'eyes',
+  'head',
+  'ears',
+  'mask',
+  'back',
+  'neck',
+  'shoulder_right',
+  'suit',
+  'shoulder_left',
+  'gloves',
+  'jumpsuit',
+  'layers',
+  'belt',
+  'pants',
+  'shoes',
+];
+const layers = ['undershirt', 'underwear', 'tights'];
 
 enum ObscuringLevel {
   Completely = 1,
@@ -307,226 +134,152 @@ enum ObscuringLevel {
   Inaccessible = 3,
 }
 
-type Interactable = {
-  interacting: BooleanLike;
-};
-
-/**
- * Some possible options:
- *
- * null - No interactions, no item, but is an available slot
- * { interacting: 1 } - No item, but we're interacting with it
- * { icon: icon, name: name } - An item with no alternate actions
- *   that we're not interacting with.
- * { icon, name, interacting: 1 } - An item with no alternate actions
- *   that we're interacting with.
- */
-type StripMenuItem =
-  | null
-  | Interactable
-  | ((
-      | {
-          icon: string;
-          name: string;
-          alternate?: string[];
-          obscured: ObscuringLevel;
-        }
-      | {
-          obscured: ObscuringLevel;
-        }
-    ) &
-      Partial<Interactable>);
-
 type StripMenuData = {
-  items: Record<keyof typeof SLOTS, StripMenuItem>;
   name: string;
+  items: Record<
+    string,
+    {
+      interacting?: BooleanLike;
+      obscured?: ObscuringLevel;
+      icon?: string;
+      name?: string;
+      alternate?: string[];
+    } | null
+  >;
 };
 
-export const StripMenu = (props) => {
+export const StripMenu = () => {
   const { act, data } = useBackend<StripMenuData>();
+  const [showLayers, setShowLayers] = useState(false);
+  const { items } = data;
+  const human = 'pants' in items;
+  const other = Object.keys(SLOTS).filter(
+    (key) => key in items && !equipment.includes(key) && !layers.includes(key),
+  );
 
-  const gridSpots = new Map<GridSpotKey, string>();
-  for (const key of Object.keys(data.items)) {
-    gridSpots.set(SLOTS[key].gridSpot, key);
-  }
+  const tile = (key: string) => {
+    if (key === 'layers') {
+      return (
+        <div className="GearGrid__tile" key={key}>
+          <CutButton
+            tone={showLayers ? 'red-dark' : 'cyan-dark'}
+            onClick={() => setShowLayers(!showLayers)}
+          >
+            <Icon name={showLayers ? 'chevron-up' : 'layer-group'} />
+            <span>Бельё</span>
+          </CutButton>
+        </div>
+      );
+    }
+    if (!(key in items)) {
+      return <div key={key} />;
+    }
+    const [label, image] = SLOTS[key];
+    const item = items[key];
+    const hidden = item?.obscured === ObscuringLevel.Hidden;
+    const blocked = item?.obscured === ObscuringLevel.Completely;
+    const disabled = blocked || item?.obscured === ObscuringLevel.Inaccessible;
+    const description = blocked ? 'Недоступно' : hidden ? 'Скрыто' : item?.name;
+    const actions =
+      !blocked && !hidden && item?.alternate?.length
+        ? item.alternate.filter((id) => ALTERNATE_ACTIONS[id])
+        : [];
+    return (
+      <div
+        key={key}
+        data-slot={key}
+        className={`GearGrid__tile${actions.length ? ' withActions' : ''}`}
+      >
+        <CutButton
+          tooltip={description || label}
+          tone={
+            item?.interacting
+              ? 'red-light'
+              : item?.icon
+                ? 'cyan-light'
+                : 'cyan-dark'
+          }
+          disabled={disabled}
+          onClick={() => act('use', { key })}
+        >
+          {blocked || hidden || (!item?.icon && !image) ? (
+            <Icon name={blocked ? 'ban' : hidden ? 'eye-slash' : 'link'} />
+          ) : (
+            <Image
+              src={
+                item?.icon
+                  ? `data:image/png;base64,${item.icon}`
+                  : resolveAsset(`inventory-${image}.png`)
+              }
+              opacity={item?.icon ? 1 : 0.65}
+              width="32px"
+              height="32px"
+            />
+          )}
+          <span>{label}</span>
+        </CutButton>
+        {actions.length > 0 && (
+          <div className="GearGrid__actions">
+            {actions.map((id) => (
+              <CutButton
+                key={id}
+                tooltip={ALTERNATE_ACTIONS[id].text}
+                disabled={disabled}
+                onClick={() => act('alt', { key, alternate_action: id })}
+              >
+                <Icon name={ALTERNATE_ACTIONS[id].icon} />
+              </CutButton>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
-    // (64 + 6) * 6 + 6 = 426
-    // (64 + 6) * 7 + 6 + 31 (from title) =
-    <Window title={`Stripping ${data.name}`} width={426} height={527}>
-      <Window.Content>
-        <Stack fill vertical>
-          {range(0, ROWS).map((row) => (
-            <Stack.Item key={row}>
-              <Stack fill>
-                {range(0, COLUMNS).map((column) => {
-                  const key = getGridSpotKey([row, column]);
-                  const keyAtSpot = gridSpots.get(key);
-
-                  if (!keyAtSpot) {
-                    return (
-                      <Stack.Item
-                        key={key}
-                        style={{
-                          width: BUTTON_DIMENSIONS,
-                          height: BUTTON_DIMENSIONS,
-                        }}
-                      />
-                    );
-                  }
-
-                  const item = data.items[keyAtSpot];
-                  const slot = SLOTS[keyAtSpot];
-
-                  let content: React.JSX.Element | undefined;
-                  let alternateActions: React.JSX.Element[] | undefined;
-                  let tooltip: string | undefined;
-
-                  if (item === null) {
-                    tooltip = slot.displayName;
-                  } else if ('name' in item) {
-                    content = (
-                      <Image
-                        src={`data:image/jpeg;base64,${item.icon}`}
-                        width="64px"
-                        height="64px"
-                        style={{
-                          verticalAlign: 'middle',
-                        }}
-                      />
-                    );
-
-                    tooltip = item.name;
-                    if (item.alternate?.length) {
-                      alternateActions = item.alternate.map(
-                        (alternateKey, idx) => {
-                          const alternateAction =
-                            ALTERNATE_ACTIONS[alternateKey];
-
-                          const alternateActionStyle: CSSProperties = {
-                            background: 'rgba(0, 0, 0, 0.6)',
-                            position: 'absolute',
-                            overflow: 'hidden',
-                            margin: '0',
-                            width: '20px',
-                            height: '20px',
-                            zIndex: '2',
-                            left: `${idx === 0 ? '0' : undefined}`,
-                            right: `${idx === 1 ? '0' : undefined}`,
-                            top: `${idx === 2 ? '0' : undefined}`,
-                            bottom: '0',
-                            padding: '0',
-                            textAlign: 'center',
-                          };
-                          return (
-                            <Button
-                              key={alternateAction.text}
-                              onClick={() => {
-                                act('alt', {
-                                  key: keyAtSpot,
-                                  alternate_action: alternateKey,
-                                });
-                              }}
-                              tooltip={alternateAction.text}
-                              style={alternateActionStyle}
-                              disabled={
-                                item.obscured === ObscuringLevel.Inaccessible
-                              }
-                              opacity={
-                                item.obscured === ObscuringLevel.Inaccessible
-                                  ? 0.7
-                                  : 1
-                              }
-                            >
-                              <Icon name={alternateAction.icon} />
-                            </Button>
-                          );
-                        },
-                      );
-                    }
-                  } else if (
-                    'obscured' in item &&
-                    (item.obscured === ObscuringLevel.Hidden ||
-                      item.obscured === ObscuringLevel.Completely)
-                  ) {
-                    content = (
-                      <Icon
-                        name={
-                          item.obscured === ObscuringLevel.Completely
-                            ? 'ban'
-                            : 'eye-slash'
-                        }
-                        size={3}
-                        ml={0}
-                        mt={2.5}
-                        style={{
-                          textAlign: 'center',
-                          verticalAlign: 'middle',
-                          height: '100%',
-                          width: '100%',
-                        }}
-                      />
-                    );
-
-                    tooltip = `obscured ${slot.displayName}`;
-                  }
-
-                  return (
-                    <Stack.Item
-                      key={key}
-                      style={{
-                        width: BUTTON_DIMENSIONS,
-                        height: BUTTON_DIMENSIONS,
-                      }}
+    <Window
+      title={data.name}
+      width={human ? 570 : 364}
+      height={human ? 578 : 448}
+    >
+      <Window.Content scrollable>
+        <main className="CharacterSetup StyleGuide GearMenu">
+          <header className="StyleGuide__compactHeader">
+            <div>
+              <span className="StyleGuide__eyebrow">Экипировка</span>
+              <h1>{data.name}</h1>
+            </div>
+          </header>
+          <div className={`GearMenu__body${human ? ' human' : ''}`}>
+            <CyberPanel title="Снаряжение">
+              <div className="GearGrid">
+                {(human
+                  ? equipment
+                  : Object.keys(items).filter((k) => SLOTS[k])
+                ).map(tile)}
+              </div>
+            </CyberPanel>
+            {human && (
+              <CyberPanel
+                title={showLayers ? 'Нижнее бельё' : 'Предметы'}
+                buttons={
+                  showLayers && (
+                    <CutButton
+                      icon="arrow-left"
+                      onClick={() => setShowLayers(false)}
                     >
-                      <Box
-                        style={{
-                          position: 'relative',
-                          width: '100%',
-                          height: '100%',
-                        }}
-                      >
-                        <Button
-                          onClick={() => {
-                            act('use', {
-                              key: keyAtSpot,
-                            });
-                          }}
-                          fluid
-                          tooltip={tooltip}
-                          style={{
-                            background: item?.interacting
-                              ? 'hsl(39, 73%, 30%)'
-                              : undefined,
-                            position: 'relative',
-                            width: '100%',
-                            height: '100%',
-                            padding: '0',
-                          }}
-                        >
-                          {slot.image && !(item && 'name' in item) && (
-                            <Image
-                              className="centered-image"
-                              src={resolveAsset(slot.image)}
-                              opacity={0.7}
-                              width="64px"
-                              height="64px"
-                            />
-                          )}
-
-                          <Box style={{ position: 'relative' }}>{content}</Box>
-
-                          {slot.additionalComponent}
-                        </Button>
-                        {alternateActions}
-                      </Box>
-                    </Stack.Item>
-                  );
-                })}
-              </Stack>
-            </Stack.Item>
-          ))}
-        </Stack>
+                      Назад
+                    </CutButton>
+                  )
+                }
+              >
+                <div className="GearGrid GearGrid--side">
+                  {(showLayers ? layers : other).map(tile)}
+                </div>
+              </CyberPanel>
+            )}
+          </div>
+        </main>
       </Window.Content>
     </Window>
   );

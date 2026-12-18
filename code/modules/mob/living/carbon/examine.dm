@@ -430,6 +430,11 @@
 	// var/t_has = ru_p_have()
 	// var/t_is = p_are()
 
+	var/obj/item/card/id/visible_badge = cp13_visible_card()
+	if((visible_badge == wear_neck?.GetID() && (obscured_slots & HIDENECK)) || (visible_badge == belt?.GetID() && (obscured_slots & HIDEBELT)))
+		visible_badge = null
+	if(wear_pants && !(obscured_slots & HIDEJUMPSUIT) && !HAS_TRAIT(wear_pants, TRAIT_EXAMINE_SKIP))
+		. += "[t_He] носит [wear_pants.examine_title(user, declent = ACCUSATIVE)] на ногах."
 	//uniform
 	if(w_uniform && !(obscured_slots & HIDEJUMPSUIT) && !HAS_TRAIT(w_uniform, TRAIT_EXAMINE_SKIP))
 		//accessory
@@ -448,7 +453,7 @@
 	if(wear_mask && !(obscured_slots & HIDEMASK)  && !HAS_TRAIT(wear_mask, TRAIT_EXAMINE_SKIP))
 		. += "[t_He] носит [wear_mask.examine_title(user, declent = ACCUSATIVE)] на лице."
 	//neck
-	if(wear_neck && !(obscured_slots & HIDENECK)  && !HAS_TRAIT(wear_neck, TRAIT_EXAMINE_SKIP))
+	if(wear_neck && !istype(wear_neck, /obj/item/card/id) && !(obscured_slots & HIDENECK)  && !HAS_TRAIT(wear_neck, TRAIT_EXAMINE_SKIP))
 		. += "[t_He] носит [wear_neck.examine_title(user, declent = ACCUSATIVE)] на шее."
 	//eyes
 	if(!(obscured_slots & HIDEEYES))
@@ -470,15 +475,19 @@
 	//back
 	if(back && !HAS_TRAIT(back, TRAIT_EXAMINE_SKIP))
 		. += "[t_He] носит [back.examine_title(user, declent = ACCUSATIVE)] на спине."
+	if(wear_shoulder_l && !HAS_TRAIT(wear_shoulder_l, TRAIT_EXAMINE_SKIP))
+		. += "[t_He] носит [wear_shoulder_l.examine_title(user, declent = ACCUSATIVE)] на [wear_shoulder_l.cp13_two_straps() ? "плечах" : "левом плече"]."
+	if(wear_shoulder_r && !HAS_TRAIT(wear_shoulder_r, TRAIT_EXAMINE_SKIP))
+		. += "[t_He] носит [wear_shoulder_r.examine_title(user, declent = ACCUSATIVE)] на [wear_shoulder_r.cp13_two_straps() ? "плечах" : "правом плече"]."
 	//ID
-	if(wear_id && !is_incognito() && !HAS_TRAIT(wear_id, TRAIT_EXAMINE_SKIP))
-		var/obj/item/card/id/id = wear_id.GetID()
+	if(visible_badge && !is_incognito() && !HAS_TRAIT(visible_badge, TRAIT_EXAMINE_SKIP))
+		var/obj/item/card/id/id = visible_badge.GetID()
 		if(id && get_dist(user, src) <= ID_EXAMINE_DISTANCE)
-			var/id_href = "<a href='byond://?src=[REF(src)];see_id=1;id_ref=[REF(id)];id_name=[id.registered_name];examine_time=[world.time]'>[wear_id.examine_title(user, declent = ACCUSATIVE)]</a>"
+			var/id_href = "<a href='byond://?src=[REF(src)];see_id=1;id_ref=[REF(id)];id_name=[id.registered_name];examine_time=[world.time]'>[visible_badge.examine_title(user, declent = ACCUSATIVE)]</a>"
 			. += "[t_He] носит [id_href]."
 
 		else
-			. += "[t_He] носит [wear_id.examine_title(user, declent = ACCUSATIVE)]."
+			. += "[t_He] носит [visible_badge.examine_title(user, declent = ACCUSATIVE)]."
 	//Hands
 	for(var/obj/item/held_thing in held_items)
 		if((held_thing.item_flags & (ABSTRACT|HAND_ITEM)) || HAS_TRAIT(held_thing, TRAIT_EXAMINE_SKIP))
@@ -500,7 +509,7 @@
 		var/cables_or_cuffs = istype(handcuffed, /obj/item/restraints/handcuffs/cable) ? "в связках" : "в наручниках"
 		. += span_warning("[t_He] [icon2html(handcuffed, user)] [cables_or_cuffs]!")
 	//belt
-	if(belt && !(obscured_slots & HIDEBELT) && !HAS_TRAIT(belt, TRAIT_EXAMINE_SKIP))
+	if(belt && !istype(belt, /obj/item/card/id) && !(obscured_slots & HIDEBELT) && !HAS_TRAIT(belt, TRAIT_EXAMINE_SKIP))
 		. += "[t_He] носит [belt.examine_title(user, declent = ACCUSATIVE)] на поясе."
 	//shoes
 	if(shoes && !(obscured_slots & HIDESHOES)  && !HAS_TRAIT(shoes, TRAIT_EXAMINE_SKIP))

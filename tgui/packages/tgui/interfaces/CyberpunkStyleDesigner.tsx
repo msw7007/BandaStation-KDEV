@@ -13,6 +13,9 @@ import {
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { NetworkHeader } from './common/CyberNetwork';
+import { BinarySwitch, CutButton } from './common/CyberpunkControls';
+import { CyberPanel } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
 
 const CANVAS_SIZE = 32;
 const CANVAS_PIXELS = CANVAS_SIZE * CANVAS_SIZE;
@@ -41,7 +44,7 @@ type ClothingItem = {
 };
 
 type DesignerData = {
-  mode: 'hair' | 'clothing' | 'wardrobe';
+  mode: 'hair' | 'clothing' | 'wardrobe' | 'tattoo';
   lastMessage?: string;
   hairDesigns: VisualDesign[];
   wardrobeDesigns: VisualDesign[];
@@ -207,6 +210,176 @@ const PixelCanvas = (props: {
   );
 };
 
+const tattooZones = {
+  head: 'Голова',
+  chest: 'Торс',
+  l_arm: 'Левая рука',
+  r_arm: 'Правая рука',
+  l_leg: 'Левая нога',
+  r_leg: 'Правая нога',
+};
+
+const inkNames = {
+  'Circuit Tattoo': 'Микросхема',
+  'Tribal Tattoo': 'Шипы',
+  'Torso Tattoo': 'Контур',
+  'Custom Tattoo': 'Свой рисунок',
+};
+
+type InkFrames = Record<string, Record<string, string>>;
+type TattooData = {
+  masks: InkFrames;
+  designs: InkFrames;
+  choices: Record<string, string>;
+  lastMessage?: string;
+};
+
+function TattooEditor() {
+  const { act, data } = useBackend<TattooData>();
+  const [zone, setZone] = useState('chest');
+  const [layer, setLayer] = useState(1);
+  const [side, setSide] = useState('south');
+  const [color, setColor] = useState('#e11843');
+  const [eraser, setEraser] = useState(false);
+  const [showBoth, setShowBoth] = useState(true);
+  const [drafts, setDrafts] = useState<InkFrames>({});
+  const key = 'human_tattoo_' + zone + '_' + layer;
+  const available = !!data.choices[key];
+  const frames = drafts[key] || data.designs[key] || {};
+  const otherKey = 'human_tattoo_' + zone + '_' + (3 - layer);
+  const isDirty = (slot: string) =>
+    !!drafts[slot] && Object.keys(hairLayers).some(
+      (dir) => (drafts[slot][dir] || '') !== (data.designs[slot]?.[dir] || ''),
+    );
+  const otherFrames = data.choices[otherKey] !== 'None'
+    ? data.designs[otherKey] : undefined;
+  const other = deserializeGrid((drafts[otherKey] || otherFrames)?.[side]);
+  const pixelColor = (i: number) => {
+    if (!showBoth) return grid[i] || '#bb9281';
+    return (layer === 2 ? grid[i] || other[i] : other[i] || grid[i]) || '#bb9281';
+  };
+  const mask = deserializeGrid(data.masks[zone]?.[side]);
+  const grid = deserializeGrid(frames[side]);
+  const pixels = mask.flatMap((value, i) => (value ? [i] : []));
+  const xs = pixels.map((i) => i % CANVAS_SIZE);
+  const ys = pixels.map((i) => Math.floor(i / CANVAS_SIZE));
+  const minX = Math.min(...xs);
+  const minY = Math.min(...ys);
+  const size = Math.floor(320 / Math.max(8, Math.max(...xs) - minX + 1, Math.max(...ys) - minY + 1));
+  const changeFrame = (payload: string) =>
+    setDrafts((old) => ({
+      ...old,
+      [key]: { ...(old[key] || data.designs[key]), [side]: payload },
+    }));
+  const paint = (index: number) => {
+    grid[index] = eraser ? '' : color;
+    changeFrame(serializeGrid(grid));
+  };
+  const selected = data.choices[key];
+  const occupied = selected && selected !== 'None';
+  const setView = (next: string) => {
+    setZone(next);
+    if (!data.masks[next]?.[side]) setSide('south');
+  };
+
+  return (
+    <Window title="Татуировки" width={864} height={568}>
+      <Window.Content fitted className="CyberpunkPanel StyleGuide CyberNet">
+        <NetworkHeader title="Татуировки" subtitle="Салон · Эскиз" icon="pen-nib">
+          <CutButton icon="arrow-left" onClick={() => act('close_salon')}
+            confirmContent={Object.keys(drafts).some(isDirty) ? 'Выйти без сохранения?' : undefined}>
+            Закрыть
+          </CutButton>
+        </NetworkHeader>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 354px 1.2fr', gap: '8px', padding: '8px' }}>
+          <CyberPanel title="Зона">
+            {Object.entries(tattooZones).map(([id, label]) => (
+              <Box mb={0.5} key={id}>
+                <CutButton tone={id === zone ? 'red-light' : 'cyan-dark'}
+                  disabled={!data.choices['human_tattoo_' + id + '_1']}
+                  onClick={() => setView(id)}>{label}</CutButton>
+              </Box>
+            ))}
+            <Box mt={1.5} mb={0.5}>СЛОИ</Box>
+            {[1, 2].map((n) => {
+              const slot = 'human_tattoo_' + zone + '_' + n;
+              return (
+                <Box key={n} mb={0.5}>
+                  <CutButton tone={n === layer ? 'cyan-light' : 'cyan-dark'}
+                    onClick={() => setLayer(n)}>
+                    {n} · {inkNames[data.choices[slot]] || 'Пусто'}{isDirty(slot) ? ' *' : ''}
+                  </CutButton>
+                </Box>
+              );
+            })}
+            <div className="CyberNet__actions" style={{ marginTop: '0.6rem' }}>
+              <BinarySwitch label="Оба слоя" checked={showBoth} onClick={() => setShowBoth(!showBoth)} />
+            </div>
+          </CyberPanel>
+          <CyberPanel title={tattooZones[zone]} subtitle={hairLayers[side]}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
+              {Object.entries(hairLayers).map(([id, label]) => (
+                <CutButton key={id} disabled={!data.masks[zone]?.[id]}
+                  tone={side === id ? 'cyan-light' : 'cyan-dark'}
+                  onClick={() => setSide(id)}>{label}</CutButton>
+              ))}
+            </div>
+            <div style={{ display: 'grid', placeContent: 'center', height: '332px', userSelect: 'none' }}>
+              {!available && <div className="CyberNet__hint">Нужен участок живой кожи.</div>}
+              {available && pixels.map((i) => (
+                <div
+                  key={i}
+                  onMouseDown={(event) => { if (event.button === 0) paint(i); }}
+                  onMouseEnter={(event) => { if (event.buttons === 1) paint(i); }}
+                  style={{
+                    cursor: 'crosshair', width: size + 'px', height: size + 'px',
+                    gridColumn: (i % CANVAS_SIZE) - minX + 1,
+                    gridRow: Math.floor(i / CANVAS_SIZE) - minY + 1,
+                    backgroundColor: pixelColor(i),
+                    boxShadow: 'inset 0 0 0 1px #051a2866',
+                  }}
+                />
+              ))}
+            </div>
+          </CyberPanel>
+          <CyberPanel title="Пигмент">
+            <input type="color" aria-label="Цвет чернил" value={color}
+              style={{ width: '100%', height: '34px', cursor: 'pointer' }}
+              onChange={(event) => { setColor(event.target.value); setEraser(false); }} />
+            <Box mt={1} mb={0.5}>
+              <CutButton icon="pen" tone={!eraser ? 'cyan-light' : 'cyan-dark'}
+                onClick={() => setEraser(false)}>Кисть</CutButton>
+            </Box>
+            <CutButton icon="eraser" tone={eraser ? 'cyan-light' : 'cyan-dark'}
+              onClick={() => setEraser(true)}>Ластик</CutButton>
+            <Box mt={1} mb={1} className="CyberpunkPanel__Muted">
+              Второй слой лежит поверх первого. Каждый ракурс рисуется отдельно. Сохраняются все ракурсы выбранного слоя.
+            </Box>
+            <CutButton disabled={!frames[side]} onClick={() => changeFrame('')}>Очистить сторону</CutButton>
+            <Box mt={1} mb={0.5}>
+              <CutButton icon="check" confirmContent={occupied ? 'Заменить слой?' : undefined}
+                disabled={!available || !Object.values(frames).some(Boolean)}
+                onClick={() => {
+                  act('save_tattoo', { zone, layer, directions: frames });
+                }}>Нанести слой</CutButton>
+            </Box>
+            <CutButton icon="trash" tone="red-dark" disabled={!occupied && !data.designs[key]}
+              confirmContent="Удалить слой?" onClick={() => {
+                act('erase_tattoo', { zone, layer });
+                setDrafts((current) => {
+                  const next = { ...current };
+                  delete next[key];
+                  return next;
+                });
+              }}>Удалить слой</CutButton>
+            <Box mt={1}>{data.lastMessage}</Box>
+          </CyberPanel>
+        </div>
+      </Window.Content>
+    </Window>
+  );
+}
+
 export const CyberpunkStyleDesigner = () => {
   const { act, data } = useBackend<DesignerData>();
   const [name, setName] = useState('');
@@ -332,6 +505,10 @@ export const CyberpunkStyleDesigner = () => {
     west: directions.west,
   });
 
+  if (data.mode === 'tattoo') {
+    return <TattooEditor />;
+  }
+
   return (
     <Window
       title={
@@ -344,8 +521,8 @@ export const CyberpunkStyleDesigner = () => {
       width={900}
       height={760}
     >
-      <Window.Content scrollable className="CyberpunkPanel">
-        <Section title="Workspace">
+      <Window.Content scrollable className="CyberpunkPanel StyleGuide">
+        <Section title="Мастерская">
           <Stack>
             <Stack.Item grow className="CyberpunkPanel__Metric">
               <Box className="CyberpunkPanel__Title">
@@ -356,8 +533,7 @@ export const CyberpunkStyleDesigner = () => {
                     : 'Custom clothing'}
               </Box>
               <Box className="CyberpunkPanel__Muted">
-                Draw 32x32 cache layers. Runtime DMI baking is the next backend
-                step.
+                Рисуйте по пикселям. Каждый ракурс сохраняется отдельно.
               </Box>
             </Stack.Item>
             {data.mode === 'hair' && (

@@ -667,7 +667,8 @@
 	var/deck_memory_capacity = CYBER_DECK_DEFAULT_MEMORY
 	corp_manufacturer = "Benn"
 	icon_state = "brain_implant"
-	actions_types = list(/datum/action/item_action/organ_action/use)
+	// Open from the neural interface. Do not inherit the combat OS toggle.
+	actions_types = null
 	var/obj/item/clothing/gloves/cyberdeck/implant_proxy/internal_deck
 
 /obj/item/organ/cyberimp/brain/operating_system/cyberdeck/Initialize(mapload)

@@ -10,7 +10,7 @@
 	if(visuals_only)
 		return NONE
 	. = ..()
-	var/obj/item/card/id/advanced/card = equipper.get_item_by_slot(ITEM_SLOT_ID) // Should be there, wallet moves the card into itself later
+	var/obj/item/card/id/advanced/card = equipper.get_idcard(FALSE) // Should be there, wallet moves the card into itself later
 	if(!istype(card) || card.applied_sticker)
 		return NONE
 	card.apply_sticker(equipper, equipped_item)

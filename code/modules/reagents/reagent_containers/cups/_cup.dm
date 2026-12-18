@@ -553,7 +553,7 @@
 	resistance_flags = NONE
 	armor_type = /datum/armor/cup_bucket
 	slot_equipment_priority = list( \
-		ITEM_SLOT_BACK, ITEM_SLOT_ID,\
+		ITEM_SLOT_BACK,\
 		ITEM_SLOT_ICLOTHING, ITEM_SLOT_OCLOTHING,\
 		ITEM_SLOT_MASK, ITEM_SLOT_HEAD, ITEM_SLOT_NECK,\
 		ITEM_SLOT_FEET, ITEM_SLOT_GLOVES,\

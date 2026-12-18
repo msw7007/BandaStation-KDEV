@@ -959,7 +959,12 @@
 
 /// Use the same cargo visibility and access restrictions for quotes and purchases.
 /proc/cyberpunk_external_trade_pack_available(datum/supply_pack/pack, list/access)
-	return pack && !(pack.order_flags & (ORDER_INVISIBLE | ORDER_EMAG_ONLY | ORDER_CONTRABAND | ORDER_POD_ONLY | ORDER_ADMIN_SPAWNED)) && (!(pack.order_flags & ORDER_SPECIAL) || (pack.order_flags & ORDER_SPECIAL_ENABLED)) && (!pack.access_view || (pack.access_view in access))
+	if(!pack)
+		return FALSE
+	for(var/product in pack.contains)
+		if(ispath(product, /obj/item) && cp13_market_tier(product) >= 3)
+			return FALSE
+	return !(pack.order_flags & (ORDER_INVISIBLE | ORDER_EMAG_ONLY | ORDER_CONTRABAND | ORDER_POD_ONLY | ORDER_ADMIN_SPAWNED)) && (!(pack.order_flags & ORDER_SPECIAL) || (pack.order_flags & ORDER_SPECIAL_ENABLED)) && (!pack.access_view || (pack.access_view in access))
 
 /proc/cyberpunk_external_trade_product(item_key, mob/living/user)
 	if(!istext(item_key))
@@ -967,13 +972,16 @@
 	if(copytext(item_key, 1, 7) == "cargo:")
 		var/datum/supply_pack/pack = SSshuttle.supply_packs[text2path(copytext(item_key, 7))]
 		return cyberpunk_external_trade_pack_available(pack, user.get_access()) ? pack : null
-	var/list/catalog = cyberpunk_external_trade_catalog()
+	var/list/catalog = cyberpunk_business_import_catalog()
 	return catalog[item_key]
 
 /proc/cyberpunk_external_trade_product_name(product)
 	var/datum/supply_pack/pack = product
 	if(istype(pack))
 		return pack.name
+	var/datum/cyberpunk_npc_shop_item/entry = cp13_import_goods()[product]
+	if(entry)
+		return entry.name
 	var/obj/item/item_type = product
 	return declent_ru_initial(initial(item_type.name), NOMINATIVE, initial(item_type.name))
 
@@ -1002,7 +1010,7 @@
 	switch(params["kind"])
 		if("market_import")
 			var/list/access = user.get_access()
-			var/list/catalog = cyberpunk_external_trade_catalog().Copy()
+			var/list/catalog = cyberpunk_business_import_catalog().Copy()
 			for(var/pack_id in SSshuttle.supply_packs)
 				var/datum/supply_pack/pack = SSshuttle.supply_packs[pack_id]
 				if(cyberpunk_external_trade_pack_available(pack, access))
@@ -1011,7 +1019,7 @@
 				var/product = catalog[key]
 				var/label = cyberpunk_external_trade_product_name(product)
 				var/datum/supply_pack/pack = product
-				var/detail = istype(pack) ? pack.group : "Внешний рынок"
+				var/detail = istype(pack) ? "Набор · [pack.group]" : "Внешний рынок · [cyberpunk_external_trade_category(product)]"
 				if(!cyberpunk_picker_matches(query, label, detail))
 					continue
 				if(offset > 0)
@@ -1784,6 +1792,13 @@
 	else
 		for(var/index in 1 to import_quantity)
 			new import_item_type(freight)
+	if(!cp13_market_package_allowed(freight))
+		// Destroy() refunds the entire order while import_payment is still set.
+		var/list/rejected = freight.get_all_contents()
+		for(var/index in length(rejected) to 1 step -1)
+			qdel(rejected[index])
+		qdel(src)
+		return FALSE
 	import_payment = 0
 	import_order.progress = 100
 	import_order.delay_reason = null
@@ -2913,6 +2928,8 @@
 	return istype(target, /obj/item/stack/ore) || istype(target, /obj/item/stack/sheet) || istype(target, /obj/machinery) || istype(target, /obj/vehicle)
 
 /datum/outfit/job/doctor/cyberpunk_benn_ripper
+	back = null
+	r_hand = /obj/item/storage/briefcase/cyberpunk_kit/staff
 	name = "Benn Agent"
 	jobtype = /datum/job/cyberpunk/corporate/benn_agent
 	uniform = /obj/item/clothing/under/cyberpunk_formal/shirt/benn
@@ -2925,9 +2942,9 @@
 /datum/outfit/job/doctor/cyberpunk_benn_ripper/pre_equip(mob/living/carbon/human/person, visuals_only)
 	. = ..()
 	uniform = cyberpunk_staff_uniform(CYBERPUNK_CORP_BENN, "agent", person.physique == FEMALE)
-	back = /obj/item/storage/backpack/satchel/leather/cyberpunk_staff
 
 /datum/outfit/job/doctor/cyberpunk_benn_ripper/specialist
+	r_hand = null
 	name = "Benn Specialist"
 	jobtype = /datum/job/cyberpunk/corporate/benn_ripper
 	uniform = /obj/item/clothing/under/cyberpunk_formal/three_piece/benn
@@ -2946,6 +2963,8 @@
 	return ..() + /obj/item/clothing/under/cyberpunk_formal/dress/benn
 
 /datum/outfit/job/engineer/cyberpunk_ryaznov_engineer
+	back = null
+	r_hand = /obj/item/storage/briefcase/cyberpunk_kit/staff
 	name = "Ryaznov Agent"
 	jobtype = /datum/job/cyberpunk/corporate/ryaznov_agent
 	uniform = /obj/item/clothing/under/cyberpunk_formal/shirt/ryaznov
@@ -2963,7 +2982,6 @@
 	var/feminine = person.physique == FEMALE
 	uniform = cyberpunk_staff_uniform(CYBERPUNK_CORP_RYAZNOV, "agent", feminine)
 	suit = feminine ? null : /obj/item/clothing/suit/jacket/cyberpunk_formal/ryaznov
-	back = /obj/item/storage/backpack/satchel/leather/cyberpunk_staff
 
 /datum/outfit/job/engineer/cyberpunk_ryaznov_engineer/specialist
 	name = "Ryaznov Specialist"
@@ -2982,6 +3000,8 @@
 	back = null
 
 /datum/outfit/job/cargo_tech/cyberpunk_starlight_logist
+	back = null
+	r_hand = /obj/item/storage/briefcase/cyberpunk_kit/staff
 	name = "Starlight Agent"
 	jobtype = /datum/job/cyberpunk/corporate/starlight_agent
 	uniform = /obj/item/clothing/under/cyberpunk_formal/shirt/starlight
@@ -2995,9 +3015,9 @@
 /datum/outfit/job/cargo_tech/cyberpunk_starlight_logist/pre_equip(mob/living/carbon/human/person, visuals_only)
 	. = ..()
 	uniform = cyberpunk_staff_uniform(CYBERPUNK_CORP_STARLIGHT, "agent", person.physique == FEMALE)
-	back = /obj/item/storage/backpack/satchel/leather/cyberpunk_staff
 
 /datum/outfit/job/cargo_tech/cyberpunk_starlight_logist/specialist
+	r_hand = null
 	name = "Starlight Specialist"
 	jobtype = /datum/job/cyberpunk/corporate/starlight_logist
 	suit = null
@@ -3006,10 +3026,6 @@
 	box = null
 	l_pocket = /obj/item/boxcutter
 	r_pocket = /obj/item/cyberpunk_corporate_analyzer/starlight
-
-/datum/outfit/job/cargo_tech/cyberpunk_starlight_logist/specialist/pre_equip(mob/living/carbon/human/person, visuals_only)
-	. = ..()
-	back = null
 
 /obj/item/cyberpunk_corporate_analyzer/benn/field_medical
 	name = "медицинский анализатор полевой бригады"

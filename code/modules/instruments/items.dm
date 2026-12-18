@@ -50,6 +50,9 @@
 		MODIFY_ATTACK_FORCE_MULTIPLIER(attack_modifiers, 1 + damage_bonus * 0.01)
 
 /obj/item/instrument/violin
+	slot_flags = ITEM_SLOT_SHOULDERS
+	worn_icon = 'icons/mob/inhands/equipment/instruments_lefthand.dmi'
+	slowdown = 0.02
 	name = "space violin"
 	desc = "A wooden musical instrument with four strings and a bow. \"The devil went down to space, he was looking for an assistant to grief.\""
 	icon_state = "violin"
@@ -67,6 +70,9 @@
 	custom_materials = list(/datum/material/gold = SHEET_MATERIAL_AMOUNT * 4, /datum/material/iron = SHEET_MATERIAL_AMOUNT)
 
 /obj/item/instrument/banjo
+	slot_flags = ITEM_SLOT_SHOULDERS
+	worn_icon = 'icons/mob/inhands/equipment/instruments_lefthand.dmi'
+	slowdown = 0.02
 	name = "banjo"
 	desc = "A 'Mura' brand banjo. It's pretty much just a drum with a neck and strings."
 	icon_state = "banjo"
@@ -77,6 +83,9 @@
 	allowed_instrument_ids = "banjo"
 
 /obj/item/instrument/guitar
+	slot_flags = ITEM_SLOT_SHOULDERS
+	worn_icon = 'icons/mob/inhands/equipment/instruments_lefthand.dmi'
+	slowdown = 0.02
 	name = "guitar"
 	desc = "It's made of wood and has bronze strings."
 	icon_state = "guitar"
@@ -87,6 +96,9 @@
 	allowed_instrument_ids = list("guitar","csteelgt","cnylongt", "ccleangt", "cmutedgt")
 
 /obj/item/instrument/eguitar
+	slot_flags = ITEM_SLOT_SHOULDERS
+	worn_icon = 'icons/mob/inhands/equipment/instruments_lefthand.dmi'
+	slowdown = 0.02
 	name = "electric guitar"
 	desc = "Makes all your shredding needs possible."
 	icon_state = "eguitar"
@@ -105,6 +117,9 @@
 	inhand_icon_state = "glockenspiel"
 
 /obj/item/instrument/accordion
+	slot_flags = ITEM_SLOT_SHOULDERS
+	worn_icon = 'icons/mob/inhands/equipment/instruments_lefthand.dmi'
+	slowdown = 0.02
 	name = "accordion"
 	desc = "Pun-Pun not included."
 	icon_state = "accordion"
@@ -140,6 +155,9 @@
 	single_use = TRUE
 
 /obj/item/instrument/saxophone
+	slot_flags = ITEM_SLOT_SHOULDERS
+	worn_icon = 'icons/mob/inhands/equipment/instruments_lefthand.dmi'
+	slowdown = 0.02
 	name = "saxophone"
 	desc = "This soothing sound will be sure to leave your audience in tears."
 	icon_state = "saxophone"
@@ -168,6 +186,9 @@
 	single_use = TRUE
 
 /obj/item/instrument/trombone
+	slot_flags = ITEM_SLOT_SHOULDERS
+	worn_icon = 'icons/mob/inhands/equipment/instruments_lefthand.dmi'
+	slowdown = 0.02
 	name = "trombone"
 	desc = "How can any pool table ever hope to compete?"
 	icon_state = "trombone"

@@ -47,7 +47,7 @@
 	fake_id.update_icon()
 
 	var/placed_in = user.equip_in_one_of_slots(fake_id, list(
-			LOCATION_ID,
+			LOCATION_NECK,
 			LOCATION_LPOCKET,
 			LOCATION_RPOCKET,
 			LOCATION_BACKPACK,

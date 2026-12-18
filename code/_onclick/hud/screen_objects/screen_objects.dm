@@ -199,6 +199,15 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen) // I hate this place
 	/// The overlay when hovering over with an item in your hand
 	var/image/object_overlay
 
+/// Resolve clicks, hover previews and the background through the same slot as the HUD icon.
+/atom/movable/screen/inventory/proc/get_displayed_item()
+	if(!hud?.mymob || !slot_id)
+		return null
+	var/datum/inventory_slot/slot = hud.inventory_slots[slot_id]
+	if(slot && slot_id != ITEM_SLOT_HANDS)
+		return slot.get_slot_item(hud.mymob)
+	return hud.mymob.get_item_by_slot(slot_id)
+
 /atom/movable/screen/inventory/Click(location, control, params)
 	// At this point in client Click() code we have passed the 1/10 sec check and little else
 	// We don't even know if it's a middle click
@@ -210,10 +219,9 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen) // I hate this place
 	if(ismecha(usr.loc)) // stops inventory actions in a mech
 		return TRUE
 
-	if(hud?.mymob && slot_id)
-		var/obj/item/inv_item = hud.mymob.get_item_by_slot(slot_id)
-		if(inv_item)
-			return inv_item.Click(location, control, params)
+	var/obj/item/inv_item = get_displayed_item()
+	if(inv_item)
+		return inv_item.Click(location, control, params)
 
 	if(usr.attack_ui(slot_id, params))
 		usr.update_held_items()
@@ -236,7 +244,7 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen) // I hate this place
 		icon_empty = icon_state
 
 	if(hud?.mymob && slot_id && icon_full)
-		icon_state = hud.mymob.get_item_by_slot(slot_id) ? icon_full : icon_empty
+		icon_state = get_displayed_item() ? icon_full : icon_empty
 	return ..()
 
 /atom/movable/screen/inventory/proc/add_overlays()
@@ -247,7 +255,7 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen) // I hate this place
 
 	var/obj/item/holding = user.get_active_held_item()
 
-	if(!holding || user.get_item_by_slot(slot_id))
+	if(!holding || get_displayed_item())
 		return
 
 	var/image/item_overlay = image(holding)

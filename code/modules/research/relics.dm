@@ -422,8 +422,8 @@
 	humerus.equip_to_slot_or_del(disguise_suit, ITEM_SLOT_OCLOTHING)
 	// id
 	var/obj/item/card/cardboard/card_id = new()
-	humerus.dropItemToGround(humerus.wear_id)
-	humerus.equip_to_slot_or_del(card_id, ITEM_SLOT_ID)
+	humerus.dropItemToGround(humerus.get_idcard(FALSE))
+	humerus.equip_to_slot_or_del(card_id, ITEM_SLOT_NECK)
 
 	// edit the card to a random job & name
 	if(!card_id)

@@ -29,7 +29,7 @@
 
 /datum/component/onwear_mood/proc/affect_wearer(datum/source, mob/living/target, slot)
 	SIGNAL_HANDLER
-	if(!ITEM_MATCHES_SLOT(slot_equip, slot) && !(slot_equip == ITEM_SLOT_ON_BODY && IS_EXTENDED_ITEM_SLOT(slot)))
+	if(!(slot_equip & slot))
 		return  // only affects "worn" slots by default
 
 	target.add_mood_event(REF(src), saved_event_type)

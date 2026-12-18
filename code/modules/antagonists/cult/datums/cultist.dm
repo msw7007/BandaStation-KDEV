@@ -155,7 +155,7 @@
 
 	to_chat(mob, span_danger("[item] был помещен в ваш [where]."))
 	if(where == "backpack")
-		mob.back.atom_storage?.show_contents(mob)
+		mob.cp13_pack()?.atom_storage?.show_contents(mob)
 	return TRUE
 
 /datum/antagonist/cult/proc/admin_give_dagger(mob/admin)

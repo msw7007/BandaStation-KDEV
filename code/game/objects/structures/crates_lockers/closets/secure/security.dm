@@ -465,15 +465,24 @@ GLOBAL_LIST_EMPTY(cyb_evidence_lockers)
 	var/list/gear = person.get_equipped_items(INCLUDE_POCKETS | INCLUDE_HELD)
 	// Keep restraints until handoff. Dependent slots are emptied before their parent clothing.
 	gear -= list(person.handcuffed, person.legcuffed)
-	var/obj/item/uniform = person.w_uniform
-	var/obj/item/suit = person.wear_suit
-	gear -= list(uniform, suit)
+	var/list/supports = list(person.wear_suit, person.back, person.wear_pants, person.w_uniform)
+	gear -= supports
+	var/list/retained_cards = list()
 	if(company)
-		gear -= list(person.wear_id, person.wear_pants, person.wear_chest)
-	if(suit)
-		gear += suit
-	if(uniform && !company)
-		gear += uniform
+		supports -= list(person.wear_pants, person.w_uniform)
+		for(var/obj/item/holder in list(person.wear_neck, person.belt, person.l_store, person.r_store))
+			if(HAS_TRAIT(holder, TRAIT_NODROP))
+				continue
+			if(istype(holder, /obj/item/card/id))
+				gear -= holder
+				retained_cards |= holder
+			else if(istype(holder, /obj/item/storage/wallet) || istype(holder, /obj/item/modular_computer/pda))
+				var/obj/item/card/id/badge = holder.GetID()
+				if(badge && badge.loc == holder && !HAS_TRAIT(badge, TRAIT_NODROP))
+					holder.remove_id()
+					retained_cards |= badge
+	for(var/obj/item/support in supports)
+		gear |= support
 	for(var/obj/item/item as anything in gear)
 		if(!item || HAS_TRAIT(item, TRAIT_NODROP))
 			continue
@@ -481,6 +490,11 @@ GLOBAL_LIST_EMPTY(cyb_evidence_lockers)
 			person.transferItemToLoc(item, src)
 		else if(item.loc == person.loc)
 			item.forceMove(src)
+	// Return the badge even if removing the last outer garment released its belt.
+	for(var/obj/item/card/id/badge as anything in retained_cards)
+		if(badge.loc == person || !isturf(badge.loc))
+			continue
+		person.equip_in_one_of_slots(badge, list(LOCATION_NECK, LOCATION_LPOCKET, LOCATION_RPOCKET), qdel_on_fail = FALSE)
 	if(!company && !person.w_uniform)
 		person.equip_to_slot_or_del(new /obj/item/clothing/under/rank/prisoner(person), ITEM_SLOT_ICLOTHING)
 	sealed_at = world.time

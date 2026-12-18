@@ -467,8 +467,6 @@
 			return /obj/item/restraints/legcuffs
 		if(ITEM_SLOT_BELT)
 			return /obj/item/storage/belt
-		if(ITEM_SLOT_ID)
-			return /obj/item/card/id/advanced
 		if(ITEM_SLOT_EARS)
 			return /obj/item/clothing/ears
 		if(ITEM_SLOT_EYES)
@@ -493,13 +491,7 @@
 			return /obj/item
 		if(ITEM_SLOT_SHOULDER_RIGHT)
 			return /obj/item
-		if(ITEM_SLOT_FINGER)
-			return /obj/item
-		if(ITEM_SLOT_BRACERS)
-			return /obj/item
 		if(ITEM_SLOT_PANTS)
-			return /obj/item/clothing
-		if(ITEM_SLOT_CHEST)
 			return /obj/item/clothing
 	return null
 

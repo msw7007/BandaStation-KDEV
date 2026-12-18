@@ -2900,3 +2900,126 @@ body:has(.StyleGuide) {
     }
   }
 }
+
+.CharacterSetup.StyleGuide.GearMenu,
+.CharacterSetup.StyleGuide.CityGarage {
+  height: auto;
+  min-height: 100%;
+  padding: 0.65rem;
+  gap: 0.55rem;
+
+  .StyleGuide__compactHeader {
+    margin: 0;
+
+    h1 {
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .CyberPanel__content {
+    padding: 0.55rem;
+  }
+
+  .StyleGuide__cutButton {
+    font-size: 0.75rem;
+  }
+}
+
+.GearMenu__body {
+  display: grid;
+  gap: 0.6rem;
+
+  &.human {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+.GearGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.34rem;
+
+  &--side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    > [data-slot='suit_storage'] {
+      grid-column: 1 / -1;
+    }
+  }
+
+  &__tile {
+    position: relative;
+    min-width: 0;
+    height: 74px;
+
+    > .StyleGuide__cutButton {
+      width: 100%;
+      height: 100%;
+      padding: 0;
+
+      > span {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+
+        > i {
+          height: 32px;
+          align-items: center;
+          font-size: 1.4rem;
+        }
+
+        img {
+          image-rendering: pixelated;
+        }
+      }
+    }
+
+    &.withActions > .StyleGuide__cutButton {
+      padding-bottom: 21px;
+    }
+  }
+
+  &__actions {
+    position: absolute;
+    right: 3px;
+    bottom: 2px;
+    left: 3px;
+    display: flex;
+    justify-content: center;
+    gap: 2px;
+
+    .StyleGuide__cutButton {
+      flex: 1;
+      height: 20px;
+      min-height: 0;
+      padding: 0;
+    }
+  }
+}
+
+.CityGarage {
+  p {
+    margin: 0.25rem 0 0;
+    color: #9abcc9;
+    line-height: 1.3;
+  }
+
+  &__vehicle {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.6rem 0.25rem;
+    overflow-wrap: anywhere;
+
+    + .CityGarage__vehicle {
+      border-top: 1px solid var(--cy-border);
+    }
+
+    .StyleGuide__thinProgressMeta {
+      margin-top: 0.3rem;
+      font-size: 0.75rem;
+    }
+  }
+}

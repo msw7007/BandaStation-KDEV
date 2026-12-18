@@ -1,4 +1,4 @@
-// All of these must be matched in StripMenu.js.
+// All of these must be matched in StripMenu.tsx.
 #define STRIPPABLE_ITEM_HEAD "head"
 #define STRIPPABLE_ITEM_BACK "back"
 #define STRIPPABLE_ITEM_MASK "mask"
@@ -14,10 +14,7 @@
 #define STRIPPABLE_ITEM_TIGHTS "tights"
 #define STRIPPABLE_ITEM_SHOULDER_LEFT "shoulder_left"
 #define STRIPPABLE_ITEM_SHOULDER_RIGHT "shoulder_right"
-#define STRIPPABLE_ITEM_FINGER "finger"
-#define STRIPPABLE_ITEM_BRACERS "bracers"
 #define STRIPPABLE_ITEM_PANTS "pants"
-#define STRIPPABLE_ITEM_CHEST "chest"
 #define STRIPPABLE_ITEM_SUIT_STORAGE "suit_storage"
 #define STRIPPABLE_ITEM_ID "id"
 #define STRIPPABLE_ITEM_BELT "belt"

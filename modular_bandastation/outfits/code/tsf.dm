@@ -8,7 +8,7 @@
 	if(visuals_only)
 		return
 
-	var/obj/item/card/id/W = H.wear_id
+	var/obj/item/card/id/W = H.get_idcard(FALSE)
 	W.registered_name = H.real_name
 	W.update_label()
 	W.update_icon()

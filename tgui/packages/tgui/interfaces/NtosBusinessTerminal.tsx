@@ -56,7 +56,7 @@ type Delivery = {
   eta: string;
 };
 
-type Offer = { name: string; price: number; amount?: number };
+type Offer = { name: string; price: number; amount?: number; category?: string };
 type Company = { id: number; name: string };
 type WarehouseOption = Company & { offers: Offer[] };
 type Business = {
@@ -908,7 +908,7 @@ function Orders({ business }: { business: Business }) {
                     options={source.offers.map((row) => ({
                       id: row.name,
                       label: productLabel(row.name),
-                      detail: `${formatMoney(row.price)} кр. за шт.${row.amount === undefined ? '' : ` · в продаже ${row.amount} шт.`}`,
+                      detail: `${row.category ? row.category + ' · ' : ''}${formatMoney(row.price)} кр. за шт.${row.amount === undefined ? '' : ` · в продаже ${row.amount} шт.`}`,
                     }))}
                     onSelect={(row) => {
                       setItem(row.id);

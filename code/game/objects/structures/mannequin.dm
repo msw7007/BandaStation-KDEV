@@ -35,7 +35,6 @@
 		ITEM_SLOT_NECK,
 		ITEM_SLOT_BACK,
 		ITEM_SLOT_BELT,
-		ITEM_SLOT_ID,
 		ITEM_SLOT_ICLOTHING,
 		ITEM_SLOT_OCLOTHING,
 		ITEM_SLOT_GLOVES,
@@ -167,7 +166,6 @@ GLOBAL_LIST_INIT(strippable_mannequin_items, create_strippable_list(list(
 	/datum/strippable_item/mannequin_slot/neck,
 	/datum/strippable_item/mannequin_slot/back,
 	/datum/strippable_item/mannequin_slot/belt,
-	/datum/strippable_item/mannequin_slot/id,
 	/datum/strippable_item/mannequin_slot/uniform,
 	/datum/strippable_item/mannequin_slot/suit,
 	/datum/strippable_item/mannequin_slot/gloves,
@@ -234,10 +232,6 @@ GLOBAL_LIST_INIT(strippable_mannequin_items, create_strippable_list(list(
 /datum/strippable_item/mannequin_slot/belt
 	key = STRIPPABLE_ITEM_BELT
 	item_slot = ITEM_SLOT_BELT
-
-/datum/strippable_item/mannequin_slot/id
-	key = STRIPPABLE_ITEM_ID
-	item_slot = ITEM_SLOT_ID
 
 /datum/strippable_item/mannequin_slot/uniform
 	key = STRIPPABLE_ITEM_JUMPSUIT

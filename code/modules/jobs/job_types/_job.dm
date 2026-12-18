@@ -413,7 +413,8 @@
 		var/obj/item/cyberpunk_council_emergency_chip/chip = new(get_turf(spawned))
 		chip.registered_council_key = SScyberpunk_corporations.get_cyberpunk_government_voter_key(spawned)
 		chip.registered_council_name = SScyberpunk_corporations.get_cyberpunk_government_voter_label(spawned)
-		var/obj/item/backpack = spawned.get_item_by_slot(ITEM_SLOT_BACK)
+		var/mob/living/carbon/human/recipient = spawned
+		var/obj/item/backpack = istype(recipient) ? recipient.cp13_pack() : spawned.get_item_by_slot(ITEM_SLOT_BACK)
 		if(!backpack?.atom_storage?.attempt_insert(chip, spawned, override = TRUE, messages = FALSE))
 			spawned.put_in_hands(chip)
 	if(cyberpunk_city_staff_enabled() && (get_cyberpunk_role_class() in list("council", "government", "officer", "special_response")))
@@ -1078,6 +1079,48 @@
 
 	var/pda_slot = ITEM_SLOT_BELT
 
+/// Pack only job-issued equipment, before applying the player's personal loadout.
+/datum/outfit/job/proc/cp13_uses_work_case(mob/living/carbon/human/user)
+	return !istype(user, /mob/living/carbon/human/cyberpunk_npc) && (ispath(jobtype, /datum/job/cyberpunk) || istype(user.mind?.assigned_role, /datum/job/cyberpunk))
+
+/datum/outfit/job/equip(mob/living/carbon/human/user, visuals_only = FALSE)
+	if(!cp13_uses_work_case(user))
+		return ..()
+	var/list/preexisting = user.held_items.Copy() + list(user.belt, user.s_store, user.l_store, user.r_store)
+	. = ..()
+	if(.)
+		cp13_pack_work_gear(user, preexisting, visuals_only)
+
+/datum/outfit/job/proc/cp13_pack_work_gear(mob/living/carbon/human/user, list/preexisting, visuals_only = FALSE)
+	var/list/issued = list()
+	if(istype(user.belt, /obj/item/storage/belt))
+		issued += user.belt
+	issued += user.held_items
+	issued += list(user.s_store, user.l_store, user.r_store)
+	issued -= preexisting
+	var/obj/item/storage/briefcase/kit = locate(/obj/item/storage/briefcase/cyberpunk_representative) in issued
+	if(!kit)
+		kit = locate(/obj/item/storage/briefcase/cyberpunk_kit) in issued
+	var/new_kit = !kit
+	for(var/obj/item/gear in issued)
+		if(istype(gear, /obj/item/storage/briefcase) || istype(gear, /obj/item/modular_computer/pda) || istype(gear, /obj/item/tank) || gear.GetID() || HAS_TRAIT(gear, TRAIT_NODROP))
+			continue
+		if(!kit)
+			kit = new /obj/item/storage/briefcase/cyberpunk_kit(user.drop_location())
+		// Keep the original item and its contents in place if it cannot fit.
+		kit.atom_storage.attempt_insert(gear, user, override = TRUE, messages = FALSE)
+	// Moving tools into the case can free a pocket that was reserved at issue time.
+	if(istype(user.belt, /obj/item/modular_computer/pda) && !(user.belt in preexisting) && (!user.l_store || !user.r_store))
+		var/obj/item/modular_computer/pda/device = user.belt
+		if(user.temporarilyRemoveItemFromInventory(device))
+			user.cp13_issue_pda(device, list(ITEM_SLOT_LPOCKET, ITEM_SLOT_RPOCKET, ITEM_SLOT_BELT), visuals_only)
+	if(!kit || !new_kit)
+		return
+	if(!length(kit.contents))
+		qdel(kit)
+		return
+	user.put_in_hands(kit, visuals_only = visuals_only)
+
 /datum/outfit/job/pre_equip(mob/living/carbon/human/H, visuals_only = FALSE)
 	if(ispath(back, /obj/item/storage/backpack))
 		switch(H.backpack)
@@ -1124,7 +1167,7 @@
 	if(!equipped_job)
 		equipped_job = SSjob.get_job(equipped.job)
 
-	var/obj/item/card/id/card = equipped.wear_id
+	var/obj/item/card/id/card = equipped.get_idcard(FALSE)
 
 	if(istype(card))
 		ADD_TRAIT(card, TRAIT_JOB_FIRST_ID_CARD, ROUNDSTART_TRAIT)
@@ -1146,9 +1189,7 @@
 	if(!pda_slot) //This job outfit doesn't have a PDA.
 		return
 
-	var/obj/item/modular_computer/pda/pda = equipped.get_item_by_slot(pda_slot)
-	if(pda && !istype(pda)) //we found something but it isn't a PDA, check if it's inside it instead.
-		pda = locate() in pda
+	var/obj/item/modular_computer/pda/pda = equipped.cp13_outfit_pda(pda_slot)
 
 	if(!istype(pda)) //We couldn't find a PDA at all.
 		stack_trace("pda_slot was set but we couldn't find a PDA!")

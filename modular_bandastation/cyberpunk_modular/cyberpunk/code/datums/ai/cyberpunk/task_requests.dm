@@ -2465,6 +2465,8 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	current = new
 	current.observe(scene)
 	current.suspect = WEAKREF(suspect)
+	if(suspect && reason)
+		LAZYOR(suspect.cp13_witnessed_offenses, reason)
 	current.reason = reason
 	current.severity = severity
 	current.officer_injured = officer_injured
@@ -2604,9 +2606,9 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 /proc/cyb_sees_contraband(mob/living/carbon/human/person)
 	var/static/list/contraband_cache = list()
 	var/list/visible_items = person.held_items.Copy()
-	visible_items += list(person.wear_suit, person.head, person.wear_mask, person.belt, person.back, person.glasses, person.gloves, person.shoes)
+	visible_items += list(person.wear_suit, person.head, person.wear_mask, person.belt, person.back, person.wear_shoulder_l, person.wear_shoulder_r, person.glasses, person.gloves, person.shoes)
 	if(!(person.wear_suit?.flags_inv & HIDEJUMPSUIT))
-		visible_items += person.w_uniform
+		visible_items += list(person.w_uniform, person.wear_pants)
 	for(var/obj/item/item as anything in visible_items)
 		if(!item)
 			continue
@@ -3890,7 +3892,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			cyb_street_action_at = world.time + 2 MINUTES
 			face_atom(scene)
 			if(camera.attempt_picture(scene, src))
-				say("Видели? Всё попало в кадр!")
+				INVOKE_ASYNC(src, TYPE_PROC_REF(/atom/movable, say), "Видели? Всё попало в кадр!")
 
 /mob/living/carbon/human/cyberpunk_npc/proc/cyb_offer_street_service(mob/living/customer)
 	if(!customer.client || !cyb_street_available() || customer.incapacitated || !Adjacent(customer))
@@ -6005,7 +6007,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 	business.warehouse_surplus_percent = 100
 	for(var/datum/cyberpunk_npc_shop_item/entry in cyberpunk_npc_profile.shop_items)
 		var/obj/item/product = entry.item_path
-		var/item_label = initial(product.name)
+		var/item_label = entry.stock_label(business)
 		if(entry.stock > 0 && !business.get_stock_amount(item_label))
 			business.set_stock_item_type(item_label, product)
 			business.add_stock(item_label, entry.stock)
@@ -6018,7 +6020,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 	if(!business?.warehouse_auto_restock || !business.warehouse_enabled || !business.warehouse_valid)
 		return
 	for(var/datum/cyberpunk_npc_shop_item/entry in cyberpunk_npc_profile.shop_items)
-		if(entry.stock < 2)
+		if(entry.stock < 2 || entry.market_tier >= 2)
 			continue
 		var/obj/item/product = entry.item_path
 		var/item_label = initial(product.name)

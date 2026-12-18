@@ -115,6 +115,10 @@
 
 /obj/effect/cyberspace_avatar_shell/Click(location, control, params)
 	var/list/modifiers = params2list(params)
+	if(LAZYACCESS(modifiers, SHIFT_CLICK) && !LAZYACCESS(modifiers, MIDDLE_CLICK))
+		var/mob/living/observer = get_cyberspace_user_body(usr)
+		observer?.mind?.cp13_mark_subject(src)
+		return TRUE
 	if(LAZYACCESS(modifiers, MIDDLE_CLICK))
 		return ..()
 	attack_hand(usr, modifiers)

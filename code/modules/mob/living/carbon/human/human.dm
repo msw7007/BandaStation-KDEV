@@ -97,7 +97,7 @@
 		var/mob/viewer = usr
 		var/can_see_still = (viewer in viewers(src))
 
-		var/obj/item/card/id/id = wear_id?.GetID()
+		var/obj/item/card/id/id = cp13_visible_card()
 		var/same_id = id && (href_list["id_ref"] == REF(id) || href_list["id_name"] == id.registered_name)
 		if(!same_id && can_see_still)
 			to_chat(viewer, span_notice("[ru_p_they(TRUE)] более не носит эту ID-карту."))
@@ -224,10 +224,10 @@
 					to_chat(human_user, span_danger("Пациент имеет признаки удушья, может быть потребована экстренная помощь."))
 				if(get_tox_loss() > 20)
 					to_chat(human_user, span_danger("Собранные данные не согласуются с результатами анализа, возможная причина: отравление."))
-			if(!human_user.wear_id) //You require access from here on out.
+			if(!human_user.get_idcard(FALSE)) //You require access from here on out.
 				to_chat(human_user, span_warning("ОШИБКА: Недостаточно доступа."))
 				return
-			var/list/access = human_user.wear_id.GetAccess()
+			var/list/access = human_user.get_idcard(FALSE).GetAccess()
 			if(!(ACCESS_MEDICAL in access))
 				to_chat(human_user, span_warning("ОШИБКА: Недостаточно доступа."))
 				return
@@ -269,8 +269,8 @@
 				if(istype(user_glasses) && (user_glasses.obj_flags & EMAGGED))
 					allowed_access = "@%&ERROR_%$*"
 				else //Implant and standard glasses check access
-					if(human_user.wear_id)
-						var/list/access = human_user.wear_id.GetAccess()
+					if(human_user.get_idcard(FALSE))
+						var/list/access = human_user.get_idcard(FALSE).GetAccess()
 						if(ACCESS_SECURITY in access)
 							allowed_access = human_user.get_authentification_name()
 

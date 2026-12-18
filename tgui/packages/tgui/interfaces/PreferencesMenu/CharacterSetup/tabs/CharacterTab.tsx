@@ -91,50 +91,26 @@ const tattooSlotsByBodyPart: Record<string, string[]> = {
   head: [
     'feature_human_tattoo_head_1',
     'feature_human_tattoo_head_2',
-    'feature_human_tattoo_head_3',
-    'feature_human_tattoo_head_4',
-    'feature_human_tattoo_head_5',
-    'feature_human_tattoo_head_6',
   ],
   torso: [
     'feature_human_tattoo_chest_1',
     'feature_human_tattoo_chest_2',
-    'feature_human_tattoo_chest_3',
-    'feature_human_tattoo_chest_4',
-    'feature_human_tattoo_chest_5',
-    'feature_human_tattoo_chest_6',
   ],
   left_arm: [
     'feature_human_tattoo_l_arm_1',
     'feature_human_tattoo_l_arm_2',
-    'feature_human_tattoo_l_arm_3',
-    'feature_human_tattoo_l_arm_4',
-    'feature_human_tattoo_l_arm_5',
-    'feature_human_tattoo_l_arm_6',
   ],
   right_arm: [
     'feature_human_tattoo_r_arm_1',
     'feature_human_tattoo_r_arm_2',
-    'feature_human_tattoo_r_arm_3',
-    'feature_human_tattoo_r_arm_4',
-    'feature_human_tattoo_r_arm_5',
-    'feature_human_tattoo_r_arm_6',
   ],
   left_leg: [
     'feature_human_tattoo_l_leg_1',
     'feature_human_tattoo_l_leg_2',
-    'feature_human_tattoo_l_leg_3',
-    'feature_human_tattoo_l_leg_4',
-    'feature_human_tattoo_l_leg_5',
-    'feature_human_tattoo_l_leg_6',
   ],
   right_leg: [
     'feature_human_tattoo_r_leg_1',
     'feature_human_tattoo_r_leg_2',
-    'feature_human_tattoo_r_leg_3',
-    'feature_human_tattoo_r_leg_4',
-    'feature_human_tattoo_r_leg_5',
-    'feature_human_tattoo_r_leg_6',
   ],
 };
 
@@ -267,7 +243,9 @@ function getTattooChoices(
   serverData: ReturnType<typeof useServerPrefs>,
   slotKey: string,
 ) {
-  return getChoiceOptions(serverData, slotKey);
+  return getChoiceOptions(serverData, slotKey).filter(
+    (option) => option.value !== 'Custom Tattoo',
+  );
 }
 
 function getFilledTattooSlots(
@@ -284,7 +262,7 @@ function getEmptyTattooValue(
   return (
     getTattooChoices(serverData, slotKey).find((option) =>
       isNoTattoo(option.value),
-    )?.value || ''
+    )?.value || 'None'
   );
 }
 
@@ -606,14 +584,14 @@ function TattooPreferenceList(props: TattooPreferenceListProps) {
           Слоев татуировки нет. Нажмите +, чтобы добавить первый слой.
         </div>
       )}
-      {filledTattooSlots.map((slotKey, index) => {
+      {filledTattooSlots.map((slotKey) => {
         const currentValue = preferenceValue(data, slotKey);
         const currentName = getDisplayName(serverData, slotKey, currentValue);
 
         return (
           <div className="CharacterSetup__bodyModRow selected" key={slotKey}>
             <div className="CharacterSetup__bodyModText">
-              <strong>Слой {index + 1}</strong>
+              <strong>Слой {availableTattooSlots.indexOf(slotKey) + 1}</strong>
               <span>{currentName}</span>
             </div>
             <div className="CharacterSetup__bodyModActions">
@@ -631,21 +609,23 @@ function TattooPreferenceList(props: TattooPreferenceListProps) {
                   }
                 }}
               />
-              <button
-                className="CyberColorButton"
-                type="button"
-                onClick={() =>
-                  act('set_color_preference', {
-                    preference: 'human_tattoo_color',
-                  })
-                }
-              >
-                <i
-                  className="CyberColorButton__swatch"
-                  style={{ backgroundColor: swatchColor }}
-                />
-                <span>Цвет</span>
-              </button>
+              {currentValue !== 'Custom Tattoo' && (
+                <button
+                  className="CyberColorButton"
+                  type="button"
+                  onClick={() =>
+                    act('set_color_preference', {
+                      preference: 'human_tattoo_color',
+                    })
+                  }
+                >
+                  <i
+                    className="CyberColorButton__swatch"
+                    style={{ backgroundColor: swatchColor }}
+                  />
+                  <span>Цвет</span>
+                </button>
+              )}
               <Button
                 icon="chevron-right"
                 onClick={() => {
@@ -837,7 +817,7 @@ export function CharacterTab() {
                     selected={selectedModificationSlotId === slot.id}
                     state={
                       slot.kind === 'tattoo'
-                        ? `${filledTattooCount}/6`
+                        ? `${filledTattooCount}/2`
                         : slot.state
                     }
                     onClick={() => setSelectedModificationSlotId(slot.id)}

@@ -7,7 +7,7 @@
 
 ///Updates every item slot passed into it.
 /mob/proc/update_clothing(slot_flags)
-	if(slot_flags & ITEM_SLOT_BACK)
+	if(slot_flags & (ITEM_SLOT_BACK|ITEM_SLOT_SHOULDERS))
 		update_worn_back()
 	if(slot_flags & ITEM_SLOT_MASK)
 		update_worn_mask()
@@ -19,8 +19,6 @@
 		update_worn_legcuffs()
 	if(slot_flags & ITEM_SLOT_BELT)
 		update_worn_belt()
-	if(slot_flags & ITEM_SLOT_ID)
-		update_worn_id()
 	if(slot_flags & ITEM_SLOT_EARS)
 		update_worn_ears()
 	if(slot_flags & ITEM_SLOT_EYES)
@@ -33,7 +31,7 @@
 		update_worn_shoes()
 	if(slot_flags & ITEM_SLOT_OCLOTHING)
 		update_worn_oversuit()
-	if(slot_flags & ITEM_SLOT_ICLOTHING)
+	if(slot_flags & (ITEM_SLOT_ICLOTHING|ITEM_SLOT_PANTS))
 		update_worn_undersuit()
 	if(slot_flags & ITEM_SLOT_SUITSTORE)
 		update_suit_storage()
@@ -41,7 +39,7 @@
 		update_pockets()
 	if(slot_flags & ITEM_SLOT_HANDS)
 		update_held_items()
-	if(IS_EXTENDED_ITEM_SLOT(slot_flags) || (slot_flags & (ITEM_SLOT_SHOULDERS|ITEM_SLOT_UNDERSHIRT|ITEM_SLOT_UNDERWEAR|ITEM_SLOT_TIGHTS)))
+	if(slot_flags & (ITEM_SLOT_UNDERSHIRT|ITEM_SLOT_UNDERWEAR|ITEM_SLOT_TIGHTS))
 		update_body()
 
 /// Recalculates the mob's obscured and covered slots based on currently equipped items

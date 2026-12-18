@@ -3,7 +3,7 @@
 	icon = 'icons/map_icons/items/pda.dmi'
 	icon_state = "/obj/item/modular_computer/pda"
 	post_init_icon_state = "pda"
-	worn_icon_state = "nothing"
+	worn_icon_state = "pda"
 	base_icon_state = "tablet"
 	greyscale_config = /datum/greyscale_config/tablet
 	greyscale_colors = "#999875#a92323"
@@ -24,7 +24,7 @@
 	hardware_flag = PROGRAM_PDA
 	max_idle_programs = 2
 	w_class = WEIGHT_CLASS_SMALL
-	slot_flags = ITEM_SLOT_ID | ITEM_SLOT_BELT
+	slot_flags = ITEM_SLOT_BELT
 	has_light = TRUE //LED flashlight!
 	comp_light_luminosity = 2.3 //this is what old PDAs were set to
 	looping_sound = FALSE

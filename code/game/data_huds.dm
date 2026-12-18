@@ -265,7 +265,7 @@ Security HUDs! Basic mode shows only the job.
 /mob/living/carbon/human/proc/update_ID_card()
 	SIGNAL_HANDLER
 
-	var/sechud_icon_state = wear_id?.get_sechud_job_icon_state()
+	var/sechud_icon_state = cp13_visible_card()?.get_sechud_job_icon_state()
 	if(!sechud_icon_state || HAS_TRAIT(src, TRAIT_UNKNOWN_APPEARANCE))
 		sechud_icon_state = "hudno_id"
 	set_hud_image_state(ID_HUD, sechud_icon_state)

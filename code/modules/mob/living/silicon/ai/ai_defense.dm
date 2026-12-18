@@ -102,8 +102,8 @@
 		var/consent_override = FALSE
 		if(ishuman(user))
 			var/mob/living/carbon/human/human_user = user
-			if(human_user.wear_id)
-				var/list/access = human_user.wear_id.GetAccess()
+			if(human_user.get_idcard(FALSE))
+				var/list/access = human_user.get_idcard(FALSE).GetAccess()
 				if(ACCESS_ROBOTICS in access)
 					consent_override = TRUE
 		if(mind)

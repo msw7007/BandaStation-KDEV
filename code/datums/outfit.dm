@@ -159,11 +159,50 @@
 	//to be overridden for toggling internals, id binding, access etc
 	return
 
+/// An issued PDA may start in a pocket. Never replace gear reserved by the job.
+/datum/outfit/proc/equip_outfit_item(mob/living/carbon/human/user, obj/item/gear, slot, visuals_only)
+	if(!istype(gear, /obj/item/modular_computer/pda))
+		return user.equip_to_slot_or_del(gear, slot, TRUE, indirect_action = TRUE)
+	var/list/destinations = list()
+	var/datum/outfit/job/role = src
+	if((slot & ITEM_SLOT_POCKETS) || !istype(role) || !role.cp13_uses_work_case(user))
+		destinations += slot
+	if(!l_pocket)
+		destinations |= ITEM_SLOT_LPOCKET
+	if(!r_pocket)
+		destinations |= ITEM_SLOT_RPOCKET
+	destinations |= ITEM_SLOT_BELT
+	return user.cp13_issue_pda(gear, destinations, visuals_only)
+
+/mob/living/carbon/human/proc/cp13_issue_pda(obj/item/modular_computer/pda/device, list/destinations, visuals_only = FALSE)
+	for(var/destination in destinations)
+		if(equip_to_slot_if_possible(device, destination, disable_warning = TRUE, redraw_mob = FALSE, bypass_equip_delay_self = TRUE, initial = TRUE, indirect_action = TRUE))
+			return TRUE
+	if(visuals_only)
+		qdel(device)
+	else if(!equip_to_storage(device, ITEM_SLOT_BACK, indirect_action = TRUE))
+		put_in_hands(device)
+	return FALSE
+
+/// Locate issued equipment for job setup only. Stowed PDAs never grant passive access.
+/mob/living/carbon/human/proc/cp13_outfit_pda(preferred_slot = ITEM_SLOT_BELT)
+	if(!preferred_slot)
+		return null
+	var/obj/item/pack = cp13_pack()
+	var/obj/item/holder = preferred_slot == ITEM_SLOT_BACK ? pack : get_item_by_slot(preferred_slot)
+	for(var/obj/item/modular_computer/pda/issued in list(holder, l_store, r_store, belt))
+		return issued
+	var/obj/item/modular_computer/pda/device
+	if(holder && holder != pack)
+		device = locate() in holder
+	if(!device && pack)
+		device = locate() in pack
+	return device || is_holding_item_of_type(/obj/item/modular_computer/pda) || null
+
 #define EQUIP_OUTFIT_ITEM(item_path, slot_name) if(##item_path) { \
-	user.equip_to_slot_or_del(SSwardrobe.provide_type(##item_path, user), ##slot_name, TRUE, indirect_action = TRUE); \
-	var/obj/item/outfit_item = user.get_item_by_slot(##slot_name); \
-	if (outfit_item && outfit_item.type == ##item_path) { \
-		outfit_item.on_outfit_equip(user, visuals_only, ##slot_name); \
+	var/obj/item/outfit_item = SSwardrobe.provide_type(##item_path, user); \
+	if (equip_outfit_item(user, outfit_item, ##slot_name, visuals_only)) { \
+		outfit_item.on_outfit_equip(user, visuals_only, user.get_slot_by_item(outfit_item)); \
 	} \
 }
 
@@ -183,6 +222,8 @@
 		EQUIP_OUTFIT_ITEM(uniform, ITEM_SLOT_ICLOTHING)
 	if(suit)
 		EQUIP_OUTFIT_ITEM(suit, ITEM_SLOT_OCLOTHING)
+	if(back)
+		EQUIP_OUTFIT_ITEM(back, ITEM_SLOT_BACK)
 	if(belt)
 		EQUIP_OUTFIT_ITEM(belt, ITEM_SLOT_BELT)
 	if(gloves)
@@ -193,21 +234,22 @@
 		EQUIP_OUTFIT_ITEM(head, ITEM_SLOT_HEAD)
 	if(mask)
 		EQUIP_OUTFIT_ITEM(mask, ITEM_SLOT_MASK)
-	if(neck)
+	// Leave the neck for the issued credential when a belt is already occupied.
+	var/stow_neckwear = neck && id && user.belt && !user.wear_neck
+	if(neck && !stow_neckwear)
 		EQUIP_OUTFIT_ITEM(neck, ITEM_SLOT_NECK)
 	if(ears)
 		EQUIP_OUTFIT_ITEM(ears, ITEM_SLOT_EARS)
 	if(glasses)
 		EQUIP_OUTFIT_ITEM(glasses, ITEM_SLOT_EYES)
-	if(back)
-		EQUIP_OUTFIT_ITEM(back, ITEM_SLOT_BACK)
 	if(id)
-		EQUIP_OUTFIT_ITEM(id, ITEM_SLOT_ID)
-	if(!visuals_only && id_trim && user.wear_id)
-		var/obj/item/card/id/id_card = user.wear_id
-		if(!istype(id_card)) //If an ID wasn't found in their ID slot, it's probably something holding their ID like a wallet or PDA
-			id_card = locate() in user.wear_id
-
+		EQUIP_OUTFIT_ITEM(id, user.wear_neck ? ITEM_SLOT_BELT : ITEM_SLOT_NECK)
+	if(stow_neckwear && !visuals_only)
+		var/obj/item/neckwear = SSwardrobe.provide_type(neck, user)
+		if(!user.equip_to_storage(neckwear, ITEM_SLOT_BACK, indirect_action = TRUE))
+			user.put_in_hands(neckwear)
+	if(!visuals_only && id_trim && user.get_idcard(FALSE))
+		var/obj/item/card/id/id_card = user.get_idcard(FALSE)
 		if(istype(id_card)) //Make sure that we actually found an ID to modify, otherwise this runtimes and cancels equipping the outfit
 			id_card.registered_age = user.age
 			if(id_trim)
@@ -236,8 +278,14 @@
 
 	if(l_hand)
 		user.put_in_l_hand(SSwardrobe.provide_type(l_hand, user), visuals_only = visuals_only)
+	var/obj/item/storage/briefcase/cyberpunk_kit/staff/issued_case
 	if(r_hand)
-		user.put_in_r_hand(SSwardrobe.provide_type(r_hand, user), visuals_only = visuals_only)
+		var/obj/item/right_item = SSwardrobe.provide_type(r_hand, user)
+		if(istype(right_item, /obj/item/storage/briefcase/cyberpunk_kit/staff))
+			issued_case = right_item
+			user.put_in_hands(issued_case, visuals_only = visuals_only)
+		else
+			user.put_in_r_hand(right_item, visuals_only = visuals_only)
 
 	if(!visuals_only) // Items in pockets or backpack don't show up on mob's icon.
 		if(l_pocket)
@@ -257,7 +305,12 @@
 				if(!isnum(number))//Default to 1
 					number = 1
 				for(var/i in 1 to number)
-					user.equip_to_storage(SSwardrobe.provide_type(path, user), ITEM_SLOT_BACK, indirect_action = TRUE, del_on_fail = TRUE)
+					var/obj/item/gear = SSwardrobe.provide_type(path, user)
+					if(issued_case)
+						if(!issued_case.atom_storage.attempt_insert(gear, user, override = TRUE, messages = FALSE))
+							user.put_in_hands(gear)
+					else
+						user.equip_to_storage(gear, ITEM_SLOT_BACK, indirect_action = TRUE, del_on_fail = TRUE)
 
 		if(belt_contents)
 			for(var/path in belt_contents)
@@ -313,12 +366,13 @@
 /datum/outfit/proc/apply_fingerprints(mob/living/carbon/human/user)
 	if(!istype(user))
 		return
-	if(user.back)
-		user.back.add_fingerprint(user, ignoregloves = TRUE)
-		for(var/obj/item/item in user.back.contents)
+	var/obj/item/pack = user.cp13_pack()
+	if(pack)
+		pack.add_fingerprint(user, ignoregloves = TRUE)
+		for(var/obj/item/item in pack.contents)
 			item.add_fingerprint(user, ignoregloves = TRUE)
-	if(user.wear_id)
-		user.wear_id.add_fingerprint(user, ignoregloves = TRUE)
+	if(user.get_idcard(FALSE))
+		user.get_idcard(FALSE).add_fingerprint(user, ignoregloves = TRUE)
 	if(user.w_uniform)
 		user.w_uniform.add_fingerprint(user, ignoregloves = TRUE)
 	if(user.wear_suit)

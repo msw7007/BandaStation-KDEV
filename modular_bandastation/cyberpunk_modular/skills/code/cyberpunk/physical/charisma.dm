@@ -279,7 +279,7 @@
 /datum/cp13_sleight/proc/zone_slots()
 	switch(zone)
 		if(BODY_ZONE_L_ARM, BODY_ZONE_R_ARM, BODY_ZONE_PRECISE_L_HAND, BODY_ZONE_PRECISE_R_HAND)
-			return list(ITEM_SLOT_HANDS, ITEM_SLOT_GLOVES, ITEM_SLOT_BRACERS, ITEM_SLOT_FINGER)
+			return list(ITEM_SLOT_HANDS, ITEM_SLOT_GLOVES)
 		if(BODY_ZONE_L_LEG, BODY_ZONE_R_LEG, BODY_ZONE_PRECISE_L_FOOT, BODY_ZONE_PRECISE_R_FOOT)
 			return list(ITEM_SLOT_LPOCKET, ITEM_SLOT_RPOCKET, ITEM_SLOT_FEET)
 		if(BODY_ZONE_HEAD)
@@ -295,9 +295,9 @@
 		if(BODY_ZONE_CHEST)
 			return list(ITEM_SLOT_SHOULDER_LEFT, ITEM_SLOT_SHOULDER_RIGHT, ITEM_SLOT_BACK)
 		if(BODY_ZONE_PRECISE_ABDOMEN)
-			return list(ITEM_SLOT_OCLOTHING, ITEM_SLOT_SUITSTORE, ITEM_SLOT_CHEST, ITEM_SLOT_ICLOTHING, ITEM_SLOT_PANTS)
+			return list(ITEM_SLOT_OCLOTHING, ITEM_SLOT_SUITSTORE, ITEM_SLOT_ICLOTHING, ITEM_SLOT_PANTS)
 		if(BODY_ZONE_PRECISE_GROIN)
-			return list(ITEM_SLOT_BELT, ITEM_SLOT_ID)
+			return list(ITEM_SLOT_BELT)
 	return list()
 
 /datum/cp13_sleight/proc/slot_label(slot)
@@ -312,8 +312,6 @@
 			return "На плече"
 		if(ITEM_SLOT_BACK)
 			return "За спиной"
-		if(ITEM_SLOT_ID)
-			return "ID"
 		if(ITEM_SLOT_BELT)
 			return "На поясе"
 	return "Надето"
@@ -322,9 +320,9 @@
 	switch(slot)
 		if(ITEM_SLOT_BELT)
 			return 1
-		if(ITEM_SLOT_OCLOTHING, ITEM_SLOT_SUITSTORE, ITEM_SLOT_CHEST, ITEM_SLOT_ICLOTHING, ITEM_SLOT_PANTS)
+		if(ITEM_SLOT_OCLOTHING, ITEM_SLOT_SUITSTORE, ITEM_SLOT_ICLOTHING, ITEM_SLOT_PANTS)
 			return 2
-		if(ITEM_SLOT_BACK)
+		if(ITEM_SLOT_BACK, ITEM_SLOT_SHOULDER_LEFT, ITEM_SLOT_SHOULDER_RIGHT)
 			return 3
 	return 0
 
@@ -358,7 +356,7 @@
 	var/list/worn = list()
 	var/covered = covered_slots()
 	for(var/slot in zone_slots())
-		if(covered & slot)
+		if(covered & cp13_coverage_slot(slot))
 			continue
 		if(slot == ITEM_SLOT_NECK)
 			for(var/obj/item/chip as anything in neck_chips())
@@ -387,7 +385,7 @@
 				// Never fall back to stealing a loaded container if its contents are protected.
 				if(length(item.contents))
 					continue
-			if(slot & (ITEM_SLOT_POCKETS | ITEM_SLOT_HANDS | ITEM_SLOT_SUITSTORE | ITEM_SLOT_ID))
+			if(slot & (ITEM_SLOT_POCKETS | ITEM_SLOT_HANDS | ITEM_SLOT_SUITSTORE))
 				loose[item] = slot
 			else
 				worn[item] = slot
@@ -404,7 +402,7 @@
 			container = loot_slot == ITEM_SLOT_NECK ? victim.get_neural_interface() : loot.loc
 
 /datum/cp13_sleight/proc/take_loot()
-	if(!eligible(loot) || (covered_slots() & loot_slot) || !thief.can_put_in_hand(loot, hand))
+	if(!eligible(loot) || (covered_slots() & cp13_coverage_slot(loot_slot)) || !thief.can_put_in_hand(loot, hand))
 		return FALSE
 	var/obj/item/equipped = container || loot
 	var/from_port = loot_slot == ITEM_SLOT_NECK && container
