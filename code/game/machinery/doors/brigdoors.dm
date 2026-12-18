@@ -323,3 +323,84 @@
 #undef PRESET_MEDIUM
 #undef PRESET_LONG
 #undef MAX_TIMER
+
+GLOBAL_LIST_EMPTY(cyb_cells)
+
+/area/cyberpunk/city/civic/police/permanent
+	name = "Изолятор · бессрочное заключение"
+	requires_power = FALSE
+
+/// Dedicated cell display. The evidence locker has no link to the release relay.
+/obj/machinery/status_display/door_timer/cyb_cell
+	name = "КПЗ"
+	req_access = list("city:police")
+	var/datum/weakref/reservation
+	var/datum/weakref/inmate_ref
+
+/obj/machinery/status_display/door_timer/cyb_cell/Initialize(mapload)
+	. = ..()
+	GLOB.cyb_cells += src
+
+/obj/machinery/status_display/door_timer/cyb_cell/Destroy()
+	GLOB.cyb_cells -= src
+	return ..()
+
+/obj/machinery/status_display/door_timer/cyb_cell/proc/gate()
+	for(var/datum/weakref/door_ref as anything in doors)
+		var/obj/machinery/door/airlock/door = door_ref.resolve()
+		if(istype(door) && get_dist(src, door) == 1)
+			return door
+
+/obj/machinery/status_display/door_timer/cyb_cell/proc/available()
+	if(timing || reservation?.resolve() || (machine_stat & (NOPOWER | BROKEN)) || !gate())
+		return FALSE
+	for(var/mob/living/occupant in loc)
+		if(occupant.stat != DEAD)
+			return FALSE
+	return TRUE
+
+/// Exchange places at an open threshold. A one-tile cell has no free square to pull through.
+/obj/machinery/status_display/door_timer/cyb_cell/proc/admit(mob/living/carbon/human/person, duration, mob/living/officer)
+	var/obj/machinery/door/airlock/door = gate()
+	if(timing || !door || door.density || !person.handcuffed || officer.pulling != person || (machine_stat & (NOPOWER | BROKEN)))
+		return FALSE
+	var/turf/threshold = get_turf(door)
+	var/turf/hall = get_step(threshold, get_dir(src, threshold))
+	if(!hall || hall.is_blocked_turf(exclude_mobs = TRUE) || !(officer.loc in list(threshold, loc)) || !person.Adjacent(door))
+		return FALSE
+	for(var/mob/living/occupant in loc)
+		if(occupant != officer && occupant != person && occupant.stat != DEAD)
+			return FALSE
+	officer.stop_pulling()
+	if(person.loc != threshold)
+		person.forceMove(threshold)
+	if(officer.loc != threshold)
+		officer.forceMove(threshold)
+	officer.forceMove(hall)
+	person.forceMove(loc)
+	door.unres_sides = NONE
+	set_timer(duration)
+	if(!timer_start())
+		return FALSE
+	if(!door.density)
+		addtimer(CALLBACK(door, TYPE_PROC_REF(/obj/machinery/door/airlock, close)), 2 SECONDS)
+	inmate_ref = WEAKREF(person)
+	person.cyb_release_cuffs(officer)
+	to_chat(person, span_userdanger("Вы помещены в камеру на [DisplayTimeText(duration)]."))
+	update_content()
+	return TRUE
+
+/obj/machinery/status_display/door_timer/cyb_cell/timer_end(forced = FALSE)
+	. = ..()
+	if(!timing)
+		var/obj/machinery/door/airlock/door = gate()
+		if(door)
+			door.unres_sides = get_dir(door, src)
+		var/mob/living/person = inmate_ref?.resolve()
+		inmate_ref = null
+		if(person)
+			var/datum/record/crew/record = cyberpunk_find_security_record_for_mob(person)
+			if(record?.wanted_status == WANTED_PRISONER)
+				record.wanted_status = WANTED_NONE
+				update_matching_security_huds(record.name)
+			to_chat(person, span_notice("Срок окончен. Вы свободны."))

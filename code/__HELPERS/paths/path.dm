@@ -238,6 +238,16 @@
 	return blocked
 
 /turf/proc/calculate_path_link_blocked(turf/destination_turf, datum/can_pass_info/pass_info, actual_dir)
+	if(pass_info?.cyb_arrival_zones?[destination_turf] && pass_info.cyb_arrival_zones[destination_turf] > pass_info.cyb_arrival_zones[src])
+		return TRUE
+	if(pass_info?.cyb_closed_lanes?[destination_turf])
+		return TRUE
+	// A step along the staircase (including the first half of a diagonal)
+	// immediately climbs back up. Route the descending NPC off the stairs first.
+	if(pass_info?.cyb_stair_origin == src && (actual_dir & pass_info.cyb_stair_up))
+		return TRUE
+	if(pass_info?.cyb_guard_company && get_cyberpunk_corporate_zone_company(destination_turf.loc) != pass_info.cyb_guard_company)
+		return TRUE
 	var/reverse_dir = REVERSE_DIR(actual_dir)
 	if(destination_turf.x != x && destination_turf.y != y) // diagonal
 		var/turf/midstep_turf = get_step(destination_turf, reverse_dir & (NORTH|SOUTH))
@@ -312,6 +322,12 @@
  * It's kinda annoying, but there's some proc chains we can't convert to this datum
  */
 /datum/can_pass_info
+	/// Shared lane exclusions, only for routine city walking.
+	var/list/cyb_closed_lanes
+	var/list/cyb_arrival_zones
+	var/turf/cyb_stair_origin
+	var/cyb_stair_up
+	var/cyb_guard_company
 	/// Open-space passability for this requester during the current synchronous JPS search step.
 	var/list/openspace_pass_cache
 	/// Directional link results, discarded whenever JPS yields.
@@ -377,6 +393,18 @@
 		return
 
 	src.requester_ref = WEAKREF(construct_from)
+	var/mob/living/carbon/human/cyberpunk_npc/walker = construct_from
+	if(istype(walker) && !walker.client && walker.ai_controller)
+		cyb_arrival_zones = SScyberpunk_city_ai?.arrival_zones
+		var/datum/ai_controller/brain = walker.ai_controller
+		var/turf/origin = brain.cyberpunk_city_turf()
+		var/obj/structure/stairs/cyberpunk_auto/stair = locate() in origin
+		if(stair)
+			cyb_stair_origin = origin
+			cyb_stair_up = stair.dir
+		if(walker.cyb_walks_city_streets())
+			cyb_closed_lanes = SScyberpunk_city_ai.closed_lanes
+		cyb_guard_company = brain.cyb_patrol_company(origin, get_turf(brain.blackboard[BB_CP_ROUTE_TARGET]))
 	src.pass_flags = construct_from.pass_flags
 	src.movement_type = construct_from.movement_type
 	src.thrown = !!construct_from.throwing

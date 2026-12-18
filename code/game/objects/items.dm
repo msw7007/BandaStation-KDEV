@@ -1311,7 +1311,7 @@
 
 	RegisterSignals(src, list(SIGNAL_ADDTRAIT(TRAIT_NO_WORN_ICON), SIGNAL_REMOVETRAIT(TRAIT_NO_WORN_ICON)), PROC_REF(update_slot_icon), override = TRUE)
 
-	if(!initial && (slot_flags & slot) && (play_equip_sound()))
+	if(!initial && ITEM_MATCHES_SLOT(slot_flags, slot) && play_equip_sound())
 		return
 
 	if(slot & ITEM_SLOT_HANDS)
@@ -1336,11 +1336,11 @@
 	if(slot & (ITEM_SLOT_HANDCUFFED|ITEM_SLOT_LEGCUFFED)) // These aren't true slots, so avoid granting actions there
 		return FALSE
 	if(istype(action, /datum/action/item_action/cyberpunk_active_module))
-		return isliving(user) && ((slot & ITEM_SLOT_HANDS) || (istype(src, /obj/item/clothing) && (slot & slot_flags)))
+		return isliving(user) && ((slot & ITEM_SLOT_HANDS) || (istype(src, /obj/item/clothing) && ITEM_MATCHES_SLOT(slot_flags, slot)))
 	if(!isnull(action_slots))
 		return (slot & action_slots)
 	else if (slot_flags)
-		return (slot & slot_flags)
+		return ITEM_MATCHES_SLOT(slot_flags, slot)
 	return TRUE
 
 /**

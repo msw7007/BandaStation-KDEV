@@ -254,6 +254,27 @@
 		thief.balloon_alert(thief, "не удалось забрать")
 	qdel(src)
 
+/// Street thieves use the same timed action and witness checks as players, with
+/// no fallback to footwear, nested storage, equipped cards or implant ports.
+/datum/cp13_sleight/street/can_continue()
+	if(!..())
+		return FALSE
+	var/mob/living/carbon/human/cyberpunk_npc/npc = thief
+	return istype(npc) && !npc.client && (npc.cyb_street_role == "looter" ? victim.stat == DEAD : (npc.cyb_street_role == "pickpocket" && victim.stat == CONSCIOUS))
+
+/datum/cp13_sleight/street/zone_slots()
+	return list(ITEM_SLOT_LPOCKET, ITEM_SLOT_RPOCKET)
+
+/datum/cp13_sleight/street/eligible(obj/item/item)
+	return ..() && !item.atom_storage && !istype(item, /obj/item/card/id)
+
+/datum/cp13_sleight/street/Destroy()
+	var/mob/living/carbon/human/cyberpunk_npc/npc = thief
+	var/mob/living/carbon/human/target = victim
+	. = ..()
+	if(!QDELETED(npc) && !QDELETED(target) && (npc.cyb_street_role == "pickpocket" || npc.get_active_held_item()))
+		addtimer(CALLBACK(npc, TYPE_PROC_REF(/mob/living/carbon/human/cyberpunk_npc, cyb_leave_scene), target), 1)
+
 /// Sides share a pool. The same mapping drives the private search report and theft.
 /datum/cp13_sleight/proc/zone_slots()
 	switch(zone)

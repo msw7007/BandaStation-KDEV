@@ -912,6 +912,10 @@
 					shove_flags |= SHOVE_DIRECTIONAL_BLOCKED
 					break
 
+	if((shove_flags & SHOVE_BLOCKED) && target_shove_turf?.density && ishuman(target))
+		cyberpunk_city_witness_event("толчок в стену", target, src, target)
+	// A direct shove is felt even without damage or a wall. Collision handlers can return early.
+	target.cyb_staff_injured_by(src, inflicted_injury = FALSE, reason = "толчок")
 	if(shove_flags & SHOVE_CAN_HIT_SOMETHING)
 		//Don't hit people through windows, ok?
 		if(!(shove_flags & SHOVE_DIRECTIONAL_BLOCKED) && (SEND_SIGNAL(target_shove_turf, COMSIG_LIVING_DISARM_COLLIDE, src, target, shove_flags, weapon) & COMSIG_LIVING_SHOVE_HANDLED))

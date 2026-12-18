@@ -193,17 +193,64 @@
 
 /atom/movable/screen/text/cyberpunk_police_watch_hud
 	name = "POLWATCH"
-	screen_loc = "EAST-6:0,NORTH-2:0"
+	screen_loc = "EAST-6:26,NORTH-6:0"
 	maptext_width = 192
 	maptext_height = 96
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 
 /atom/movable/screen/text/cyberpunk_police_dispatch_hud
-	name = "POLICE DISPATCH"
-	screen_loc = "CENTER-5:0,NORTH-1:0"
-	maptext_width = 360
-	maptext_height = 72
+	name = "Диспетчерская"
+	screen_loc = "WEST:6,NORTH-2:6"
+	maptext_width = 268
+	maptext_height = 58
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+
+/// Keep the HUD client-local. The sweep is animated by Dream Seeker, never by an AI tick.
+/client/var/atom/movable/screen/text/cyb_operation_banner/cyb_operation
+
+/atom/movable/screen/text/cyb_operation_banner
+	name = "Зона операции"
+	screen_loc = "EAST-6:16,NORTH-1:3"
+	maptext_width = 204
+	maptext_height = 30
+	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+	var/atom/movable/screen/text/cyb_operation_sweep/sweep
+	var/area/shown_area
+
+/atom/movable/screen/text/cyb_operation_banner/Initialize(mapload)
+	. = ..()
+	sweep = new
+	sweep.maptext = MAPTEXT("<div style='background:#ffda56;height:3px'></div>")
+	vis_contents += sweep
+	animate(sweep, pixel_x = 168, time = 1.5 SECONDS, loop = -1)
+	animate(pixel_x = 0, time = 0)
+
+/atom/movable/screen/text/cyb_operation_sweep
+	plane = FLOAT_PLANE
+	layer = FLOAT_LAYER
+	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+	maptext_width = 36
+	maptext_height = 4
+
+/atom/movable/screen/text/cyb_operation_banner/Destroy()
+	QDEL_NULL(sweep)
+	shown_area = null
+	return ..()
+
+/client/proc/cyb_show_operation(area/sector)
+	if(!sector)
+		if(cyb_operation)
+			screen -= cyb_operation
+			QDEL_NULL(cyb_operation)
+		return
+	if(!cyb_operation)
+		cyb_operation = new
+	screen |= cyb_operation
+	if(cyb_operation.shown_area == sector)
+		return
+	cyb_operation.shown_area = sector
+	var/district = html_encode(sector.cyberpunk_district_name || sector.name)
+	cyb_operation.maptext = MAPTEXT("<div style='font-family:Arial;text-align:center;font-size:12px;background:#4d0a15ee;color:#ffda56;border-bottom:3px solid #c71f36;white-space:nowrap;overflow:hidden'><b>/// ЗОНА ОПЕРАЦИИ ///</b><br><span style='font-size:10px;color:#ffffff'>[district]</span></div>")
 
 /mob/living/proc/start_cyberpunk_police_watch()
 	cyberpunk_police_watch_active = TRUE
@@ -239,16 +286,23 @@
 	to_chat(src, span_notice("<b>POLWATCH:</b> [record_name] status changed to [wanted_status || WANTED_NONE]."))
 	update_cyberpunk_police_watch(FALSE)
 
-/mob/living/proc/cyberpunk_show_police_dispatch(text, duration = 20 SECONDS)
+/mob/living/var/tmp/next_cyb_dispatch_beep = 0
+
+/mob/living/proc/cyberpunk_show_police_dispatch(text, duration = 12 SECONDS, location_label, channel = "Городская полиция")
 	if(!client || QDELETED(src))
 		return
 	if(!cyberpunk_police_dispatch_hud)
 		cyberpunk_police_dispatch_hud = new
-		client.screen += cyberpunk_police_dispatch_hud
+	client.screen |= cyberpunk_police_dispatch_hud
 	cyberpunk_police_dispatch_signature = "[world.time]-[text]"
-	cyberpunk_police_dispatch_hud.maptext = MAPTEXT("<div style='font-family: monospace; font-size: 18px; font-weight: 700; color: #ffef8a; text-align: center; background: #190705e6; padding: 8px; border: 2px solid #ff3b2f;'>[text]</div>")
-	playsound_local(get_turf(src), 'sound/machines/beep/twobeep_high.ogg', 60, TRUE)
-	to_chat(src, span_warning("<b>POLICE DISPATCH:</b> [text]"))
+	var/title = html_encode(uppertext(channel))
+	var/summary = html_encode(capitalize(text))
+	var/place = html_encode("[location_label]")
+	cyberpunk_police_dispatch_hud.maptext = MAPTEXT("<div style='background:#080f17ed;border-left:3px solid #ff324b;padding:4px;font-family:Arial;font-size:11px;white-space:nowrap;overflow:hidden;color:#53eaff'><b>/// [title]</b><br><span style='font-size:13px;color:#ffffff'><b>[summary]</b></span><br>[place]</div>")
+	if(world.time >= next_cyb_dispatch_beep)
+		next_cyb_dispatch_beep = world.time + 3 SECONDS
+		playsound_local(get_turf(src), 'sound/machines/beep/twobeep_high.ogg', 45, TRUE)
+	to_chat(src, "<span style='color:#ff4358'><b>/// [title]</b></span> <b>[summary]</b> <span style='color:#39cfe9'>· [place]</span>")
 	addtimer(CALLBACK(src, PROC_REF(cyberpunk_clear_police_dispatch), cyberpunk_police_dispatch_signature), duration, TIMER_UNIQUE | TIMER_STOPPABLE)
 
 /mob/living/proc/cyberpunk_clear_police_dispatch(signature)

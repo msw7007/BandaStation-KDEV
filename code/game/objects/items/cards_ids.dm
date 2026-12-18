@@ -2078,7 +2078,7 @@
 /obj/item/card/id/cyberpunk_access
 	name = "cryptokey access card"
 	desc = "A backup access card carrying cryptographic access keys."
-	icon_state = "data"
+	icon_state = "card_grey"
 	registered_name = "Backup Access"
 	assignment = "Cryptokey"
 	var/list/cyberpunk_initial_crypto_accesses = list()

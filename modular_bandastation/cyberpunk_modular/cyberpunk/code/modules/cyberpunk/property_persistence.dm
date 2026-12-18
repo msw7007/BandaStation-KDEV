@@ -1077,3 +1077,218 @@ GLOBAL_LIST_EMPTY(cyberpunk_garage_terminals)
 
 #undef CYBERPUNK_GARAGE_CAPACITY
 #undef CYBERPUNK_GARAGE_REGISTRATION_TIME
+
+/area
+	/// A single mapped area can span multiple floors. Admission is local to one floor.
+	var/list/cyb_zones
+	var/datum/weakref/cyb_zone_owner
+	var/cyb_visit_policy
+
+/area/cyberpunk/city/corporate/benn/ward
+	name = "Бэнь · приём и хирургия"
+	cyb_visit_policy = "guest"
+
+/area/cyberpunk/city/corporate/benn/lab
+	name = "Бэнь · лаборатория"
+	cyb_visit_policy = "secure"
+
+/area/cyberpunk/city/corporate/field_medical/ward
+	name = "Старлайт · приём и хирургия"
+	cyb_visit_policy = "guest"
+
+/area/cyberpunk/city/corporate/field_medical/lab
+	name = "Старлайт · серверная"
+	cyb_visit_policy = "secure"
+
+/mob/proc/can_rezone_room(list/tiles, choice)
+	if(!isturf(loc) || !(loc in tiles) || incapacitated)
+		return FALSE
+	var/list/checked = list()
+	if(isarea(choice))
+		checked += choice
+	for(var/turf/site as anything in tiles)
+		checked |= get_area(site)
+	for(var/area/room as anything in checked)
+		if(get_cyberpunk_corporate_zone_company(room) || cyberpunk_is_apartment_area(room) || cyberpunk_is_business_area(room) || (room.cyb_zone_owner && room.cyb_zone_owner.resolve() != (mind || src)))
+			to_chat(src, span_warning("Границы чужого или зарегистрированного помещения менять нельзя."))
+			return FALSE
+	return TRUE
+
+/area/proc/cyb_zone_at(level)
+	var/datum/cyb_zone/zone = cyb_zones?["[level]"]
+	if(!zone)
+		zone = new(src, level)
+		LAZYSET(cyb_zones, "[level]", zone)
+	return zone
+
+/datum/cyb_zone
+	var/area/room
+	var/level
+	var/policy
+	var/list/passes = list()
+	var/datum/weakref/business_ref
+
+/datum/cyb_zone/New(area/location, floor_number)
+	room = location
+	level = floor_number
+	policy = room.cyb_visit_policy
+	var/area/cyberpunk/territory = location
+	if(!policy && !istype(territory))
+		policy = "staff"
+	if(!policy)
+		if(territory.cyberpunk_corporate_public || territory.cyberpunk_corporate_clearance == CYBERPUNK_CORP_VISIT)
+			policy = "public"
+		else if(territory.cyberpunk_corporate_clearance == CYBERPUNK_CORP_GUEST)
+			policy = "guest"
+		else if(territory.cyberpunk_corporate_clearance == CYBERPUNK_CORP_MANAGEMENT)
+			policy = "secure"
+		else
+			policy = "staff"
+
+/datum/cyb_zone/proc/business()
+	if(!cyberpunk_is_business_area(room))
+		return null
+	var/datum/cyberpunk_business/current = business_ref?.resolve()
+	if(current && current.get_business_area() == room && SScyberpunk_property.get_cyberpunk_business(current.id) == current)
+		return current
+	for(var/id in SScyberpunk_property.cyberpunk_businesses)
+		var/datum/cyberpunk_business/candidate = SScyberpunk_property.get_cyberpunk_business(id)
+		if(candidate?.get_business_area() == room)
+			business_ref = WEAKREF(candidate)
+			return candidate
+	return null
+
+/datum/cyb_zone/proc/can_manage(mob/living/person, visitors_only = FALSE)
+	if(!istype(person) || person.stat != CONSCIOUS || person.incapacitated || person.z != level || get_area(person) != room)
+		return FALSE
+	if(get_cyberpunk_corporate_zone_company(room))
+		var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.cyberpunk_corporations[get_cyberpunk_corporate_zone_company(room)]
+		return company && (company.can_represent(person) || company.has_employee_access(person, CYBERPUNK_CORP_MANAGEMENT) || (visitors_only && company.has_employee_access(person, CYBERPUNK_CORP_TECHNICAL)))
+	var/datum/cyberpunk_business/shop = business()
+	if(shop)
+		return shop.is_owner(person) || shop.has_access(person, CYBERPUNK_BUSINESS_ACCESS_STAFF) || (visitors_only && shop.has_access(person, CYBERPUNK_BUSINESS_ACCESS_TERMINAL))
+	return room.cyb_zone_owner?.resolve() == (person.mind || person)
+
+/datum/cyb_zone/proc/admits(mob/living/person)
+	if(!person || policy == "secure")
+		return FALSE
+	if(policy == "public" || policy == "guest")
+		return TRUE
+	var/list/pass = passes[REF(person)]
+	if(!pass || pass["until"] <= world.time)
+		return FALSE
+	var/datum/weakref/holder = pass["holder"]
+	return holder.resolve() == person
+
+/datum/cyb_zone/proc/issue(mob/living/issuer, mob/living/carbon/human/guest, minutes)
+	if(!can_manage(issuer, TRUE) || policy == "secure" || !(minutes in list(5, 15, 30)) || !istype(guest) || guest == issuer || guest.stat == DEAD || !(guest in view(5, issuer)))
+		return FALSE
+	var/id = REF(guest)
+	var/until = world.time + minutes * (1 MINUTES)
+	passes[id] = list("holder" = WEAKREF(guest), "until" = until, "issuer" = issuer.real_name)
+	addtimer(CALLBACK(src, PROC_REF(expire), id, until), minutes * (1 MINUTES))
+	to_chat(guest, span_notice("[issuer.real_name] выдаёт вам пропуск в [room.name] на [minutes] мин."))
+	issuer.log_message("выдан гостевой пропуск в [room.name] для [key_name(guest)] на [minutes] мин.", LOG_GAME)
+	return TRUE
+
+/datum/cyb_zone/proc/expire(id, until)
+	var/list/pass = passes[id]
+	if(pass && pass["until"] == until && world.time >= until)
+		passes -= id
+
+/datum/cyb_zone/proc/revoke(mob/living/issuer, id)
+	if(!istext(id) || !can_manage(issuer, TRUE) || !passes[id])
+		return FALSE
+	passes -= id
+	issuer.log_message("Отозван пропуск [id] в [room.name].", LOG_GAME)
+	return TRUE
+
+/// Only ordinary entrances controlled by this property honour visits.
+/obj/machinery/door/proc/cyb_zone_allows_entry(mob/living/person)
+	var/area/room = get_area(src)
+	if(!room)
+		return null
+	var/obj/machinery/door/airlock/cyberpunk_corporate/gate = src
+	if(istype(gate))
+		if(!istype(person) || !get_cyberpunk_corporate_zone_company(room) || gate.clearance == CYBERPUNK_CORP_MANAGEMENT)
+			return FALSE
+		var/datum/cyb_zone/corporate_zone = room.cyb_zone_at(z)
+		return corporate_zone.admits(person)
+	// A null result delegates to the door's existing access controls.
+	if(!istype(src, /obj/machinery/door/airlock) || length(req_access) || length(req_one_access) || cyberpunk_requires_device_key)
+		return null
+	if(!room.cyb_zone_owner && !cyberpunk_is_business_area(room))
+		return null
+	var/datum/cyb_zone/zone = room.cyb_zone_at(z)
+	var/datum/cyberpunk_business/shop = zone.business()
+	if(!shop && !room.cyb_zone_owner)
+		return null
+	if(!istype(person))
+		return FALSE
+	// Even when a pass has expired, the occupant must still be able to leave.
+	if(get_area(person) == room || zone.admits(person))
+		return TRUE
+	if(shop)
+		return shop.is_owner(person) || shop.has_terminal_key(person) || !!shop.employees[SSeconomy.get_cyberpunk_contract_participant_key(person, person.get_bank_account())]
+	return room.cyb_zone_owner?.resolve() == (person.mind || person)
+
+/datum/cyb_zone/ui_state(mob/user)
+	return GLOB.always_state
+
+/datum/cyb_zone/ui_status(mob/user, datum/ui_state/state)
+	return isliving(user) && !user.incapacitated && user.z == level && get_area(user) == room ? UI_INTERACTIVE : UI_CLOSE
+
+/datum/cyb_zone/ui_interact(mob/user, datum/tgui/ui)
+	ui = SStgui.try_update_ui(user, src, ui)
+	if(!ui)
+		ui = new(user, src, "CyberZone", "Управление текущей зоной")
+		ui.open()
+
+/datum/cyb_zone/ui_data(mob/user)
+	var/datum/cyberpunk_business/shop = business()
+	var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.cyberpunk_corporations[get_cyberpunk_corporate_zone_company(room)]
+	var/manage = can_manage(user)
+	var/visitors = can_manage(user, TRUE)
+	var/list/nearby = list()
+	var/list/active = list()
+	if(visitors)
+		for(var/mob/living/carbon/human/guest in view(5, user))
+			if(guest != user && guest.stat != DEAD)
+				nearby += list(list("ref" = REF(guest), "name" = guest.name))
+		for(var/id in passes)
+			var/list/pass = passes[id]
+			var/datum/weakref/holder = pass["holder"]
+			var/mob/living/person = holder.resolve()
+			if(person && pass["until"] > world.time)
+				active += list(list("ref" = id, "name" = person.name, "issuer" = pass["issuer"], "left" = DisplayTimeText(pass["until"] - world.time)))
+	return list("room" = room.name, "level" = level, "owner" = company?.name || shop?.name || (room.cyb_zone_owner ? "Частная зона" : "Город"), "policy" = policy, "manage" = manage, "visitors" = visitors, "nearby" = nearby, "active" = active, "create" = room.outdoors && !get_cyberpunk_corporate_zone_company(room) && !shop && !cyberpunk_is_apartment_area(room))
+
+/datum/cyb_zone/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
+	. = ..()
+	if(. || ui_status(usr, state) != UI_INTERACTIVE)
+		return
+	var/mob/living/person = usr
+	if(action == "create" && room.outdoors)
+		ui.close()
+		create_area(person)
+		return TRUE
+	if(!can_manage(person, TRUE))
+		return FALSE
+	var/id = params["ref"]
+	switch(action)
+		if("policy")
+			var/choice = params["value"]
+			if(!can_manage(person) || !(choice in list("public", "guest", "staff", "secure")))
+				return FALSE
+			policy = choice
+			if(policy == "secure")
+				passes.Cut()
+			person.log_message("Режим зоны [room.name] изменён на [policy].", LOG_GAME)
+			return TRUE
+		if("issue")
+			if(!istext(id) || !issue(person, locate(id) in view(5, person), params["minutes"]))
+				to_chat(person, span_warning("Пропуск не выдан. Проверьте права, режим и расстояние до посетителя."))
+			return TRUE
+		if("revoke")
+			return revoke(person, id)
+	return FALSE

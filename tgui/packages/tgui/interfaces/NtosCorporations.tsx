@@ -363,6 +363,9 @@ export function NtosCorporationsContent(props: {
   const [activeTab, setActiveTab] = useState('state');
   const [dataType, setDataType] = useState('general');
   const [amount, setAmount] = useState('10');
+  if (data.programSection === 'patrol' && data.staffDispatch) {
+    return <CyberpunkDispatch data={data.staffDispatch} act={act} />;
+  }
   if (data.externalTrade?.personal) {
     return (
       <ExternalTradeTab
@@ -382,7 +385,9 @@ export function NtosCorporationsContent(props: {
     ...(data.hireCandidates && visibleCorporation?.personnelClearance
       ? [['personnel', 'Сотрудники']]
       : []),
-    ...(data.staffDispatch ? [['staff', 'Диспетчерская НПЦ']] : []),
+    ...(data.staffDispatch
+      ? [['staff', data.staffDispatch.districts ? 'Патрули' : 'Диспетчерская']]
+      : []),
     ...(data.miningFlight ? [['miningFlight', 'Шахтный АВИ']] : []),
     ...(data.supplyVendors ? [['supply', 'Снабжение']] : []),
   ];

@@ -321,6 +321,97 @@
 	TEST_ASSERT(rejected?[cyberpunk_service_z_edge_key(edge)], "Attempting an unusable transition at its entrance must blacklist it.")
 	TEST_ASSERT_EQUAL(controller.blackboard[BB_CP_CITY_TASK_STATE], CP_AI_TASK_ROUTE_TO_TARGET, "A failed transition must return control to the route planner.")
 
+/datum/unit_test/cyberpunk_benn_stair_exit/Run()
+	if(SSmapping.current_map?.map_name != "Cyberpunk Test")
+		return
+	var/obj/effect/landmark/cyberpunk_city_point/staff_genetics/lab
+	for(var/obj/effect/landmark/cyberpunk_city_point/staff_genetics/point as anything in SScyberpunk_city_ai.city_points["staff_genetics"])
+		if(get_cyberpunk_corporate_zone_company(get_area(point)) == CYBERPUNK_CORP_BENN)
+			lab = point
+			break
+	TEST_ASSERT_NOTNULL(lab, "Missing Benn genetics lab.")
+	var/list/descent
+	for(var/list/edge as anything in cyberpunk_service_z_edges())
+		var/turf/foot = edge["exit"]
+		// The landing and the restricted lab now have separate visitor policies.
+		if(!edge["up"] && istype(edge["link"], /obj/structure/stairs/cyberpunk_auto) && foot.z == lab.z && get_cyberpunk_corporate_zone_company(get_area(foot)) == CYBERPUNK_CORP_BENN)
+			descent = edge
+			break
+	TEST_ASSERT_NOTNULL(descent, "Missing stairs down to the genetics floor.")
+	var/turf/landing = cyberpunk_z_edge_approach(descent)
+	var/mob/living/carbon/human/cyberpunk_npc/corporate_specialist/benn/worker = allocate(__IMPLIED_TYPE__, landing)
+	TEST_ASSERT(cyberpunk_walk_z_edge(worker, descent), "Specialist must physically descend the Benn stairs.")
+	var/turf/start = get_turf(worker)
+	var/obj/structure/stairs/stair = descent["link"]
+	TEST_ASSERT(!cyb_watch_spot(landing) && !cyb_watch_spot(start), "A watch cannot block either end of a flight.")
+	var/turf/high_side = get_step(start, stair.dir)
+	TEST_ASSERT(!cyb_watch_spot(high_side), "A guard must leave the approach clear.")
+	var/datum/can_pass_info/pass_info = allocate(__IMPLIED_TYPE__, worker)
+	TEST_ASSERT(high_side.LinkBlockedWithAccess(start, pass_info), "Cross forbids entering the stair from behind.")
+	TEST_ASSERT(start.LinkBlockedWithAccess(high_side, pass_info), "Walking straight back up is not a same-floor exit.")
+	// Target the corridor before the lab door. Its lock and power are unrelated to this step.
+	var/turf/corridor = get_step(high_side, stair.dir)
+	// get_path_to yields to the simulation. Only the test should command this worker.
+	worker.ai_controller.set_ai_status(AI_STATUS_OFF)
+	var/list/route = get_path_to(worker, corridor, max_distance = 12, mintargetdist = 0, access = worker.ai_controller.get_access())
+	TEST_ASSERT(length(route), "No way off the stair to the lab corridor.")
+	var/turf/next = route[1]
+	// A live patrol may occupy the first planned step by the time JPS responds.
+	if(locate(/mob/living) in next)
+		route = get_path_to(worker, corridor, max_distance = 12, mintargetdist = 0, access = worker.ai_controller.get_access(), exclude = next)
+		TEST_ASSERT(length(route), "No alternative route off a crowded stair.")
+		next = route[1]
+	TEST_ASSERT(worker.loc == start && get_dist(start, next) == 1, "Unexpected path origin [AREACOORD(worker)] or first step [AREACOORD(next)].")
+	var/direction = get_dir(start, route[1])
+	TEST_ASSERT(!(direction & stair.dir), "First step towards genetics would immediately climb back up.")
+	step(worker, direction)
+	TEST_ASSERT(worker.z == lab.z && worker.loc != start, "Stair [AREACOORD(start)] to [AREACOORD(next)] ended at [AREACOORD(worker)]. Contents [english_list(next.contents)].")
+
+/datum/unit_test/cyberpunk_stair_escort/Run()
+	if(SSmapping.current_map?.map_name != "Cyberpunk Test")
+		return
+	var/turf/post
+	for(var/obj/effect/landmark/cyberpunk_city_point/staff/point as anything in SScyberpunk_city_ai.city_points["staff"])
+		if(point.role_key == "guard:benn")
+			post = get_turf(point)
+			break
+	TEST_ASSERT_NOTNULL(post, "Missing Benn guard post.")
+	var/kind = /mob/living/carbon/human/cyberpunk_npc/corporate_guard
+	var/datum/cyberpunk_city_staff_slot/slot = allocate(__IMPLIED_TYPE__, 1, "guard", CYBERPUNK_CORP_BENN, kind, list(post))
+	var/turf/above = GET_TURF_ABOVE(post)
+	var/mob/living/carbon/human/cyberpunk_npc/guard = allocate(kind, above, CYBERPUNK_CORP_BENN, slot)
+	var/datum/ai_controller/ai = guard.ai_controller
+	var/list/descent
+	for(var/list/edge as anything in ai.cyberpunk_city_z_edges(above, post))
+		var/turf/exit = edge["exit"]
+		if(edge["up"] || exit.z != post.z || !istype(edge["link"], /obj/structure/stairs/cyberpunk_auto) || get_cyberpunk_corporate_zone_company(get_area(exit)) != CYBERPUNK_CORP_BENN)
+			continue
+		var/turf/clearance = get_step(exit, SOUTH)
+		TEST_ASSERT(!clearance.is_blocked_turf(exclude_mobs = TRUE), "The terminal blocks this half of the stairs.")
+		descent = edge
+	TEST_ASSERT_NOTNULL(descent, "Missing Benn stairs.")
+	var/turf/landing = cyberpunk_z_edge_approach(descent)
+	var/turf/foot = descent["exit"]
+	guard.forceMove(landing)
+	var/mob/living/carbon/human/consistent/detainee = allocate(__IMPLIED_TYPE__, get_step(landing, NORTH))
+	detainee.set_handcuffed(allocate(/obj/item/restraints/handcuffs, detainee))
+	guard.cyb_set_travel_gait(TRUE)
+	TEST_ASSERT(ai.cyb_begin_staff_escort(guard, detainee, post), "Guard must take hold before descending.")
+	TEST_ASSERT_EQUAL(guard.move_intent, MOVE_INTENT_WALK, "An escort must stop sprinting before bumping a closed door.")
+	ai.override_blackboard_key(BB_CP_ROUTE_Z_EDGE, descent)
+	TEST_ASSERT(cyberpunk_walk_z_edge(guard, descent), "Guard must descend the stairs.")
+	TEST_ASSERT_EQUAL(detainee.loc, foot, "The prisoner was left upstairs.")
+	TEST_ASSERT(ai.cyberpunk_has_city_cargo(), "The escort must keep hold and continue to custody.")
+	TEST_ASSERT_EQUAL(ai.ai_status, AI_STATUS_ON, "The escort froze below the stairs with no player on the lower floor.")
+	ai.on_last_client_left_z()
+	ai.recalculate_idle()
+	TEST_ASSERT(ai.ai_status == AI_STATUS_ON && !ai.should_idle() && !ai.phantom_body && !ai.cyberpunk_should_process_phantom(), "An active escort must keep moving when the last witness leaves.")
+	step(guard, SOUTH)
+	TEST_ASSERT(guard.loc == get_step(foot, SOUTH) && ai.cyberpunk_has_city_cargo(), "The pair must be able to leave the flight.")
+	ai.cyberpunk_fail_city_task("escort cancelled")
+	ai.on_last_client_left_z()
+	TEST_ASSERT_EQUAL(ai.ai_status, AI_STATUS_OFF, "An ended escort must no longer keep the guard awake.")
+
 /datum/unit_test/cyberpunk_law_z_follow/Run()
 	var/turf/start = run_loc_floor_bottom_left
 	var/turf/other_floor
@@ -453,6 +544,642 @@
 	TEST_ASSERT(courier.cyberpunk_avi_unload_cargo(), "The delivery must finish after unloading cargo.")
 	TEST_ASSERT_EQUAL(loaded.loc, run_loc_floor_top_right, "Loaded cargo must arrive at the destination.")
 	TEST_ASSERT_EQUAL(not_loaded.loc, run_loc_floor_bottom_left, "Unloaded cargo must not teleport to the destination.")
+
+/datum/unit_test/cyberpunk_patrol_crossfire/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/turf/center = locate(start.x + 2, start.y, start.z)
+	var/turf/front = get_step(get_step(center, NORTH), NORTH)
+	var/mob/living/carbon/human/consistent/suspect = allocate(__IMPLIED_TYPE__, locate(center.x, run_loc_floor_top_right.y, center.z))
+	var/list/patrol = list()
+	var/cop_type = /mob/living/carbon/human/cyberpunk_npc/security
+	for(var/turf/post as anything in list(center, get_step(center, NORTH), front, get_step(front, WEST), get_step(center, NORTHWEST)))
+		var/datum/cyberpunk_city_staff_slot/slot = allocate(__IMPLIED_TYPE__, length(patrol) + 1, "police", null, cop_type, list(post))
+		var/mob/living/carbon/human/cyberpunk_npc/cop = allocate(cop_type, post, null, slot)
+		patrol += cop
+		cop.ai_controller.cyb_report_law_case(get_turf(suspect), suspect, "выстрел", 3)
+	var/mob/living/carbon/human/cyberpunk_npc/rear = patrol[1]
+	var/mob/living/carbon/human/cyberpunk_npc/middle = patrol[2]
+	var/mob/living/carbon/human/cyberpunk_npc/lead = patrol[3]
+	TEST_ASSERT_EQUAL(rear.get_attribute_value(ATTRIBUTE_SPIRIT), 9, "Missing patrol spirit.")
+	TEST_ASSERT_EQUAL(rear.get_attribute_value(ATTRIBUTE_DEXTERITY), 8, "Missing patrol dexterity.")
+	TEST_ASSERT_EQUAL(rear.get_attribute_value(ATTRIBUTE_PERCEPTION), 9, "Missing patrol perception.")
+	TEST_ASSERT_EQUAL(rear.get_character_skill_level(SKILL_LIGHT_RANGED), 4, "Missing patrol weapons training.")
+	TEST_ASSERT(!cyb_staff_clear_firing_line(rear, suspect), "A rear guard must hold fire.")
+	TEST_ASSERT(!cyb_staff_clear_firing_line(middle, suspect), "A middle guard must hold fire.")
+	TEST_ASSERT(cyb_staff_clear_firing_line(lead, suspect), "A clear front rank should have a shot.")
+	var/datum/cyberpunk_law_case/incident = rear.ai_controller.blackboard[BB_CP_LAW_CASE]
+	TEST_ASSERT(rear.ai_controller.cyb_law_needs_stun(incident), "A visible shooter needs an immediate response.")
+	TEST_ASSERT(!incident.officer_injured, "A shot alone should not enable lethal force.")
+	var/mob/living/carbon/human/consistent/bystander = allocate(__IMPLIED_TYPE__, get_turf(suspect))
+	TEST_ASSERT(!cyb_staff_clear_firing_line(lead, suspect), "A bystander sharing the target tile is in danger.")
+	bystander.forceMove(locate(start.x, start.y + 3, start.z))
+	TEST_ASSERT(rear.ai_controller.cyb_plan_law_response(rear), "A blocked shooter should have a plan.")
+	var/turf/side = incident.firing_position
+	TEST_ASSERT_EQUAL(rear.ai_controller.current_movement_target, side, "The rear officer should move to its reserved position.")
+	TEST_ASSERT_NOTNULL(side, "One of the open flanks should be usable.")
+	TEST_ASSERT(cyb_staff_clear_firing_line(rear, suspect, side), "A claimed position needs a safe shot.")
+	var/datum/cyberpunk_law_case/second = middle.ai_controller.blackboard[BB_CP_LAW_CASE]
+	TEST_ASSERT(middle.ai_controller.cyb_plan_law_response(middle), "A second officer should be able to reposition.")
+	var/turf/other_side = second.firing_position
+	TEST_ASSERT(other_side && other_side != side, "Two guards may not claim the same position.")
+	bystander.forceMove(side)
+	TEST_ASSERT(!cyb_staff_clear_firing_line(rear, suspect, side), "A new bystander must cancel a previously safe shot.")
+	TEST_ASSERT_NULL(incident.find_firing_position(rear, suspect), "Do not move into an occupied reservation.")
+	var/obj/item/card/id/badge = rear.wear_id
+	TEST_ASSERT(badge.icon_state in icon_states(badge.icon), "Dropped police ID needs a visible icon.")
+	TEST_ASSERT(finish_unequip_mob(badge, rear, suspect) && isturf(badge.loc), "Stripping the badge must drop the real card.")
+	TEST_ASSERT(!rear.has_cyberpunk_crypto_access("city:police"), "The stripped patrol should lose card access.")
+
+/datum/unit_test/cyberpunk_patrol_shove/Run()
+	var/turf/start = get_step(run_loc_floor_bottom_left, NORTHEAST)
+	var/kind = /mob/living/carbon/human/cyberpunk_npc/security
+	var/datum/cyberpunk_city_staff_slot/slot = allocate(__IMPLIED_TYPE__, 1, "police", null, kind, list(start))
+	var/datum/cyberpunk_city_staff_slot/other_slot = allocate(__IMPLIED_TYPE__, 2, "police", null, kind, list(start))
+	var/mob/living/carbon/human/cyberpunk_npc/cop = allocate(kind, start, null, slot)
+	var/mob/living/carbon/human/cyberpunk_npc/partner = allocate(kind, get_step(start, NORTH), null, other_slot)
+	var/mob/living/carbon/human/consistent/actor = allocate(__IMPLIED_TYPE__, get_step(start, SOUTH))
+	cop.ai_controller.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, start, null)
+	partner.ai_controller.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, partner.loc, null)
+	cop.ai_controller.cyb_pair_with(partner)
+	actor.disarm(cop)
+	for(var/mob/living/officer as anything in list(cop, partner))
+		var/datum/cyberpunk_law_case/report = officer.ai_controller.blackboard[BB_CP_LAW_CASE]
+		TEST_ASSERT(report?.suspect?.resolve() == actor, "Both officers must react to a shove into a partner.")
+		TEST_ASSERT(!report.officer_injured && report.severity == 2, "A harmless shove must not count as wounding an officer.")
+		TEST_ASSERT_EQUAL(report.reason, "толчок", "Both partners must record the petty charge.")
+
+/datum/unit_test/cyberpunk_patrol_witness/Run()
+	if(!cyberpunk_city_staff_enabled())
+		TEST_NOTICE(src, "City patrols are disabled on this map.")
+		return
+	var/turf/start = run_loc_floor_bottom_left
+	var/cop_type = /mob/living/carbon/human/cyberpunk_npc/security
+	var/datum/cyberpunk_city_staff_slot/slot = allocate(__IMPLIED_TYPE__, 1, "police", null, cop_type, list(start))
+	var/mob/living/carbon/human/cyberpunk_npc/cop = allocate(cop_type, start, null, slot)
+	var/mob/living/carbon/human/consistent/actor = allocate(__IMPLIED_TYPE__, get_step(start, EAST))
+	var/mob/living/carbon/human/consistent/victim = allocate(__IMPLIED_TYPE__, get_step(actor, NORTH))
+	var/datum/ai_controller/brain = cop.ai_controller
+	var/datum/strippable_item/mob_item_slot/id/strip_card = allocate(__IMPLIED_TYPE__)
+	cop.wear_id.strip_delay = 1
+	strip_card.start_unequip(cop, actor)
+	var/datum/cyberpunk_law_case/report = brain.blackboard[BB_CP_LAW_CASE]
+	TEST_ASSERT(report?.suspect?.resolve() == actor && report.reason == "попытка кражи", "An attempt to strip the patrol should trigger a response before the card is removed.")
+	TEST_ASSERT(!brain.cyb_law_needs_stun(report), "A non-shooter should have a chance to surrender.")
+	brain.cyb_clear_law_case()
+	// Face the south wall of the unit test room.
+	victim.forceMove(get_step(start, EAST))
+	actor.forceMove(get_step(victim, NORTH))
+	actor.disarm(victim)
+	report = brain.blackboard[BB_CP_LAW_CASE]
+	TEST_ASSERT(report?.suspect?.resolve() == actor && report.reason == "толчок в стену", "A wall shove should identify the attacker.")
+	brain.cyb_clear_law_case()
+	var/obj/item/restraints/handcuffs/cuffs = allocate(__IMPLIED_TYPE__, actor)
+	cuffs.handcuff_time = 1
+	actor.put_in_hands(cuffs)
+	cuffs.attempt_to_cuff(victim, actor)
+	report = brain.blackboard[BB_CP_LAW_CASE]
+	TEST_ASSERT(report?.suspect?.resolve() == actor && report.reason == "связывание", "An attempted civilian arrest should be witnessed.")
+	brain.cyb_clear_law_case()
+	var/obj/vehicle/sealed/car/cyberpunk/standard_car/car = allocate(__IMPLIED_TYPE__, get_turf(actor))
+	actor.mind_initialize()
+	if(!actor.has_neural_implant())
+		var/obj/item/organ/cyberimp/brain/neural_interface/interface = allocate(__IMPLIED_TYPE__)
+		interface.Insert(actor, special = TRUE)
+	car.activate_vehicle_ignition()
+	actor.remember_cyberpunk_crypto_key(car.get_vehicle_cryptokey())
+	car.mob_enter(actor, silent = TRUE)
+	TEST_ASSERT(car.is_driver(actor), "Test driver could not start the vehicle.")
+	car.knock_living_from_vehicle_collision(victim, NORTH, 2)
+	TEST_ASSERT_NULL(brain.blackboard[BB_CP_LAW_CASE], "A gentle bump must not trigger a pursuit.")
+	car.knock_living_from_vehicle_collision(victim, NORTH, 12)
+	var/datum/cyberpunk_law_case/collision = brain.blackboard[BB_CP_LAW_CASE]
+	TEST_ASSERT(collision?.suspect?.resolve() == actor && collision.reason == "наезд на пешехода", "Police should identify the driver inside the car.")
+	car.mob_exit(actor, silent = TRUE)
+	brain.cyb_clear_law_case()
+	var/obj/machinery/vending/coffee/machine = allocate(__IMPLIED_TYPE__, get_step(start, NORTH))
+	var/obj/item/crowbar/tool = allocate(__IMPLIED_TYPE__, actor)
+	machine.attacked_by(tool, actor, list(), list())
+	var/datum/cyberpunk_law_case/damage = brain.blackboard[BB_CP_LAW_CASE]
+	TEST_ASSERT(damage?.suspect?.resolve() == actor && damage.reason == "порча оборудования", "Damage to a vending machine should be witnessed.")
+
+/datum/unit_test/cyberpunk_patrol_dispatch/Run()
+	if(!cyberpunk_city_staff_enabled())
+		return
+	var/datum/controller/subsystem/cyberpunk_city_ai/city = SScyberpunk_city_ai
+	var/list/districts = city.cyb_patrol_districts()
+	TEST_ASSERT(length(districts), "The city needs a mapped patrol district.")
+	TEST_ASSERT(!city.cyb_district_destination("invalid"), "Unknown districts must be rejected.")
+	var/turf/target = city.cyb_district_destination(districts[1])
+	TEST_ASSERT(target && get_area(target) == districts[districts[1]], "The assignment must be in the chosen district.")
+	var/turf/start = run_loc_floor_bottom_left
+	var/cop_type = /mob/living/carbon/human/cyberpunk_npc/security
+	var/datum/cyberpunk_city_staff_slot/a = allocate(__IMPLIED_TYPE__, 1, "police", null, cop_type, list(start))
+	var/datum/cyberpunk_city_staff_slot/b = allocate(__IMPLIED_TYPE__, 2, "police", null, cop_type, list(start))
+	var/mob/living/carbon/human/cyberpunk_npc/first = allocate(cop_type, start, null, a)
+	var/mob/living/carbon/human/cyberpunk_npc/second = allocate(cop_type, get_step(start, EAST), null, b)
+	a.occupant = WEAKREF(first)
+	b.occupant = WEAKREF(second)
+	var/mob/living/carbon/human/consistent/civilian = allocate(__IMPLIED_TYPE__, start)
+	TEST_ASSERT(!cyb_can_dispatch_staff(civilian, null), "A civilian cannot dispatch police.")
+	TEST_ASSERT(cyb_receives_security_alert(first, null), "Police must receive municipal alerts.")
+	TEST_ASSERT(!cyb_receives_security_alert(civilian, null), "Civilian devices must not receive restricted alerts.")
+	var/obj/item/modular_computer/pda/security/pda = allocate(__IMPLIED_TYPE__, first)
+	var/datum/job/cyberpunk/police_officer/job = SSjob.get_job_type(/datum/job/cyberpunk/police_officer)
+	job.apply_cyberpunk_role_grants(first, TRUE)
+	var/datum/computer_file/program/cyberpunk_patrol/app = pda.find_file_by_name("city_patrol")
+	TEST_ASSERT(app && app.can_run(first) && !app.can_run(civilian), "Patrol dispatch must be installed and check its current operator.")
+	var/list/data = app.ui_data(first)
+	TEST_ASSERT(data["staffDispatch"] && !data["corporations"], "Field dispatch must not expose government data.")
+	var/list/saved_slots = city.staff_slots
+	city.staff_slots = list(a)
+	var/solo = city.cyb_staff_dispatch(target, first, null)
+	var/partial = first.ai_controller.blackboard[BB_CP_STAFF_DISPATCH]
+	city.staff_slots += b
+	var/duplicate = city.cyb_staff_dispatch(target, first, null, REF(first), "go", REF(first))
+	var/sent = city.cyb_staff_dispatch(target, first, null, null, "patrol", REF(second))
+	var/reassigned = city.cyb_staff_dispatch(target, first, null)
+	city.staff_slots = saved_slots
+	TEST_ASSERT(!solo && !partial && !duplicate, "A partial or duplicated pair must not receive an order.")
+	TEST_ASSERT(sent && !reassigned, "A pair must accept exactly one order while en route.")
+	var/list/order_a = first.ai_controller.blackboard[BB_CP_STAFF_DISPATCH]
+	var/list/order_b = second.ai_controller.blackboard[BB_CP_STAFF_DISPATCH]
+	TEST_ASSERT(order_a && order_b && order_b["target"] == target && get_dist(order_a["target"], target) == 1, "Patrol partners must have distinct adjacent destinations.")
+
+	first.ai_controller.cyberpunk_plan_staff_work()
+	second.ai_controller.cyberpunk_plan_staff_work()
+	TEST_ASSERT_EQUAL(first.ai_controller.blackboard[BB_CP_CITY_TASK], CP_AI_TASK_EMERGENCY_RESPONSE, "The partner must leave on dispatch.")
+	TEST_ASSERT_EQUAL(second.ai_controller.blackboard[BB_CP_CITY_TASK], CP_AI_TASK_EMERGENCY_RESPONSE, "The lead must leave on dispatch.")
+
+/datum/unit_test/cyberpunk_patrol_movement/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/cop_type = /mob/living/carbon/human/cyberpunk_npc/security
+	// Keep the isolated officer out of a live pair that may already be on duty.
+	var/datum/cyberpunk_city_staff_slot/slot = allocate(__IMPLIED_TYPE__, length(SScyberpunk_city_ai.police_slots) + 2, "police", null, cop_type, list(start))
+	var/mob/living/carbon/human/cyberpunk_npc/officer = allocate(cop_type, start, null, slot)
+	var/datum/ai_controller/brain = officer.ai_controller
+	brain.set_blackboard_key(BB_CP_STAFF_POST, start)
+	var/turf/stop = get_step(get_step(start, NORTH), NORTH)
+	// Cross the pursuit leash while walking a fixed beat. The movement must survive grid updates.
+	brain.max_target_distance = 1
+	brain.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, stop, null)
+	brain.queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city, BB_CP_ROUTE_TARGET)
+	brain.check_target_max_distance()
+	TEST_ASSERT_EQUAL(brain.current_movement_target, stop, "A street waypoint must not get cancelled by the combat leash.")
+	brain.CancelActions()
+	brain.cyberpunk_clear_city_task()
+
+	// The final step from an adjacent tile must also exist in a phantom route.
+	officer.forceMove(get_step(start, NORTH))
+	brain.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, stop, null)
+	brain.phantom_body = allocate(/obj/effect/cyberpunk_phantom_body, get_turf(officer))
+	brain.set_blackboard_key(BB_CP_PHANTOM_APPROX_TURF, get_turf(officer))
+	brain.set_blackboard_key(BB_CP_PHANTOM_STATE, CP_AI_PHANTOM_TRAVELING)
+	officer.forceMove(brain.phantom_body)
+	brain.cyberpunk_process_phantom_route(BB_CP_CARGO_RECEIVER, CP_AI_TASK_WORKING)
+	var/list/route = brain.blackboard[BB_CP_PHANTOM_PATH]
+	TEST_ASSERT(brain.blackboard[BB_CP_PHANTOM_PATH_PENDING] || (length(route) && route[length(route)] == stop), "The phantom route must not stop one tile early.")
+	brain.cyberpunk_materialize_phantom("patrol test")
+	TEST_ASSERT_EQUAL(brain.blackboard[BB_CP_ROUTE_TARGET], stop, "Entering player view must retain the current leg.")
+	TEST_ASSERT(!brain.cyb_city_work_target_reached(stop), "The physical patrol must complete its final step.")
+	brain.cyberpunk_clear_city_task()
+
+	if(!cyberpunk_city_staff_enabled())
+		return
+	var/area/street = GLOB.areas_by_type[/area/cyberpunk/city/road]
+	TEST_ASSERT(!SScyberpunk_city_ai.cyb_patrol_sector_stop(street, start), "A remote post must never fall back to a live lane.")
+	// A route that has stopped progressing must be replaced without changing manual orders.
+	slot.patrol_stops = list(stop)
+	slot.patrol_progress = get_turf(officer)
+	brain.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, stop, null)
+	brain.cyberpunk_plan_staff_work()
+	TEST_ASSERT(brain.blackboard[BB_CP_ROUTE_TARGET] && brain.blackboard[BB_CP_ROUTE_TARGET] != stop, "A blocked routine stop must be abandoned.")
+	TEST_ASSERT_EQUAL(slot.patrol_progress, get_turf(officer), "The next leg must track movement from its first step.")
+	brain.cyberpunk_clear_city_task()
+	brain.cyb_finish_staff_dispatch("На месте")
+	TEST_ASSERT(brain.blackboard[BB_CP_STAFF_NEXT_PLAN] <= world.time, "A completed dispatch must release the unit for its next patrol.")
+
+/datum/unit_test/cyberpunk_benn_guard_rounds/Run()
+	if(SSmapping.current_map?.map_name != "Cyberpunk Test")
+		return
+	var/turf/post
+	for(var/obj/effect/landmark/cyberpunk_city_point/staff/point as anything in SScyberpunk_city_ai.city_points["staff"])
+		if(point.role_key == "guard:benn")
+			post = get_turf(point)
+			break
+	TEST_ASSERT(istype(get_area(post), /area/cyberpunk/city/corporate/benn/lobby), "Missing guard post in the Benn lobby.")
+	var/kind = /mob/living/carbon/human/cyberpunk_npc/corporate_guard
+	var/datum/cyberpunk_city_staff_slot/slot = allocate(__IMPLIED_TYPE__, 2, "guard", CYBERPUNK_CORP_BENN, kind, list(post))
+	var/mob/living/carbon/human/cyberpunk_npc/guard = allocate(kind, post, CYBERPUNK_CORP_BENN, slot)
+	var/datum/ai_controller/ai = guard.ai_controller
+	ai.set_blackboard_key(BB_CP_STAFF_POST, post)
+	ai.cyberpunk_plan_staff_work()
+	var/turf/stop = ai.blackboard[BB_CP_ROUTE_TARGET]
+	TEST_ASSERT(stop && get_area(stop) != get_area(post), "The guard must be able to leave the lobby.")
+	TEST_ASSERT_EQUAL(ai.cyb_patrol_company(post, stop), CYBERPUNK_CORP_BENN, "Routine guard patrol left company premises.")
+	TEST_ASSERT(cyb_watch_spot(stop), "The guard must not block a passage.")
+	for(var/list/edge as anything in ai.cyberpunk_city_z_edges(post, stop))
+		TEST_ASSERT_EQUAL(get_cyberpunk_corporate_zone_company(get_area(edge["exit"])), CYBERPUNK_CORP_BENN, "A routine patrol must use internal stairs.")
+
+/datum/unit_test/cyberpunk_patrol_watch/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/turf/stop = get_step(start, NORTH)
+	var/turf/incident = get_step(start, EAST)
+	for(var/role in list("guard", "police"))
+		var/kind = role == "guard" ? /mob/living/carbon/human/cyberpunk_npc/corporate_guard : /mob/living/carbon/human/cyberpunk_npc/security
+		var/company = role == "guard" ? CYBERPUNK_CORP_BENN : null
+		var/datum/cyberpunk_city_staff_slot/slot = allocate(__IMPLIED_TYPE__, 1, role, company, kind, list(start))
+		var/mob/living/carbon/human/cyberpunk_npc/unit = allocate(kind, start, company, slot)
+		var/datum/ai_controller/ai = unit.ai_controller
+		ai.set_blackboard_key(BB_CP_STAFF_POST, start)
+		ai.cyb_assign_beat(unit, stop)
+		ai.cyberpunk_work_city_task(1)
+		TEST_ASSERT(!ai.blackboard[BB_CP_CITY_WORK_STARTED], "A [role] must reach the observation point before stopping.")
+		unit.forceMove(stop)
+		ai.cyberpunk_work_city_task(1)
+		TEST_ASSERT_EQUAL(ai.blackboard[BB_CP_CITY_TASK_FINISH_AT], world.time + 30 SECONDS, "Wrong watch duration.")
+		TEST_ASSERT_EQUAL(ai.blackboard[BB_CP_CITY_TASK_STATE], CP_AI_TASK_WORKING, "Observation is not a travel timeout.")
+		TEST_ASSERT(slot.next_look_at > world.time, "The [role] must look around while on watch.")
+		ai.set_blackboard_key(BB_CP_CITY_TASK_FINISH_AT, world.time)
+		ai.cyberpunk_work_city_task(1)
+		TEST_ASSERT_NULL(ai.blackboard[BB_CP_CITY_TASK], "The [role] must finish the watch.")
+		TEST_ASSERT(ai.blackboard[BB_CP_STAFF_NEXT_PLAN] <= world.time, "The next leg must be available immediately.")
+		ai.cyb_assign_beat(unit, stop)
+		ai.cyberpunk_work_city_task(1)
+		ai.cyb_report_law_case(incident, null, "выстрел", 2)
+		TEST_ASSERT(ai.blackboard[BB_CP_LAW_CASE] && !ai.blackboard[BB_CP_CITY_TASK], "An incident must interrupt the watch immediately.")
+		ai.cyb_clear_law_case()
+		ai.cyb_assign_beat(unit, stop)
+		ai.cyberpunk_work_city_task(1)
+		cyb_queue_staff_order(unit, incident, "go")
+		ai.cyberpunk_plan_staff_work()
+		TEST_ASSERT_EQUAL(ai.blackboard[BB_CP_CITY_TASK], CP_AI_TASK_EMERGENCY_RESPONSE, "An order must interrupt observation.")
+		TEST_ASSERT_EQUAL(ai.blackboard[BB_CP_ROUTE_TARGET], incident, "The [role] kept the old stop.")
+		qdel(unit)
+
+/datum/unit_test/cyberpunk_arrivals_train/Run()
+	if(SSmapping.current_map?.map_name != "Cyberpunk Test")
+		return
+	var/obj/docking_port/mobile/arrivals/cyberpunk_intercity/port = SSshuttle.arrivals
+	TEST_ASSERT(istype(port) && port.at_platform(port.depot_platform), "Train not ready in departure bay.")
+	var/datum/transport_controller/linear/cyberpunk_intercity/train = port.train_controller
+	var/turf/approach = port.approach_platform
+	var/turf/edge = get_step(approach, WEST)
+	var/turf/safe = get_step(approach, SOUTH)
+	var/mob/living/carbon/human/consistent/on_track = allocate(__IMPLIED_TYPE__, approach)
+	var/mob/living/carbon/human/consistent/in_front = allocate(__IMPLIED_TYPE__, edge)
+	var/mob/living/carbon/human/consistent/near = allocate(__IMPLIED_TYPE__, safe)
+	var/mob/living/carbon/human/consistent/passenger = allocate(__IMPLIED_TYPE__, get_step(port.depot_platform, NORTHEAST))
+	var/obj/structure/closet/crate/blocker = allocate(__IMPLIED_TYPE__, get_step(approach, EAST))
+	TEST_ASSERT(!train.transfer_train(approach) && !QDELETED(on_track), "No damage on invalid transfer.")
+	qdel(blocker)
+	TEST_ASSERT(train.transfer_train(approach) && QDELETED(on_track), "Living obstacle blocked arrival.")
+	TEST_ASSERT(!QDELETED(in_front) && !QDELETED(passenger) && get_turf(passenger) == get_step(approach, NORTHEAST), "Invalid transfer passenger or front edge.")
+	train.target_turf = port.city_platform
+	train.moving = TRUE
+	train.next_move_at = 0
+	train.process(0.3)
+	train.moving = FALSE
+	TEST_ASSERT(QDELETED(in_front) && port.at_platform(edge), "Leading edge did not clear.")
+	TEST_ASSERT(!QDELETED(passenger) && get_turf(passenger) == get_step(edge, NORTHEAST) && !QDELETED(near), "Passenger or platform victim.")
+	TEST_ASSERT(train.transfer_train(port.depot_platform), "Could not restore train.")
+
+/datum/unit_test/cyberpunk_arrivals_walk/Run()
+	if(SSmapping.current_map?.map_name != "Cyberpunk Test")
+		return
+	var/datum/controller/subsystem/cyberpunk_city_ai/city = SScyberpunk_city_ai
+	TEST_ASSERT(length(city.arrival_exits) >= 2, "Missing the side exits from the intercity platform.")
+	var/turf/exit = city.arrival_exits[1]
+	var/turf/platform = get_step(exit, NORTH)
+	var/turf/rail = get_step(get_step(platform, NORTH), NORTH)
+	var/mob/living/carbon/human/cyberpunk_npc/bystander/walker = allocate(__IMPLIED_TYPE__, exit)
+	var/datum/can_pass_info/walk_info = allocate(__IMPLIED_TYPE__, walker)
+	TEST_ASSERT(!cyb_stopping_place(platform) && !cyberpunk_turf_is_clear_for_city_spawn(rail), "No stopping or spawning in arrivals.")
+	TEST_ASSERT(exit.LinkBlockedWithAccess(platform, walk_info) && !walker.Move(platform, NORTH), "NPCs must stay outside arrivals even when taking a direct step.")
+	walker.forceMove(rail)
+	var/datum/ai_planning_subtree/cyberpunk_leave_arrivals/evacuate = GLOB.ai_subtrees[/datum/ai_planning_subtree/cyberpunk_leave_arrivals]
+	evacuate.SelectBehaviors(walker.ai_controller, 0.1)
+	var/turf/target = walker.ai_controller.blackboard[BB_CP_ARRIVAL_EXIT]
+	TEST_ASSERT(target in city.arrival_exits, "The NPC must choose an exit when placed on the rails.")
+	var/list/route = get_path_to(walker, target, mintargetdist = 0, access = walker.ai_controller.get_access())
+	TEST_ASSERT(length(route), "The platform restriction must allow escape.")
+	for(var/turf/tile as anything in route)
+		TEST_ASSERT(walker.Move(tile, get_dir(walker, tile)), "The actual escape path is blocked.")
+	TEST_ASSERT(!city.arrival_zones[walker.loc], "NPC did not reach the city.")
+	walker.forceMove(run_loc_floor_bottom_left)
+	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, exit)
+	TEST_ASSERT(person.Move(platform, NORTH), "Passengers must still be able to board.")
+
+/datum/unit_test/cyberpunk_city_car_stride/Run()
+	if(SSmapping.current_map?.map_name != "Cyberpunk Test")
+		return
+	var/datum/controller/subsystem/cyberpunk_city_ai/city = SScyberpunk_city_ai
+	city.ensure_traffic_network()
+	var/turf/start
+	for(var/turf/candidate as anything in city.lane_next)
+		var/turf/check = candidate
+		for(var/i in 1 to 8)
+			if(city.crossings[check] || city.lane_next[check] != get_step(check, NORTH) || city.lane_blocked(null, check))
+				break
+			check = city.lane_next[check]
+		if(check.y - candidate.y == 8)
+			start = candidate
+			break
+	TEST_ASSERT_NOTNULL(start, "No clear straight road for the stride test.")
+	var/obj/vehicle/sealed/car/cyberpunk/standard_car/city/car = allocate(__IMPLIED_TYPE__, start)
+	STOP_PROCESSING(SSfastprocess, car)
+	TEST_ASSERT(car.cyb_start_drive(), "Missing city driver.")
+	var/mob/living/driver = car.city_driver.resolve()
+	car.current_speed = 72
+	var/initial_y = car.cy_world_py
+	for(var/tick in 1 to 9)
+		car.update_pixel_movement(0.2)
+		TEST_ASSERT(abs(car.cy_world_py - initial_y - 14.4 * tick) < 0.02, "Car lost distance at step [tick].")
+	TEST_ASSERT_EQUAL(car.lane_position.y, start.y + 4, "The lane must advance with the vehicle.")
+	var/before_stop = car.cy_world_py
+	allocate(/mob/living/carbon/human/consistent, get_step(car.lane_position, NORTH))
+	car.update_pixel_movement(0.2)
+	TEST_ASSERT(car.cy_world_py == before_stop && !car.current_speed, "A pedestrian must still stop the car.")
+	qdel(driver)
+	var/obj/effect/cyberpunk_traffic_vehicle/background = allocate(__IMPLIED_TYPE__, start)
+	STOP_PROCESSING(SSfastprocess, background)
+	background.process(0.2)
+	var/interval = background.next_move_at - world.time
+	TEST_ASSERT(background.loc == get_step(start, NORTH) && interval > 0 && !(interval % SSfastprocess.wait), "Background car must advance on whole processing ticks.")
+	TEST_ASSERT_EQUAL(background.glide_size, DELAY_TO_GLIDE_SIZE(interval), "The glide must cover the entire step interval.")
+
+/datum/unit_test/cyberpunk_city_streets/Run()
+	if(!cyberpunk_city_staff_enabled())
+		return
+	var/datum/controller/subsystem/cyberpunk_city_ai/city = SScyberpunk_city_ai
+	city.ensure_traffic_network()
+	TEST_ASSERT(length(city.lane_starts) && length(city.crossings), "City needs a vehicle lane and crossings.")
+	var/turf/start = city.lane_starts[1]
+	var/turf/here = start
+	var/turf/approach
+	for(var/i in 1 to length(city.lane_next))
+		var/turf/next = city.lane_next[here]
+		TEST_ASSERT(next && get_dist(here, next) == 1 && (city.closed_lanes[next] || city.crossings[next]), "Traffic must stay on a continuous road.")
+		TEST_ASSERT(!cyb_stopping_place(here), "A traffic lane must not be a destination.")
+		if(city.crossings[next])
+			approach = here
+		here = next
+		if(here == start)
+			break
+	TEST_ASSERT_EQUAL(here, start, "The vehicle lane must close.")
+	TEST_ASSERT(approach, "No vehicle approach to a crossing.")
+	var/turf/crossing = city.lane_next[approach]
+	var/obj/machinery/cyberpunk_traffic_light/light = city.crossings[crossing]
+	var/turf/curb = get_turf(light)
+	var/turf/entry = get_step(curb, get_dir(curb, crossing))
+	TEST_ASSERT(!cyb_stopping_place(curb), "Pedestrians must leave the approach free.")
+	var/old_green = light.pedestrian_green
+	var/old_changing = light.phase_changing
+	light.phase_changing = FALSE
+	light.pedestrian_green = FALSE
+	var/at_red = city.cyb_crossing_wait(curb, entry)
+	light.pedestrian_green = TRUE
+	var/car_waits = city.lane_blocked(null, approach)
+	var/at_green = city.cyb_crossing_wait(curb, entry)
+	light.phase_changing = TRUE
+	var/at_yellow = city.cyb_crossing_wait(curb, entry)
+	var/can_finish = !city.cyb_crossing_wait(entry, crossing)
+	light.pedestrian_green = old_green
+	light.phase_changing = old_changing
+	TEST_ASSERT(at_red && !at_green && at_yellow && can_finish && car_waits, "Cars and pedestrians must yield in turn and clear the crossing.")
+	var/turf/post
+	for(var/turf/tile as anything in city.sidewalks)
+		if(cyb_stopping_place(tile) && !city.crossings[tile])
+			post = tile
+			break
+	TEST_ASSERT(post, "Missing a free street performance spot.")
+	for(var/role in list("beggar", "musician"))
+		var/mob/living/carbon/human/cyberpunk_npc/bystander/performer = allocate(__IMPLIED_TYPE__, curb)
+		performer.cyb_pick_habits()
+		performer.cyb_adopt_street_role(role)
+		performer.cyb_at_street_stop()
+		TEST_ASSERT_NULL(performer.cyb_street_post, "The [role] must not block a crossing.")
+		performer.forceMove(post)
+		performer.cyb_at_street_stop()
+		TEST_ASSERT_EQUAL(performer.cyb_street_post, post, "The [role] must settle at a safe street stop.")
+		city.maintain_roaming(list(performer), list())
+		TEST_ASSERT_NULL(performer.ai_controller.blackboard[BB_CP_CITY_TASK], "The [role] should stay at their post.")
+		qdel(performer)
+	var/mob/living/carbon/human/cyberpunk_npc/bystander/walker = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	walker.cyb_pick_habits()
+	var/datum/ai_controller/ai = walker.ai_controller
+	ai.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, curb, null)
+	var/datum/can_pass_info/pedestrian = new(walker, ai.get_access())
+	TEST_ASSERT(pedestrian.cyb_closed_lanes[approach] && !pedestrian.cyb_closed_lanes[entry], "Walkers may only cross at crossings.")
+	qdel(pedestrian)
+	ai.set_blackboard_key(BB_CP_PANIC_UNTIL, world.time + 1 SECONDS)
+	TEST_ASSERT(!walker.cyb_walks_city_streets(), "A fleeing civilian must not wait at the light.")
+
+	// Deleting an off-screen pedestrian must not re-enter the world from the holder.
+	ai.phantom_body = allocate(/obj/effect/cyberpunk_phantom_body, get_turf(walker))
+	ai.set_blackboard_key(BB_CP_PHANTOM_APPROX_TURF, get_turf(walker))
+	ai.set_blackboard_key(BB_CP_PHANTOM_STATE, CP_AI_PHANTOM_TRAVELING)
+	walker.forceMove(ai.phantom_body)
+	var/obj/effect/cyberpunk_phantom_body/holder = ai.phantom_body
+	qdel(walker)
+	TEST_ASSERT(QDELETED(holder), "Cleanup must release the pedestrian's phantom body.")
+
+/datum/unit_test/cyberpunk_street_profiles/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/turf/near = get_step(start, NORTH)
+	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, near)
+	var/datum/bank_account/account = allocate(__IMPLIED_TYPE__, "Street test", null)
+	var/obj/item/card/id/advanced/badge = allocate(__IMPLIED_TYPE__)
+	badge.registered_account = account
+	person.equip_to_slot(badge, ITEM_SLOT_ID)
+	account.account_balance = 50
+	for(var/role in list("wealthy", "beggar", "prophet", "streamer", "musician", "paranoid", "informant", "unstable", "troublemaker", "pickpocket", "looter"))
+		var/mob/living/carbon/human/cyberpunk_npc/bystander/npc = allocate(__IMPLIED_TYPE__, start)
+		npc.cyb_pick_habits()
+		TEST_ASSERT(npc.cyb_adopt_street_role(role) && !npc.cyb_adopt_street_role(role), "Role [role] must only be assigned once.")
+		TEST_ASSERT(length(pick_list(CYBERPUNK_NPC_AMBIENT_FILE, npc.cyberpunk_ambient_phrase_key)), "No phrases for [role].")
+		switch(role)
+			if("wealthy")
+				TEST_ASSERT(npc.cyb_outing == "shop" && istype(npc.l_store, /obj/item/holochip), "Wealthy shopper missing money.")
+			if("musician")
+				TEST_ASSERT(istype(npc.get_active_held_item(), /obj/item/instrument/guitar), "Musician must hold the guitar.")
+				TEST_ASSERT_EQUAL(npc.cyb_walk_delay, 0.5 SECONDS, "The musician must use the strolling pace.")
+			if("streamer")
+				TEST_ASSERT(istype(npc.get_active_held_item(), /obj/item/camera), "Streamer has no camera.")
+			if("informant")
+				npc.cyb_witness_street_event(near, "выстрел")
+				var/rumor = npc.cyb_street_rumor
+				TEST_ASSERT(rumor, "No eyewitness account.")
+				npc.cyb_rumor_until = world.time
+				TEST_ASSERT(!npc.cyb_finish_street_payment(person, account, rumor), "Expired information must be free of charges.")
+				npc.cyb_rumor_until = world.time + 1 MINUTES
+				TEST_ASSERT(npc.cyb_finish_street_payment(person, account, rumor), "Failed to pay the informant.")
+				TEST_ASSERT(!npc.cyb_finish_street_payment(person, account, rumor), "A second confirmation sold stale information.")
+			if("beggar")
+				TEST_ASSERT(npc.cyb_finish_street_payment(person, account, null), "Could not donate.")
+				TEST_ASSERT_EQUAL(npc.cyberpunk_city_meal_account.account_balance, 5, "Donation did not reach the recipient.")
+		qdel(npc)
+	TEST_ASSERT_EQUAL(account.account_balance, 20, "Street services should charge exactly once.")
+
+/datum/unit_test/cyberpunk_street_pockets/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/cyberpunk_npc/bystander/first = allocate(__IMPLIED_TYPE__, start)
+	var/mob/living/carbon/human/cyberpunk_npc/bystander/second = allocate(__IMPLIED_TYPE__, get_step(start, EAST))
+	var/mob/living/carbon/human/cyberpunk_npc/bystander/victim = allocate(__IMPLIED_TYPE__, get_step(start, NORTH))
+	first.cyb_adopt_street_role("pickpocket")
+	second.cyb_adopt_street_role("pickpocket")
+	var/datum/cp13_sleight/street/attempt = allocate(__IMPLIED_TYPE__, first, victim)
+	attempt.scan_zone()
+	TEST_ASSERT_NULL(attempt.loot, "Empty pockets must not fall through to shoes.")
+	TEST_ASSERT(!first.cyb_reserve_pocket_check(victim), "Empty pockets consumed a roll.")
+	var/obj/item/holochip/cash = allocate(__IMPLIED_TYPE__, victim, 10)
+	victim.equip_to_slot(cash, ITEM_SLOT_LPOCKET)
+	TEST_ASSERT(first.cyb_reserve_pocket_check(victim), "First roll should be available.")
+	TEST_ASSERT(!second.cyb_reserve_pocket_check(victim), "A crowd must not multiply theft rolls.")
+	TEST_ASSERT_EQUAL(victim.cyb_pickpocket_check_at, world.time + 10 MINUTES, "Wrong protection window.")
+	attempt.scan_zone()
+	TEST_ASSERT_EQUAL(attempt.loot, cash, "The pocket action must select the real item.")
+	TEST_ASSERT(attempt.can_continue() && attempt.take_loot(), "Failed to take a loose pocket item.")
+	TEST_ASSERT_EQUAL(first.get_active_held_item(), cash, "The stolen item should be recoverable.")
+	var/mob/living/carbon/human/cyberpunk_npc/bystander/looter = allocate(__IMPLIED_TYPE__, start)
+	looter.cyb_adopt_street_role("looter")
+	var/datum/cp13_sleight/street/raid = allocate(__IMPLIED_TYPE__, looter, victim)
+	TEST_ASSERT(!raid.can_continue(), "A looter must leave living people alone.")
+	victim.death()
+	TEST_ASSERT(raid.can_continue(), "A looter must be able to reach a corpse.")
+
+/datum/unit_test/cyberpunk_city_step_timing/Run()
+	if(!cyberpunk_city_staff_enabled())
+		return
+	SScyberpunk_city_ai.ensure_traffic_network()
+	var/turf/start = run_loc_floor_bottom_left
+	var/datum/ai_movement/jps/cyberpunk_city/movement = SSai_movement.movement_types[/datum/ai_movement/jps/cyberpunk_city]
+	for(var/kind in list(/mob/living/carbon/human/cyberpunk_npc/runner, /mob/living/carbon/human/cyberpunk_npc/security, /mob/living/carbon/human/cyberpunk_npc/corporate_guard))
+		var/mob/living/carbon/human/cyberpunk_npc/walker = allocate(kind, start)
+		var/datum/ai_controller/ai = walker.ai_controller
+		var/list/steps = list()
+		for(var/i in 1 to 4)
+			steps += get_ranged_target_turf(start, NORTH, i)
+		walker.cyb_pick_habits()
+		var/is_runner = istype(walker, /mob/living/carbon/human/cyberpunk_npc/runner)
+		if(is_runner)
+			TEST_ASSERT_EQUAL(walker.cyb_walk_delay, 0.3 SECONDS, "Runner must use the brisk walking profile.")
+		else
+			walker.cyb_walk_delay = 0.4 SECONDS
+		ai.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, steps[4], null)
+		var/datum/movement_packet/packet = allocate(__IMPLIED_TYPE__, walker)
+		var/datum/move_loop/has_target/jps/cyberpunk_city/route = allocate(__IMPLIED_TYPE__, packet, SSai_movement, walker, MOVEMENT_DEFAULT_PRIORITY, NONE, ai)
+		TEST_ASSERT(route.setup(1, INFINITY, steps[4], 1.5 SECONDS, 30, 0, list(), TRUE, null, TRUE, DIAGONAL_REMOVE_CLUNKY, steps), "Missing test path.")
+		for(var/i in 1 to 4)
+			if(i == 2)
+				// A collision or sudden turn leaves the character in walk mode.
+				walker.stop_sprinting(silent = TRUE)
+				ai.set_blackboard_key(BB_CP_THREAT_TARGET, steps[4])
+			if(i == 3)
+				ai.clear_blackboard_key(BB_CP_THREAT_TARGET)
+			if(i == 4)
+				walker.stamina = 0
+				ai.set_blackboard_key(BB_CP_THREAT_TARGET, steps[4])
+			var/before_step = walker.stamina
+			TEST_ASSERT(!movement.pre_move(route), "[kind] cannot start step [i].")
+			route.process()
+			var/running = i == 2 || (is_runner && i != 4)
+			var/pace = (i == 1 || i == 3) ? max(ai.movement_delay, walker.cyb_walk_delay) : ai.movement_delay
+			var/expected = CEILING(pace, world.tick_lag)
+			TEST_ASSERT_EQUAL(walker.move_intent, running ? MOVE_INTENT_RUN : MOVE_INTENT_WALK, "[kind] wrong gait on step [i].")
+			TEST_ASSERT_EQUAL(walker.stamina < before_step, running, "Only running should consume stamina.")
+			TEST_ASSERT_EQUAL(walker.loc, steps[i], "[kind] must advance one tile per scheduled step.")
+			TEST_ASSERT_EQUAL(route.delay, expected, "[kind] wrong step interval on step [i].")
+			TEST_ASSERT(abs(walker.glide_size - MOVEMENT_ADJUSTED_GLIDE_SIZE(expected, SSai_movement.visual_delay)) < 0.01, "[kind] glide must last until the next scheduled step.")
+		start = get_step(start, EAST)
+
+/datum/unit_test/cyberpunk_patrol_pair/Run()
+	var/turf/a = run_loc_floor_bottom_left
+	var/turf/b = get_step(a, NORTH)
+	var/mob/living/carbon/human/cyberpunk_npc/security/lead = allocate(__IMPLIED_TYPE__, a)
+	var/mob/living/carbon/human/cyberpunk_npc/security/wing = allocate(__IMPLIED_TYPE__, b)
+	var/datum/ai_controller/ai = lead.ai_controller
+	ai.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, a, null)
+	wing.ai_controller.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, get_step(a, EAST), null)
+	ai.cyb_pair_with(wing)
+	TEST_ASSERT_EQUAL(wing.ai_controller.cyb_walking_partner(), lead, "The follower needs the same partner.")
+	TEST_ASSERT(ai.cyb_wait_at_stop(), "Lead must wait for an approaching partner.")
+	wing.forceMove(get_step(a, EAST))
+	TEST_ASSERT(!ai.cyb_wait_at_stop(), "A reunited pair must be free to leave.")
+	var/datum/movement_packet/packet = allocate(__IMPLIED_TYPE__, lead)
+	var/datum/move_loop/has_target/jps/cyberpunk_city/route = allocate(__IMPLIED_TYPE__, packet, SSai_movement, lead, MOVEMENT_DEFAULT_PRIORITY, NONE, ai)
+	var/turf/behind = get_step(a, NORTH)
+	ai.cyb_trail = list(behind)
+	wing.forceMove(get_ranged_target_turf(a, NORTH, 4))
+	TEST_ASSERT_EQUAL(route.cyb_walk_pair(ai, wing, a), MOVELOOP_NOT_READY, "Leader must pause when the partner drops behind.")
+	ai.cyb_wait_started = world.time - 4 SECONDS
+	TEST_ASSERT_EQUAL(route.cyb_walk_pair(ai, wing, a), MOVELOOP_SUCCESS, "Leader must return along the trail after waiting.")
+	TEST_ASSERT_EQUAL(get_turf(lead), behind, "Leader must take a physical step back.")
+
+	// If only one partner is suspended, a slow background update must not split the pair.
+	var/datum/ai_controller/follower = wing.ai_controller
+	var/turf/virtual_tile = get_turf(wing)
+	follower.phantom_body = allocate(/obj/effect/cyberpunk_phantom_body, virtual_tile)
+	follower.set_blackboard_key(BB_CP_PHANTOM_APPROX_TURF, virtual_tile)
+	follower.set_blackboard_key(BB_CP_PHANTOM_STATE, CP_AI_PHANTOM_TRAVELING)
+	wing.forceMove(follower.phantom_body)
+	TEST_ASSERT_EQUAL(route.cyb_walk_pair(ai, wing, behind), MOVELOOP_NOT_READY, "Physical officer must respect the virtual partner's position.")
+	follower.set_blackboard_key(BB_CP_PHANTOM_PATH, list(virtual_tile, get_step(virtual_tile, NORTH)))
+	follower.set_blackboard_key(BB_CP_PHANTOM_FINISH_AT, world.time)
+	follower.cyberpunk_process_phantom_route(BB_CP_ROUTE_TARGET, CP_AI_TASK_WORKING)
+	TEST_ASSERT_EQUAL(follower.cyberpunk_city_turf(), virtual_tile, "A background tick must not skip the separation limit.")
+	wing.ai_controller.cyberpunk_clear_city_task()
+	TEST_ASSERT(!ai.cyb_walking_partner() && !ai.cyb_wait_at_stop(), "An interrupted partner must release the other officer.")
+
+/datum/unit_test/cyberpunk_patrol_shots/Run()
+	var/turf/post = run_loc_floor_bottom_left
+	var/cop_type = /mob/living/carbon/human/cyberpunk_npc/security
+	var/datum/cyberpunk_city_staff_slot/slot = allocate(__IMPLIED_TYPE__, 1, "police", null, cop_type, list(post))
+	var/mob/living/carbon/human/cyberpunk_npc/officer = allocate(cop_type, post, null, slot)
+	var/mob/living/carbon/human/consistent/suspect = allocate(__IMPLIED_TYPE__, get_step(get_step(post, NORTH), NORTH))
+	var/datum/ai_behavior/cyberpunk_staff_detain/behavior = allocate(__IMPLIED_TYPE__)
+	var/obj/item/gun/energy/disabler/stunner = allocate(__IMPLIED_TYPE__, post)
+	var/obj/item/gun/energy/laser/laser = allocate(__IMPLIED_TYPE__, post)
+	var/datum/ai_controller/brain = officer.ai_controller
+	brain.cyb_report_law_case(get_turf(suspect), suspect, "выстрел", 3)
+	var/datum/cyberpunk_law_case/incident = brain.blackboard[BB_CP_LAW_CASE]
+	var/datum/controller/subsystem/cyberpunk_city_ai/city = SScyberpunk_city_ai
+	var/list/saved_sites = city.cyb_operation_sites
+	city.cyb_operation_sites = list()
+	behavior.perform(0.2, brain, incident, stunner)
+	var/stunned = stunner.fire_cd && !length(city.cyb_operation_sites)
+	brain.cyb_report_law_case(get_turf(suspect), suspect, "нападение", 4, officer_injured = TRUE)
+	var/mob/living/carbon/human/consistent/bystander = allocate(__IMPLIED_TYPE__, get_step(post, NORTH))
+	behavior.perform(0.2, brain, incident, laser)
+	var/blocked = !laser.fire_cd && !length(city.cyb_operation_sites)
+	bystander.forceMove(get_step(post, EAST))
+	behavior.perform(0.2, brain, incident, laser)
+	var/fired = laser.fire_cd && city.cyb_operation_sites[post] > world.time
+	city.cyb_operation_sites = saved_sites
+	TEST_ASSERT(stunned, "A successful non-lethal police shot must not announce an operation.")
+	TEST_ASSERT(blocked, "A blocked lethal shot must not announce an operation.")
+	TEST_ASSERT(fired, "A successful lethal police shot must announce an operation from the shooter's position.")
+
+/datum/unit_test/cyberpunk_operation_zone/Run()
+	var/datum/controller/subsystem/cyberpunk_city_ai/city = SScyberpunk_city_ai
+	var/turf/scene = locate(2, 2, run_loc_floor_bottom_left.z)
+	var/radius = ROUND_UP(max(getviewsize(world.view)) * 1.5)
+	var/list/saved_sites = city.cyb_operation_sites
+	city.cyb_operation_sites = list()
+	city.cyb_mark_operation(scene)
+	city.cyb_operation_sites[scene] = world.time
+	city.cyb_mark_operation(scene)
+	var/renewed = length(city.cyb_operation_sites) == 1 && city.cyb_operation_sites[scene] == world.time + 30 SECONDS
+	var/inside = city.cyb_operation_near(locate(scene.x + radius, scene.y, scene.z))
+	var/outside = city.cyb_operation_near(locate(scene.x + radius + 1, scene.y, scene.z))
+	var/other_floor = city.cyb_operation_near(locate(scene.x, scene.y, scene.z == 1 ? 2 : 1))
+	city.cyb_operation_sites[scene] = world.time
+	city.cyb_refresh_operations()
+	var/expired = !length(city.cyb_operation_sites)
+	city.cyb_operation_sites = saved_sites
+	TEST_ASSERT(renewed && expired, "Repeated shots must refresh a single site, and silence must end the operation.")
+	TEST_ASSERT(inside && !outside && !other_floor, "A police operation covers one and a half screens on its own floor only.")
+	var/atom/movable/screen/text/cyb_operation_banner/banner = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(banner.sweep && (banner.sweep in banner.vis_contents), "The operation indicator must have its animated sweep.")
 
 /datum/unit_test/cyberpunk_staff_credentials_and_patrol/Run()
 	var/turf/post = run_loc_floor_bottom_left
@@ -688,7 +1415,8 @@
 	vendor.ai_controller.set_blackboard_key(BB_CP_SCHEDULE_ACTIVITY, "home")
 	vendor.cyberpunk_perform_city_activity("home")
 	TEST_ASSERT_EQUAL(vendor.buckled, bed, "A vendor must use the bed at their assigned home.")
-	TEST_ASSERT(vendor.IsSleeping(), "A vendor at home must actually go to sleep.")
+	TEST_ASSERT(vendor.cyb_waiting_to_sleep && !vendor.IsSleeping(), "A vendor must lie down before falling asleep.")
+	TEST_ASSERT(vendor.cyb_continue_scheduled_sleep("home") && vendor.IsSleeping(), "A vendor at home must fall asleep on the next schedule update.")
 	TEST_ASSERT(vendor.cyb_continue_scheduled_sleep("home"), "Scheduled sleep must be planned through the night.")
 	TEST_ASSERT(!vendor.cyb_continue_scheduled_sleep("work"), "The morning shift must end bed use.")
 	TEST_ASSERT_NULL(vendor.buckled, "The schedule must release the vendor from their bed.")
@@ -698,6 +1426,7 @@
 	TEST_ASSERT_EQUAL(vendor.buckled, bed, "A vendor must be able to sleep again.")
 	vendor.ai_controller.set_blackboard_key(BB_CP_THREAT_TARGET, bystander)
 	TEST_ASSERT(!vendor.cyb_continue_scheduled_sleep("home") && !vendor.buckled, "Danger must interrupt scheduled bed use.")
+	TEST_ASSERT(!vendor.cyb_waiting_to_sleep && !vendor.IsSleeping(), "An interrupted vendor must not go to sleep after leaving the bed.")
 
 /datum/unit_test/cyberpunk_schedule_goap_handoff/Run()
 	var/turf/workplace = run_loc_floor_bottom_left

@@ -280,6 +280,8 @@
 	if (!.)
 		return
 
+	if(ishuman(source) && isliving(user) && source != user)
+		cyberpunk_city_witness_event("попытка кражи", source, user, source)
 	var/pocket = item_slot & (ITEM_SLOT_LPOCKET|ITEM_SLOT_RPOCKET)
 	return start_unequip_mob(get_item(source), source, user, pocket ? POCKET_STRIP_DELAY : null)
 

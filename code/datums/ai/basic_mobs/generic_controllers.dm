@@ -122,6 +122,7 @@
 	idle_behavior = /datum/idle_behavior/cyberpunk_phantom
 	planning_subtrees = list(
 		/datum/ai_planning_subtree/generic_resist/cyberpunk_city,
+		/datum/ai_planning_subtree/cyberpunk_leave_arrivals,
 		/datum/ai_planning_subtree/cyberpunk_city_task,
 	)
 	blackboard = list(
@@ -171,6 +172,7 @@
 /datum/ai_controller/basic_controller/simple/cyberpunk_city/security
 	planning_subtrees = list(
 		/datum/ai_planning_subtree/generic_resist,
+		/datum/ai_planning_subtree/cyberpunk_leave_arrivals,
 		/datum/ai_planning_subtree/cyberpunk_security_response,
 		/datum/ai_planning_subtree/flee_target/from_flee_key,
 		/datum/ai_planning_subtree/basic_melee_attack_subtree,

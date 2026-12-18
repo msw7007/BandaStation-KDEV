@@ -366,7 +366,7 @@
 		if(isgun(fired_weapon) && (damage > 0 || stamina > 0) && blocked < 100)
 			if(damage > 0 && (damage_type == BRUTE || damage_type == BURN))
 				living_target.cyb_staff_injured_by(living_firer)
-			cyberpunk_city_witness_event("нападение", living_target, living_firer, living_target, severity = 3)
+			cyberpunk_city_witness_event("нападение", living_target, living_firer, living_target, severity = 3, wounded = damage > 0 && (damage_type == BRUTE || damage_type == BURN))
 	//CYBERPUNK BUILD - rebuild and delete before release
 
 	if(QDELETED(src) || deletion_queued) // in case one of the above signals deleted the projectile for whatever reason

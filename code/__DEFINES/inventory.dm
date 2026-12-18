@@ -72,14 +72,14 @@
 #define ITEM_SLOT_SHOULDER_LEFT (1<<22)
 /// Right shoulder carry slot
 #define ITEM_SLOT_SHOULDER_RIGHT (1<<23)
-/// Finger slot
-#define ITEM_SLOT_FINGER (1<<24)
-/// Bracer / forearm slot
-#define ITEM_SLOT_BRACERS (1<<25)
-/// Pants slot
-#define ITEM_SLOT_PANTS (1<<26)
-/// Chest accessory slot
-#define ITEM_SLOT_CHEST (1<<27)
+// DM bitwise operators truncate to 24 bits. These are individual slot IDs,
+// exact powers of two with no low bits, never combined with a slot mask.
+#define ITEM_SLOT_FINGER 16777216
+#define ITEM_SLOT_BRACERS 33554432
+#define ITEM_SLOT_PANTS 67108864
+#define ITEM_SLOT_CHEST 134217728
+#define IS_EXTENDED_ITEM_SLOT(slot) ((slot) >= ITEM_SLOT_FINGER)
+#define ITEM_MATCHES_SLOT(flags, slot) (((flags) & (slot)) || (IS_EXTENDED_ITEM_SLOT(slot) && (flags) == (slot)))
 
 /// Total amount of slots
 #define SLOTS_AMT 28 // Keep this up to date!
@@ -101,10 +101,6 @@ DEFINE_BITFIELD(no_equip_flags, list(
 	"TIGHTS" = ITEM_SLOT_TIGHTS,
 	"LEFT_SHOULDER" = ITEM_SLOT_SHOULDER_LEFT,
 	"RIGHT_SHOULDER" = ITEM_SLOT_SHOULDER_RIGHT,
-	"FINGER" = ITEM_SLOT_FINGER,
-	"BRACERS" = ITEM_SLOT_BRACERS,
-	"PANTS" = ITEM_SLOT_PANTS,
-	"CHEST" = ITEM_SLOT_CHEST,
 ))
 
 //SLOT GROUP HELPERS
@@ -113,8 +109,7 @@ DEFINE_BITFIELD(no_equip_flags, list(
 /// Slots that are physically on you
 #define ITEM_SLOT_ON_BODY (ITEM_SLOT_ICLOTHING | ITEM_SLOT_OCLOTHING | ITEM_SLOT_GLOVES | ITEM_SLOT_EYES | ITEM_SLOT_EARS | \
 	ITEM_SLOT_MASK | ITEM_SLOT_HEAD | ITEM_SLOT_FEET | ITEM_SLOT_ID | ITEM_SLOT_BELT | ITEM_SLOT_BACK | ITEM_SLOT_NECK | \
-	ITEM_SLOT_UNDERSHIRT | ITEM_SLOT_UNDERWEAR | ITEM_SLOT_TIGHTS | ITEM_SLOT_SHOULDERS | ITEM_SLOT_FINGER | \
-	ITEM_SLOT_BRACERS | ITEM_SLOT_PANTS | ITEM_SLOT_CHEST )
+	ITEM_SLOT_UNDERSHIRT | ITEM_SLOT_UNDERWEAR | ITEM_SLOT_TIGHTS | ITEM_SLOT_SHOULDERS )
 
 //Bit flags for the flags_inv variable, which determine when a piece of clothing hides another. IE a helmet hiding glasses.
 //Make sure to update obscured_slots if you add more.

@@ -1298,17 +1298,17 @@
 		var/employee_key = corporation.get_employee_key(representative)
 		var/lobbies = 0
 		var/representative_allowed = TRUE
-		var/visitor_allowed = FALSE
+		var/visitor_allowed = TRUE
 		for(var/obj/machinery/door/airlock/cyberpunk_corporate/visit/entrance as anything in entrances)
-			if(get_cyberpunk_corporate_zone_company(get_area(entrance)) != company || !findtext(entrance.name, ": вестибюль"))
+			if(get_cyberpunk_corporate_zone_company(get_area(entrance)) != company)
 				continue
 			lobbies++
 			representative_allowed = representative_allowed && entrance.allowed(representative)
-			visitor_allowed = visitor_allowed || entrance.allowed(visitor)
+			visitor_allowed = visitor_allowed && entrance.allowed(visitor)
 		corporation.employees -= employee_key
 		TEST_ASSERT(lobbies, "There must be a mapped [company] vestibule.")
 		TEST_ASSERT(representative_allowed, "The [company] representative must retain lobby access after latejoin.")
-		TEST_ASSERT(!visitor_allowed, "The [company] vestibule must reject an uninvited resident.")
+		TEST_ASSERT(visitor_allowed, "The [company] public lobby must admit a resident.")
 
 /datum/unit_test/cyberpunk_corporate_lobby_trespass/Run()
 	if(!cyberpunk_reorganized_corporations())
@@ -1322,7 +1322,7 @@
 		var/turf/post
 		var/turf/street
 		for(var/obj/machinery/door/airlock/cyberpunk_corporate/visit/door as anything in entrances)
-			if(get_cyberpunk_corporate_zone_company(get_area(door)) != company || !findtext(door.name, ": вестибюль"))
+			if(get_cyberpunk_corporate_zone_company(get_area(door)) != company)
 				continue
 			post = null
 			street = null
@@ -1354,9 +1354,9 @@
 		guard.ai_controller.cyb_clear_law_case()
 		qdel(guard)
 		TEST_ASSERT_NULL(outside_case, "[company] must leave residents alone outside the lobby.")
-		TEST_ASSERT_EQUAL(suspect, resident, "[company] must identify the unescorted visitor inside the lobby.")
-		TEST_ASSERT_EQUAL(reason, "вторжение", "[company] must report trespass.")
-		log_game("CP13 acceptance guard | [company] | street clear | restricted lobby reports trespass")
+		TEST_ASSERT_NULL(suspect, "[company] must admit a peaceful visitor to its public lobby.")
+		TEST_ASSERT_NULL(reason, "[company] must not report trespass for a public visit.")
+		log_game("CP13 acceptance guard | [company] | street and public lobby clear")
 
 /datum/unit_test/cyberpunk_corporate_guard_z_pursuit/Run()
 	if(!cyberpunk_reorganized_corporations())
@@ -1995,6 +1995,8 @@
 	TEST_ASSERT(!data["canManageSupply"], "Supply settings must require the representative.")
 	TEST_ASSERT(!data["selected"]?["canManage"], "Corporate edicts must require the representative.")
 	TEST_ASSERT(!cyb_can_dispatch_staff(agent, CYBERPUNK_CORP_RYAZNOV), "A Benn agent cannot command another company's NPCs.")
+	TEST_ASSERT(cyb_receives_security_alert(agent, corporation), "The agent must receive security alerts from Benn.")
+	TEST_ASSERT(!cyb_receives_security_alert(agent, SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_RYAZNOV)), "An agent cannot listen to the security channel of another corporation.")
 
 	var/mob/living/carbon/human/representative = allocate(__IMPLIED_TYPE__)
 	representative.mind_initialize()
@@ -2006,10 +2008,12 @@
 	TEST_ASSERT_NOTNULL(data["hireCandidates"], "Personnel tools must also be reachable in the management app.")
 	TEST_ASSERT_EQUAL(data["selected"]["defaultWage"], PAYCHECK_LOWER, "The terminal must display the real starting wage.")
 	TEST_ASSERT_NOTNULL(data["staffDispatch"], "The representative must be able to dispatch.")
+	TEST_ASSERT(cyb_receives_security_alert(representative, corporation), "The representative must receive alerts for their own security team.")
 
 	var/list/agent_record = corporation.get_employee(agent)
 	agent_record["clearance"] = CYBERPUNK_CORP_GUEST
 	TEST_ASSERT(!cyb_can_dispatch_staff(agent, corporation.id), "Dispatch must stop when technical access is withdrawn.")
+	TEST_ASSERT(!cyb_receives_security_alert(agent, corporation), "A revoked agent cannot keep receiving security alerts.")
 	corporation.employees -= corporation.get_employee_key(agent)
 	corporation.employees -= corporation.get_employee_key(representative)
 
@@ -4753,3 +4757,226 @@
 		// A fresh style meter starts at STYLE_DULL, which applies a 0.9 gain multiplier.
 		TEST_ASSERT_EQUAL(actor.get_cyberpunk_skill_perk_bonus(SKILL_MUSIC, 5), base_points, "Wrong base style at rank [rank].")
 		TEST_ASSERT(abs(meter.style_points - before - base_points * 0.9) < 0.001, "Wrong style at rank [rank].")
+
+/datum/unit_test/cyberpunk_zone_visits/Run()
+	if(!cyberpunk_reorganized_corporations())
+		return
+	var/obj/machinery/door/airlock/cyberpunk_corporate/visit/entrance
+	for(var/obj/machinery/door/airlock/cyberpunk_corporate/visit/door as anything in SSmachines.get_machines_by_type(/obj/machinery/door/airlock/cyberpunk_corporate/visit))
+		if(get_cyberpunk_corporate_zone_company(get_area(door)) == CYBERPUNK_CORP_BENN)
+			entrance = door
+			break
+	TEST_ASSERT_NOTNULL(entrance, "Missing Benn entrance.")
+	var/area/room = get_area(entrance)
+	var/datum/cyb_zone/zone = room.cyb_zone_at(entrance.z)
+	var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_BENN)
+	var/turf/post = get_step(entrance, NORTH)
+	var/mob/living/carbon/human/consistent/issuer = allocate(__IMPLIED_TYPE__, post)
+	issuer.mind_initialize()
+	issuer.mind.set_assigned_role(SSjob.get_job_type(/datum/job/cyberpunk/corporate/benn_representative))
+	TEST_ASSERT(company.register_employee(issuer, give_service_chip = FALSE), "Representative not registered.")
+	var/mob/living/carbon/human/consistent/visitor = allocate(__IMPLIED_TYPE__, post)
+	visitor.mind_initialize()
+	visitor.mind.set_assigned_role(SSjob.get_job_type(/datum/job/cyberpunk/city_worker))
+	var/original = zone.policy
+	zone.policy = "staff"
+	var/authorized = zone.can_manage(issuer) && !zone.can_manage(visitor, TRUE) && !zone.issue(visitor, issuer, 5)
+	var/denied = !entrance.allowed(visitor) && cyb_visit_violation(visitor, company.id) == "staff"
+	var/valid = !zone.issue(issuer, visitor, 60) && zone.issue(issuer, visitor, 5) && entrance.allowed(visitor) && !cyb_visit_violation(visitor, company.id)
+	var/datum/cyb_zone/other = room.cyb_zone_at(entrance.z + 1)
+	var/local = !other.passes[REF(visitor)] && !other.can_manage(issuer)
+	var/renewed = zone.issue(issuer, visitor, 30)
+	zone.expire(REF(visitor), world.time + 5 MINUTES)
+	renewed = renewed && zone.admits(visitor)
+	var/revoked = !zone.revoke(visitor, REF(visitor)) && zone.revoke(issuer, REF(visitor)) && !entrance.allowed(visitor)
+	var/expired = zone.issue(issuer, visitor, 15)
+	if(expired)
+		zone.passes[REF(visitor)]["until"] = world.time
+		expired = !entrance.allowed(visitor)
+		zone.expire(REF(visitor), world.time)
+	zone.policy = "secure"
+	var/restricted = !zone.issue(issuer, visitor, 5) && cyb_visit_violation(visitor, company.id) == "secure"
+	zone.policy = "guest"
+	var/peaceful = !cyb_visit_violation(visitor, company.id)
+	visitor.put_in_hands(allocate(/obj/item/knife, visitor))
+	var/armed = cyb_visit_violation(visitor, company.id) == "weapon"
+	zone.policy = original
+	zone.passes -= REF(visitor)
+	company.employees -= company.get_employee_key(issuer)
+	TEST_ASSERT(authorized && denied, "Staff-only door or issuer permission failed.")
+	TEST_ASSERT(valid && local, "Pass must open exactly one zone and silence its guards.")
+	TEST_ASSERT(renewed && revoked && expired, "Renewal, revocation or expiry failed.")
+	TEST_ASSERT(restricted && peaceful && armed, "Restricted and visitor policies must have different effects.")
+
+	var/area/personal = get_area(run_loc_floor_bottom_left)
+	var/datum/weakref/previous = personal.cyb_zone_owner
+	issuer.forceMove(run_loc_floor_bottom_left)
+	visitor.forceMove(run_loc_floor_bottom_left)
+	personal.cyb_zone_owner = WEAKREF(issuer.mind)
+	var/datum/cyb_zone/private_zone = personal.cyb_zone_at(issuer.z)
+	var/ownership = private_zone.can_manage(issuer) && !private_zone.can_manage(visitor) && !visitor.can_rezone_room(list(run_loc_floor_bottom_left), personal)
+	personal.cyb_zone_owner = previous
+	TEST_ASSERT(ownership, "Only the creator may reconfigure a personal room.")
+
+/datum/unit_test/cyberpunk_custody/Run()
+	if(!cyberpunk_reorganized_corporations())
+		return
+	var/turf/start = run_loc_floor_bottom_left
+	var/guard_type = /mob/living/carbon/human/cyberpunk_npc/security
+	var/datum/cyberpunk_city_staff_slot/slot = allocate(__IMPLIED_TYPE__, 1, "police", null, guard_type, list(start))
+	var/mob/living/carbon/human/cyberpunk_npc/officer = allocate(guard_type, start, null, slot)
+	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, get_step(start, EAST))
+	var/datum/cyb_booking/first = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(first.prepare(officer, person, "толчок") && first.duration == 5 MINUTES, "First petty offence.")
+	person.cyb_petty_history = TRUE
+	var/datum/cyb_booking/second = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(second.prepare(officer, person, "карманная кража") && second.duration == 15 MINUTES, "Repeat petty offence.")
+	TEST_ASSERT(first.locker != second.locker && first.cell != second.cell, "Two bookings must not share a cabinet or a cell.")
+	var/datum/cyb_booking/third = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(!third.prepare(officer, person, "нападение"), "A full jail cannot accept another inmate.")
+	qdel(first)
+	TEST_ASSERT(third.prepare(officer, person, "попытка угона") && third.duration == 30 MINUTES, "Car offences use the medium term.")
+	var/obj/item/card/id/cyberpunk_access/police/badge = allocate(__IMPLIED_TYPE__, start)
+	var/obj/item/card/id/cyberpunk_access/benn/pass = allocate(__IMPLIED_TYPE__, start)
+	TEST_ASSERT(cyb_evidence_card(badge, null) && !cyb_evidence_card(pass, null), "Only police may unlock police evidence.")
+	TEST_ASSERT(cyb_evidence_card(pass, CYBERPUNK_CORP_BENN) && !cyb_evidence_card(pass, CYBERPUNK_CORP_RYAZNOV), "Corporate evidence keys must be isolated.")
+	var/obj/structure/closet/secure_closet/cyb_evidence/box = allocate(__IMPLIED_TYPE__, get_step(start, NORTH))
+	var/obj/item/clothing/under/color/grey/uniform = allocate(__IMPLIED_TYPE__, person)
+	var/obj/item/screwdriver/tool = allocate(__IMPLIED_TYPE__, person)
+	person.equip_to_slot_or_del(uniform, ITEM_SLOT_ICLOTHING)
+	person.equip_to_slot_or_del(tool, ITEM_SLOT_LPOCKET)
+	person.set_handcuffed(allocate(/obj/item/restraints/handcuffs, person))
+	officer.start_pulling(person, supress_message = TRUE)
+	TEST_ASSERT(box.store_outfit(person, officer, "нападение"), "Seizure must succeed in contact.")
+	TEST_ASSERT(tool.loc == box && uniform.loc == box && istype(person.w_uniform, /obj/item/clothing/under/rank/prisoner), "Empty pockets before changing uniforms.")
+	TEST_ASSERT(!box.switch_lock(person, pass) && box.switch_lock(officer, badge) && !box.locked && box.switch_lock(officer, badge) && box.locked, "Badge must both lock and unlock.")
+	for(var/company in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids())
+		var/count = 0
+		for(var/obj/structure/closet/secure_closet/cyb_evidence/cabinet as anything in GLOB.cyb_evidence_lockers)
+			if(cabinet.company == company)
+				count++
+		TEST_ASSERT(count == 1 && GLOB.cyb_custody_stops[company], "Missing or duplicate cabinet or exit for [company].")
+
+/datum/unit_test/cyberpunk_witnessed_death/Run()
+	if(!cyberpunk_reorganized_corporations())
+		return
+	var/turf/start = run_loc_floor_bottom_left
+	var/guard_type = /mob/living/carbon/human/cyberpunk_npc/security
+	var/datum/cyberpunk_city_staff_slot/slot = allocate(__IMPLIED_TYPE__, 1, "police", null, guard_type, list(start))
+	var/mob/living/carbon/human/cyberpunk_npc/officer = allocate(guard_type, start, null, slot)
+	var/mob/living/carbon/human/consistent/attacker = allocate(__IMPLIED_TYPE__, get_step(start, NORTH))
+	var/mob/living/carbon/human/consistent/victim = allocate(__IMPLIED_TYPE__, get_step(start, EAST))
+	victim.cyb_record_injury(attacker, officer)
+	TEST_ASSERT_NULL(victim.cyb_injury, "A healthy bystander must not become a murder case.")
+	ADD_TRAIT(victim, TRAIT_CRITICAL_CONDITION, TRAIT_SOURCE_UNIT_TESTS)
+	victim.cyb_record_injury(attacker, officer)
+	TEST_ASSERT_NOTNULL(victim.cyb_injury, "Missing witnessed critical injury.")
+	victim.death()
+	victim.cyb_review_death()
+	var/datum/cyberpunk_law_case/incident = officer.ai_controller.blackboard[BB_CP_LAW_CASE]
+	TEST_ASSERT(attacker.cyb_murder_until > world.time && incident?.reason == "убийство" && incident.suspect.resolve() == attacker, "Delayed death must identify the witnessed assailant.")
+	TEST_ASSERT_NULL(victim.cyb_injury, "A death must only be processed once.")
+	officer.ai_controller.cyb_clear_law_case()
+
+/datum/unit_test/cyberpunk_ward_warning/Run()
+	if(!cyberpunk_reorganized_corporations())
+		return
+	var/area/ward = GLOB.areas_by_type[/area/cyberpunk/city/corporate/benn/ward]
+	var/turf/start
+	for(var/turf/open/floor/floor in cyberpunk_area_turfs(ward))
+		if(!floor.is_blocked_turf(exclude_mobs = TRUE))
+			start = floor
+			break
+	TEST_ASSERT_NOTNULL(start, "Missing Benn ward.")
+	var/mob/living/carbon/human/consistent/patient = allocate(__IMPLIED_TYPE__, start)
+	var/guard_type = /mob/living/carbon/human/cyberpunk_npc/corporate_guard
+	var/datum/cyberpunk_city_staff_slot/slot = allocate(__IMPLIED_TYPE__, 1, "guard", CYBERPUNK_CORP_BENN, guard_type, list(start))
+	var/mob/living/carbon/human/cyberpunk_npc/guard = allocate(guard_type, start, CYBERPUNK_CORP_BENN, slot)
+	TEST_ASSERT_NULL(cyb_visit_violation(patient, CYBERPUNK_CORP_BENN), "A peaceful patient must not be expelled.")
+	patient.stealth_mode = TRUE
+	TEST_ASSERT_EQUAL(cyb_visit_violation(patient, CYBERPUNK_CORP_BENN), "cloak", "A detected cloak needs a warning.")
+	TEST_ASSERT(!patient.cyb_ignored_warning(guard, "cloak") && patient.cyb_warning_deadline == world.time + 20 SECONDS, "Allow time to comply.")
+	patient.cyb_warning_deadline = world.time
+	TEST_ASSERT(patient.cyb_ignored_warning(guard, "cloak"), "Expired warning must escalate.")
+	patient.stealth_mode = FALSE
+	TEST_ASSERT_NULL(cyb_visit_violation(patient, CYBERPUNK_CORP_BENN), "Compliance must stop escalation.")
+
+/datum/unit_test/cyberpunk_business_zone/Run()
+	if(!cyberpunk_reorganized_corporations())
+		return
+	var/obj/machinery/door/airlock/entrance
+	for(var/obj/machinery/door/airlock/glass/door as anything in SSmachines.get_machines_by_type(/obj/machinery/door/airlock/glass))
+		if(istype(get_area(door), /area/cyberpunk/city/business/lot_11))
+			entrance = door
+			break
+	TEST_ASSERT_NOTNULL(entrance, "Missing workshop entrance.")
+	var/area/room = get_area(entrance)
+	var/turf/start
+	for(var/turf/open/floor/tile in range(1, entrance))
+		if(get_area(tile) == room && !tile.is_blocked_turf(exclude_mobs = TRUE))
+			start = tile
+			break
+	TEST_ASSERT_NOTNULL(start, "Workshop needs an inside landing.")
+	var/datum/cyb_zone/zone = room.cyb_zone_at(entrance.z)
+	var/datum/cyberpunk_business/shop = allocate(__IMPLIED_TYPE__)
+	shop.id = 9876543
+	shop.business_area_type = room.type
+	var/mob/living/carbon/human/consistent/owner = allocate(__IMPLIED_TYPE__, start)
+	var/mob/living/carbon/human/consistent/guest = allocate(__IMPLIED_TYPE__, start)
+	owner.real_name = "Workshop Owner"
+	guest.real_name = "Workshop Guest"
+	shop.owner_character_key = shop.user_key(owner)
+	SScyberpunk_property.cyberpunk_businesses["[shop.id]"] = shop
+	var/previous_policy = zone.policy
+	zone.policy = "staff"
+	var/issued = zone.can_manage(owner) && !zone.can_manage(guest) && zone.issue(owner, guest, 5)
+	guest.forceMove(run_loc_floor_bottom_left)
+	var/entry = entrance.allowed(guest) && zone.revoke(owner, REF(guest)) && !entrance.allowed(guest)
+	owner.forceMove(run_loc_floor_bottom_left)
+	var/owner_access = entrance.allowed(owner) && !zone.can_manage(owner)
+	zone.passes -= REF(guest)
+	zone.policy = previous_policy
+	SScyberpunk_property.cyberpunk_businesses -= "[shop.id]"
+	TEST_ASSERT(issued && entry && owner_access, "Business management, pass or owner access failed.")
+
+/datum/unit_test/cyberpunk_corporate_seizure/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/consistent/guard = allocate(__IMPLIED_TYPE__, start)
+	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, get_step(start, EAST))
+	var/obj/structure/closet/secure_closet/cyb_evidence/box = allocate(__IMPLIED_TYPE__, get_step(start, NORTH))
+	box.company = CYBERPUNK_CORP_BENN
+	var/obj/item/clothing/under/color/grey/uniform = allocate(__IMPLIED_TYPE__, person)
+	var/obj/item/clothing/suit/armor/vest/armor = allocate(__IMPLIED_TYPE__, person)
+	var/obj/item/card/id/badge = allocate(/obj/item/card/id/cyberpunk_access/benn, person)
+	var/obj/item/pants = allocate(/obj/item/clothing/under/color/black, person)
+	var/obj/item/top = allocate(/obj/item/clothing/under/color/blue, person)
+	pants.slot_flags = ITEM_SLOT_PANTS
+	top.slot_flags = ITEM_SLOT_CHEST
+	person.equip_to_slot_or_del(uniform, ITEM_SLOT_ICLOTHING)
+	person.equip_to_slot_or_del(badge, ITEM_SLOT_ID)
+	TEST_ASSERT(!person.can_equip(pants, ITEM_SLOT_CHEST, TRUE), "Pants and chest IDs must not alias.")
+	TEST_ASSERT(person.equip_to_slot_or_del(pants, ITEM_SLOT_PANTS), "Equip pants before detention.")
+	TEST_ASSERT(person.equip_to_slot_or_del(top, ITEM_SLOT_CHEST), "Equip chest clothing before detention.")
+	person.equip_to_slot_or_del(armor, ITEM_SLOT_OCLOTHING)
+	TEST_ASSERT(person.wear_pants == pants && person.wear_chest == top && person.w_uniform == uniform && person.wear_id == badge && person.wear_suit == armor, "Incomplete outfit before seizure.")
+	person.set_handcuffed(allocate(/obj/item/restraints/handcuffs, person))
+	guard.start_pulling(person, supress_message = TRUE)
+	TEST_ASSERT(box.store_outfit(person, guard, "кража") && armor.loc == box && box.locked, "Corporate seizure must remove outer armor.")
+	TEST_ASSERT_EQUAL(person.wear_pants, pants, "Corporate seizure must retain pants.")
+	TEST_ASSERT_EQUAL(person.wear_chest, top, "Corporate seizure must retain chest clothing.")
+	TEST_ASSERT_EQUAL(person.w_uniform, uniform, "Corporate seizure must retain the base uniform.")
+	TEST_ASSERT_EQUAL(person.wear_id, badge, "Corporate seizure must retain ID.")
+
+/datum/unit_test/cyberpunk_extended_slots/Run()
+	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	var/list/slots = list(ITEM_SLOT_FINGER, ITEM_SLOT_BRACERS, ITEM_SLOT_PANTS, ITEM_SLOT_CHEST)
+	for(var/slot in slots)
+		var/obj/item/item = allocate(/obj/item/clothing/under/color/grey, person)
+		item.slot_flags = slot
+		TEST_ASSERT(slot && !(slot & ITEM_SLOT_ON_BODY), "An extended slot must never overlap a body mask.")
+		TEST_ASSERT(person.equip_to_slot_or_del(item, slot), "Could not equip slot [slot].")
+		TEST_ASSERT_EQUAL(person.get_item_by_slot(slot), item, "Missing item in slot [slot].")
+		TEST_ASSERT_EQUAL(person.get_slot_by_item(item), slot, "Item must map back to its own slot.")
+	for(var/slot in slots)
+		var/obj/item/item = person.get_item_by_slot(slot)
+		TEST_ASSERT(item && person.dropItemToGround(item) && !person.get_item_by_slot(slot), "Could not unequip slot [slot].")

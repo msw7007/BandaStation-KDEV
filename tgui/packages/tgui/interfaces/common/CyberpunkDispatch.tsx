@@ -22,12 +22,16 @@ type Unit = Position & {
   name: string;
   status: string;
   incident?: string;
+  available?: number;
+  partner?: string;
+  destination?: string;
 };
 
 export type StaffDispatchData = {
   units: Unit[];
   floors: Floor[];
   currentZ?: number;
+  districts?: { value: string; displayText: string }[];
 };
 
 const commandOptions = [
@@ -58,7 +62,9 @@ export function CyberpunkDispatch(props: {
   data: StaffDispatchData;
   act: (action: string, payload: Record<string, unknown>) => void;
 }) {
-  const { units, floors, currentZ } = props.data;
+  const { units, floors, currentZ, districts } = props.data;
+  const [district, setDistrict] = useState(districts?.[0]?.value || '');
+  const [partner, setPartner] = useState('');
   const [selected, setSelected] = useState('');
   const [command, setCommand] = useState('go');
   const [zoom, setZoom] = useState(1);
@@ -76,11 +82,53 @@ export function CyberpunkDispatch(props: {
       detail: [unit.role, unit.incident || unit.status, `${unit.x}, ${unit.y}, ${unit.z}`].filter(Boolean).join(" · "),
     })),
   ];
+  const available = units.filter((unit) => unit.available);
+  const canPick = (ref: string) =>
+    !ref || available.some((unit) => unit.ref === ref);
+  const districtOptions = [
+    ...(districts || []),
+    { value: '', displayText: 'Точка на карте' },
+  ];
   const canSend =
-    !!floor &&
-    isOnFloor(point, floor) &&
-    units.length > 0 &&
-    (!selected || units.some((unit) => unit.ref === selected));
+    (district
+      ? districts?.some((option) => option.value === district)
+      : !!floor && isOnFloor(point, floor)) &&
+    (districts
+      ? available.length >= 2 &&
+        canPick(selected) &&
+        canPick(partner) &&
+        (!selected || selected !== partner)
+      : units.length > 0 &&
+        (!selected || units.some((unit) => unit.ref === selected)));
+
+  const officerField = (
+    label: string,
+    ref: string,
+    excluded: string,
+    onSelected: (value: string) => void,
+  ) => (
+    <Stack.Item grow basis="14rem" minWidth={0}>
+      <div className="StyleGuide__formField" role="group" aria-label={label}>
+        <span>{label}</span>
+        <CyberpunkDropdown
+          inlineMenu
+          options={[
+            { value: '', displayText: 'Ближайший свободный' },
+            ...available
+              .filter((unit) => unit.ref !== excluded)
+              .map((unit) => ({ value: unit.ref, displayText: unit.name })),
+          ]}
+          selected={ref}
+          displayText={
+            ref
+              ? available.find((unit) => unit.ref === ref)?.name || 'Недоступен'
+              : 'Ближайший свободный'
+          }
+          onSelected={onSelected}
+        />
+      </div>
+    </Stack.Item>
+  );
 
   const selectUnit = (ref: string) => {
     setSelected(ref);
@@ -96,28 +144,54 @@ export function CyberpunkDispatch(props: {
   };
 
   return (
-    <Section title="Диспетчерская">
+    <Section title={districts ? 'Городской патруль' : 'Диспетчерская'}>
       <Stack vertical fill>
+        {districts && (
+          <Stack.Item>
+            <Stack align="start" wrap="wrap">
+              {officerField('Первый номер', selected, partner, selectUnit)}
+              {officerField('Напарник', partner, selected, setPartner)}
+            </Stack>
+          </Stack.Item>
+        )}
         <Stack.Item>
           <Stack align="start" wrap="wrap">
-            <Stack.Item grow basis="16rem" minWidth={0}>
-              <div
-                className="StyleGuide__formField"
-                role="group"
-                aria-label="Наряд"
-              >
-                <span>Наряд</span>
-                <CyberpunkPicker
-                  source="dispatch-unit"
-                  options={unitOptions}
-                  selected={
-                    unitOptions.find((option) => option.id === selected)
-                      ?.label || 'Наряд недоступен'
-                  }
-                  onSelect={(unit) => selectUnit(unit.id)}
-                />
-              </div>
-            </Stack.Item>
+            {districts ? (
+              <Stack.Item grow basis="16rem" minWidth={0}>
+                <div className="StyleGuide__formField" role="group" aria-label="Район">
+                  <span>Район</span>
+                  <CyberpunkDropdown
+                    inlineMenu
+                    options={districtOptions}
+                    selected={district}
+                    displayText={
+                      districtOptions.find((option) => option.value === district)
+                        ?.displayText || 'Выберите район'
+                    }
+                    onSelected={setDistrict}
+                  />
+                </div>
+              </Stack.Item>
+            ) : (
+              <Stack.Item grow basis="16rem" minWidth={0}>
+                <div
+                  className="StyleGuide__formField"
+                  role="group"
+                  aria-label="Наряд"
+                >
+                  <span>Наряд</span>
+                  <CyberpunkPicker
+                    source="dispatch-unit"
+                    options={unitOptions}
+                    selected={
+                      unitOptions.find((option) => option.id === selected)
+                        ?.label || 'Наряд недоступен'
+                    }
+                    onSelect={(unit) => selectUnit(unit.id)}
+                  />
+                </div>
+              </Stack.Item>
+            )}
             <Stack.Item grow basis="14rem" minWidth={0}>
               <div
                 className="StyleGuide__formField"
@@ -138,70 +212,99 @@ export function CyberpunkDispatch(props: {
               </div>
             </Stack.Item>
             <Stack.Item style={{ paddingTop: '0.85rem' }}>
-              <Button
+              <button
+                type="button"
+                className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
                 disabled={!canSend}
-                onClick={() =>
+                onClick={() => {
                   props.act('staff_dispatch', {
-                    ...point,
+                    ...(district ? { district } : point),
                     unit: selected,
+                    partner,
                     command,
-                  })
-                }
+                  });
+                  if (districts) {
+                    setSelected('');
+                    setPartner('');
+                  }
+                }}
               >
-                Отправить
-              </Button>
+                {districts ? 'Направить двойку' : 'Отправить'}
+              </button>
             </Stack.Item>
           </Stack>
         </Stack.Item>
-        <Stack.Item>
-          <Stack align="center" wrap="wrap">
-            {(['x', 'y'] as const).map((axis) => (
-              <Stack.Item key={axis} width="4rem">
-                <label className="StyleGuide__formField">
-                  <span>{axis.toUpperCase()}</span>
-                  <input
-                    className="StyleGuide__textInput StyleGuide__textInput--cyan"
-                    type="number"
-                    min={1}
-                    value={point[axis] || ''}
-                    onChange={(event) =>
-                      setPoint({
-                        ...point,
-                        [axis]: Number(event.currentTarget.value),
-                      })
-                    }
-                  />
-                </label>
-              </Stack.Item>
-            ))}
-            <Stack.Item>
-              {floors.map(({ z, number }) => (
-                <Button
-                  key={z}
-                  selected={z === point.z}
-                  onClick={() => setPoint({ x: 0, y: 0, z })}
-                >
-                  Z{number}
-                </Button>
+        {districts && (
+          <Stack.Item>
+            <div style={{ color: available.length < 2 ? '#ffd065' : '#55dbed' }}>
+              {available.length < 2
+                ? 'Нет свободной двойки'
+                : 'Свободные патрульные · ' + available.length}
+            </div>
+            {units
+              .filter((unit) => !unit.available)
+              .map((unit) => (
+                <div key={unit.ref}>
+                  <b>{unit.name}</b>
+                  {' · '}
+                  {[unit.incident || unit.status, unit.destination, unit.partner]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
               ))}
-            </Stack.Item>
-            <Stack.Item>
-              <Button
-                icon="minus"
-                tooltip="Уменьшить карту"
-                disabled={zoom === 1}
-                onClick={() => setZoom(Math.max(1, zoom - 0.5))}
-              />
-              <Button
-                icon="plus"
-                tooltip="Увеличить карту"
-                disabled={zoom === 4}
-                onClick={() => setZoom(Math.min(4, zoom + 0.5))}
-              />
-            </Stack.Item>
-          </Stack>
-        </Stack.Item>
-        {floor && (
+          </Stack.Item>
+        )}
+        {!district && (
+          <Stack.Item>
+            <Stack align="center" wrap="wrap">
+              {(['x', 'y'] as const).map((axis) => (
+                <Stack.Item key={axis} width="4rem">
+                  <label className="StyleGuide__formField">
+                    <span>{axis.toUpperCase()}</span>
+                    <input
+                      className="StyleGuide__textInput StyleGuide__textInput--cyan"
+                      type="number"
+                      min={1}
+                      value={point[axis] || ''}
+                      onChange={(event) =>
+                        setPoint({
+                          ...point,
+                          [axis]: Number(event.currentTarget.value),
+                        })
+                      }
+                    />
+                  </label>
+                </Stack.Item>
+              ))}
+              <Stack.Item>
+                {floors.map(({ z, number }) => (
+                  <Button
+                    key={z}
+                    selected={z === point.z}
+                    onClick={() => setPoint({ x: 0, y: 0, z })}
+                  >
+                    Z{number}
+                  </Button>
+                ))}
+              </Stack.Item>
+              <Stack.Item>
+                <Button
+                  icon="minus"
+                  tooltip="Уменьшить карту"
+                  disabled={zoom === 1}
+                  onClick={() => setZoom(Math.max(1, zoom - 0.5))}
+                />
+                <Button
+                  icon="plus"
+                  tooltip="Увеличить карту"
+                  disabled={zoom === 4}
+                  onClick={() => setZoom(Math.min(4, zoom + 0.5))}
+                />
+              </Stack.Item>
+            </Stack>
+          </Stack.Item>
+        )}
+        {!district && floor && (
           <Stack.Item>
             <div
               key={floor.z}
@@ -263,7 +366,9 @@ export function CyberpunkDispatch(props: {
                         borderRadius: '50%',
                         transform: 'translate(-50%, -50%)',
                         background:
-                          selected === unit.ref ? '#ffe173' : '#63eaf7',
+                          selected === unit.ref || partner === unit.ref
+                            ? '#ffe173'
+                            : '#63eaf7',
                         border: '1px solid #080e14',
                       }}
                     />

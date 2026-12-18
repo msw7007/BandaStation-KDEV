@@ -149,7 +149,7 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen) // I hate this place
 	mouse_over_pointer = MOUSE_HAND_POINTER
 
 /atom/movable/screen/area_creator
-	name = "создать новую область"
+	name = "Управление текущей зоной"
 	icon = 'icons/hud/screen_midnight.dmi'
 	icon_state = "area_edit"
 	screen_loc = ui_building
@@ -159,10 +159,12 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen) // I hate this place
 	if(usr.incapacitated || (isobserver(usr) && !isAdminGhostAI(usr)))
 		return TRUE
 	var/area/A = get_area(usr)
-	if(!A.outdoors)
-		to_chat(usr, span_warning("Здесь уже есть определенная структура."))
-		return TRUE
-	create_area(usr)
+	if(A && isliving(usr))
+		var/datum/cyb_zone/zone = A.cyb_zone_at(usr.z)
+		zone.ui_interact(usr)
+	else if(A?.outdoors)
+		create_area(usr)
+	return TRUE
 
 /atom/movable/screen/language_menu
 	name = "меню языков"

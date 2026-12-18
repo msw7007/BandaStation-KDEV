@@ -333,9 +333,9 @@
 	for(var/mob/living/officer as anything in GLOB.player_list)
 		if(!officer?.has_cyberpunk_crypto_access("city:police"))
 			continue
-		officer.cyberpunk_show_police_dispatch("DISPATCH: [dispatch_label]")
+		officer.cyberpunk_show_police_dispatch("Вызов наряда", location_label = dispatch_label, channel = "Городской совет")
 		player_count++
-	var/npc_count = SScyberpunk_city_ai.cyb_staff_dispatch(target_turf, user, null, null) ? 1 : 0
+	var/npc_count = SScyberpunk_city_ai.cyb_staff_dispatch(target_turf, user, null, null) ? 2 : 0
 	cyberpunk_government_dispatch_history += list(list(
 		"at" = round_timestamp(),
 		"actor" = user?.name || "council terminal",
@@ -345,7 +345,7 @@
 	))
 	var/datum/cyberpunk_corporation/government = get_cyberpunk_corporation(CYBERPUNK_CORP_GOVERNMENT)
 	government?.add_history("[user?.name || "council terminal"] dispatched police to [dispatch_label] ([player_count] players, [npc_count] NPCs)")
-	to_chat(user, span_notice("Police dispatched to [dispatch_label]: [player_count] officers notified, [npc_count] NPC police routed."))
+	to_chat(user, span_notice("Вызов передан. Оповещено сотрудников — [player_count]. [npc_count ? "Патрульная двойка в пути." : "Свободной двойки нет или точка недоступна."]"))
 	return TRUE
 
 /datum/controller/subsystem/cyberpunk_corporations/proc/set_cyberpunk_government_directive(text, actor = "government")

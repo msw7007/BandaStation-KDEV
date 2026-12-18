@@ -72,6 +72,9 @@
 	var/mob/living/carbon/human/cyberpunk_npc/npc = pass_info?.requester_ref?.resolve()
 	if(!istype(npc) || npc.client || !npc.ai_controller)
 		return TRUE
+	// Cross() rejects entry from the high side, even when this stair is the goal.
+	if(to_dir == dir)
+		return FALSE
 	var/datum/ai_controller/controller = npc.ai_controller
 	var/list/phantom_edge = controller.blackboard[BB_CP_PHANTOM_Z_EDGE]
 	if(controller.phantom_body && phantom_edge?["entry"] == loc && phantom_edge["link"] == src)
@@ -83,6 +86,19 @@
 		return TRUE
 	var/datum/cyberpunk_law_case/incident = controller.blackboard[BB_CP_LAW_CASE]
 	return incident?.z_edge?["entry"] == loc && incident.z_edge["link"] == src
+
+/// Another automatic stair would immediately send the walker back upstairs.
+/obj/structure/stairs/cyberpunk_auto/proc/has_walk_off(datum/can_pass_info/pass_info)
+	var/turf/foot = get_turf(src)
+	for(var/heading in GLOB.cardinals)
+		if(heading == dir)
+			continue
+		var/turf/next = get_step(foot, heading)
+		if(!next || next.density || isgroundlessturf(next) || isspaceturf(next) || (locate(/obj/structure/stairs/cyberpunk_auto) in next))
+			continue
+		if(!foot.LinkBlockedWithAccess(next, pass_info))
+			return TRUE
+	return FALSE
 
 /obj/structure/stairs/cyberpunk_auto/Initialize(mapload)
 	. = ..()

@@ -1060,18 +1060,30 @@ SUBSYSTEM_DEF(cyberpunk_metro)
 		return PROCESS_KILL
 	var/direction = train.x < target_turf.x ? EAST : WEST
 	// Check the entire entering edge before the tram engine can smash anything.
+	var/list/casualties
 	for(var/obj/structure/transport/linear/module as anything in transport_modules)
+		var/edge_x = direction == EAST ? module.x + ROUND_UP(module.bound_width / ICON_SIZE_X) : module.x - 1
 		for(var/turf/occupied as anything in module.locs)
 			var/turf/next_turf = get_step(occupied, direction)
 			if(!istype(next_turf, /turf/open/floor/tram/cyberpunk_intercity))
 				finish_trip(FALSE)
 				return PROCESS_KILL
+			if(next_turf.x == edge_x)
+				for(var/mob/living/victim in next_turf)
+					LAZYOR(casualties, victim)
+	crush_on_tracks(casualties)
 	var/old_x = train.x
 	move_transport_horizontally(direction)
 	if(train.x != old_x + (direction == EAST ? 1 : -1))
 		finish_trip(FALSE)
 		return PROCESS_KILL
 	next_move_at = world.time + move_delay
+
+/// Only the newly occupied rails are lethal. Validate the move before applying any damage.
+/datum/transport_controller/linear/cyberpunk_intercity/proc/crush_on_tracks(list/casualties)
+	for(var/mob/living/victim as anything in casualties)
+		if(!QDELETED(victim) && istype(victim.loc, /turf/open/floor/tram/cyberpunk_intercity))
+			victim.gib(DROP_ITEMS)
 
 /// Transfers one assembled cabin between the off-map departure bay and its final approach.
 /// The city approach itself still uses tram movement, one rail tile at a time.
@@ -1082,6 +1094,7 @@ SUBSYSTEM_DEF(cyberpunk_metro)
 	module.verify_transport_contents()
 	var/list/atom/movable/riders = module.transport_contents.Copy()
 	var/list/target_positions = list()
+	var/list/casualties
 	var/offset_x = destination.x - module.x
 	var/offset_y = destination.y - module.y
 	for(var/turf/occupied as anything in module.locs)
@@ -1089,7 +1102,11 @@ SUBSYSTEM_DEF(cyberpunk_metro)
 		if(!istype(target, /turf/open/floor/tram/cyberpunk_intercity))
 			return FALSE
 		for(var/atom/movable/obstacle in target)
-			if(obstacle != module && !(obstacle in riders) && (isliving(obstacle) || obstacle.density))
+			if(obstacle == module || (obstacle in riders))
+				continue
+			if(isliving(obstacle))
+				LAZYOR(casualties, obstacle)
+			else if(obstacle.density)
 				return FALSE
 	for(var/atom/movable/rider as anything in riders)
 		target_positions[rider] = locate(rider.x + offset_x, rider.y + offset_y, destination.z)
@@ -1099,6 +1116,7 @@ SUBSYSTEM_DEF(cyberpunk_metro)
 	if(get_turf(module) != destination)
 		module.set_movement_registrations()
 		return FALSE
+	crush_on_tracks(casualties)
 	for(var/atom/movable/rider as anything in riders)
 		if(!QDELETED(rider) && rider.loc != target_positions[rider])
 			rider.forceMove(target_positions[rider])
@@ -1151,6 +1169,7 @@ SUBSYSTEM_DEF(cyberpunk_metro)
 	if(!city_platform || !approach_platform || city_platform.y != approach_platform.y || get_turf(chassis) != approach_platform)
 		stack_trace("Intercity train needs aligned city/approach anchors and must be mapped at the approach.")
 		return
+	index_arrivals_platform()
 	var/list/seats = list()
 	for(var/obj/structure/transport/linear/module as anything in train_controller.transport_modules)
 		for(var/atom/movable/rider as anything in module.transport_contents)
@@ -1171,6 +1190,21 @@ SUBSYSTEM_DEF(cyberpunk_metro)
 		register()
 	// Let the tram's LateInitialize merge all 160 chassis tiles first.
 	addtimer(CALLBACK(src, PROC_REF(setup_remote_depot)), 1 TICKS)
+
+/// The metro and the city exits share the hub area. Index only the two platform rows
+/// and the intercity guideway once, while the anchors are still at the station.
+/obj/docking_port/mobile/arrivals/cyberpunk_intercity/proc/index_arrivals_platform()
+	var/datum/controller/subsystem/cyberpunk_city_ai/city = SScyberpunk_city_ai
+	var/turf/sw = locate(min(city_platform.x, approach_platform.x), max(1, city_platform.y - 2), z)
+	var/turf/ne = locate(min(world.maxx, max(city_platform.x, approach_platform.x) + width), min(world.maxy, city_platform.y + height - 1), z)
+	for(var/turf/tile as anything in block(sw, ne))
+		if(istype(tile, /turf/open/floor/tram/cyberpunk_intercity))
+			city.arrival_zones[tile] = 2
+		else if(istype(tile, /turf/open/floor/noslip/tram))
+			city.arrival_zones[tile] = 1
+			var/turf/exit = get_step(tile, SOUTH)
+			if(isopenturf(exit) && !istype(exit, /turf/open/floor/noslip/tram) && !isgroundlessturf(exit))
+				city.arrival_exits |= exit
 
 /obj/docking_port/mobile/arrivals/cyberpunk_intercity/proc/setup_remote_depot()
 	if(QDELETED(train_controller) || depot_platform)

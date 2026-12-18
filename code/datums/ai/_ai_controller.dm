@@ -13,7 +13,13 @@ multiple modular subtrees with behaviors
 /obj/effect/cyberpunk_phantom_body/Destroy()
 	// The controller owns the body, not this disposable location context.
 	for(var/atom/movable/occupant as anything in contents)
-		occupant.forceMove(get_turf(src))
+		// Deleting the NPC also releases this holder. Moving a dying pawn onto
+		// stairs would trigger a second move and re-register it in the spatial grid.
+		if(QDELETED(occupant))
+			// The parent deletes remaining contents. Detach first to avoid recursive qdel.
+			occupant.moveToNullspace()
+		else
+			occupant.forceMove(get_turf(src))
 	return ..()
 
 /datum/ai_controller
@@ -383,6 +389,12 @@ multiple modular subtrees with behaviors
 
 /// Clears volatile task/route state while preserving last result/debug fields.
 /datum/ai_controller/proc/cyberpunk_clear_city_task()
+	if(cyb_booking)
+		QDEL_NULL(cyb_booking)
+	cyb_partner = null
+	cyb_trail = null
+	cyb_wait_started = 0
+	cyb_wait_light_until = 0
 	cyb_release_staff_terminal()
 	cyberpunk_cancel_phantom_path()
 	cyberpunk_materialize_phantom("task finished")
@@ -441,7 +453,7 @@ multiple modular subtrees with behaviors
 	if(cyb_staff_terminal_position && target == cyb_staff_terminal_position)
 		return TRUE
 	var/task = blackboard[BB_CP_CITY_TASK]
-	return (task == CP_AI_TASK_EMERGENCY_RESPONSE && blackboard[BB_CP_STAFF_DISPATCH]) || (task == CP_AI_TASK_PATROL && blackboard[BB_CP_STAFF_POST] && isturf(target)) || blackboard[BB_CP_STAFF_DUTY] == "xenobiology"
+	return (task == CP_AI_TASK_EMERGENCY_RESPONSE && blackboard[BB_CP_STAFF_DISPATCH]) || (task == CP_AI_TASK_PATROL && isturf(target)) || blackboard[BB_CP_STAFF_DUTY] == "xenobiology"
 
 /datum/ai_controller/proc/cyb_city_work_target_reached(atom/target)
 	if(cyb_city_work_requires_exact_target(target))
@@ -452,6 +464,10 @@ multiple modular subtrees with behaviors
 /datum/ai_controller/proc/cyberpunk_complete_city_task(result = "completed")
 	if(blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_EMERGENCY_RESPONSE && blackboard[BB_CP_STAFF_DISPATCH])
 		cyb_finish_staff_dispatch("На месте")
+	else if(blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_PATROL)
+		var/mob/living/carbon/human/cyberpunk_npc/officer = pawn
+		if(istype(officer) && (officer.cyberpunk_staff_slot?.role in list("guard", "police")))
+			clear_blackboard_key(BB_CP_STAFF_NEXT_PLAN)
 	cyberpunk_record_contract_task_result(TRUE, result)
 	set_blackboard_key(BB_CP_CITY_TASK_RESULT, result)
 	cyberpunk_clear_city_task()
@@ -687,12 +703,37 @@ multiple modular subtrees with behaviors
 	set_blackboard_key(BB_CP_ROUTE_CURRENT_Z, pawn.z)
 	set_blackboard_key(BB_CP_CITY_TASK_STATE, blackboard[BB_CP_ROUTE_PHASE] || CP_AI_TASK_ROUTE_TO_TARGET)
 
+/// Confine routine rounds inside the building. A dispatched or returning guard may cross the perimeter.
+/datum/ai_controller/proc/cyb_patrol_company(turf/start, turf/target)
+	if(blackboard[BB_CP_CITY_TASK] != CP_AI_TASK_PATROL)
+		return
+	var/mob/living/carbon/human/cyberpunk_npc/guard = pawn
+	if(!istype(guard) || guard.cyberpunk_staff_slot?.role != "guard")
+		return
+	var/company = guard.cyberpunk_staff_slot.corporation_id
+	if(get_cyberpunk_corporate_zone_company(get_area(start)) == company && get_cyberpunk_corporate_zone_company(get_area(target)) == company)
+		return company
+
 /datum/ai_controller/proc/cyberpunk_city_z_edges(turf/start, turf/target)
 	var/list/edges = list()
+	var/company = cyb_patrol_company(start, target)
+	var/datum/can_pass_info/exit_access
 	for(var/list/edge as anything in cyberpunk_service_z_edges())
+		if(company && (get_cyberpunk_corporate_zone_company(get_area(cyberpunk_z_edge_approach(edge))) != company || get_cyberpunk_corporate_zone_company(get_area(edge["exit"])) != company))
+			continue
 		if(istype(edge["link"], /obj/structure/ladder) && !(cyberpunk_has_capability(CP_AI_CAP_HANDS) || cyberpunk_has_capability(CP_AI_CAP_CLIMB)))
 			continue
+		var/turf/entry = edge["entry"]
+		var/obj/structure/stairs/cyberpunk_auto/stair = edge["link"]
+		if(entry.z == start.z && !edge["up"] && istype(stair) && istype(pawn, /mob/living/carbon/human/cyberpunk_npc))
+			// A wide staircase can have a wall or terminal behind only one of its lanes.
+			if(!exit_access)
+				exit_access = new(pawn, get_access())
+			if(!stair.has_walk_off(exit_access))
+				continue
 		edges += list(edge)
+	if(exit_access)
+		qdel(exit_access)
 	var/atom/movable/traveler = pawn
 	if(cyberpunk_has_capability(CP_AI_CAP_FLY))
 		cyberpunk_service_flight_edges(traveler, start, edges)
@@ -1182,7 +1223,7 @@ multiple modular subtrees with behaviors
 		cyberpunk_fail_city_task("route target disappeared")
 		return
 	var/turf/leg_target = target_turf
-	var/min_distance = blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_CITY_SCHEDULE ? 0 : 1
+	var/min_distance = (blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_CITY_SCHEDULE || cyb_city_work_requires_exact_target(target)) ? 0 : 1
 	clear_blackboard_key(BB_CP_PHANTOM_Z_EDGE)
 	if(current_turf.z != target_turf.z)
 		var/list/edges = cyberpunk_city_z_edges(current_turf, target_turf)
@@ -1242,10 +1283,18 @@ multiple modular subtrees with behaviors
 	if(length(path))
 		var/path_index = clamp(length(path) - ceil(max(0, blackboard[BB_CP_PHANTOM_FINISH_AT] - world.time) / (1 SECONDS)), 1, length(path))
 		var/previous_index = max(1, path.Find(blackboard[BB_CP_PHANTOM_APPROX_TURF]))
+		var/mob/living/peer = cyb_partner ? cyb_walking_partner() : null
+		var/turf/partner_position = peer?.ai_controller?.cyberpunk_city_turf()
 		var/datum/can_pass_info/pass_info = new(pawn, get_access())
 		for(var/index in (previous_index + 1) to path_index)
 			var/turf/previous = path[index - 1]
 			var/turf/next = path[index]
+			var/wait_for_partner = partner_position && next?.z == partner_position.z && !SScyberpunk_city_ai.crossings[previous] && get_dist(next, partner_position) > 3 && get_dist(next, partner_position) >= get_dist(previous, partner_position)
+			if(wait_for_partner || (pass_info.cyb_closed_lanes && SScyberpunk_city_ai.cyb_crossing_wait(previous, next)))
+				set_blackboard_key(BB_CP_PHANTOM_APPROX_TURF, previous)
+				set_blackboard_key(BB_CP_PHANTOM_FINISH_AT, world.time + (length(path) - index + 1) * (1 SECONDS))
+				set_new_cells()
+				return
 			if(!next || next.density || previous.LinkBlockedWithAccess(next, pass_info))
 				cyberpunk_fail_city_task("phantom route became blocked")
 				return
@@ -1386,8 +1435,9 @@ multiple modular subtrees with behaviors
 	var/has_local_players = length(SSmobs.clients_by_zlevel[pawn_turf.z]) > 0
 	if(has_local_players && !should_idle())
 		return AI_STATUS_ON
-	// Schedule goals seen through a camera or from another floor still need physical actions.
-	if(blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_CITY_SCHEDULE && cyberpunk_is_observable())
+	// A visible route cannot run in a phantom body, including under camera observation.
+	var/task = blackboard[BB_CP_CITY_TASK]
+	if((task == CP_AI_TASK_CITY_SCHEDULE || (task == CP_AI_TASK_PATROL && blackboard[BB_CP_STAFF_POST]) || blackboard[BB_CP_STAFF_DISPATCH]) && cyberpunk_is_observable())
 		return AI_STATUS_ON
 	return has_local_players || cyberpunk_should_process_phantom() ? AI_STATUS_IDLE : AI_STATUS_OFF
 

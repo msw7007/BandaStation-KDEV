@@ -114,6 +114,7 @@
 /// Z transition target/method.
 #define BB_CP_ROUTE_Z_TRANSITION "BB_cp_route_z_transition"
 #define BB_CP_ROUTE_Z_EDGE "BB_cp_route_z_edge"
+#define BB_CP_ARRIVAL_EXIT "BB_cp_arrival_exit"
 #define BB_CP_CITY_WORK_STARTED "BB_cp_city_work_started"
 #define BB_CP_CITY_TASK_DURATION "BB_cp_city_task_duration"
 #define BB_CP_ROUTE_Z_REJECTED "BB_cp_route_z_rejected"

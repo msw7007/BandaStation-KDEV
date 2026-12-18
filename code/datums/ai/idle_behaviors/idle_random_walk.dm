@@ -35,6 +35,10 @@
 	var/mob/living/carbon/human/cyberpunk_npc/vendor/vendor = living_pawn
 	if(controller.blackboard[BB_CP_SCHEDULE_REGISTERED] || (istype(vendor) && vendor.cyb_holds_scheduled_position()))
 		return TRUE
+	// A gap between city routes is a stop, not an invitation to wander one tile.
+	var/mob/living/carbon/human/cyberpunk_npc/resident = living_pawn
+	if(istype(resident) && (resident.cyb_outing || resident.cyberpunk_staff_slot || controller.blackboard[BB_CP_CITY_TASK]))
+		return TRUE
 	if(!SPT_PROB(walk_chance, seconds_per_tick) || !(living_pawn.mobility_flags & MOBILITY_MOVE) || !isturf(living_pawn.loc) || living_pawn.pulledby)
 		return TRUE
 

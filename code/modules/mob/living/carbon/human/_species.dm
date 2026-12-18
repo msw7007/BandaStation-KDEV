@@ -577,7 +577,7 @@ GLOBAL_LIST_EMPTY(features_by_species)
 
 	// this check prevents us from equipping something to a slot it doesn't support, WITH the exceptions of storage slots (pockets, suit storage, and backpacks)
 	// we don't require having those slots defined in the item's slot_flags, so we'll rely on their own checks further down
-	if(!(I.slot_flags & slot))
+	if(!ITEM_MATCHES_SLOT(I.slot_flags, slot))
 		var/excused = FALSE
 		// Anything that's small or smaller can fit into a pocket by default
 		if((slot & (ITEM_SLOT_RPOCKET|ITEM_SLOT_LPOCKET)) && I.w_class <= POCKET_WEIGHT_CLASS)
@@ -1041,7 +1041,7 @@ GLOBAL_LIST_EMPTY(features_by_species)
 	if(damage_done > 0)
 		if(damage_done > 0 && attack_type != STAMINA)
 			target.cyb_staff_injured_by(user)
-		cyberpunk_city_witness_event("нападение", target, user, target)
+		cyberpunk_city_witness_event("нападение", target, user, target, wounded = attack_type != STAMINA)
 	if(kicking && (damage_done > 0 || is_cyberpunk_kick))
 		if(is_cyberpunk_kick && (!damage_done || attack_type == STAMINA))
 			target.cyb_staff_injured_by(user, inflicted_injury = FALSE)

@@ -168,7 +168,7 @@
 		return
 
 	hud_used?.update_locked_slots()
-	if(!(slot & item.slot_flags)) // Things below only update if slotted in (ie: not held)
+	if(!ITEM_MATCHES_SLOT(item.slot_flags, slot)) // Equipped, not held.
 		return
 	if(item.hair_mask)
 		LAZYADD(hair_masks, item.hair_mask)

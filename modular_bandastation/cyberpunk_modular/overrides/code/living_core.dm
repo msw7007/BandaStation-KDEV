@@ -1220,6 +1220,18 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		access_ids = cyberpunk_corporation_role_accesses(cyberpunk_corporation_id, staff?.role == "guard" ? "agent" : "specialist")
 	if(istype(src, /mob/living/carbon/human/cyberpunk_npc/security))
 		access_ids = list("city:police")
+		if(staff?.role == "police")
+			// NPC training belongs to the patrol, without registering a player in SSticker.
+			if(!mind)
+				mind = new /datum/mind
+				mind.name = real_name
+				mind.set_current(src)
+			mind.set_attribute_value(ATTRIBUTE_SPIRIT, 9)
+			mind.set_attribute_value(ATTRIBUTE_DEXTERITY, 8)
+			mind.set_attribute_value(ATTRIBUTE_PERCEPTION, 9)
+			for(var/skill in list(SKILL_LIGHT_RANGED, SKILL_LIGHT_BLUNT, SKILL_POWER_UNARMED, SKILL_GRAPPLING, SKILL_EVASION))
+				mind.set_character_skill_level(skill, 4, free = TRUE)
+			mind.set_character_skill_level(SKILL_HEAVY_RANGED, 3, free = TRUE)
 		ai_controller?.set_blackboard_key(BB_CP_AI_ROLE_PROFILE, CP_AI_ROLE_POLICE)
 	if(length(access_ids))
 		var/obj/item/card/id/cyberpunk_access/id_card = new(src)
@@ -1289,6 +1301,8 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		var/list/credit = SScyberpunk_round.cyberpunk_extra_credit(src)
 		if(credit)
 			SScyberpunk_round.cyberpunk_round_departed_extras += list(credit)
+	if(istype(src, /mob/living/carbon/human/cyberpunk_npc/security) && mind && !mind.key && mind.current == src && !client)
+		QDEL_NULL(mind)
 	QDEL_NULL(cyberpunk_city_meal_account)
 	cyberpunk_staff_slot = null
 	return ..()
@@ -1298,6 +1312,8 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		return ..()
 	var/mob/living/living_user = user
 	if(!cyberpunk_stationary_npc && istype(living_user) && !living_user.combat_mode && !LAZYACCESS(modifiers, RIGHT_CLICK))
+		if(cyb_street_role && cyb_offer_street_service(living_user))
+			return TRUE
 		cyberpunk_try_prompted_ambient_speech(living_user, modifiers)
 		return TRUE
 	return ..()
@@ -4196,7 +4212,7 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 	//No one is left after we're gone, shut off inactive ones
 	if(registered_z && old_level_new_clients == 0)
 		for(var/datum/ai_controller/controller as anything in GLOB.ai_controllers_by_zlevel[registered_z])
-			controller.set_ai_status(AI_STATUS_OFF)
+			controller.on_last_client_left_z()
 
 	if(new_z)
 		//Check the amount of clients exists on the Z level we're moving towards, excluding ourselves.

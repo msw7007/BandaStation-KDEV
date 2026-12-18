@@ -1855,6 +1855,8 @@
 		impact_dir = SOUTH
 	if(isliving(bumped))
 		var/mob/living/victim = bumped
+		if(driver && driver != victim && ishuman(victim))
+			cyb_report_witnessed_offense(driver, src, "наезд на пешехода", cyb_offense_corporation(victim), severity = 3)
 		victim.apply_damage(impact, BRUTE)
 		victim.Knockdown(1 SECONDS)
 		var/throw_range = clamp(round(impact_speed / 3), 2, 10)
@@ -3261,6 +3263,108 @@
 	materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT * 14, /datum/material/glass = SHEET_MATERIAL_AMOUNT * 2, /datum/material/titanium = SHEET_MATERIAL_AMOUNT)
 	build_path = /obj/vehicle/ridden/cyberpunk/avi
 
+/obj/vehicle/ridden/cyberpunk/avi/automated/prison
+	name = "тюремный АВИ"
+	desc = "Полицейский рейс в колонию строгого режима."
+	var/datum/weakref/reservation
+	var/mob/living/carbon/human/prisoner
+	var/turf/hangar
+	var/turf/pad
+	var/turf/permanent_cell
+	var/in_flight = FALSE
+	var/returning = FALSE
+	var/obstructions = 0
+	can_buckle = FALSE
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/prison/Initialize(mapload)
+	. = ..()
+	hangar = get_turf(src)
+	ADD_TRAIT(src, TRAIT_MOVE_FLYING, INNATE_TRAIT)
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/prison/proc/available()
+	return !in_flight && !reservation?.resolve() && loc == hangar && GLOB.cyb_custody_stops["pad"] && GLOB.cyb_custody_stops["perma"]
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/prison/proc/board_prisoner(mob/living/carbon/human/person, mob/living/officer)
+	pad = GLOB.cyb_custody_stops["pad"]
+	permanent_cell = GLOB.cyb_custody_stops["perma"]
+	if(!pad || !permanent_cell || in_flight || loc != hangar || !person.handcuffed || !officer.Adjacent(src) || officer.pulling != person)
+		return FALSE
+	officer.stop_pulling()
+	person.forceMove(src)
+	prisoner = person
+	avi_cargo += person
+	in_flight = TRUE
+	returning = FALSE
+	obstructions = 0
+	visible_message(span_warning("[officer] сажает [person] в тюремный АВИ. Взлёт через пять секунд."))
+	to_chat(person, span_userdanger("Приговор за убийство — бессрочное заключение. Рейс в колонию."))
+	addtimer(CALLBACK(src, PROC_REF(fly_leg)), 5 SECONDS)
+	return TRUE
+
+/// One open flight corridor between the exterior police pad and the test prison.
+/obj/vehicle/ridden/cyberpunk/avi/automated/prison/proc/fly_leg()
+	if(!in_flight)
+		return
+	if(!returning && (!prisoner || prisoner.loc != src))
+		returning = TRUE
+		avi_cargo.Cut()
+		prisoner = null
+	var/turf/here = get_turf(src)
+	var/turf/goal = returning ? hangar : pad
+	if(here == goal)
+		if(returning)
+			in_flight = FALSE
+			return
+		prisoner.forceMove(pad)
+		avi_cargo.Cut()
+		prisoner.overlay_fullscreen("cyb_transfer", /atom/movable/screen/fullscreen/flash/black)
+		addtimer(CALLBACK(src, PROC_REF(unload)), 1 SECONDS)
+		return
+	var/moved
+	if(!returning && here.z != goal.z)
+		moved = zMove(UP, GET_TURF_ABOVE(here), z_move_flags = ZMOVE_FLIGHT_FLAGS)
+	else if(returning && here.x == goal.x && here.y == goal.y)
+		moved = zMove(DOWN, hangar, z_move_flags = ZMOVE_FLIGHT_FLAGS)
+	else
+		var/turf/next = get_step(here, get_dir(here, locate(goal.x, goal.y, here.z)))
+		if(next && cyberpunk_avi_can_occupy(next))
+			moved = Move(next, get_dir(here, next))
+	obstructions = moved ? 0 : obstructions + 1
+	if(obstructions >= 25)
+		if(prisoner && prisoner.loc == src)
+			prisoner.forceMove(hangar)
+			prisoner.uncuff()
+			to_chat(prisoner, span_warning("Рейс прерван. Аварийная высадка."))
+		prisoner = null
+		avi_cargo.Cut()
+		forceMove(hangar)
+		in_flight = FALSE
+		return
+	addtimer(CALLBACK(src, PROC_REF(fly_leg)), 3)
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/prison/proc/unload()
+	if(!QDELETED(prisoner))
+		prisoner.clear_fullscreen("cyb_transfer", 5)
+		if(prisoner.loc == pad)
+			prisoner.forceMove(permanent_cell)
+			prisoner.uncuff()
+			var/datum/record/crew/record = cyberpunk_find_security_record_for_mob(prisoner)
+			if(record)
+				record.wanted_status = WANTED_PRISONER
+				update_matching_security_huds(record.name)
+	prisoner = null
+	returning = TRUE
+	addtimer(CALLBACK(src, PROC_REF(fly_leg)), 2 SECONDS)
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/prison/Destroy(force)
+	if(!QDELETED(prisoner))
+		prisoner.clear_fullscreen("cyb_transfer")
+		if(prisoner.loc == src)
+			prisoner.forceMove(get_turf(src))
+	prisoner = null
+	return ..()
+
+
 /datum/design/cyberpunk_vehicle/ridden/cargo
 	name = "Starlight Cargo Mule"
 	id = "starlight_vehicle_cargo_mule"
@@ -3544,6 +3648,84 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 /obj/vehicle/sealed/car/cyberpunk/standard_car
 	name = "Starlight standard car"
 	desc = "A four-seat Starlight city car with standard chassis, suspension and engine."
+
+/// A fixed number of real cars per round. Pulling out the driver immediately hands
+/// control back to the standard vehicle code and never spawns a replacement.
+/obj/vehicle/sealed/car/cyberpunk/standard_car/city
+	name = "городской автомобиль"
+	public_ignition = TRUE
+	var/datum/weakref/city_driver
+	var/turf/lane_position
+	var/brake_until = 0
+
+/obj/vehicle/sealed/car/cyberpunk/standard_car/city/proc/cyb_start_drive()
+	var/turf/next = SScyberpunk_city_ai.lane_next[loc]
+	if(!next)
+		return FALSE
+	var/mob/living/carbon/human/cyberpunk_npc/bystander/driver = new(loc)
+	if(!mob_enter(driver, TRUE))
+		qdel(driver)
+		return FALSE
+	city_driver = WEAKREF(driver)
+	lane_position = loc
+	cy_set_forward_from_dir(get_dir(src, next))
+	cy_visual_current_rotation = get_vehicle_target_visual_rotation()
+	transform = get_vehicle_visual_transform()
+	SScyberpunk_city_ai.traffic_vehicles += src
+	return TRUE
+
+/obj/vehicle/sealed/car/cyberpunk/standard_car/city/Destroy()
+	SScyberpunk_city_ai?.traffic_vehicles -= src
+	return ..()
+
+/obj/vehicle/sealed/car/cyberpunk/standard_car/city/update_pixel_movement(seconds_per_tick)
+	if(!city_driver)
+		return ..()
+	var/mob/living/driver = city_driver.resolve()
+	var/turf/next = SScyberpunk_city_ai.lane_next[lane_position]
+	if(!driver || driver.client || driver.stat != CONSCIOUS || driver != get_primary_driver() || !next || (loc != next && loc != lane_position) || !can_start_ignition(driver) || !get_vehicle_part("engine") || !get_vehicle_part("drivetrain") || !get_vehicle_part("hull"))
+		city_driver = null
+		lane_position = null
+		SScyberpunk_city_ai.traffic_vehicles -= src
+		cy_set_velocity_from_dir(NONE, 0)
+		current_speed = 0
+		return ..()
+	if(world.time < brake_until)
+		return
+	if(SScyberpunk_city_ai.lane_blocked(src, lane_position))
+		cy_set_velocity_from_dir(NONE, 0)
+		current_speed = 0
+		brake_until = world.time + 0.4 SECONDS
+		return
+	var/heading = get_dir(lane_position, next)
+	var/remaining_x = (next.x - 1) * ICON_SIZE_X - cy_world_px
+	var/remaining_y = (next.y - 1) * ICON_SIZE_Y - cy_world_py
+	var/turn_delta = closer_angle_difference(cy_visual_current_rotation, dir2angle(heading))
+	var/max_turn = seconds_per_tick * 180
+	var/rotation = cy_visual_current_rotation + clamp(turn_delta, -max_turn, max_turn)
+	current_speed = min(72, current_speed + 80 * seconds_per_tick)
+	if(abs(turn_delta) > 20)
+		current_speed = min(current_speed, 26)
+	cy_set_forward_from_dir(heading)
+	cy_set_velocity_from_dir(heading, current_speed)
+	var/distance = seconds_per_tick * current_speed
+	var/move_x = clamp(remaining_x, -distance, distance)
+	var/move_y = clamp(remaining_y, -distance, distance)
+	// Keep the full stride across lane centres. Stop exactly at a turn or a blocked segment.
+	if(max(abs(remaining_x), abs(remaining_y)) < distance)
+		var/turf/beyond = SScyberpunk_city_ai.lane_next[next]
+		if(beyond && get_dir(next, beyond) == heading && !SScyberpunk_city_ai.lane_blocked(src, next))
+			move_x = sign(remaining_x) * distance
+			move_y = sign(remaining_y) * distance
+	var/start_px = cy_world_px
+	var/start_py = cy_world_py
+	if(cy_move_pixels(move_x, move_y, rotation, parking_maneuver = abs(turn_delta) > 0.01))
+		cy_set_velocity_from_dir(NONE, 0)
+		current_speed = 0
+		brake_until = world.time + 0.5 SECONDS
+	cy_apply_world_pixel_position()
+	if(abs(cy_world_px - start_px) + 0.01 >= abs(remaining_x) && abs(cy_world_py - start_py) + 0.01 >= abs(remaining_y))
+		lane_position = next
 
 /obj/vehicle/sealed/car/cyberpunk/grav_car
 	name = "Гравимашина Старлайт"
@@ -4914,6 +5096,10 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 /obj/vehicle/sealed/car/cyberpunk/proc/knock_living_from_vehicle_collision(mob/living/victim, collision_dir, impact_speed)
 	if(!istype(victim) || impact_speed < 4)
 		return
+	if(ishuman(victim))
+		var/mob/living/driver = get_primary_driver()
+		if(driver && driver != victim)
+			cyb_report_witnessed_offense(driver, src, "наезд на пешехода", cyb_offense_corporation(victim), severity = 3)
 	var/throw_dir = collision_dir || cy_velocity_to_dir()
 	if(!throw_dir)
 		throw_dir = dir || NORTH

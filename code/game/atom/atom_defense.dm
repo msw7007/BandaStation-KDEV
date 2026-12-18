@@ -130,10 +130,13 @@
 		//CYBERPUNK BUILD - rebuild and delete before release
 	user.do_attack_animation(src)
 	user.changeNext_move(CLICK_CD_MELEE)
+	var/turf/machine_site = ismachinery(src) ? get_turf(src) : null
 	. = take_damage(damage_amount, damage_type, damage_flag, sound_effect, get_dir(src, user), armor_penetration)
 	if(. && isliving(user))
 		//CYBERPUNK BUILD - rebuild and delete before release
 		SSeconomy.record_cyberpunk_contract_sabotage(user, src)
+		if(machine_site)
+			cyb_report_witnessed_offense(user, machine_site, "порча оборудования", cyb_offense_corporation(machine_site))
 		//CYBERPUNK BUILD - rebuild and delete before release
 	return .
 

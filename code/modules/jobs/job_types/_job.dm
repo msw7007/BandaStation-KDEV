@@ -416,6 +416,12 @@
 		var/obj/item/backpack = spawned.get_item_by_slot(ITEM_SLOT_BACK)
 		if(!backpack?.atom_storage?.attempt_insert(chip, spawned, override = TRUE, messages = FALSE))
 			spawned.put_in_hands(chip)
+	if(cyberpunk_city_staff_enabled() && (get_cyberpunk_role_class() in list("council", "government", "officer", "special_response")))
+		var/obj/item/modular_computer/pda/device = locate() in spawned.contents
+		if(device && !device.find_file_by_name("city_patrol"))
+			var/datum/computer_file/program/cyberpunk_patrol/program = new
+			if(!device.store_file(program))
+				qdel(program)
 	var/bonus_credits = get_cyberpunk_bonus_credits()
 	if(bonus_credits > 0)
 		var/datum/bank_account/account = spawned.get_bank_account()

@@ -435,6 +435,14 @@
 	if(!controller.cyberpunk_city_adjacent(receiver))
 		controller.set_blackboard_key(BB_CP_CITY_TASK_STATE, CP_AI_TASK_ROUTE_TO_TARGET)
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
+	if(controller.cyb_booking)
+		if(!controller.cyb_booking.arrive(controller, living_pawn, cargo))
+			var/mob/living/carbon/person = cargo
+			if(istype(person) && living_pawn.pulling == person)
+				person.uncuff()
+			controller.cyberpunk_fail_city_task("оформление прервано")
+			return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
+		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
 	if(!controller.cyberpunk_deliver_city_cargo())
 		controller.cyberpunk_fail_city_task("local cargo handoff failed")
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
@@ -494,10 +502,13 @@
 	if(path_request || moving?.pulledby)
 		return
 	var/turf/origin = get_turf(moving)
-	var/turf/destination = get_turf(target)
+	var/datum/ai_controller/ai = extra_info
+	var/mob/living/peer = ai?.cyb_wing ? ai.cyb_walking_partner() : null
+	var/rejoining = peer && peer.z == origin.z && get_dist(origin, peer) > 1 && peer.loc != peer.ai_controller.blackboard[BB_CP_ROUTE_TARGET]
+	var/turf/destination = rejoining ? get_turf(peer) : get_turf(target)
 	if(!origin || origin.z != destination?.z)
 		return
-	if(SSmapping.current_map?.map_name != "Cyberpunk Test")
+	if(!rejoining && SSmapping.current_map?.map_name != "Cyberpunk Test")
 		. = ..()
 		if(path_request)
 			route_position = origin
@@ -506,9 +517,8 @@
 		return
 
 	COOLDOWN_START(src, repath_cooldown, repath_delay)
-	var/datum/ai_controller/ai = extra_info
 	access = ai.get_access()
-	minimum_distance = ai.get_minimum_distance()
+	minimum_distance = rejoining ? 1 : ai.get_minimum_distance()
 	var/turf/route_avoid = avoid
 	var/mob/living/carbon/human/blocker = cyb_workplace_blocker?.resolve()
 	if(blocker?.cyb_occupies_terminal_position() && isturf(blocker.loc))
@@ -538,7 +548,7 @@
 	route_position = origin
 
 	short_route_key = null
-	if(SScyberpunk_city_ai.city_short_routes_enabled && origin != destination && !blocked_step && !route_avoid && !moving.pulling && get_dist(origin, destination) <= 24 && (isturf(target) || istype(target, /obj/effect/cyberpunk_traffic_node) || istype(target, /obj/effect/landmark/cyberpunk_city_point)))
+	if(!rejoining && SScyberpunk_city_ai.city_short_routes_enabled && origin != destination && !blocked_step && !route_avoid && !moving.pulling && get_dist(origin, destination) <= 24 && (isturf(target) || istype(target, /obj/effect/cyberpunk_traffic_node) || istype(target, /obj/effect/landmark/cyberpunk_city_point)))
 		short_route_key = "[REF(origin)]>[REF(destination)]/[minimum_distance]"
 		var/list/shared_path = SScyberpunk_city_ai.city_short_routes[short_route_key]
 		var/datum/can_pass_info/pass_info = new(moving, access)
@@ -546,6 +556,9 @@
 		var/list/ready_path = cached ? shared_path.Copy() : cyb_build_direct_route(origin, destination, pass_info)
 		qdel(pass_info)
 		if(length(ready_path))
+			// Reused paths already have a private copy. Avoid copying it back into the cache.
+			if(cached)
+				short_route_key = null
 			if(sample)
 				sample["result"] = cached ? "cached" : "direct"
 				sample["length"] = length(ready_path)
@@ -554,7 +567,7 @@
 			return
 
 	var/datum/pathfind/jps/cyberpunk_city/request = new
-	request.setup(moving, access, max_path_length, simulated_only, route_avoid, on_finish_callbacks, target, minimum_distance, skip_first, diagonal_handling)
+	request.setup(moving, access, max_path_length, simulated_only, route_avoid, on_finish_callbacks, rejoining ? destination : target, minimum_distance, skip_first, diagonal_handling)
 	request.route_sample = sample
 	request.route_samples = sample ? samples : null
 	if(sample)
@@ -638,20 +651,127 @@
 	route_samples = null
 	return ..()
 
+/// The second officer retraces the lead's actual steps. JPS is still available for the
+/// initial approach, blocked steps, the last adjacent stop and returning from another floor.
+/datum/move_loop/has_target/jps/cyberpunk_city/proc/cyb_walk_pair(datum/ai_controller/ai, mob/living/peer, turf/current)
+	var/datum/ai_controller/lead = ai.cyb_wing ? peer.ai_controller : ai
+	var/list/trail = lead.cyb_trail
+	if(!trail)
+		return
+	if(peer.ai_controller.phantom_body)
+		// During a visibility change the two controllers can switch modes on different ticks.
+		var/turf/virtual_peer = peer.ai_controller.cyberpunk_city_turf()
+		if(virtual_peer?.z == current.z && get_dist(current, virtual_peer) >= 3 && !SScyberpunk_city_ai.crossings[current])
+			if(!ai.cyb_wait_started)
+				ai.cyb_wait_started = world.time
+			return MOVELOOP_NOT_READY
+		return
+	if(!isturf(peer.loc) || current.z != peer.z)
+		return
+	var/distance = get_dist(current, peer)
+	if(!ai.cyb_wing)
+		if(SScyberpunk_city_ai.crossings[current])
+			return
+		if(distance < 3 && (distance < 2 || can_see(moving, peer, 4)))
+			ai.cyb_wait_started = 0
+			return
+		if(!ai.cyb_wait_started)
+			ai.cyb_wait_started = world.time
+		moving.setDir(get_dir(current, peer))
+		if(world.time < ai.cyb_wait_started + 3 SECONDS)
+			return MOVELOOP_NOT_READY
+		// Backtrack to the partner instead of choosing another random destination.
+		var/turf/back = length(trail) ? trail[length(trail)] : null
+		if(back && back != current && get_dist(current, back) == 1 && !SScyberpunk_city_ai.cyb_crossing_wait(current, back) && moving.Move(back, get_dir(current, back)))
+			trail.Cut(length(trail))
+			route_position = null
+			movement_path = null
+			return MOVELOOP_SUCCESS
+		if(world.time < ai.cyb_wait_started + 5 SECONDS)
+			return MOVELOOP_NOT_READY
+		ai.cyb_wait_started = 0
+		return MOVELOOP_NOT_READY
+
+	if(peer.loc == lead.blackboard[BB_CP_ROUTE_TARGET] && distance <= 2)
+		return
+	var/index = trail.Find(current)
+	if(index)
+		trail.Cut(1, index + 1)
+	// Never let an independent route to the final stop send the follower ahead of the lead.
+	// Rejoin the latest reachable turn, even if a passer-by pushed us off the trail.
+	var/turf/footstep
+	for(var/i = length(trail), i >= 1, i--)
+		var/turf/step_tile = trail[i]
+		if(step_tile != peer.loc && get_dist(current, step_tile) == 1 && current.Adjacent(step_tile))
+			footstep = step_tile
+			break
+	if(!footstep)
+		if(distance <= 1)
+			return MOVELOOP_NOT_READY
+		footstep = get_step(current, get_dir(current, peer))
+		if(!footstep || !current.Adjacent(footstep) || !footstep.can_cross_safely(moving) || SScyberpunk_city_ai.closed_lanes[footstep])
+			// A corner or a wall requires a path back to the partner.
+			return
+	if(SScyberpunk_city_ai.cyb_crossing_wait(current, footstep))
+		ai.cyb_wait_light_until = world.time + 2 SECONDS
+		return MOVELOOP_NOT_READY
+	if(!moving.Move(footstep, get_dir(current, footstep)))
+		return MOVELOOP_NOT_READY
+	movement_path = null
+	route_position = get_turf(moving)
+	return MOVELOOP_SUCCESS
+
 /datum/move_loop/has_target/jps/cyberpunk_city/move()
 	if(path_request)
 		return MOVELOOP_NOT_READY
 	var/turf/current = get_turf(moving)
+	var/datum/ai_controller/ai = extra_info
+	var/mob/living/carbon/human/cyberpunk_npc/npc = moving
+	if(istype(npc) && (npc.sleight_attempt || npc.cyberpsychosis_active))
+		return MOVELOOP_NOT_READY
+	var/walking = istype(npc) && npc.cyb_walks_city_streets()
+	var/mob/living/peer = ai?.cyb_partner ? ai.cyb_walking_partner() : null
+	if(istype(npc) && !npc.client && ai)
+		var/catching_up = peer && ai.cyb_wing && current.z == peer.z && get_dist(current, peer) >= 3
+		if(npc.pulling || ai.blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_GUARD)
+			npc.cyb_set_travel_gait(FALSE)
+		else if(walking)
+			npc.cyb_set_travel_gait(peer ? catching_up : (world.time < npc.cyb_fled_until || npc.cyb_walk_delay < 0.4 SECONDS))
+		else if(ai.blackboard[BB_CP_LAW_CASE] || ai.blackboard[BB_CP_THREAT_TARGET])
+			npc.cyb_set_travel_gait(TRUE)
+		// Changing gait updates the controller's physical speed. Use the same
+		// tick-aligned interval for the next step and this step's glide.
+		delay = ai.movement_delay
+		if(peer)
+			delay = max(delay, catching_up ? 0.2 SECONDS : 0.3 SECONDS)
+		else if(walking && world.time >= npc.cyb_fled_until && !SScyberpunk_city_ai.crossings[current])
+			delay = max(delay, npc.cyb_walk_delay)
+		delay = CEILING(max(delay, world.tick_lag), world.tick_lag)
+	if(peer && !ai.blackboard[BB_CP_ARRIVAL_EXIT])
+		var/result = cyb_walk_pair(ai, peer, current)
+		if(!isnull(result))
+			return result
 	if(length(movement_path) && route_position && current != route_position)
 		if(!rejoin_route(current))
 			route_restart_reason = "displaced"
 			movement_path = null
 		else if(!length(movement_path))
 			return MOVELOOP_NOT_READY
+	if(walking && length(movement_path) && SScyberpunk_city_ai.cyb_crossing_wait(current, movement_path[1]))
+		ai.cyb_wait_light_until = world.time + 2 SECONDS
+		return MOVELOOP_NOT_READY
 	. = ..()
 	route_position = get_turf(moving)
 	if(. == MOVELOOP_SUCCESS)
 		blocked_step = null
+		if(walking && route_position != current && npc.cyberpunk_staff_slot && ai.blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_PATROL && ai.blackboard[BB_CP_STAFF_ACTIVITY] != "patrol" && (npc.cyberpunk_staff_slot.role in list("guard", "police")))
+			ai.cyberpunk_staff_activity("patrol", ai.cyb_wing ? null : "Начинаю обход.")
+		if(peer && ai.cyb_trail && !ai.cyb_wing && route_position != current)
+			var/list/trail = ai.cyb_trail
+			if(!length(trail) || trail[length(trail)] != current)
+				trail += current
+			if(length(trail) > 10)
+				trail.Cut(1, 2)
 
 /datum/move_loop/has_target/jps/cyberpunk_city/handle_move_attempt_failure()
 	var/turf/current = get_turf(moving)
@@ -734,6 +854,9 @@
 
 /datum/ai_behavior/travel_towards/cyberpunk_city/adjacent
 	required_distance = 1
+
+/datum/ai_behavior/travel_towards/cyberpunk_city/leave_arrivals
+	clear_target = TRUE
 
 /datum/ai_movement/jps/cyberpunk_city/z_transition
 	max_pathing_attempts = 8
@@ -825,10 +948,18 @@
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
 	if(blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_CITY_SCHEDULE)
 		return AI_BEHAVIOR_DELAY | (cyberpunk_do_scheduled_activity() ? AI_BEHAVIOR_SUCCEEDED : AI_BEHAVIOR_FAILED)
+	if(cyb_partner && cyb_wait_at_stop())
+		return AI_BEHAVIOR_DELAY
+	if(task == CP_AI_TASK_PATROL && !phantom_body && istype(researcher) && (researcher.cyberpunk_staff_slot?.role in list("guard", "police")))
+		researcher.cyberpunk_staff_slot.look_around(researcher)
 	if(blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_EMERGENCY_RESPONSE && blackboard[BB_CP_STAFF_DISPATCH] && cyb_staff_work_dispatch(living_pawn, get_turf(target)))
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
 	if(!blackboard[BB_CP_CITY_WORK_STARTED])
 		set_blackboard_key(BB_CP_CITY_WORK_STARTED, TRUE)
+		if(task == CP_AI_TASK_PATROL)
+			set_blackboard_key(BB_CP_CITY_TASK_STATE, CP_AI_TASK_WORKING)
+		if(task == CP_AI_TASK_PATROL && istype(researcher) && !phantom_body)
+			researcher.cyb_at_street_stop()
 		if(!organization_job?.organization_contractor)
 			set_blackboard_key(BB_CP_CITY_TASK_FINISH_AT, world.time + (blackboard[BB_CP_CITY_TASK_DURATION] || (30 SECONDS)))
 		return AI_BEHAVIOR_DELAY
@@ -861,7 +992,7 @@
 			if(machine.record_ai_theory_tick(living_pawn) && blackboard[BB_CP_STAFF_POST])
 				cyberpunk_staff_activity("research", "Приступаю к работе у терминала.")
 	if(finish_at && world.time < finish_at)
-		if(target && !staff_terminal && !research_work && cyberpunk_has_capability(CP_AI_CAP_USE_TERMINAL))
+		if(target && !isturf(target) && !staff_terminal && !research_work && cyberpunk_has_capability(CP_AI_CAP_USE_TERMINAL))
 			if(phantom_body)
 				cyberpunk_materialize_phantom("work requires physical interaction")
 			else if(!istype(researcher) || researcher.cyberpunk_select_work_hand())

@@ -21,7 +21,10 @@
 		return FALSE
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.cyberpunk_corporations[company]
 	if(istype(door) && clearance == CYBERPUNK_CORP_VISIT && corporation?.has_contract_visit(user))
-		return TRUE
+		var/area/room = get_area(door)
+		var/datum/cyb_zone/zone = room.cyb_zone_at(door.z)
+		if(zone.policy != "secure")
+			return TRUE
 	return corporation?.has_employee_access(user, clearance) || (clearance == CYBERPUNK_CORP_MANAGEMENT && corporation?.can_represent(user))
 
 /proc/get_cyberpunk_corporate_zone_company(area/cyberpunk/city/corporate/zone)
@@ -51,7 +54,7 @@
 	if(istype(npc) && company && (npc.cyberpunk_corporation_id == company || istype(npc, /mob/living/carbon/human/cyberpunk_npc/security)))
 		return TRUE
 	var/mob/living/person = accessor
-	return istype(person) && (person.has_cyberpunk_crypto_exact_access("government:all") || check_cyberpunk_crypto_access(person))
+	return istype(person) && (person.has_cyberpunk_crypto_exact_access("government:all") || check_cyberpunk_crypto_access(person) || cyb_zone_allows_entry(person))
 
 /obj/machinery/door/airlock/cyberpunk_corporate/requiresID()
 	return TRUE
@@ -730,13 +733,20 @@
 	var/datum/cyberpunk_corporation/city = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_GOVERNMENT)
 	return city && (city.can_manage(user) || city.can_vote_council(user))
 
+/datum/computer_file/program/cyberpunk_council/ui_assets(mob/user)
+	. = ..()
+	if(cyb_can_dispatch_staff(user, null))
+		. = (. || list()) + get_asset_datum(/datum/asset/simple/cyberpunk_dispatch_maps)
+
 /datum/computer_file/program/cyberpunk_council/ui_data(mob/user)
 	if(!can_run(user) || !has_council_access(user))
 		return list(
 			"accessDenied" = TRUE,
 			"accessDeniedReason" = "Для работы в городском совете нужен допуск совета или право голоса.",
 		)
-	return cyberpunk_corporations_ui_data(user, CYBERPUNK_CORP_GOVERNMENT, CYBERPUNK_CORP_GOVERNMENT, computer.loc)
+	var/list/data = cyberpunk_corporations_ui_data(user, CYBERPUNK_CORP_GOVERNMENT, CYBERPUNK_CORP_GOVERNMENT, computer.loc)
+	data["staffDispatch"] = cyb_staff_dispatch_ui_data(user, null)
+	return data
 
 /datum/computer_file/program/cyberpunk_council/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
 	. = ..()
@@ -744,8 +754,38 @@
 		return
 	if(!can_run(ui.user) || !has_council_access(ui.user))
 		return FALSE
+	if(action == "staff_dispatch")
+		return cyb_staff_dispatch_ui_act(ui.user, null, params)
 	params["corporation_id"] = CYBERPUNK_CORP_GOVERNMENT
 	return cyberpunk_corporations_ui_act(action, params, ui.user, computer.loc)
+
+/// Field dispatch grants no access to the council's accounts, votes or other commands.
+/datum/computer_file/program/cyberpunk_patrol
+	filename = "city_patrol"
+	filedesc = "Городской патруль"
+	program_icon = "shield-halved"
+	tgui_id = "NtosCorporations"
+	program_flags = NONE
+	can_run_on_flags = PROGRAM_ALL
+
+/datum/computer_file/program/cyberpunk_patrol/can_run(mob/user, loud = FALSE, access_to_check, downloading = FALSE, list/access)
+	return cyb_can_dispatch_staff(user, null)
+
+/datum/computer_file/program/cyberpunk_patrol/ui_assets(mob/user)
+	. = ..()
+	if(can_run(user))
+		. = (. || list()) + get_asset_datum(/datum/asset/simple/cyberpunk_dispatch_maps)
+
+/datum/computer_file/program/cyberpunk_patrol/ui_data(mob/user)
+	if(!can_run(user))
+		return list("accessDenied" = TRUE, "accessDeniedReason" = "Нет допуска к городской диспетчерской.")
+	return list("programSection" = "patrol", "staffDispatch" = cyb_staff_dispatch_ui_data(user, null))
+
+/datum/computer_file/program/cyberpunk_patrol/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
+	. = ..()
+	if(. || action != "staff_dispatch" || !can_run(ui.user))
+		return
+	return cyb_staff_dispatch_ui_act(ui.user, null, params)
 
 /obj/machinery/computer/corporate_terminal
 	name = "корпоративный терминал"

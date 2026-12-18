@@ -106,10 +106,13 @@ GLOBAL_LIST_EMPTY(objects_by_id_tag)
 
 	var/demo_mod = attacking_item.get_demolition_modifier(src)
 	var/total_force = CALCULATE_FORCE(attacking_item, attack_modifiers) * demo_mod
+	var/turf/machine_site = ismachinery(src) ? get_turf(src) : null
 	var/damage = take_damage(total_force, attacking_item.damtype, MELEE, TRUE, get_dir(src, user), attacking_item.armour_penetration)
 	if(damage)
 		//CYBERPUNK BUILD - rebuild and delete before release
 		SSeconomy.record_cyberpunk_contract_sabotage(user, src)
+		if(machine_site)
+			cyb_report_witnessed_offense(user, machine_site, "порча оборудования", cyb_offense_corporation(machine_site))
 		//CYBERPUNK BUILD - rebuild and delete before release
 
 	if(!LAZYACCESS(attack_modifiers, SILENCE_DEFAULT_MESSAGES))

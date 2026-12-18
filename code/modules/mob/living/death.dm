@@ -260,6 +260,8 @@
 	stop_pulling()
 
 	SEND_SIGNAL(src, COMSIG_LIVING_DEATH, gibbed)
+	if(cyb_injury)
+		addtimer(CALLBACK(src, PROC_REF(cyb_review_death)), 1)
 	SEND_GLOBAL_SIGNAL(COMSIG_GLOB_MOB_DEATH, src, gibbed)
 
 	if (client)

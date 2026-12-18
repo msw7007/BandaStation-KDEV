@@ -32,6 +32,7 @@
 	if(. != BULLET_ACT_HIT)
 		return .
 
+	var/turf/machine_site = ismachinery(src) ? get_turf(src) : null
 	var/damage_sustained = 0
 	if(!QDELETED(src)) //Bullet on_hit effect might have already destroyed this object
 		damage_sustained = take_damage(
@@ -42,6 +43,8 @@
 			REVERSE_DIR(hitting_projectile.dir),
 			hitting_projectile.armour_penetration,
 		)
+	if(machine_site && damage_sustained > 0 && isliving(hitting_projectile.firer))
+		cyb_report_witnessed_offense(hitting_projectile.firer, machine_site, "порча оборудования", cyb_offense_corporation(machine_site))
 	if(hitting_projectile.suppressed != SUPPRESSED_VERY)
 		visible_message(
 			span_danger("[capitalize(hitting_projectile.declent_ru(NOMINATIVE))] попадает по [declent_ru(DATIVE)][damage_sustained ? "" : ", [no_damage_feedback]"]!"),

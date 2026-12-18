@@ -336,7 +336,12 @@
 	return ..()
 
 /obj/machinery/door/allowed(mob/accessor)
-	return ..() || emergency
+	if(emergency)
+		return TRUE
+	var/zone_access = cyb_zone_allows_entry(accessor)
+	if(!isnull(zone_access))
+		return zone_access
+	return ..()
 
 /// A mob is trying to open or close the door
 /obj/machinery/door/proc/try_to_activate_door(mob/user, access_bypass = FALSE, bumped = FALSE)

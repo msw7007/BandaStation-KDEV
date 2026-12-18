@@ -9912,6 +9912,991 @@
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/corporate/field_medical/lobby)
+"yh" = (
+/turf/closed/wall,
+/area/cyberpunk/city/corporate/benn/ward)
+"yi" = (
+/obj/machinery/light/floor{
+	allow_break_on_init = 0
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"yj" = (
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"yk" = (
+/obj/machinery/shower/directional/east,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"yl" = (
+/obj/structure/table/optable,
+/obj/effect/spawner/surgery_tray/full,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"ym" = (
+/obj/machinery/vending/subtype_vendor,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"yn" = (
+/obj/machinery/computer/operating{
+	dir = 1
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"yo" = (
+/obj/item/organ/cyberimp/brain/neural_interface,
+/obj/item/organ/cyberimp/brain/operating_system/sandevistan/t3,
+/obj/item/organ/cyberimp/brain/operating_system/sandevistan/t2,
+/obj/item/organ/cyberimp/brain/operating_system/sandevistan,
+/obj/item/organ/cyberimp/brain/operating_system/eagle/t3,
+/obj/item/organ/cyberimp/brain/operating_system/eagle/t2,
+/obj/item/organ/cyberimp/brain/operating_system/eagle,
+/obj/item/organ/cyberimp/brain/operating_system/cyberdeck,
+/obj/item/organ/cyberimp/brain/operating_system/berserk/t3,
+/obj/item/organ/cyberimp/brain/operating_system/berserk/t2,
+/obj/item/organ/cyberimp/brain/operating_system/berserk,
+/obj/structure/closet/crate{
+	name = "Имплантация — нейроинтерфейсы и операционные системы"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"yp" = (
+/mob/living/carbon/human,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"yq" = (
+/obj/effect/landmark/cyberpunk_city_point/staff_clinic,
+/obj/machinery/stasis,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"yr" = (
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"ys" = (
+/obj/structure/cable,
+/obj/machinery/light/directional/north,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"yt" = (
+/obj/machinery/door/airlock/cyberpunk_corporate/guest{
+	name = "Бэнь — операционная"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"yu" = (
+/obj/structure/sign/departments/med{
+	name = "Бэнь — операционная";
+	desc = "Бэнь — операционная";
+	dir = 8
+	},
+/turf/closed/wall,
+/area/cyberpunk/city/corporate/benn/ward)
+"yv" = (
+/turf/closed/wall,
+/area/cyberpunk/city/corporate/benn/lab)
+"yw" = (
+/obj/machinery/light/floor{
+	allow_break_on_init = 0
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"yx" = (
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"yy" = (
+/obj/machinery/computer/biogenics,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"yz" = (
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"yA" = (
+/obj/structure/table/greyscale,
+/obj/item/reagent_containers/cup/beaker/biogenics,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"yB" = (
+/obj/structure/table/greyscale,
+/obj/item/fish/goldfish,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"yC" = (
+/obj/effect/spawner/structure/window/reinforced,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"yD" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Бэнь — вход в вольер"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"yE" = (
+/obj/effect/landmark/cyberpunk_city_point/staff_xenobio{
+	specimen_type = /mob/living/basic/pet/cat
+	},
+/mob/living/basic/pet/cat,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"yF" = (
+/mob/living/basic/pet/cat,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"yG" = (
+/obj/effect/spawner/structure/window/reinforced,
+/obj/structure/cable,
+/obj/machinery/light/directional/north,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"yH" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Бэнь — ксенобиология"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lab)
+"yI" = (
+/obj/structure/sign/departments/med{
+	name = "Бэнь — ксенобиология";
+	desc = "Бэнь — ксенобиология";
+	dir = 8
+	},
+/turf/closed/wall,
+/area/cyberpunk/city/corporate/benn/lab)
+"yJ" = (
+/turf/closed/wall,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"yK" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Старлайт — вход с городской эстакады"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"yM" = (
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"yN" = (
+/obj/structure/cable,
+/obj/structure/sign/departments/cargo{
+	name = "Старлайт · экстренная помощь";
+	desc = "Старлайт · экстренная помощь"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"yO" = (
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"yP" = (
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"yR" = (
+/obj/structure/sign/directions/science{
+	name = "Старлайт · исследования";
+	desc = "Старлайт · исследования";
+	dir = 4
+	},
+/turf/closed/wall,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"yS" = (
+/obj/structure/closet/secure_closet/cyb_evidence,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/civic/police)
+"yT" = (
+/obj/structure/closet/secure_closet/cyb_evidence,
+/obj/machinery/light/floor{
+	allow_break_on_init = 0
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lobby)
+"yU" = (
+/obj/structure/closet/secure_closet/cyb_evidence,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ho_shi)
+"yV" = (
+/obj/structure/closet/secure_closet/cyb_evidence,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/trans_travel)
+"yX" = (
+/obj/structure/closet/secure_closet/cyb_evidence,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov)
+"yY" = (
+/obj/structure/closet/secure_closet/cyb_evidence,
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/blackrock)
+"yZ" = (
+/obj/effect/landmark/cyb_custody_stop{
+	route = "benn"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"zc" = (
+/obj/effect/landmark/cyb_custody_stop{
+	route = "ryaznov"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"zd" = (
+/obj/effect/landmark/cyb_custody_stop{
+	route = "starlight"
+	},
+/obj/effect/turf_decal/stripes/line,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/infrastructure/transit_hub/skyway)
+"zg" = (
+/obj/effect/landmark/cyb_custody_stop{
+	route = "ho_shi"
+	},
+/obj/effect/turf_decal/stripes/line,
+/obj/structure/cable,
+/obj/structure/railing{
+	dir = 2
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/infrastructure/transit_hub/skyway)
+"zi" = (
+/obj/effect/landmark/cyb_custody_stop{
+	route = "field_medical"
+	},
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/obj/machinery/light/floor{
+	allow_break_on_init = 0
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/infrastructure/transit_hub/skyway)
+"zk" = (
+/obj/effect/landmark/cyb_custody_stop{
+	route = "blackrock_investigate"
+	},
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/infrastructure/transit_hub/skyway)
+"zq" = (
+/obj/machinery/door/airlock/security{
+	name = "Камера временного содержания";
+	id = "CP1";
+	req_access = list("city:police")
+	},
+/obj/machinery/light/floor,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/civic/police)
+"zr" = (
+/obj/machinery/status_display/door_timer/cyb_cell{
+	id = "CP1";
+	name = "КПЗ 1";
+	pixel_y = 24
+	},
+/obj/effect/landmark/cyberpunk_city_point/custody,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/civic/police)
+"zs" = (
+/obj/machinery/door/airlock/security{
+	name = "Камера временного содержания";
+	id = "CP2";
+	req_access = list("city:police")
+	},
+/obj/machinery/light/floor,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/civic/police)
+"zt" = (
+/obj/machinery/status_display/door_timer/cyb_cell{
+	id = "CP2";
+	name = "КПЗ 2";
+	pixel_y = 24
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/civic/police)
+"zu" = (
+/obj/effect/landmark/cyberpunk_city_point/staff{
+	role_key = "police"
+	},
+/obj/machinery/light/floor,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/civic/police)
+"zv" = (
+/obj/vehicle/ridden/cyberpunk/avi/automated/prison,
+/obj/effect/landmark/cyb_custody_stop{
+	route = "avi"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"zw" = (
+/turf/closed/wall,
+/area/cyberpunk/city/civic/police/permanent)
+"zx" = (
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/civic/police/permanent)
+"zy" = (
+/obj/machinery/door/airlock/security{
+	name = "Изолятор";
+	req_access = list("city:police")
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/civic/police/permanent)
+"zB" = (
+/obj/structure/bed,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/civic/police/permanent)
+"zC" = (
+/obj/effect/landmark/cyb_custody_stop{
+	route = "pad"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/civic/police/permanent)
+"zD" = (
+/obj/effect/landmark/cyb_custody_stop{
+	route = "perma"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/civic/police/permanent)
+"zo" = (
+/obj/structure/bed/medical,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"zA" = (
+/obj/machinery/light/floor{
+	allow_break_on_init = 0
+	},
+/obj/effect/landmark/start{
+	name = "Benn Agent"
+	},
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"zE" = (
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"zF" = (
+/obj/machinery/defibrillator_mount/directional/south,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"zG" = (
+/obj/machinery/stasis,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"zH" = (
+/obj/effect/landmark/start{
+	name = "Benn Agent"
+	},
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"zI" = (
+/obj/machinery/light/floor,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"zJ" = (
+/obj/machinery/iv_drip,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"zK" = (
+/obj/machinery/rnd/production/techfab/department/medical,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"zL" = (
+/obj/effect/landmark/start/medical_doctor,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"zM" = (
+/obj/machinery/sleeper/syndie/fullupgrade,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"zN" = (
+/obj/machinery/vending/medical/syndicate/cybersun,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"zO" = (
+/obj/machinery/vending/wardrobe/medi_wardrobe,
+/obj/machinery/light/directional/north,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/ward)
+"zP" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Бэнь — приём и лечение"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"zQ" = (
+/obj/structure/sign/departments/med{
+	name = "Бэнь — приём и лечение";
+	desc = "Бэнь — приём и лечение";
+	dir = 8
+	},
+/turf/closed/wall,
+/area/cyberpunk/city/corporate/benn/ward)
+"zR" = (
+/obj/effect/landmark/start{
+	name = "Benn Agent"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"zS" = (
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"zT" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Бэнь — служебные помещения"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"zU" = (
+/obj/structure/cable,
+/obj/effect/landmark/start{
+	name = "Benn Agent"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"zV" = (
+/obj/machinery/recharger,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"zW" = (
+/obj/structure/cable,
+/obj/effect/landmark/cyberpunk_test_vacancy{
+	role_key = "specialist:benn"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"zX" = (
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/obj/effect/landmark/start{
+	name = "Benn Agent"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"zY" = (
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"Ab" = (
+/obj/structure/stairs/cyberpunk_auto/north,
+/turf/open/floor/iron/stairs,
+/area/cyberpunk/city/corporate/benn/ward)
+"Ac" = (
+/obj/machinery/light/floor,
+/obj/structure/cable/multilayer/multiz,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"Af" = (
+/obj/structure/cable,
+/obj/machinery/power/apc/auto_name/directional/north,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"Ag" = (
+/obj/structure/sign/departments/med{
+	name = "Бэнь · управление и клиника";
+	desc = "Бэнь · управление и клиника"
+	},
+/turf/closed/wall,
+/area/cyberpunk/city/corporate/benn/ward)
+"Ah" = (
+/obj/structure/cable,
+/turf/closed/wall,
+/area/cyberpunk/city/corporate/benn/ward)
+"Aj" = (
+/obj/machinery/modular_computer/preset/corporate_terminal/external_market,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"Am" = (
+/obj/structure/stairs/cyberpunk_auto/north,
+/obj/structure/sign/departments/med{
+	name = "Бэнь · химия";
+	desc = "Бэнь · химия"
+	},
+/turf/open/floor/iron/stairs,
+/area/cyberpunk/city/corporate/benn/ward)
+"Ao" = (
+/obj/structure/cable,
+/obj/machinery/power/terminal{
+	dir = 1
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"Ap" = (
+/obj/structure/cable,
+/obj/machinery/power/smes/super/full,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"Aq" = (
+/obj/machinery/computer/dna_console,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"Ar" = (
+/obj/machinery/dna_scannernew,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BA" = (
+/obj/structure/cable,
+/obj/machinery/smartfridge/chemistry/preloaded,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BB" = (
+/obj/item/organ/cyberimp/eyes/psi,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BC" = (
+/obj/effect/landmark/cyberpunk_city_point/staff_genetics,
+/obj/machinery/computer/dna_console/benn,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BD" = (
+/obj/structure/cable,
+/obj/machinery/dna_infuser,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BE" = (
+/obj/item/dnainjector/shock{
+	name = "Тестовая доза — Шоковое касание"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BF" = (
+/obj/machinery/rnd/destructive_analyzer,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BG" = (
+/obj/machinery/cyberpunk_plant_gene_mixer,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BH" = (
+/obj/machinery/hydroponics/constructable/fullupgrade,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BI" = (
+/obj/item/seeds/wheat{
+	pixel_x = 6
+	},
+/obj/item/food/grown/wheat{
+	pixel_x = -7
+	},
+/obj/structure/table/greyscale,
+/obj/item/plant_analyzer,
+/obj/item/seeds/banana,
+/obj/item/seeds/wheat,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BJ" = (
+/obj/structure/sign/departments/science{
+	name = "Тест Бэнь · генетика и эдикт";
+	dir = 4;
+	desc = "Стол у северной стены: анализатор, банан и две пачки пшеницы. Просканируй банан анализатором и нажми им на смешиватель. Для сравнения включи эдикт на соседней табличке и используй вторую пачку."
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BK" = (
+/obj/structure/sign/departments/science/cyberpunk_test_gene_edict{
+	dir = 4
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BL" = (
+/obj/machinery/seed_extractor{
+	name = "Выдача следующего поколения";
+	desc = "Примени образец урожая со стола. Смешиватель покажет мутационный потенциал выданных семян."
+	},
+/obj/structure/cable,
+/obj/machinery/light/directional/north,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BM" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Бэнь — генетика"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lab)
+"BN" = (
+/obj/structure/sign/departments/med{
+	name = "Бэнь — генетика";
+	desc = "Бэнь — генетика";
+	dir = 8
+	},
+/turf/closed/wall,
+/area/cyberpunk/city/corporate/benn/lab)
+"BO" = (
+/obj/structure/cable,
+/obj/structure/sign/departments/med{
+	name = "Бэнь · хирургия и импланты";
+	desc = "Бэнь · хирургия и импланты"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"BP" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Бэнь — служебный выход на эстакаду"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/ward)
+"BQ" = (
+/obj/machinery/rnd/production/protolathe/benn{
+	corp_manufacturer = "benn";
+	name = "Протолат · Бэнь"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BR" = (
+/obj/machinery/rnd/production/circuit_imprinter/benn{
+	corp_manufacturer = "benn";
+	name = "Печатник плат · Бэнь"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BS" = (
+/obj/machinery/modular_computer/preset/corporate_terminal/benn,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BT" = (
+/obj/machinery/rnd/production/techfab/benn,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BU" = (
+/obj/machinery/rnd/server/benn,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BV" = (
+/obj/item/stack/sheet/mineral/silver{
+	amount = 50
+	},
+/obj/item/stack/sheet/mineral/gold{
+	amount = 50
+	},
+/obj/item/stack/sheet/plasteel{
+	amount = 50
+	},
+/obj/item/stack/sheet/plastic{
+	amount = 50
+	},
+/obj/item/stack/sheet/glass{
+	amount = 50
+	},
+/obj/item/stack/sheet/iron{
+	amount = 50
+	},
+/obj/item/cyberpunk_corporate_analyzer/benn,
+/obj/structure/closet/crate{
+	name = "Материалы и анализатор — benn"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BW" = (
+/obj/machinery/cyberdemon_terminal,
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BX" = (
+/obj/machinery/mecha_part_fabricator/benn{
+	drop_direction = 1
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BY" = (
+/obj/structure/cable,
+/obj/machinery/light/directional/north,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/corporate/benn/lab)
+"BZ" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Бэнь — исследования"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/benn/lab)
+"Ca" = (
+/obj/structure/sign/departments/med{
+	name = "Бэнь — управление и исследования";
+	desc = "Бэнь — управление и исследования";
+	dir = 8
+	},
+/turf/closed/wall,
+/area/cyberpunk/city/corporate/benn/lab)
+"Cc" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Старлайт — операционная"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"Cd" = (
+/turf/closed/wall,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"Ce" = (
+/obj/machinery/door/airlock/cyberpunk_corporate{
+	name = "Старлайт — электроника и сеть"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"Cf" = (
+/obj/structure/sign/departments/engineering{
+	name = "Рязнов — электроника и сеть";
+	desc = "Рязнов — электроника и сеть";
+	dir = 4
+	},
+/turf/closed/wall,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"Cg" = (
+/obj/structure/cable,
+/obj/structure/bed/medical,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"Ch" = (
+/obj/machinery/light/floor{
+	allow_break_on_init = 0
+	},
+/obj/structure/cable,
+/obj/machinery/computer/operating,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"Ci" = (
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"Cj" = (
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"Ck" = (
+/obj/structure/cable,
+/obj/machinery/defibrillator_mount/directional/south,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"Cl" = (
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"Cm" = (
+/obj/machinery/light/floor{
+	allow_break_on_init = 0
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"Cn" = (
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"Co" = (
+/obj/structure/cable,
+/obj/effect/landmark/start{
+	name = "Агент Старлайт"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"Cp" = (
+/obj/structure/cable,
+/obj/machinery/stasis,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"Cq" = (
+/obj/structure/cable,
+/obj/structure/table/optable,
+/obj/effect/spawner/surgery_tray/full,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"Cr" = (
+/obj/structure/cable,
+/obj/machinery/iv_drip,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"Cs" = (
+/obj/structure/cable,
+/obj/effect/landmark/cyberpunk_city_point/staff{
+	role_key = "guard:field_medical"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"Ct" = (
+/obj/structure/cyberspace_ice_bath/jacuzzi,
+/obj/structure/cable,
+/obj/effect/landmark/start{
+	name = "Агент Старлайт"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"Cu" = (
+/obj/structure/cable,
+/obj/machinery/computer/dna_console,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"Cv" = (
+/obj/structure/cable,
+/obj/effect/landmark/cyberpunk_city_point/staff{
+	role_key = "specialist:field_medical"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"Cw" = (
+/obj/structure/closet/secure_closet/cyb_evidence,
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"Cx" = (
+/obj/structure/cable,
+/obj/machinery/modular_computer/preset/corporate_terminal/field_medical,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"Cy" = (
+/obj/structure/cable,
+/obj/machinery/dna_scannernew,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"Cz" = (
+/obj/structure/cable,
+/obj/machinery/sleeper/syndie/fullupgrade,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"CA" = (
+/obj/structure/cable,
+/obj/machinery/rnd/server/field_medical,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"CB" = (
+/obj/structure/cable,
+/obj/effect/landmark/cyberpunk_city_point/staff_clinic,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"CC" = (
+/obj/structure/cable,
+/obj/machinery/vending/medical/syndicate/cybersun,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"CD" = (
+/obj/structure/cable,
+/obj/effect/landmark/cyberpunk_test_vacancy{
+	role_key = "specialist:field_medical"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"CE" = (
+/obj/structure/cable,
+/obj/effect/landmark/start{
+	name = "Представитель Старлайт"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"CF" = (
+/obj/structure/cable,
+/obj/machinery/rnd/production/techfab/field_medical,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"CG" = (
+/obj/structure/cable,
+/obj/machinery/light/directional/north,
+/obj/machinery/vending/wardrobe/medi_wardrobe,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/ward)
+"CH" = (
+/obj/structure/cable,
+/obj/machinery/light/directional/north,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/lab)
+"CI" = (
+/obj/structure/cable,
+/obj/structure/sign/departments/cargo{
+	name = "Рязнов · промышленность и энергетика";
+	desc = "Рязнов · промышленность и энергетика"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ryaznov/lobby)
+"CK" = (
+/obj/structure/cable,
+/obj/structure/sign/departments/cargo{
+	name = "Транс Трэвел · логистика и фазовые перевозки";
+	desc = "Транс Трэвел · логистика и фазовые перевозки"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/trans_travel/lobby)
+"CL" = (
+/obj/structure/stairs/cyberpunk_auto/north,
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/trans_travel/lobby)
+"CM" = (
+/obj/structure/cable,
+/obj/structure/sign/departments/cargo{
+	name = "Хо Ши · производство аугментов";
+	desc = "Хо Ши · производство аугментов"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/corporate/ho_shi/lobby)
+"CN" = (
+/turf/open/openspace,
+/area/cyberpunk/city/corporate/ho_shi/lobby)
+"CO" = (
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/blackrock/lobby)
+"CP" = (
+/obj/structure/cable,
+/obj/machinery/light/directional/north,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/blackrock/lobby)
+"CQ" = (
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/lobby)
+"CR" = (
+/obj/machinery/light/floor,
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/corporate/field_medical/lobby)
 
 (1,1,1) = {"
 aa
@@ -11819,12 +12804,12 @@ eE
 eE
 eE
 eE
-eE
-eE
-eE
-eE
-eE
-eE
+yh
+yh
+yh
+yh
+yh
+yh
 dE
 dE
 dE
@@ -11861,12 +12846,12 @@ fB
 fG
 fx
 eE
-qS
-qR
-qR
-qQ
-qP
-eE
+zF
+zE
+zE
+zA
+zo
+yh
 dE
 dE
 dE
@@ -11903,12 +12888,12 @@ fB
 rd
 fy
 eE
-rc
-qR
-rb
-ra
-qZ
-eE
+zJ
+zE
+zI
+zH
+zG
+yh
 dL
 dE
 dE
@@ -11945,12 +12930,12 @@ fB
 rd
 fz
 eE
-rh
-qR
-qR
-ra
-qR
-eE
+zK
+zE
+zE
+zH
+zE
+yh
 dE
 dE
 dE
@@ -11987,12 +12972,12 @@ rd
 fH
 fA
 eE
-rp
-qR
-qR
-ro
-ra
-eE
+zM
+zE
+zE
+zL
+zH
+yh
 dE
 dE
 dE
@@ -12029,12 +13014,12 @@ fB
 fB
 fB
 eE
-rs
-qR
-ra
-qR
-ra
-eE
+zN
+zE
+zH
+zE
+zH
+yh
 dE
 dE
 dE
@@ -12071,12 +13056,12 @@ fB
 fB
 fC
 eE
-ru
-ra
-rb
-qR
-qR
-eE
+zO
+zH
+zI
+zE
+zE
+yh
 dL
 dE
 dE
@@ -12113,12 +13098,12 @@ kq
 eE
 eE
 eE
-eE
-fd
-kr
-eE
-eE
-eE
+yh
+zQ
+zP
+yh
+yh
+yh
 ry
 dE
 dE
@@ -12147,18 +13132,18 @@ dG
 dG
 dE
 dE
-eE
-eL
-eL
-eL
-eL
-eL
-eL
-fn
-eE
+yh
+zS
+zS
+zS
+zS
+zS
+zS
+zR
+yh
 kv
 rC
-kx
+yT
 rC
 is
 rB
@@ -12172,7 +13157,7 @@ rw
 eM
 eM
 eM
-eM
+yX
 eM
 rw
 eG
@@ -12189,21 +13174,21 @@ dH
 dG
 dE
 dE
-eE
-eL
-eL
-eL
-eL
-kb
-rH
-eL
-Bm
+yh
+zS
+zS
+zS
+zS
+zV
+zU
+zS
+zT
 kt
 kt
 Bo
 kt
 is
-dE
+yZ
 dE
 dE
 eG
@@ -12231,27 +13216,27 @@ dG
 dG
 dL
 dE
-eE
-fZ
-fR
-eL
-fM
-fI
-rN
-rL
-Bm
+yh
+Af
+Ac
+zS
+Ab
+zY
+zX
+zW
+zT
 kt
 rK
 Bo
 rC
-eE
+yh
 dL
 dE
 dE
 eG
 gc
 eM
-eM
+lg
 rw
 rJ
 qX
@@ -12273,28 +13258,28 @@ dI
 dG
 dE
 dE
-eE
-ga
-fS
-eL
-rU
-rS
-eL
-eL
-Bl
+yh
+Ap
+Ao
+zS
+Am
+Aj
+zS
+zS
+Ah
 kZ
 rC
 rR
 rQ
-rP
+Ag
 dE
 dE
 dE
 eG
 eM
-rO
-eM
-eM
+CI
+lg
+lg
 eM
 eM
 eM
@@ -12315,20 +13300,20 @@ dG
 dG
 dE
 dE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
+yh
+yh
+yh
+yh
+yh
+yh
+yh
+yh
+yh
+yh
+yh
+yh
+yh
+yh
 dE
 dE
 dE
@@ -12377,7 +13362,7 @@ xr
 dE
 dE
 zh
-dE
+zc
 dW
 dE
 dE
@@ -12779,8 +13764,8 @@ dE
 dE
 sc
 ge
-fE
-fE
+yS
+yS
 sJ
 fE
 fE
@@ -12824,7 +13809,7 @@ gf
 sN
 fE
 sM
-fE
+jM
 jM
 sc
 sL
@@ -12905,11 +13890,11 @@ dL
 dE
 sS
 fE
-fF
-fE
-jM
+zu
+zs
 jU
-jW
+jU
+zq
 sc
 sF
 sF
@@ -12947,11 +13932,11 @@ dE
 dE
 sc
 gh
-jM
-fE
+jU
+zt
 jU
 sV
-jV
+zr
 sc
 sU
 sF
@@ -13028,7 +14013,7 @@ dG
 dH
 dG
 dE
-dE
+zv
 dE
 dE
 dE
@@ -13319,11 +14304,11 @@ gi
 "}
 (2,1,3) = {"
 gi
-gi
-gi
-gi
-gi
-gi
+zw
+zw
+zw
+zw
+zw
 gi
 gi
 gi
@@ -13361,11 +14346,11 @@ gi
 "}
 (3,1,3) = {"
 gi
-gi
-gi
-gi
-gi
-gi
+zw
+zB
+zx
+zx
+zw
 gi
 gi
 gi
@@ -13403,11 +14388,11 @@ gi
 "}
 (4,1,3) = {"
 gi
-gi
-gi
-gi
-gi
-gi
+zw
+zx
+zD
+zx
+zw
 gi
 gi
 gi
@@ -13445,11 +14430,11 @@ gi
 "}
 (5,1,3) = {"
 gi
-gi
-gi
-gi
-gi
-gi
+zw
+zx
+zx
+zx
+zw
 gi
 gi
 gi
@@ -13487,25 +14472,25 @@ gi
 "}
 (6,1,3) = {"
 gi
-gi
-gi
-gi
-gi
-gi
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
+zw
+zw
+zy
+zw
+zw
+yv
+yv
+yv
+yv
+yv
+yv
+yv
+yv
+yh
+yh
+yh
+yh
+yh
+yh
 gi
 gi
 gi
@@ -13531,23 +14516,23 @@ gi
 gi
 gi
 gi
+zC
 gi
 gi
-gi
-eE
-hF
-fB
-hF
-hG
-fB
-fG
-eE
-hi
-fB
-fB
-fB
-fG
-eE
+yv
+Ar
+yx
+Ar
+Aq
+yx
+yw
+yv
+yk
+yj
+yj
+yj
+yi
+yh
 gi
 gi
 gi
@@ -13576,20 +14561,20 @@ gi
 gi
 gi
 gi
-eE
-tl
-fC
-tj
-fB
-ti
-fC
-eE
-hj
-fB
-gY
-fB
-fB
-eE
+yv
+BC
+yz
+BB
+yx
+BA
+yz
+yv
+ym
+yj
+yl
+yj
+yj
+yh
 gi
 gi
 gi
@@ -13618,20 +14603,20 @@ gi
 gi
 gi
 gi
-eE
-hH
-fB
-fB
-fB
-zZ
-tk
-eE
-hk
-fB
-gZ
-fB
-fB
-eE
+yv
+BF
+yx
+yx
+yx
+BE
+BD
+yv
+yo
+yj
+yn
+yj
+yj
+yh
 gi
 gi
 gi
@@ -13660,20 +14645,20 @@ gi
 gi
 gi
 gi
-eE
-Gz
-fB
-fB
-fB
-fB
-fB
-eE
-fB
-tr
-ha
-fB
-fB
-eE
+yv
+BG
+yx
+yx
+yx
+yx
+yx
+yv
+yj
+yq
+yp
+yj
+yj
+yh
 gi
 gi
 gi
@@ -13702,20 +14687,20 @@ gi
 gi
 gi
 gi
-eE
-tv
-fB
-fB
-fB
-fB
-Gg
-eE
-fB
-fB
-fB
-fB
-fB
-eE
+yv
+BI
+yx
+yx
+yx
+yx
+BH
+yv
+yj
+yj
+yj
+yj
+yj
+yh
 gi
 gi
 gi
@@ -13744,20 +14729,20 @@ gi
 gi
 gi
 gi
-eE
-LK
-fC
-XH
-fB
-Al
-fC
-eE
-hl
-fB
-fC
-fB
-fB
-eE
+yv
+BL
+yz
+BK
+yx
+BJ
+yz
+yv
+ys
+yj
+yr
+yj
+yj
+yh
 gi
 gi
 gi
@@ -13786,20 +14771,20 @@ gi
 gi
 gi
 gi
-eE
-eE
-eE
-hC
-lS
-eE
-eE
-eE
-eE
-hg
-tw
-eE
-eE
-eE
+yv
+yv
+yv
+BN
+BM
+yv
+yv
+yv
+yh
+yu
+yt
+yh
+yh
+yh
 gi
 gi
 gi
@@ -13836,12 +14821,12 @@ eL
 eL
 eL
 eL
-eL
-eL
-eL
-eL
-eL
-eE
+zS
+zS
+zS
+zS
+zS
+yh
 gi
 gi
 gi
@@ -13852,7 +14837,7 @@ mm
 mm
 mm
 ty
-mm
+yV
 tx
 tm
 mm
@@ -13878,12 +14863,12 @@ eL
 eL
 eL
 eL
-eL
-eL
-eL
-eL
-eL
-eE
+zS
+zS
+zS
+zS
+zS
+yh
 gi
 gi
 gi
@@ -13920,19 +14905,19 @@ hz
 eL
 eY
 eL
-eL
-fM
-fI
-tD
-eL
-eE
+zS
+Ab
+zY
+BO
+zS
+yh
 gi
 gi
 gi
 mg
 tC
 mm
-tB
+CL
 mm
 oI
 tg
@@ -13962,20 +14947,20 @@ hz
 eL
 eL
 eL
-eL
-fM
-fI
-eL
-eL
-eE
+zS
+Ab
+zY
+zS
+zS
+yh
 gi
 gi
 gi
 mg
 mm
-tF
-mm
-mm
+CK
+AA
+AA
 mm
 mm
 mm
@@ -14004,12 +14989,12 @@ eE
 tI
 eE
 tI
-eE
-eE
-tH
-tH
-eE
-eE
+yh
+yh
+BP
+BP
+yh
+yh
 gi
 gi
 gi
@@ -14058,7 +15043,7 @@ xs
 tP
 zj
 tP
-tJ
+zd
 gk
 gi
 gi
@@ -14505,7 +15490,7 @@ uL
 ut
 uy
 ut
-ut
+yY
 ut
 nK
 ut
@@ -14593,7 +15578,7 @@ ut
 uv
 nK
 ut
-ut
+CO
 uv
 ut
 ut
@@ -14634,9 +15619,9 @@ ut
 ut
 ut
 nK
-uX
-ut
-ut
+CP
+CO
+CO
 ut
 ut
 nK
@@ -14719,7 +15704,7 @@ tP
 tP
 tP
 tP
-tK
+zk
 uZ
 gi
 gi
@@ -15173,20 +16158,20 @@ gi
 gi
 gi
 gi
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
-eE
+yv
+yv
+yv
+yv
+yv
+yv
+yv
+yv
+yv
+yv
+yv
+yv
+yv
+yv
 gi
 gi
 gi
@@ -15215,20 +16200,20 @@ gi
 gi
 gi
 gi
-eE
-vs
-fB
-fB
-fB
-fB
-fG
-eE
-fB
-fB
-fB
-fG
-vr
-eE
+yv
+yy
+yx
+yx
+yx
+yx
+yw
+yv
+yx
+yx
+yx
+yw
+BQ
+yv
 gi
 gi
 gi
@@ -15257,20 +16242,20 @@ gi
 gi
 gi
 gi
-eE
-vy
-fC
-fB
-fB
-fB
-fC
-eE
-iH
-fB
-fC
-fB
-vx
-eE
+yv
+yA
+yz
+yx
+yx
+yx
+yz
+yv
+BS
+yx
+yz
+yx
+BR
+yv
 gi
 gi
 gi
@@ -15299,20 +16284,20 @@ gi
 gi
 gi
 gi
-eE
-vB
-fB
-fB
-fB
-fB
-fB
-eE
-iI
-fB
-fB
-fB
-iw
-eE
+yv
+yB
+yx
+yx
+yx
+yx
+yx
+yv
+BU
+yx
+yx
+yx
+BT
+yv
 gi
 gi
 gi
@@ -15341,20 +16326,20 @@ gi
 gi
 gi
 gi
-eE
-iY
-iY
-iY
-fB
-fB
-fB
-eE
-yg
-fB
-fB
-fB
-ix
-eE
+yv
+yC
+yC
+yC
+yx
+yx
+yx
+yv
+BW
+yx
+yx
+yx
+BV
+yv
 gi
 gi
 gi
@@ -15383,20 +16368,20 @@ gi
 gi
 gi
 gi
-eE
-vH
-vG
-vF
-fB
-fB
-fB
-eE
-fB
-fB
-fB
-fB
-jv
-eE
+yv
+yF
+yE
+yD
+yx
+yx
+yx
+yv
+yx
+yx
+yx
+yx
+BX
+yv
 gi
 gi
 gi
@@ -15425,20 +16410,20 @@ gi
 gi
 gi
 gi
-eE
-jf
-iY
-iY
-fB
-fB
-fC
-eE
-hl
-fB
-fC
-fB
-fB
-eE
+yv
+yG
+yC
+yC
+yx
+yx
+yz
+yv
+BY
+yx
+yz
+yx
+yx
+yv
 gi
 gi
 gi
@@ -15467,20 +16452,20 @@ gi
 gi
 gi
 gi
-eE
-eE
-eE
-iZ
-lY
-eE
-eE
-eE
-eE
-iE
-Bp
-eE
-eE
-eE
+yv
+yv
+yv
+yI
+yH
+yv
+yv
+yv
+yv
+Ca
+BZ
+yv
+yv
+yv
 gi
 gi
 gi
@@ -15533,7 +16518,7 @@ nA
 nA
 nA
 nA
-nA
+yU
 vJ
 nA
 nA
@@ -15613,7 +16598,7 @@ gi
 ny
 vR
 nA
-vQ
+CN
 nA
 nA
 vu
@@ -15654,9 +16639,9 @@ xR
 xs
 ny
 nA
-vU
-nA
-nA
+CM
+zm
+zm
 nA
 nA
 nA
@@ -15739,7 +16724,7 @@ tP
 tP
 zl
 tP
-xq
+zg
 gi
 gi
 gi
@@ -15853,12 +16838,12 @@ mf
 Bq
 mf
 Bq
-mf
-mf
-mf
-mf
-mf
-mf
+yJ
+yJ
+yJ
+yJ
+yJ
+yJ
 tP
 tP
 tP
@@ -15895,12 +16880,12 @@ mQ
 mQ
 mQ
 mQ
-mQ
-mQ
-wb
-mQ
-mQ
-xV
+yM
+yM
+yN
+yM
+yM
+yK
 xz
 xU
 xz
@@ -15937,12 +16922,12 @@ mQ
 mQ
 nj
 mQ
-mQ
-mQ
-nj
-mQ
-mQ
-mf
+yM
+yM
+yO
+yM
+yM
+yJ
 gi
 gi
 gi
@@ -15979,12 +16964,12 @@ mQ
 mQ
 mQ
 mQ
-oB
-mQ
-mQ
-mQ
-mQ
-mf
+yP
+yM
+yM
+yM
+yM
+yJ
 gi
 gi
 gi
@@ -16021,12 +17006,12 @@ mQ
 mQ
 mQ
 mQ
-oB
-mQ
-mQ
-mQ
-mQ
-mf
+yP
+yM
+yM
+yM
+yM
+yJ
 gi
 gi
 gi
@@ -16055,20 +17040,20 @@ gi
 gi
 gi
 gi
-mf
-mf
-mf
-mf
-wu
-wt
-mf
-mf
-mf
-xG
-Bx
-mf
-mf
-mf
+Cd
+Cd
+Cd
+Cd
+Cf
+Ce
+Cd
+Cd
+yJ
+yR
+Cc
+yJ
+yJ
+yJ
 gi
 gi
 gi
@@ -16097,20 +17082,20 @@ gi
 gi
 gi
 gi
-mf
-wy
-wx
-wB
-wy
-wA
-wx
-mf
-wz
-wy
-wx
-ww
-wv
-mf
+Cd
+Cn
+Cl
+Co
+Cn
+Cm
+Cl
+Cd
+Ck
+Cj
+Ci
+Ch
+Cg
+yJ
 gi
 gi
 gi
@@ -16139,20 +17124,20 @@ gi
 gi
 gi
 gi
-mf
-wy
-wy
-wH
-wy
-wG
-wy
-mf
-wF
-wy
-wy
-wE
-wD
-mf
+Cd
+Cn
+Cn
+Ct
+Cn
+Cs
+Cn
+Cd
+Cr
+Cj
+Cj
+Cq
+Cp
+yJ
 gi
 gi
 gi
@@ -16181,20 +17166,20 @@ gi
 gi
 gi
 gi
-mf
-wL
-wy
-wB
-wy
-wy
-wK
-mf
-wy
-wy
-wy
-wJ
-wy
-mf
+Cd
+Cx
+Cn
+Co
+Cn
+Cw
+Cv
+Cd
+Cj
+Cj
+Cj
+Cu
+Cj
+yJ
 gi
 gi
 gi
@@ -16223,20 +17208,20 @@ gi
 gi
 gi
 gi
-mf
-wP
-wy
-wB
-wy
-wy
-wy
-mf
-wO
-wy
-wy
-wN
-wy
-mf
+Cd
+CA
+Cn
+Co
+Cn
+Cn
+Cn
+Cd
+Cz
+Cj
+Cj
+Cy
+Cj
+yJ
 gi
 gi
 gi
@@ -16265,20 +17250,20 @@ gi
 gi
 gi
 gi
-mf
-wY
-wx
-wX
-wy
-wW
-wx
-mf
-wV
-wT
-wx
-wy
-wy
-mf
+Cd
+CF
+Cl
+CE
+Cn
+CD
+CR
+Cd
+CC
+CB
+Ci
+Cj
+Cj
+yJ
 gi
 gi
 gi
@@ -16307,20 +17292,20 @@ gi
 gi
 gi
 gi
-mf
-xd
-wy
-wB
-wy
-wy
-wy
-mf
-xc
-wy
-wy
-wy
-wy
-mf
+Cd
+CH
+Cn
+Co
+Cn
+CQ
+CQ
+Cd
+CG
+Cj
+Cj
+Cj
+Cj
+yJ
 gi
 gi
 gi
@@ -16349,20 +17334,20 @@ gi
 gi
 gi
 gi
-mf
-mf
+Cd
+Cd
 xh
-mf
-mf
-mf
+Cd
+Cd
+Cd
 xg
-mf
-mf
-mf
-mf
-mf
-mf
-mf
+Cd
+yJ
+yJ
+yJ
+yJ
+yJ
+yJ
 gi
 gi
 gi
@@ -16397,7 +17382,7 @@ ze
 tP
 tP
 tP
-xJ
+zi
 xI
 gi
 gi

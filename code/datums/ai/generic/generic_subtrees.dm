@@ -105,6 +105,28 @@
 		return FALSE
 	return prob(100 * ((NUTRITION_LEVEL_HUNGRY - monkey.nutrition) / NUTRITION_LEVEL_HUNGRY))
 
+/// Leave the intercity platform before resuming the normal task or a pursuit.
+/datum/ai_planning_subtree/cyberpunk_leave_arrivals/SelectBehaviors(datum/ai_controller/controller, seconds_per_tick)
+	var/mob/living/carbon/human/cyberpunk_npc/walker = controller.pawn
+	var/datum/controller/subsystem/cyberpunk_city_ai/city = SScyberpunk_city_ai
+	if(!istype(walker) || walker.client || !city.arrival_zones[walker.loc] || walker.pulledby || walker.buckled)
+		return
+	var/turf/exit = controller.blackboard[BB_CP_ARRIVAL_EXIT]
+	if(!exit)
+		var/nearest = INFINITY
+		for(var/turf/candidate as anything in city.arrival_exits)
+			if(candidate.z != walker.z || !cyberpunk_turf_is_clear_for_city_spawn(candidate))
+				continue
+			var/distance = get_dist(walker, candidate)
+			if(distance < nearest)
+				nearest = distance
+				exit = candidate
+		if(!exit)
+			return
+		controller.set_blackboard_key(BB_CP_ARRIVAL_EXIT, exit)
+	controller.queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city/leave_arrivals, BB_CP_ARRIVAL_EXIT)
+	return SUBTREE_RETURN_FINISH_PLANNING
+
 /**
  * Cyberpunk city task subtree.
  *
@@ -143,6 +165,8 @@
 /datum/cyberpunk_goap_planner
 	var/max_depth = 8
 	var/list/actions
+	/// Only immutable action names, never controllers, turfs or targets.
+	var/list/shared_plans = list()
 
 /datum/cyberpunk_goap_planner/proc/queue_next_action(datum/ai_controller/controller)
 	var/action = next_action(controller)
@@ -166,7 +190,12 @@
 	var/signature = state_signature(world_state)
 	var/list/action_plan = cached_plan(controller, signature)
 	if(!action_plan)
-		action_plan = build_plan(controller, world_state)
+		action_plan = shared_plans[signature]
+		if(!action_plan)
+			action_plan = build_plan(controller, world_state)
+			if(length(shared_plans) >= 128)
+				shared_plans.Cut(1, 2)
+			shared_plans[signature] = action_plan
 		controller.override_blackboard_key(BB_CP_GOAP_PLAN, action_plan.Copy())
 		controller.set_blackboard_key(BB_CP_GOAP_PLAN_SIGNATURE, signature)
 	if(!length(action_plan))
@@ -198,13 +227,14 @@
 	return task in list(CP_AI_TASK_DELIVERY, CP_AI_TASK_CONTRACT, CP_AI_TASK_CARGO, CP_AI_TASK_GUARD)
 
 /datum/cyberpunk_goap_planner/proc/set_current_action(datum/ai_controller/controller, action_id)
-	controller.set_blackboard_key(BB_CP_GOAP_CURRENT_ACTION, action_id)
+	if(controller.blackboard[BB_CP_GOAP_CURRENT_ACTION] != action_id)
+		controller.set_blackboard_key(BB_CP_GOAP_CURRENT_ACTION, action_id)
 
 /datum/cyberpunk_goap_planner/proc/cached_plan(datum/ai_controller/controller, signature)
 	var/list/known_plan = controller.blackboard[BB_CP_GOAP_PLAN]
 	if(controller.blackboard[BB_CP_GOAP_PLAN_SIGNATURE] != signature || !islist(known_plan) || !length(known_plan))
 		return null
-	return known_plan.Copy()
+	return known_plan
 
 /datum/cyberpunk_goap_planner/proc/build_plan(datum/ai_controller/controller, list/start_state)
 	if(!start_state)
@@ -259,42 +289,41 @@
 	var/list/state = list()
 	var/task = controller.blackboard[BB_CP_CITY_TASK]
 	var/task_state = controller.blackboard[BB_CP_CITY_TASK_STATE]
-	var/atom/source = controller.blackboard[BB_CP_CARGO_SOURCE]
 	var/atom/target = controller.blackboard[BB_CP_CARGO_RECEIVER] || controller.blackboard[BB_CP_ROUTE_TARGET]
-	var/atom/cargo = controller.blackboard[BB_CP_CARGO]
-	var/atom/return_point = controller.blackboard[BB_CP_ROUTE_RETURN_POINT]
 	var/finish_at = controller.blackboard[BB_CP_CITY_TASK_FINISH_AT]
+	var/delivery = is_delivery_task(task)
+	var/lunch = task == CP_AI_TASK_CITY_SCHEDULE && controller.blackboard[BB_CP_SCHEDULE_ACTIVITY] == "lunch"
 
-	state["task_exists"] = TRUE
-	state["delivery_task"] = is_delivery_task(task)
-	state["lunch_task"] = task == CP_AI_TASK_CITY_SCHEDULE && controller.blackboard[BB_CP_SCHEDULE_ACTIVITY] == "lunch"
-	state["work_task"] = !state["delivery_task"] && !state["lunch_task"]
-	if(state["lunch_task"])
-		state["lunch_bought"] = task_state == CP_AI_TASK_RETURNING
-		state["at_work_after_lunch"] = return_point && !QDELETED(return_point) && controller.cyberpunk_city_turf() == get_turf(return_point)
-	state["source_needed"] = state["delivery_task"] && !!source
-	state["target_needed"] = state["delivery_task"] || !!target
-	state["cargo_needed"] = state["delivery_task"]
-	state["source_exists"] = source && !QDELETED(source)
-	state["target_exists"] = target && !QDELETED(target)
-	state["cargo_exists"] = cargo && !QDELETED(cargo)
-	state["return_exists"] = !!return_point && !QDELETED(return_point)
-	state["no_return"] = !return_point || QDELETED(return_point)
-	state["at_source"] = source && !QDELETED(source) && controller.cyberpunk_city_adjacent(source)
-	state["at_target"] = target && !QDELETED(target) && controller.cyb_city_work_target_reached(target)
-	state["at_return"] = return_point && !QDELETED(return_point) && controller.cyberpunk_city_adjacent(return_point)
-	state["has_cargo"] = controller.cyberpunk_has_city_cargo()
-	state["delivered"] = controller.blackboard[BB_CP_CARGO_STATUS] == CP_AI_CARGO_DELIVERED
-	state["cargo_lost"] = controller.blackboard[BB_CP_CARGO_STATUS] == CP_AI_CARGO_LOST
-	if(controller.blackboard[BB_CP_CARGO_STATUS] == CP_AI_CARGO_CARRIED && !state["has_cargo"])
-		state["cargo_lost"] = TRUE
+	// GOAP tests boolean preconditions. Absent facts are false. Ordinary work and
+	// patrols need neither a cargo check nor adjacency tests for a return trip.
+	state["target_needed"] = delivery || !!target
+	state["target_exists"] = !QDELETED(target)
+	state["at_target"] = state["target_exists"] && controller.cyb_city_work_target_reached(target)
 	state["timed_out"] = finish_at && world.time >= finish_at && task_state != CP_AI_TASK_WORKING
-	state["worked"] = FALSE
-	state["complete"] = FALSE
-	state["failed"] = FALSE
-
-	state["traffic_clear"] = TRUE
-	cyberpunk_goap_extend_traffic_world_state(controller, state)
+	if(delivery || lunch)
+		var/atom/return_point = controller.blackboard[BB_CP_ROUTE_RETURN_POINT]
+		state["return_exists"] = !QDELETED(return_point)
+		if(lunch)
+			state["lunch_task"] = TRUE
+			state["lunch_bought"] = task_state == CP_AI_TASK_RETURNING
+			state["at_work_after_lunch"] = state["return_exists"] && controller.cyberpunk_city_turf() == get_turf(return_point)
+		else
+			var/atom/source = controller.blackboard[BB_CP_CARGO_SOURCE]
+			var/atom/cargo = controller.blackboard[BB_CP_CARGO]
+			var/status = controller.blackboard[BB_CP_CARGO_STATUS]
+			state["delivery_task"] = TRUE
+			state["source_needed"] = !!source
+			state["source_exists"] = !QDELETED(source)
+			state["cargo_needed"] = TRUE
+			state["cargo_exists"] = !QDELETED(cargo)
+			state["no_return"] = !state["return_exists"]
+			state["at_source"] = state["source_exists"] && controller.cyberpunk_city_adjacent(source)
+			state["at_return"] = state["return_exists"] && controller.cyberpunk_city_adjacent(return_point)
+			state["has_cargo"] = controller.cyberpunk_has_city_cargo()
+			state["delivered"] = status == CP_AI_CARGO_DELIVERED
+			state["cargo_lost"] = status == CP_AI_CARGO_LOST || (status == CP_AI_CARGO_CARRIED && !state["has_cargo"])
+	else
+		state["work_task"] = TRUE
 
 	if(task_state == CP_AI_TASK_WORKING && !target)
 		state["at_target"] = TRUE
@@ -317,7 +346,7 @@
 		new /datum/cyberpunk_goap_action("return_to_point", list("delivery_task" = TRUE, "delivered" = TRUE, "return_exists" = TRUE, "at_return" = FALSE), list("at_return" = TRUE), 3),
 		new /datum/cyberpunk_goap_action("complete_task", list("delivery_task" = TRUE, "delivered" = TRUE, "at_return" = TRUE), list("complete" = TRUE), 0),
 		new /datum/cyberpunk_goap_action("complete_task", list("delivery_task" = TRUE, "delivered" = TRUE, "no_return" = TRUE), list("complete" = TRUE), 0),
-		new /datum/cyberpunk_goap_action("route_to_target", list("work_task" = TRUE, "target_needed" = TRUE, "target_exists" = TRUE, "traffic_clear" = TRUE, "at_target" = FALSE), list("at_target" = TRUE), 4),
+		new /datum/cyberpunk_goap_action("route_to_target", list("work_task" = TRUE, "target_needed" = TRUE, "target_exists" = TRUE, "at_target" = FALSE), list("at_target" = TRUE), 4),
 		new /datum/cyberpunk_goap_action("route_to_target", list("lunch_task" = TRUE, "target_exists" = TRUE, "lunch_bought" = FALSE, "at_target" = FALSE), list("at_target" = TRUE, "at_work_after_lunch" = FALSE), 4),
 		new /datum/cyberpunk_goap_action("schedule_buy_lunch", list("lunch_task" = TRUE, "target_exists" = TRUE, "lunch_bought" = FALSE, "at_target" = TRUE), list("lunch_bought" = TRUE), 1),
 		new /datum/cyberpunk_goap_action("schedule_return_to_work", list("lunch_task" = TRUE, "lunch_bought" = TRUE, "return_exists" = TRUE, "at_work_after_lunch" = FALSE), list("at_work_after_lunch" = TRUE), 4),
@@ -326,7 +355,6 @@
 		new /datum/cyberpunk_goap_action("work_task", list("work_task" = TRUE, "target_needed" = FALSE), list("worked" = TRUE), 1),
 		new /datum/cyberpunk_goap_action("complete_task", list("work_task" = TRUE, "worked" = TRUE), list("complete" = TRUE), 0),
 	)
-	cyberpunk_goap_extend_traffic_actions(actions)
 	return actions
 
 /datum/cyberpunk_goap_planner/proc/goal_satisfied(list/state)
@@ -335,12 +363,11 @@
 /datum/cyberpunk_goap_planner/proc/state_signature(list/state)
 	var/list/parts = list()
 	for(var/key in state)
-		parts += "[key]=[state[key]]"
+		if(state[key])
+			parts += key
 	return jointext(parts, ";")
 
 /datum/cyberpunk_goap_planner/proc/queue_action(datum/ai_controller/controller, action_id)
-	if(cyberpunk_goap_queue_traffic_action(controller, action_id))
-		return
 	var/task_state = controller.blackboard[BB_CP_CITY_TASK_STATE]
 	switch(action_id)
 		if("fail_source_missing")

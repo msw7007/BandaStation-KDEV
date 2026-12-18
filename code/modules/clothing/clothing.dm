@@ -255,7 +255,7 @@
 	. = ..()
 	if (!istype(user))
 		return
-	if(slot_flags & slot) //Was equipped to a valid slot for this item?
+	if(ITEM_MATCHES_SLOT(slot_flags, slot))
 		if(iscarbon(user) && LAZYLEN(zones_disabled))
 			RegisterSignal(user, COMSIG_MOVABLE_MOVED, PROC_REF(bristle), override = TRUE)
 		for(var/trait in clothing_traits)

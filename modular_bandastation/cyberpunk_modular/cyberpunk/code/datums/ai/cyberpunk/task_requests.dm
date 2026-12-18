@@ -287,7 +287,7 @@
 	return target ? REF(target) : null
 
 /proc/cyberpunk_turf_is_clear_for_city_spawn(turf/target)
-	if(!target || target.density || isclosedturf(target) || isspaceturf(target) || isgroundlessturf(target))
+	if(!target || target.density || isclosedturf(target) || isspaceturf(target) || isgroundlessturf(target) || SScyberpunk_city_ai?.arrival_zones?[target])
 		return FALSE
 	for(var/atom/movable/content as anything in target)
 		if(content.density)
@@ -295,9 +295,7 @@
 	return TRUE
 
 /proc/cyberpunk_turf_is_city_district_ground(turf/target)
-	if(!cyberpunk_turf_is_clear_for_city_spawn(target))
-		return FALSE
-	return istype(get_area(target), /area/cyberpunk/city/district)
+	return cyb_stopping_place(target)
 
 /proc/cyberpunk_random_turf_in_area_type(area_type, list/near_mobs, min_distance = 0, max_distance = INFINITY)
 	if(length(near_mobs) && max_distance < INFINITY)
@@ -349,61 +347,26 @@
 		return candidate
 	return null
 
-/proc/cyberpunk_random_city_roam_turf(mob/living/carbon/human/cyberpunk_npc/npc, min_distance = 4, max_distance = 14)
-	if(!npc)
-		return null
-	var/list/origin = list(npc)
-	var/area/district = get_area(npc)
-	if(istype(district, /area/cyberpunk/city/district))
-		var/turf/local = cyberpunk_find_local_spawn_turf(/area/cyberpunk/city/district, origin, min_distance, max_distance, district)
-		if(local)
-			return local
-	return cyberpunk_find_local_spawn_turf(/area/cyberpunk/city/district, origin, min_distance, max_distance)
-
-/proc/cyberpunk_turf_is_city_road_ground(turf/target)
-	if(!cyberpunk_turf_is_clear_for_city_spawn(target))
-		return FALSE
-	return istype(get_area(target), /area/cyberpunk/city/road)
-
 /obj/effect/cyberpunk_traffic_node
 	name = "city traffic node"
 	invisibility = INVISIBILITY_ABSTRACT
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 	anchored = TRUE
-	var/node_kind = "pedestrian"
-	var/list/linked_nodes = list()
-	var/obj/machinery/cyberpunk_traffic_light/traffic_light
 
 /obj/effect/cyberpunk_traffic_node/Initialize(mapload)
 	. = ..()
-	for(var/obj/machinery/cyberpunk_traffic_light/light in get_turf(src))
-		traffic_light = light
-		break
 	SScyberpunk_city_ai?.traffic_nodes += src
 
 /obj/effect/cyberpunk_traffic_node/Destroy()
 	SScyberpunk_city_ai?.traffic_nodes -= src
-	linked_nodes = null
-	traffic_light = null
 	return ..()
 
-/obj/effect/cyberpunk_traffic_node/proc/link_to(obj/effect/cyberpunk_traffic_node/other)
-	if(!other || other == src)
-		return FALSE
-	linked_nodes |= other
-	other.linked_nodes |= src
-	return TRUE
-
-/obj/effect/cyberpunk_traffic_node/proc/pedestrian_can_enter()
-	return QDELETED(traffic_light) || (!traffic_light.phase_changing && traffic_light.pedestrian_green)
-
-/obj/effect/cyberpunk_traffic_node/proc/vehicle_can_enter()
-	return QDELETED(traffic_light) || (!traffic_light.phase_changing && !traffic_light.pedestrian_green)
-
 /obj/effect/cyberpunk_traffic_node/vehicle
-	node_kind = "vehicle"
+	name = "vehicle lane marker"
 
 /obj/machinery/cyberpunk_traffic_light
+	var/obj/machinery/cyberpunk_traffic_light/paired_signal
+	var/list/turf/crossing_tiles
 	name = "городской светофор"
 	desc = "Красный останавливает транспорт и разрешает переход. На жёлтый оба потока ждут."
 	icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/traffic_light.dmi'
@@ -426,6 +389,12 @@
 	return ..()
 
 /obj/machinery/cyberpunk_traffic_light/proc/process_cyberpunk_traffic_light()
+	if(!QDELETED(paired_signal))
+		if(pedestrian_green != paired_signal.pedestrian_green || phase_changing != paired_signal.phase_changing)
+			pedestrian_green = paired_signal.pedestrian_green
+			phase_changing = paired_signal.phase_changing
+			update_cyberpunk_traffic_light_icon()
+		return
 	if(world.time < next_switch_at)
 		return
 	if(phase_changing)
@@ -470,106 +439,48 @@
 	name = "припаркованная малолитражка"
 	icon_state = "Car-3"
 
+/// Background traffic has no cabin, physics or contents. Real cars use the same lane.
 /obj/effect/cyberpunk_traffic_vehicle
-	name = "city traffic"
-	desc = "A lightweight city traffic proxy."
-	icon = 'icons/obj/toys/car.dmi'
-	icon_state = "car"
-	anchored = FALSE
-	density = FALSE
-	var/obj/effect/cyberpunk_traffic_node/vehicle/current_node
-	var/obj/effect/cyberpunk_traffic_node/vehicle/target_node
-	var/obj/effect/cyberpunk_traffic_node/vehicle/previous_node
+	name = "городской транспорт"
+	animate_movement = SLIDE_STEPS
+	icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/vehicles/car.dmi'
+	icon_state = "car_test"
+	base_pixel_x = -8
+	base_pixel_y = -16
+	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+	anchored = TRUE
 	var/next_move_at = 0
-	var/route_hops = 0
-	var/max_route_hops = 18
+	var/retire_at
+	var/waiting = FALSE
 
-/obj/effect/cyberpunk_traffic_vehicle/Initialize(mapload, obj/effect/cyberpunk_traffic_node/vehicle/start_node)
+/obj/effect/cyberpunk_traffic_vehicle/Initialize(mapload)
 	. = ..()
-	current_node = start_node
-	if(current_node)
-		forceMove(get_turf(current_node))
 	color = pick("#54d6ff", "#ffcf54", "#ff6b6b", "#b28cff", "#d7dde8")
-	SScyberpunk_city_ai?.traffic_vehicles += src
-	pick_next_node()
+	SScyberpunk_city_ai.traffic_vehicles += src
+	retire_at = world.time + 1 MINUTES
+	START_PROCESSING(SSfastprocess, src)
 
 /obj/effect/cyberpunk_traffic_vehicle/Destroy()
-	SScyberpunk_city_ai?.traffic_vehicles -= src
-	current_node = null
-	target_node = null
-	previous_node = null
+	STOP_PROCESSING(SSfastprocess, src)
+	SScyberpunk_city_ai.traffic_vehicles -= src
 	return ..()
 
-/obj/effect/cyberpunk_traffic_vehicle/proc/pick_next_node()
-	if(!current_node || !length(current_node.linked_nodes))
-		target_node = null
-		return FALSE
-	var/list/candidates = list()
-	for(var/obj/effect/cyberpunk_traffic_node/vehicle/candidate as anything in current_node.linked_nodes)
-		if(istype(candidate) && candidate != previous_node)
-			candidates += candidate
-	if(!length(candidates))
-		for(var/obj/effect/cyberpunk_traffic_node/vehicle/candidate as anything in current_node.linked_nodes)
-			if(istype(candidate))
-				candidates += candidate
-	target_node = length(candidates) ? pick(candidates) : null
-	return !!target_node
-
-/obj/effect/cyberpunk_traffic_vehicle/proc/process_cyberpunk_traffic()
+/obj/effect/cyberpunk_traffic_vehicle/process(seconds_per_tick)
 	if(world.time < next_move_at)
 		return
-	next_move_at = world.time + 1 SECONDS
-	if(!target_node || QDELETED(target_node))
-		pick_next_node()
-		return
-	var/distance_to_target = get_dist(src, target_node)
-	if(distance_to_target <= 0)
-		previous_node = current_node
-		current_node = target_node
-		route_hops++
-		if(route_hops >= max_route_hops)
-			qdel(src)
-			return
-		pick_next_node()
-		return
-	if(distance_to_target == 1 && !target_node.vehicle_can_enter())
-		return
-	var/turf/next_turf = get_step(src, get_dir(src, target_node))
-	if(next_turf && !cyberpunk_turf_is_city_road_ground(next_turf) && distance_to_target > 1)
-		current_node = SScyberpunk_city_ai?.nearest_traffic_node(src, "vehicle", 4)
-		pick_next_node()
-		return
-	if(next_turf && SScyberpunk_city_ai?.traffic_turf_blocked(next_turf, src))
-		return
-	dir = get_dir(src, target_node)
-	step_towards(src, target_node)
-
-/proc/cyberpunk_goap_extend_traffic_world_state(datum/ai_controller/controller, list/state)
-	if(controller.blackboard[BB_CP_CITY_TASK] != "traffic_roam")
-		return
-	state["traffic_task"] = TRUE
-	var/obj/effect/cyberpunk_traffic_node/target_node = controller.blackboard[BB_CP_ROUTE_TARGET]
-	if(istype(target_node) && !target_node.pedestrian_can_enter())
-		state["traffic_clear"] = FALSE
-
-/proc/cyberpunk_goap_extend_traffic_actions(list/actions)
-	actions += new /datum/cyberpunk_goap_action("wait_traffic_light", list("traffic_task" = TRUE, "target_exists" = TRUE, "traffic_clear" = FALSE), list("traffic_clear" = TRUE), 1)
-
-/proc/cyberpunk_goap_queue_traffic_action(datum/ai_controller/controller, action_id)
-	if(action_id != "wait_traffic_light")
-		return FALSE
-	controller.queue_behavior(/datum/ai_behavior/cyberpunk_wait_traffic_light)
-	return TRUE
-
-/datum/ai_behavior/cyberpunk_wait_traffic_light
-	action_cooldown = 1 SECONDS
-
-/datum/ai_behavior/cyberpunk_wait_traffic_light/perform(seconds_per_tick, datum/ai_controller/controller)
-	var/obj/effect/cyberpunk_traffic_node/target_node = controller.blackboard[BB_CP_ROUTE_TARGET]
-	if(!istype(target_node) || target_node.pedestrian_can_enter())
-		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
-	controller.set_blackboard_key(BB_CP_CITY_TASK_RESULT, "waiting for pedestrian green")
-	return AI_BEHAVIOR_DELAY
+	var/turf/next = SScyberpunk_city_ai.lane_next[loc]
+	if(!next)
+		return PROCESS_KILL
+	var/heading = get_dir(src, next)
+	if(heading != dir || !next_move_at)
+		transform = matrix().Turn(dir2angle(heading))
+		setDir(heading)
+	// Round to a whole number of processing intervals, including the visual glide.
+	var/interval = CEILING(0.3 SECONDS, SSfastprocess.wait)
+	next_move_at = world.time + interval
+	waiting = SScyberpunk_city_ai.lane_blocked(src, loc)
+	if(!waiting)
+		Move(next, heading, DELAY_TO_GLIDE_SIZE(interval))
 
 SUBSYSTEM_DEF(cyberpunk_city_ai)
 	name = "Cyberpunk City AI"
@@ -581,6 +492,8 @@ SUBSYSTEM_DEF(cyberpunk_city_ai)
 	var/max_workers = 5
 	var/max_security = 6
 	var/list/datum/cyberpunk_city_staff_slot/staff_slots = list()
+	/// Small subset for spacing patrols without walking the entire staff or mob list.
+	var/list/datum/cyberpunk_city_staff_slot/police_slots = list()
 	var/list/datum/cyberpunk_city_staff_slot/ryaznov_robots = list()
 	var/turf/staff_custody_fallback
 	var/list/staff_power_machines = list()
@@ -589,8 +502,10 @@ SUBSYSTEM_DEF(cyberpunk_city_ai)
 	var/list/datum/cyberpunk_city_staff_slot/staff_vacancies = list()
 	var/list/datum/weakref/staff_remains = list()
 	var/staff_initialized = FALSE
-	var/max_traffic_nodes = 48
-	var/max_traffic_lights = 12
+	var/list/lane_next = list()
+	var/list/lane_starts = list()
+	var/max_city_cars = 2
+	var/city_cars_created = 0
 	var/max_traffic_vehicles = 4
 	var/traffic_interest_range = 24
 	/// City NPCs must arrive off-screen: minimum spawn distance from any active player (widescreen view radius is ~10).
@@ -703,115 +618,158 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			active_players += player
 	process_cyberpunk_schedules()
 	process_cyberpunk_vendor_cases()
+	if(length(active_players) || length(traffic_vehicles))
+		ensure_traffic_network()
 	if(SSticker.IsRoundInProgress())
 		maintain_city_staff(active_players)
-	if(!length(active_players))
+	if(!length(active_players) && !length(traffic_vehicles))
 		return
-	ensure_traffic_network()
 	process_traffic_lights()
 	maintain_traffic_vehicles(active_players)
-	process_traffic_vehicles(active_players)
-	maintain_bystanders(active_players)
-	maintain_runners(active_players)
-	maintain_workers(active_players)
-	process_city_needs(active_players)
-	maintain_roaming(active_players)
-	process_ambient_speech(active_players)
+	if(!length(active_players))
+		return
+	// One snapshot per city pulse. All three populations still grow by at most one per pulse.
+	var/list/residents = maintain_city_population(active_players)
+	process_city_needs(residents)
+	maintain_roaming(residents, active_players)
+	process_ambient_speech(active_players, residents)
+
+/// Static geometry is shared by ordinary walkers and phantom JPS. Red lights are temporary
+/// obstructions: wait at the curb, never invalidate a cached path for a light change.
+/datum/controller/subsystem/cyberpunk_city_ai
+	/// Increasing danger towards the tracks. NPCs may always walk out, never further in.
+	var/list/arrival_zones = list()
+	var/list/arrival_exits = list()
+	var/list/closed_lanes = list()
+	var/list/crossings = list()
+	var/list/curbs = list()
+	var/list/sidewalks = list()
+	var/list/street_stops = list()
+
+/proc/cyb_public_walk(turf/tile)
+	if(SScyberpunk_city_ai?.arrival_zones?[tile])
+		return FALSE
+	var/area/sector = get_area(tile)
+	return istype(sector, /area/cyberpunk/city/district) || istype(sector, /area/cyberpunk/city/infrastructure/transit_hub)
+
+/proc/cyb_stopping_place(turf/tile)
+	return tile && cyb_public_walk(tile) && !SScyberpunk_city_ai.curbs[tile] && cyberpunk_turf_is_clear_for_city_spawn(tile) && !(locate(/obj/structure/stairs) in tile) && !(locate(/obj/machinery/door) in tile)
+
+/// Cover direct steps, including panic and paths cached before a displacement.
+/mob/living/carbon/human/cyberpunk_npc/Move(atom/newloc, direct)
+	if(!client && ai_controller && !pulledby && !throwing && isturf(newloc))
+		var/list/zones = SScyberpunk_city_ai?.arrival_zones
+		if(zones?[newloc] && zones[newloc] > zones[loc])
+			return FALSE
+	return ..()
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_walks_city_streets()
+	if(client || !ai_controller || pulledby || !SScyberpunk_city_ai?.traffic_network_ready)
+		return FALSE
+	var/list/state = ai_controller.blackboard
+	if(state[BB_CP_LAW_CASE] || state[BB_CP_THREAT_TARGET] || state[BB_CP_PANIC_UNTIL] > world.time)
+		return FALSE
+	if(state[BB_CP_STAFF_DISPATCH])
+		return TRUE
+	return state[BB_CP_CITY_TASK] in list(CP_AI_TASK_PATROL, CP_AI_TASK_CITY_SCHEDULE, CP_AI_TASK_REPAIR)
+
+/// A slower move loop alone still spends sprint stamina and can cause a sprint collision.
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_set_travel_gait(run)
+	if(!run || body_position != STANDING_UP || pulling || wall_hugging || stamina <= max_stamina * STAMINA_LOW_RUN_THRESHOLD)
+		if(move_intent == MOVE_INTENT_RUN)
+			stop_sprinting(silent = TRUE)
+		return
+	if(move_intent == MOVE_INTENT_WALK && can_run() && !is_cyberpunk_sprint_blocked_by_cold_trauma())
+		toggle_move_intent()
+
+/datum/controller/subsystem/cyberpunk_city_ai/proc/index_streets()
+	var/area/roads = GLOB.areas_by_type[/area/cyberpunk/city/road]
+	if(!roads)
+		return
+	for(var/list/floor_tiles as anything in roads.get_zlevel_turf_lists())
+		for(var/turf/tile as anything in floor_tiles)
+			closed_lanes[tile] = TRUE
+		index_vehicle_lane(floor_tiles)
+	var/list/signals = list()
+	for(var/obj/machinery/cyberpunk_traffic_light/light as anything in traffic_lights)
+		signals[get_turf(light)] = light
+	for(var/obj/machinery/cyberpunk_traffic_light/light as anything in traffic_lights)
+		index_crossing(get_turf(light), light, signals)
+	// Streets without mapped signals get short, straight pedestrian crossings between pavements.
+	for(var/area/sector as anything in GLOB.areas)
+		if(!istype(sector, /area/cyberpunk/city/district) && !istype(sector, /area/cyberpunk/city/infrastructure/transit_hub))
+			continue
+		for(var/list/floor_tiles as anything in sector.get_zlevel_turf_lists())
+			for(var/turf/tile as anything in floor_tiles)
+				if(!cyb_staff_dispatch_city_turf(tile) || tile.density || isgroundlessturf(tile))
+					continue
+				sidewalks += tile
+				if(!curbs[tile] && ((tile.x + tile.y) % 17 == 0) && !nearest_traffic_light(tile, 10))
+					index_crossing(tile, null, signals)
+				if(!curbs[tile])
+					index_street_stop(tile)
+	for(var/turf/curb as anything in curbs)
+		street_stops -= curb
+
+/datum/controller/subsystem/cyberpunk_city_ai/proc/index_crossing(turf/start, obj/machinery/cyberpunk_traffic_light/light, list/signals)
+	if(!start || curbs[start] || !cyb_public_walk(start))
+		return
+	for(var/direction in GLOB.cardinals)
+		var/turf/next = get_step(start, direction)
+		if(!closed_lanes[next])
+			continue
+		var/list/strip = list()
+		while(next && closed_lanes[next] && length(strip) < 9 && !next.density && !isgroundlessturf(next))
+			strip += next
+			next = get_step(next, direction)
+		if(!next || !length(strip) || !cyb_public_walk(next) || next.density || curbs[next] || isgroundlessturf(next))
+			continue
+		if(!light)
+			light = new(start)
+		var/obj/machinery/cyberpunk_traffic_light/opposite = signals[next]
+		if(opposite)
+			opposite.paired_signal = light
+		light.crossing_tiles = strip
+		curbs[start] = curbs[next] = light
+		for(var/turf/lane as anything in strip)
+			closed_lanes -= lane
+			crossings[lane] = light
+		return
+
+/// Stable scenery is indexed once. A stop faces the fixture, it never occupies a doorway.
+/datum/controller/subsystem/cyberpunk_city_ai/proc/index_street_stop(turf/tile)
+	for(var/direction in GLOB.cardinals)
+		var/turf/next = get_step(tile, direction)
+		if(!next)
+			continue
+		for(var/obj/fixture in next)
+			if(istype(fixture, /obj/machinery/door))
+				return
+			if(istype(fixture, /obj/machinery/vending) || istype(fixture, /obj/structure/chair) || istype(fixture, /obj/structure/table) || istype(fixture, /obj/structure/window))
+				street_stops[tile] = WEAKREF(fixture)
+				break
+
+/datum/controller/subsystem/cyberpunk_city_ai/proc/cyb_crossing_wait(turf/origin, turf/destination)
+	if(closed_lanes[destination])
+		return TRUE
+	var/obj/machinery/cyberpunk_traffic_light/light = crossings[destination]
+	if(!light || crossings[origin] || closed_lanes[origin])
+		return FALSE
+	if(!QDELETED(light) && (!light.pedestrian_green || light.phase_changing))
+		return TRUE
+	for(var/obj/effect/cyberpunk_traffic_vehicle/car in traffic_vehicles)
+		if(!car.waiting && car.z == destination.z && get_dist(car, destination) <= 3 && (get_dir(car, destination) & car.dir || get_dist(car, destination) <= 1))
+			return TRUE
+	for(var/obj/vehicle/sealed/car/cyberpunk/car in range(3, destination))
+		if(car.cy_get_speed() > 0 && (get_dir(car, destination) & angle2dir(dir2angle(car.cy_visual_fixed_dir) + car.cy_visual_current_rotation) || get_dist(car, destination) <= 1))
+			return TRUE
+	return FALSE
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/ensure_traffic_network()
 	if(traffic_network_ready)
 		return
+	index_streets()
 	traffic_network_ready = TRUE
-	if(length(traffic_nodes))
-		link_traffic_nodes()
-		return
-	create_automatic_traffic_network()
-	link_traffic_nodes()
-
-/datum/controller/subsystem/cyberpunk_city_ai/proc/create_automatic_traffic_network()
-	for(var/obj/machinery/cyberpunk_traffic_light/light as anything in traffic_lights)
-		if(QDELETED(light))
-			continue
-		add_mapped_crossing_nodes(light)
-	for(var/area/current_area as anything in GLOB.areas)
-		if(!istype(current_area, /area/cyberpunk/city/district))
-			continue
-		for(var/turf/current_turf as anything in cyberpunk_area_turfs(current_area))
-			if(length(traffic_lights) >= max_traffic_lights)
-				break
-			if(!cyberpunk_turf_is_city_district_ground(current_turf))
-				continue
-			var/road_adjacent = FALSE
-			for(var/direction in list(NORTH, SOUTH, EAST, WEST))
-				if(istype(get_area(get_step(current_turf, direction)), /area/cyberpunk/city/road))
-					road_adjacent = TRUE
-					break
-			if(!road_adjacent || ((current_turf.x + current_turf.y) % 7) || nearest_traffic_light(current_turf, 6))
-				continue
-			var/obj/machinery/cyberpunk_traffic_light/light = new(current_turf)
-			var/obj/effect/cyberpunk_traffic_node/node = new(current_turf)
-			node.traffic_light = light
-	for(var/area/current_area as anything in GLOB.areas)
-		if(!istype(current_area, /area/cyberpunk/city/road))
-			continue
-		for(var/turf/current_turf as anything in cyberpunk_area_turfs(current_area))
-			if(length(traffic_nodes) >= max_traffic_nodes)
-				break
-			if(!cyberpunk_turf_is_city_road_ground(current_turf) || ((current_turf.x + current_turf.y) % 6) || nearest_traffic_node(current_turf, "vehicle", 5))
-				continue
-			var/obj/effect/cyberpunk_traffic_node/vehicle/node = new(current_turf)
-			node.traffic_light = nearest_traffic_light(current_turf, 3)
-
-/datum/controller/subsystem/cyberpunk_city_ai/proc/add_mapped_crossing_nodes(obj/machinery/cyberpunk_traffic_light/light)
-	new /obj/effect/cyberpunk_traffic_node(get_turf(light))
-	for(var/road_direction in GLOB.cardinals)
-		var/turf/crossing = get_step(light, road_direction)
-		if(!cyberpunk_turf_is_city_road_ground(crossing))
-			continue
-		var/turf/inner_lane = get_step(crossing, road_direction)
-		if(cyberpunk_turf_is_city_road_ground(inner_lane))
-			crossing = inner_lane
-		var/obj/effect/cyberpunk_traffic_node/vehicle/node = new(crossing)
-		node.traffic_light = light
-		// Put approaches on the same lane so the normal route linker includes the crossing.
-		for(var/angle in list(90, -90))
-			var/turf/approach = get_ranged_target_turf(crossing, turn(road_direction, angle), 6)
-			if(cyberpunk_turf_is_city_road_ground(approach) && !nearest_traffic_node(approach, "vehicle", 2))
-				new /obj/effect/cyberpunk_traffic_node/vehicle(approach)
-		return
-
-/datum/controller/subsystem/cyberpunk_city_ai/proc/link_traffic_nodes()
-	for(var/obj/effect/cyberpunk_traffic_node/node as anything in traffic_nodes)
-		if(QDELETED(node))
-			continue
-		node.linked_nodes = list()
-	for(var/obj/effect/cyberpunk_traffic_node/node as anything in traffic_nodes)
-		if(QDELETED(node))
-			continue
-		if(!node.traffic_light)
-			node.traffic_light = nearest_traffic_light(node, node.node_kind == "vehicle" ? 3 : 0)
-		var/list/candidates = list()
-		for(var/obj/effect/cyberpunk_traffic_node/other as anything in traffic_nodes)
-			if(QDELETED(other) || node == other || node.node_kind != other.node_kind || node.z != other.z)
-				continue
-			if(get_dist(node, other) > (node.node_kind == "vehicle" ? 8 : 12))
-				continue
-			if(node.node_kind == "vehicle" && node.x != other.x && node.y != other.y)
-				continue
-			candidates += other
-		for(var/i in 1 to min(3, length(candidates)))
-			var/obj/effect/cyberpunk_traffic_node/best_node
-			var/best_distance = INFINITY
-			for(var/obj/effect/cyberpunk_traffic_node/candidate as anything in candidates)
-				var/distance = get_dist(node, candidate)
-				if(distance >= best_distance)
-					continue
-				best_node = candidate
-				best_distance = distance
-			if(!best_node)
-				break
-			node.link_to(best_node)
-			candidates -= best_node
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/nearest_traffic_light(atom/location, max_distance = 8)
 	var/obj/machinery/cyberpunk_traffic_light/best_light
@@ -833,89 +791,147 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			continue
 		light.process_cyberpunk_traffic_light()
 
-/datum/controller/subsystem/cyberpunk_city_ai/proc/traffic_turf_blocked(turf/target_turf, atom/ignore)
-	if(!target_turf)
-		return TRUE
-	for(var/obj/effect/cyberpunk_traffic_vehicle/vehicle in target_turf)
-		if(vehicle != ignore)
-			return TRUE
-	return FALSE
-
-/datum/controller/subsystem/cyberpunk_city_ai/proc/traffic_near_players(atom/location, list/active_players)
+/datum/controller/subsystem/cyberpunk_city_ai/proc/traffic_near_players(atom/location, list/active_players, distance = traffic_interest_range)
 	if(!location || !length(active_players))
 		return FALSE
 	for(var/mob/living/player as anything in active_players)
-		if(player.z == location.z && get_dist(player, location) <= traffic_interest_range)
+		if(player.z == location.z && get_dist(player, location) <= distance)
 			return TRUE
 	return FALSE
 
+/// Both city maps have a ring road. Use mapped lane markers if present, otherwise
+/// take the middle lane of each straight. Reject a broken ring instead of cutting corners.
+/datum/controller/subsystem/cyberpunk_city_ai/proc/index_vehicle_lane(list/floor_tiles)
+	if(!length(floor_tiles))
+		return
+	var/turf/first = floor_tiles[1]
+	var/west = world.maxx
+	var/east = 0
+	var/south = world.maxy
+	var/north = 0
+	var/list/markers = list()
+	for(var/obj/effect/cyberpunk_traffic_node/vehicle/node in traffic_nodes)
+		if(node.z == first.z)
+			markers += get_turf(node)
+	for(var/turf/tile as anything in (length(markers) ? markers : floor_tiles))
+		west = min(west, tile.x)
+		east = max(east, tile.x)
+		south = min(south, tile.y)
+		north = max(north, tile.y)
+	if(east - west < 8 || north - south < 8)
+		return
+	if(!length(markers))
+		var/width = 0
+		while(width < 10 && closed_lanes[locate(west + width, round((south + north) / 2), first.z)])
+			width++
+		var/inset = round(width / 2)
+		west += inset
+		east -= inset
+		north -= inset
+		south += inset
+	var/list/route = list()
+	var/turf/current = locate(west, south, first.z)
+	for(var/turf/corner as anything in list(locate(west, north, first.z), locate(east, north, first.z), locate(east, south, first.z), locate(west, south, first.z)))
+		while(current != corner)
+			if(!current || !closed_lanes[current] || current.density || isgroundlessturf(current))
+				return
+			var/turf/next = get_step(current, get_dir(current, corner))
+			route[current] = next
+			current = next
+	var/index = 0
+	for(var/turf/tile as anything in route)
+		lane_next[tile] = route[tile]
+		if(length(markers) ? (tile in markers) : !(index++ % 7))
+			lane_starts += tile
+
+/// A turning car needs three tiles of headway. At two, the rear corner of its
+/// 36x62 body can sweep into a stationary follower and deadlock both. A car already
+/// on a crossing clears it, even when the signal changes.
+/datum/controller/subsystem/cyberpunk_city_ai/proc/lane_blocked(atom/movable/vehicle, turf/position)
+	var/turf/ahead = position
+	for(var/i in 1 to 3)
+		ahead = lane_next[ahead]
+		if(!ahead || ahead.density || isgroundlessturf(ahead))
+			return TRUE
+		if(i == 3)
+			return !!(locate(/obj/vehicle) in ahead) || !!(locate(/obj/effect/cyberpunk_traffic_vehicle) in ahead)
+		var/obj/machinery/cyberpunk_traffic_light/light = crossings[ahead]
+		if(!QDELETED(light) && !crossings[position])
+			if(light.pedestrian_green || light.phase_changing)
+				return TRUE
+			for(var/turf/tile as anything in light.crossing_tiles)
+				if(locate(/mob/living) in tile)
+					return TRUE
+		for(var/atom/movable/obstacle in ahead)
+			if(obstacle != vehicle && (obstacle.density || isliving(obstacle) || istype(obstacle, /obj/effect/cyberpunk_traffic_vehicle)))
+				return TRUE
+	return FALSE
+
 /datum/controller/subsystem/cyberpunk_city_ai/proc/maintain_traffic_vehicles(list/active_players)
-	var/live_count = 0
-	for(var/obj/effect/cyberpunk_traffic_vehicle/vehicle as anything in traffic_vehicles)
-		if(!QDELETED(vehicle))
-			live_count++
-	if(live_count >= max_traffic_vehicles)
+	for(var/obj/effect/cyberpunk_traffic_vehicle/car in traffic_vehicles.Copy())
+		if(!traffic_near_players(car, active_players) || (car.retire_at <= world.time && !traffic_near_players(car, active_players, npc_spawn_min_distance)))
+			if(!cyberpunk_staff_turf_watched(get_turf(car)))
+				qdel(car)
+	if(length(traffic_vehicles) >= max_traffic_vehicles || !length(active_players))
 		return
-	var/list/vehicle_nodes = list()
-	for(var/obj/effect/cyberpunk_traffic_node/vehicle/node as anything in traffic_nodes)
-		if(istype(node) && length(node.linked_nodes) && node.vehicle_can_enter() && traffic_near_players(node, active_players) && !traffic_turf_blocked(get_turf(node), null))
-			vehicle_nodes += node
-	if(length(vehicle_nodes))
-		new /obj/effect/cyberpunk_traffic_vehicle(null, pick(vehicle_nodes))
-
-/datum/controller/subsystem/cyberpunk_city_ai/proc/process_traffic_vehicles(list/active_players)
-	for(var/obj/effect/cyberpunk_traffic_vehicle/vehicle as anything in traffic_vehicles)
-		if(QDELETED(vehicle))
-			traffic_vehicles -= vehicle
+	var/list/candidates = list()
+	for(var/turf/start as anything in lane_starts)
+		if(crossings[start] || !traffic_near_players(start, active_players) || traffic_near_players(start, active_players, npc_spawn_min_distance))
 			continue
-		if(!traffic_near_players(vehicle, active_players))
-			qdel(vehicle)
+		if(!cyberpunk_turf_is_clear_for_city_spawn(start) || lane_blocked(null, start))
 			continue
-		vehicle.process_cyberpunk_traffic()
-
-/datum/controller/subsystem/cyberpunk_city_ai/proc/count_city_npcs(typepath)
-	var/count = 0
-	for(var/mob/living/candidate as anything in GLOB.mob_living_list)
-		if(!istype(candidate, /mob/living/carbon/human/cyberpunk_npc))
-			continue
-		var/mob/living/carbon/human/cyberpunk_npc/npc = candidate
-		// Dead city NPCs keep holding their population slot until the body is actually cleaned up,
-		// otherwise every kill triggers an instant replacement spawn on the next subsystem fire.
-		if(istype(npc, typepath))
-			count++
-	return count
-
-/datum/controller/subsystem/cyberpunk_city_ai/proc/maintain_bystanders(list/active_players)
-	var/current_count = count_city_npcs(/mob/living/carbon/human/cyberpunk_npc/bystander)
-	if(current_count >= max_bystanders)
+		var/clear = TRUE
+		for(var/atom/movable/car as anything in traffic_vehicles)
+			if(car.z == start.z && get_dist(car, start) < 5)
+				clear = FALSE
+				break
+		if(clear)
+			candidates += start
+	if(!length(candidates))
 		return
+	var/turf/start = pick(candidates)
+	if(cyberpunk_staff_turf_watched(start))
+		return
+	if(city_cars_created < max_city_cars)
+		var/obj/vehicle/sealed/car/cyberpunk/standard_car/city/car = new(start)
+		if(car.cyb_start_drive())
+			city_cars_created++
+		else
+			qdel(car)
+	else
+		new /obj/effect/cyberpunk_traffic_vehicle(start)
+
+/datum/controller/subsystem/cyberpunk_city_ai/proc/maintain_city_population(list/active_players)
+	var/list/residents = list()
+	var/bystanders = 0
+	var/runners = 0
+	var/workers = 0
+	for(var/mob/living/carbon/human/cyberpunk_npc/npc in GLOB.mob_living_list)
+		residents += npc
+		if(istype(npc, /mob/living/carbon/human/cyberpunk_npc/bystander))
+			bystanders++
+		else if(istype(npc, /mob/living/carbon/human/cyberpunk_npc/runner))
+			runners++
+		else if(istype(npc, /mob/living/carbon/human/cyberpunk_npc/worker))
+			workers++
+	if(bystanders < max_bystanders)
+		add_resident(residents, active_players, /mob/living/carbon/human/cyberpunk_npc/bystander)
+	if(runners < max_runners)
+		add_resident(residents, active_players, /mob/living/carbon/human/cyberpunk_npc/runner)
+	if(workers < max_workers)
+		add_resident(residents, active_players, /mob/living/carbon/human/cyberpunk_npc/worker)
+	return residents
+
+/datum/controller/subsystem/cyberpunk_city_ai/proc/add_resident(list/residents, list/active_players, npc_type)
 	var/turf/spawn_turf = cyberpunk_random_turf_in_area_type(/area/cyberpunk/city/district, active_players, npc_spawn_min_distance, npc_spawn_max_distance)
 	if(!spawn_turf)
-		return
-	new /mob/living/carbon/human/cyberpunk_npc/bystander(spawn_turf)
+		spawn_turf = cyberpunk_random_turf_in_area_type(/area/cyberpunk/city/infrastructure/transit_hub, active_players, npc_spawn_min_distance, npc_spawn_max_distance)
+	if(spawn_turf && cyb_stopping_place(spawn_turf))
+		residents += new npc_type(spawn_turf)
 
-/datum/controller/subsystem/cyberpunk_city_ai/proc/maintain_runners(list/active_players)
-	var/current_count = count_city_npcs(/mob/living/carbon/human/cyberpunk_npc/runner)
-	if(current_count >= max_runners)
-		return
-	var/turf/spawn_turf = cyberpunk_random_turf_in_area_type(/area/cyberpunk/city/district, active_players, npc_spawn_min_distance, npc_spawn_max_distance)
-	if(spawn_turf)
-		new /mob/living/carbon/human/cyberpunk_npc/runner(spawn_turf)
-
-/datum/controller/subsystem/cyberpunk_city_ai/proc/maintain_workers(list/active_players)
-	var/current_count = count_city_npcs(/mob/living/carbon/human/cyberpunk_npc/worker)
-	if(current_count >= max_workers)
-		return
-	var/turf/spawn_turf = cyberpunk_random_turf_in_area_type(/area/cyberpunk/city/district, active_players, npc_spawn_min_distance, npc_spawn_max_distance)
-	if(spawn_turf)
-		new /mob/living/carbon/human/cyberpunk_npc/worker(spawn_turf)
-
-/datum/controller/subsystem/cyberpunk_city_ai/proc/process_city_needs(list/active_players)
-	for(var/mob/living/candidate as anything in GLOB.mob_living_list)
-		if(!istype(candidate, /mob/living/carbon/human/cyberpunk_npc/worker))
-			continue
-		var/mob/living/carbon/human/cyberpunk_npc/worker/worker = candidate
-		if(!can_roam(worker))
+/datum/controller/subsystem/cyberpunk_city_ai/proc/process_city_needs(list/residents)
+	for(var/mob/living/carbon/human/cyberpunk_npc/worker/worker in residents)
+		if(!can_roam(worker) || worker.cyb_station || worker.cyb_train)
 			continue
 		var/atom/repair_target = find_nearby_city_repair_target(worker)
 		if(repair_target)
@@ -973,6 +989,10 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	var/corporation_id
 	var/npc_type
 	var/list/turf/posts
+	/// Keep recent stops, including failed approaches, out of the next selection.
+	var/list/turf/patrol_stops
+	var/turf/patrol_progress
+	var/next_look_at = 0
 	var/datum/weakref/occupant
 	var/replacement_at = 0
 
@@ -1001,6 +1021,11 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			npc.cyberpunk_staff_slot = null
 		occupant = WEAKREF(new_npc)
 		new_npc.ai_controller?.set_blackboard_key(BB_CP_STAFF_POST, posts[1 + (number - 1) % count])
+		patrol_stops = null
+		patrol_progress = null
+		if(role == "police")
+			// Avoid sending every pair through the station exit on the same tick.
+			new_npc.ai_controller?.set_blackboard_key(BB_CP_STAFF_NEXT_PLAN, world.time + round((number - 1) / 2) * (2 SECONDS))
 		replacement_at = 0
 		return
 
@@ -1023,6 +1048,17 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		add_city_staff_slots("police", null, /mob/living/carbon/human/cyberpunk_npc/security, /area/cyberpunk/city/civic/police, max_security)
 	for(var/datum/cyberpunk_city_staff_slot/slot as anything in staff_slots)
 		slot.update()
+		// Idle controllers can finish a phantom leg but do not plan the next leg.
+		if(!length(active_players) || !(slot.role in list("police", "guard")))
+			continue
+		var/mob/living/carbon/human/cyberpunk_npc/officer = slot.occupant?.resolve()
+		var/datum/ai_controller/brain = officer?.ai_controller
+		if(!brain || brain.ai_status == AI_STATUS_ON || brain.phantom_body || brain.on_failed_planning_timeout || !brain.able_to_run)
+			continue
+		if(brain.blackboard[BB_CP_STAFF_DISPATCH_STATUS] == "В очереди" || (!brain.blackboard[BB_CP_CITY_TASK] && cyb_patrol_available(officer, slot.role)))
+			brain.cyberpunk_plan_staff_work()
+		else if(brain.blackboard[BB_CP_ROUTE_VISIBLE] && brain.blackboard[BB_CP_CITY_TASK])
+			brain.reset_ai_status()
 	process_city_staff_vacancies(active_players)
 	process_city_staff_contracts()
 	for(var/datum/weakref/body_ref as anything in staff_remains.Copy())
@@ -1085,7 +1121,10 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	if(!length(posts))
 		return
 	for(var/number in 1 to count)
-		staff_slots += new /datum/cyberpunk_city_staff_slot(number, role, corporation_id, npc_type, posts)
+		var/datum/cyberpunk_city_staff_slot/slot = new(number, role, corporation_id, npc_type, posts)
+		staff_slots += slot
+		if(role == "police")
+			police_slots += slot
 
 /datum/ai_controller/basic_controller/simple/cyberpunk_city/corporate/staff
 	can_idle = FALSE
@@ -1109,6 +1148,244 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 /datum/ai_controller/basic_controller/simple/cyberpunk_city/corporate/staff/on_last_client_left_z()
 	if(get_expected_ai_status() != AI_STATUS_ON)
 		return ..()
+
+/// Keep stair landings and door approaches clear during a long watch.
+/proc/cyb_watch_spot(turf/site)
+	if(!cyberpunk_turf_is_clear_for_city_spawn(site) || (locate(/obj/structure/stairs) in site) || (locate(/obj/machinery/door) in site))
+		return FALSE
+	for(var/direction in GLOB.cardinals)
+		var/turf/neighbor = get_step(site, direction)
+		if(!neighbor)
+			continue
+		if((locate(/obj/machinery/door) in neighbor) || (locate(/obj/structure/stairs) in neighbor))
+			return FALSE
+		if(isgroundlessturf(neighbor) && (locate(/obj/structure/stairs) in GET_TURF_BELOW(neighbor)))
+			return FALSE
+	return TRUE
+
+/// Sample the home building, including rooms behind doors. Only the chosen
+/// destination needs a route. Alternate a local sweep with an adjacent floor.
+/datum/controller/subsystem/cyberpunk_city_ai/proc/cyb_next_guard_stop(mob/living/carbon/human/cyberpunk_npc/guard, turf/post)
+	var/area/sector = get_area(post)
+	var/turf/origin = guard.ai_controller.cyberpunk_city_turf()
+	var/datum/cyberpunk_city_staff_slot/slot = guard.cyberpunk_staff_slot
+	if(!sector || !origin || !slot || get_cyberpunk_corporate_zone_company(sector) != slot.corporation_id)
+		return
+	var/list/reserved = list()
+	for(var/datum/cyberpunk_city_staff_slot/other as anything in staff_slots)
+		if(other == slot || other.role != "guard" || other.corporation_id != slot.corporation_id)
+			continue
+		var/mob/living/peer = other.occupant?.resolve()
+		var/turf/stop = peer?.ai_controller?.blackboard[BB_CP_ROUTE_TARGET]
+		if(isturf(stop))
+			reserved += stop
+	var/turf/best
+	var/best_score = -INFINITY
+	var/leave_floor = slot.number % 2 == 0
+	if(length(slot.patrol_stops) >= 2)
+		var/turf/previous_stop = slot.patrol_stops[2]
+		leave_floor = previous_stop.z == origin.z
+	else if(length(slot.patrol_stops))
+		leave_floor = !leave_floor
+	// A lobby, offices and the main floor are distinct areas with the same owner.
+	var/list/floors = list()
+	var/building = corporate_area_type(slot.corporation_id)
+	for(var/room_type in typesof(building))
+		var/area/room = GLOB.areas_by_type[room_type]
+		if(get_cyberpunk_corporate_zone_company(room) == slot.corporation_id && !istype(room, /area/cyberpunk/city/corporate/starlight/staff_mine))
+			floors += room.get_zlevel_turf_lists()
+	for(var/list/tiles as anything in floors)
+		var/turf/sample = tiles[1]
+		if(abs(sample.z - origin.z) > 1 && sample.z != post.z)
+			continue
+		var/start = rand(1, length(tiles))
+		var/stride = max(1, round(length(tiles) / 32))
+		for(var/index in 0 to min(31, length(tiles) - 1))
+			var/turf/site = tiles[1 + (start + index * stride - 1) % length(tiles)]
+			if(site.z == origin.z && get_dist(origin, site) < 4)
+				continue
+			if(!cyb_watch_spot(site) || !site.can_cross_safely(guard) || cyb_terminal_position_owner(site))
+				continue
+			var/spacing = 8
+			for(var/turf/stop as anything in reserved)
+				if(stop.z == site.z)
+					spacing = min(spacing, get_dist(site, stop))
+			if(spacing < 3)
+				continue
+			var/freshness = 8
+			for(var/turf/recent as anything in slot.patrol_stops)
+				if(recent.z == site.z)
+					freshness = min(freshness, get_dist(recent, site))
+			if(!freshness)
+				continue
+			var/score = spacing + freshness + rand(0, 3)
+			if((site.z != origin.z) == leave_floor)
+				score += 8
+			if(score > best_score)
+				best = site
+				best_score = score
+	return best
+
+/// A police beat uses short street legs. Pair members share the direction, not the destination.
+/// Sample a bounded part of the local streets and submit only the chosen leg to pathfinding.
+/datum/controller/subsystem/cyberpunk_city_ai/proc/cyb_next_patrol_stop(mob/living/carbon/human/cyberpunk_npc/officer)
+	var/datum/cyberpunk_city_staff_slot/staff = officer.cyberpunk_staff_slot
+	var/turf/origin = get_turf(officer)
+	if(!origin || !staff)
+		return
+	var/list/other_stops = list()
+	for(var/datum/cyberpunk_city_staff_slot/other as anything in police_slots)
+		if(other == staff)
+			continue
+		var/mob/living/carbon/human/cyberpunk_npc/peer = other.occupant?.resolve()
+		var/datum/ai_controller/brain = peer?.ai_controller
+		if(!brain || peer.client || peer.stat != CONSCIOUS)
+			continue
+		var/turf/stop = brain.blackboard[BB_CP_ROUTE_TARGET]
+		if(!isturf(stop) || stop.z != origin.z)
+			continue
+		other_stops += stop
+
+	var/turf/best
+	var/best_score = -INFINITY
+	for(var/probe in 1 to 64)
+		var/turf/tile = locate(origin.x + rand(-21, 21), origin.y + rand(-21, 21), origin.z)
+		if(!tile || get_dist(origin, tile) < 8)
+			continue
+		if(!cyb_stopping_place(tile) || !tile.can_cross_safely(officer) || !cyb_watch_spot(tile))
+			continue
+		var/spacing = 16
+		for(var/turf/other_stop as anything in other_stops)
+			spacing = min(spacing, get_dist(tile, other_stop))
+		if(spacing < 5)
+			continue
+		var/freshness = 14
+		for(var/turf/previous as anything in staff.patrol_stops)
+			if(previous.z == tile.z)
+				freshness = min(freshness, get_dist(tile, previous))
+		if(freshness < 4)
+			continue
+		var/score = 2 * spacing + freshness + (street_stops[tile] ? 6 : 0) + rand(0, 5)
+		if(score > best_score)
+			best_score = score
+			best = tile
+	if(best)
+		return best
+	// A remote post or a completed escort can leave the unit away from any local street.
+	var/list/districts = cyb_patrol_districts()
+	// Bright City uses transit concourses and footbridges instead of district pavements.
+	var/area/approach = length(districts) ? districts[pick(districts)] : GLOB.areas_by_type[/area/cyberpunk/city/infrastructure/transit_hub]
+	return cyb_patrol_sector_stop(approach, origin, other_stops, staff.patrol_stops)
+
+/// Both controllers own one leg. No permanent references to bodies, even when a slot is replaced.
+/datum/ai_controller
+	var/datum/weakref/cyb_partner
+	var/cyb_wing = FALSE
+	var/list/turf/cyb_trail
+	var/cyb_wait_started = 0
+
+/datum/ai_controller/proc/cyb_pair_with(mob/living/carbon/human/cyberpunk_npc/peer)
+	var/datum/ai_controller/wing = peer.ai_controller
+	cyb_partner = WEAKREF(peer)
+	cyb_wing = FALSE
+	cyb_trail = list(get_turf(pawn))
+	cyb_wait_started = 0
+	wing.cyb_partner = WEAKREF(pawn)
+	wing.cyb_wing = TRUE
+	wing.cyb_wait_started = 0
+	wing.cyb_trail = null
+
+/datum/ai_controller/proc/cyb_walking_partner()
+	var/mob/living/carbon/human/cyberpunk_npc/peer = cyb_partner?.resolve()
+	var/datum/ai_controller/other = peer?.ai_controller
+	if(!other || other.cyb_partner?.resolve() != pawn || peer.client || peer.stat != CONSCIOUS || peer.handcuffed || peer.buckled || peer.pulledby)
+		return
+	var/task = blackboard[BB_CP_CITY_TASK]
+	if(!task || task != other.blackboard[BB_CP_CITY_TASK] || blackboard[BB_CP_LAW_CASE] || other.blackboard[BB_CP_LAW_CASE] || blackboard[BB_CP_THREAT_TARGET] || other.blackboard[BB_CP_THREAT_TARGET])
+		return
+	if(task == CP_AI_TASK_PATROL || (task == CP_AI_TASK_EMERGENCY_RESPONSE && blackboard[BB_CP_STAFF_DISPATCH] && other.blackboard[BB_CP_STAFF_DISPATCH]))
+		return peer
+
+/// A normal pair leaves together. A delayed or interrupted officer can rejoin on the next leg.
+/datum/ai_controller/proc/cyb_start_patrol_leg(mob/living/carbon/human/cyberpunk_npc/officer)
+	var/datum/cyberpunk_city_staff_slot/staff = officer.cyberpunk_staff_slot
+	var/mob/living/carbon/human/cyberpunk_npc/peer
+	for(var/datum/cyberpunk_city_staff_slot/other as anything in SScyberpunk_city_ai.police_slots)
+		if(other == staff || round((staff.number - 1) / 2) != round((other.number - 1) / 2))
+			continue
+		peer = other.occupant?.resolve()
+		break
+	// The last step of a dispatch can finish one scheduler pulse later for the other officer.
+	var/list/order = peer?.ai_controller?.blackboard[BB_CP_STAFF_DISPATCH]
+	var/datum/weakref/order_peer = order?["partner_ref"]
+	if(order_peer?.resolve() == officer && !peer.client && peer.stat == CONSCIOUS)
+		set_blackboard_key(BB_CP_STAFF_NEXT_PLAN, world.time + 1 SECONDS)
+		return
+	if(!cyb_patrol_available(peer))
+		peer = null
+	else if(peer.ai_controller.blackboard[BB_CP_CITY_TASK])
+		// If only one partner has finished, do not send them off on another route.
+		set_blackboard_key(BB_CP_STAFF_NEXT_PLAN, world.time + 1 SECONDS)
+		return
+
+	var/turf/destination = SScyberpunk_city_ai.cyb_next_patrol_stop(officer)
+	if(!destination)
+		return
+	var/turf/flank
+	if(peer)
+		flank = cyb_patrol_partner_tile(destination, peer)
+		if(!flank)
+			return
+	cyb_assign_beat(officer, destination)
+	if(peer)
+		peer.ai_controller.cyb_assign_beat(peer, flank)
+		cyb_pair_with(peer)
+
+/datum/cyberpunk_city_staff_slot/proc/track_patrol_stop(turf/origin, turf/destination)
+	LAZYINITLIST(patrol_stops)
+	patrol_stops.Insert(1, destination)
+	if(length(patrol_stops) > 5)
+		patrol_stops.Cut(6)
+	patrol_progress = origin
+	next_look_at = 0
+
+/datum/ai_controller/proc/cyb_assign_beat(mob/living/carbon/human/cyberpunk_npc/officer, turf/destination)
+	officer.cyberpunk_staff_slot.track_patrol_stop(get_turf(officer), destination)
+	// Travel has its own deadline. The watch starts only after arrival and regrouping.
+	cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, destination, null, null, 30 SECONDS)
+	set_blackboard_key(BB_CP_STAFF_NEXT_PLAN, world.time + 5 SECONDS)
+	set_blackboard_key(BB_CP_CITY_TASK_FINISH_AT, world.time + 1 MINUTES)
+
+/// Existing incident reporting stays active throughout the stop. Only turn the visible body.
+/datum/cyberpunk_city_staff_slot/proc/look_around(mob/living/observer)
+	if(world.time < next_look_at)
+		return
+	next_look_at = world.time + rand(5 SECONDS, 9 SECONDS)
+	var/side = pick(-90, 90)
+	for(var/angle in list(side, -side, 180))
+		var/direction = turn(observer.dir, angle)
+		var/turf/ahead = get_step(observer, direction)
+		if(ahead && !ahead.density && !ahead.opacity)
+			observer.setDir(direction)
+			return
+
+/// Hold a stop for the other officer. A broken route or a new emergency must release the pair.
+/datum/ai_controller/proc/cyb_wait_at_stop()
+	var/mob/living/peer = cyb_walking_partner()
+	if(!peer)
+		return FALSE
+	var/datum/ai_controller/other = peer.ai_controller
+	if(other.cyberpunk_city_turf() == other.blackboard[BB_CP_ROUTE_TARGET])
+		cyb_wait_started = 0
+		other.cyb_wait_started = 0
+		return FALSE
+	if(!cyb_wait_started)
+		cyb_wait_started = world.time
+	if(world.time >= cyb_wait_started + 10 SECONDS)
+		return FALSE
+	if(!phantom_body && peer.z == pawn.z)
+		pawn.setDir(get_dir(pawn, peer))
+	return TRUE
 
 /datum/ai_controller/proc/cyberpunk_plan_staff_work()
 	var/mob/living/carbon/human/cyberpunk_npc/npc = pawn
@@ -1138,12 +1415,19 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			cyb_finish_staff_dispatch("Точка недоступна")
 			return
 		set_blackboard_key(BB_CP_STAFF_DISPATCH_STATUS, "В пути")
-		var/message = "Приказ принят. Выдвигаюсь в район «[get_area_name(destination)]»."
+		var/message = order["partner"] ? "Приказ принят. Выдвигаемся вдвоём в район «[get_area_name(destination)]»." : "Приказ принят. Выдвигаюсь в район «[get_area_name(destination)]»."
 		cyberpunk_staff_activity("dispatch", null)
-		if(!npc.cyb_staff_transmit(message))
+		if(!order["support"] && !npc.cyb_staff_transmit(message))
 			npc.say(message, forced = "cyberpunk dispatch")
 		cyberpunk_assign_city_task(CP_AI_TASK_EMERGENCY_RESPONSE, null, destination, null, null, order["command"] == "hold" ? 1 MINUTES : 1 SECONDS)
 		set_blackboard_key(BB_CP_CITY_TASK_FINISH_AT, world.time + 2 MINUTES)
+		var/datum/weakref/peer_ref = order["partner_ref"]
+		var/mob/living/carbon/human/cyberpunk_npc/peer = peer_ref?.resolve()
+		if(peer?.ai_controller?.blackboard[BB_CP_STAFF_DISPATCH_STATUS] == "В пути")
+			if(order["support"])
+				peer.ai_controller.cyb_pair_with(npc)
+			else
+				cyb_pair_with(peer)
 		return
 	if(world.time < blackboard[BB_CP_STAFF_NEXT_PLAN])
 		return
@@ -1167,9 +1451,35 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	var/routine_work = has_task == CP_AI_TASK_WORK && !blackboard[BB_CP_STAFF_DUTY] && !blackboard[BB_CP_CONTRACT_REF] && !blackboard[BB_CP_STAFF_DISPATCH]
 	if(staff.role == "specialist" && (!has_task || routine_work) && cyb_plan_specialist(npc, shift, post))
 		return
+	if(has_task == CP_AI_TASK_PATROL && length(staff.patrol_stops) && staff.patrol_stops[1] == blackboard[BB_CP_ROUTE_TARGET] && cyb_patrol_available(npc, staff.role))
+		// Allow one planning interval to clear a door, including the first step from the post.
+		var/turf/position = cyberpunk_city_turf()
+		var/turf/stop = staff.patrol_stops[1]
+		if(position == stop || (cyb_wait_started && world.time < cyb_wait_started + 5 SECONDS) || (world.time < cyb_wait_light_until))
+			return
+		if(staff.patrol_progress != position && (position.z != stop.z || get_dist(position, stop) > 2 || cyberpunk_turf_is_clear_for_city_spawn(stop)))
+			staff.patrol_progress = position
+			return
+		var/mob/living/partner = cyb_walking_partner()
+		if(partner && cyb_patrol_available(partner))
+			partner.ai_controller.CancelActions()
+			partner.ai_controller.cyberpunk_fail_city_task("patrol route blocked")
+		CancelActions()
+		cyberpunk_fail_city_task("patrol route blocked")
+		has_task = null
 	if(has_task)
 		return
 	if((staff.role in list("guard", "police")) && (cyb_plan_staff_recharge(npc, post) || cyb_plan_staff_recover_equipment(npc, post)))
+		return
+	if(staff.role == "police")
+		if(cyb_patrol_available(npc))
+			cyb_start_patrol_leg(npc)
+		return
+	if(staff.role == "guard")
+		if(cyb_patrol_available(npc, "guard"))
+			var/turf/guard_stop = SScyberpunk_city_ai.cyb_next_guard_stop(npc, post)
+			if(guard_stop)
+				cyb_assign_beat(npc, guard_stop)
 		return
 	if(staff.role == "acting")
 		if(cyb_assign_staff_terminal(npc, post, working = FALSE))
@@ -1183,20 +1493,16 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		cyberpunk_staff_activity("break", "Возвращаюсь на пост. Короткий перерыв.")
 		cyberpunk_assign_city_task(CP_AI_TASK_WORK, null, post, null, null, 30 SECONDS, post)
 		return
-	var/turf/destination = staff.role == "police" ? SScyberpunk_city_ai.nearest_traffic_node(npc, "pedestrian", 20)?.loc : null
-	if(!destination || (destination.z == npc.z && get_dist(npc, destination) <= 2))
-		var/area/post_area = get_area(post)
-		var/list/turf/patrol_points = list()
-		for(var/turf/tile in view(4, npc))
-			if(get_dist(npc, tile) < 3 || !cyberpunk_turf_is_clear_for_city_spawn(tile))
-				continue
-			if(staff.role == "guard" && get_area(tile) != post_area)
-				continue
-			patrol_points += tile
-		destination = length(patrol_points) ? pick(patrol_points) : staff.posts[1 + (staff.number + hour) % length(staff.posts)]
+	var/list/turf/patrol_points = list()
+	for(var/turf/tile in view(4, npc))
+		if(get_dist(npc, tile) < 3 || (tile in staff.patrol_stops) || !cyb_watch_spot(tile) || !tile.can_cross_safely(npc))
+			continue
+		patrol_points += tile
+	var/turf/destination = length(patrol_points) ? pick(patrol_points) : post
 	if(!destination || get_turf(npc) == destination)
 		return
-	cyberpunk_staff_activity(staff.role == "specialist" ? "rounds" : "patrol", staff.role == "specialist" ? "Проверяю рабочее место." : "Начинаю обход.")
+	staff.track_patrol_stop(get_turf(npc), destination)
+	cyberpunk_staff_activity("rounds", "Проверяю рабочее место.")
 	cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, destination, null, null, 10 SECONDS, post)
 	set_blackboard_key(BB_CP_CITY_TASK_FINISH_AT, world.time + 45 SECONDS)
 
@@ -1785,7 +2091,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		return null
 	return list("sender" = WEAKREF(actor), "turf" = scene, "witnesses" = witnesses, "expires" = world.time + 30 SECONDS)
 
-/mob/living/proc/cyb_staff_injured_by(mob/living/attacker, inflicted_injury = TRUE)
+/mob/living/proc/cyb_staff_injured_by(mob/living/attacker, inflicted_injury = TRUE, reason = null)
 	var/mob/living/carbon/human/cyberpunk_npc/officer = src
 	if(!attacker || attacker == src || !istype(officer) || officer.stat == DEAD || !(officer.cyberpunk_staff_slot?.role in list("guard", "police")))
 		return
@@ -1793,7 +2099,10 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		return
 	if(inflicted_injury)
 		officer.cyberpunk_staff_report()
-	officer.ai_controller?.cyb_report_law_case(get_turf(attacker), attacker, "нападение", inflicted_injury ? 4 : 2, officer_injured = inflicted_injury)
+	var/mob/living/partner = officer.ai_controller?.cyb_walking_partner()
+	if(partner && partner != attacker && partner.z == officer.z)
+		partner.ai_controller.cyb_report_law_case(get_turf(attacker), attacker, reason || "нападение на напарника", inflicted_injury ? 4 : 2, officer_injured = inflicted_injury)
+	officer.ai_controller?.cyb_report_law_case(get_turf(attacker), attacker, reason || "нападение", inflicted_injury ? 4 : 2, officer_injured = inflicted_injury)
 
 /// A response to the handcuff action or an aimed shot must use the same team rules.
 /proc/cyb_staff_can_detain(mob/living/carbon/human/cyberpunk_npc/officer, mob/living/person)
@@ -1831,6 +2140,71 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	return company
 
 /// Jurisdiction for an offense. Corporate public areas can still contain protected equipment.
+/datum/controller/subsystem/cyberpunk_city_ai
+	/// Short-lived radio suppression keys, never strong references to suspects.
+	var/list/cyb_recent_alerts = list()
+	/// A turf and expiry for each active firing position.
+	var/list/cyb_operation_sites = list()
+
+/proc/cyb_receives_security_alert(mob/living/recipient, datum/cyberpunk_corporation/company)
+	if(!company)
+		return cyb_can_dispatch_staff(recipient, null)
+	if(company.reorganized)
+		return company.can_represent(recipient) || (company.has_technical_policy_access(recipient, "agent") && company.has_technical_policy_access(recipient, "technical"))
+	return cyb_is_corporate_agent(recipient, company.id) || recipient.has_cyberpunk_crypto_exact_access("corp:[company.id]:head")
+
+/datum/controller/subsystem/cyberpunk_city_ai/proc/cyb_security_alert(turf/scene, reason, corporation_id, mob/living/suspect)
+	if(!scene || !cyberpunk_city_staff_enabled())
+		return
+	var/key = "[corporation_id]|[reason]|[REF(suspect || scene)]"
+	if(cyb_recent_alerts[key] > world.time)
+		return
+	if(length(cyb_recent_alerts) >= 128)
+		cyb_recent_alerts.Cut(1, 33)
+	cyb_recent_alerts[key] = world.time + 10 SECONDS
+	var/datum/cyberpunk_corporation/company
+	if(corporation_id)
+		company = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+		if(!company)
+			return
+	var/channel = company ? "СБ · [company.name]" : "Городская полиция"
+	var/place = get_area_name(scene)
+	for(var/mob/living/recipient in GLOB.player_list)
+		if(recipient.client && recipient.stat != DEAD && cyb_receives_security_alert(recipient, company))
+			recipient.cyberpunk_show_police_dispatch(reason, location_label = place, channel = channel)
+
+/datum/controller/subsystem/cyberpunk_city_ai/proc/cyb_mark_operation(turf/scene)
+	if(!scene)
+		return
+	var/first = !length(cyb_operation_sites)
+	cyb_operation_sites[scene] = world.time + 30 SECONDS
+	if(first)
+		cyb_refresh_operations()
+
+/datum/controller/subsystem/cyberpunk_city_ai/proc/cyb_operation_near(turf/position)
+	if(!position)
+		return FALSE
+	var/static/radius = ROUND_UP(max(getviewsize(world.view)) * 1.5)
+	for(var/turf/scene as anything in cyb_operation_sites)
+		if(scene.z == position.z && get_dist(scene, position) <= radius)
+			return TRUE
+	return FALSE
+
+/// One shared timer while there is gunfire, regardless of the number of officers.
+/datum/controller/subsystem/cyberpunk_city_ai/proc/cyb_refresh_operations()
+	for(var/turf/scene as anything in cyb_operation_sites)
+		if(!scene || cyb_operation_sites[scene] <= world.time)
+			cyb_operation_sites -= scene
+	for(var/client/viewer as anything in GLOB.clients)
+		var/mob/living/player = viewer.mob
+		var/turf/position = istype(player) && player.stat != DEAD ? get_turf(player) : null
+		if(cyb_operation_near(position))
+			viewer.cyb_show_operation(get_area(position))
+		else if(viewer.cyb_operation)
+			viewer.cyb_show_operation(null)
+	if(length(cyb_operation_sites))
+		addtimer(CALLBACK(src, PROC_REF(cyb_refresh_operations)), 1 SECONDS, TIMER_UNIQUE)
+
 /proc/cyb_offense_corporation(atom/location)
 	var/area/cyberpunk/district = get_area(location)
 	if(istype(district))
@@ -1845,15 +2219,17 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	if(!scene || !actor_position || scene.z != actor_position.z)
 		return
 	for(var/mob/living/carbon/human/witness in view(7, scene))
+		var/mob/living/carbon/human/cyberpunk_npc/npc = witness
+		var/datum/cyberpunk_city_staff_slot/staff = istype(npc) ? npc.cyberpunk_staff_slot : null
+		if(!witness.client && staff?.role != "police" && staff?.role != "guard")
+			continue
 		if(witness == actor || witness.stat != CONSCIOUS || witness.is_blind() || witness.see_invisible < actor.invisibility || !can_see(witness, actor_position, 7))
 			continue
 		var/datum/weakref/witness_ref = witnesses_seen && WEAKREF(witness)
 		if(witness_ref && (witness_ref in witnesses_seen))
 			continue
 		var/at_own_company = corporation_id && cyb_offense_corporation(witness) == corporation_id
-		var/mob/living/carbon/human/cyberpunk_npc/npc = witness
-		if(istype(npc) && !npc.client)
-			var/datum/cyberpunk_city_staff_slot/staff = npc.cyberpunk_staff_slot
+		if(!witness.client)
 			if(staff?.role != "police" && !(at_own_company && staff?.role == "guard" && staff.corporation_id == corporation_id))
 				continue
 			if(npc.ai_controller && cyb_staff_can_detain(npc, actor))
@@ -1862,7 +2238,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 					. = TRUE
 				if(witness_ref)
 					witnesses_seen += witness_ref
-		else if(witness.client)
+		else
 			var/police = witness.has_cyberpunk_crypto_access("city:police")
 			if(!police && !(at_own_company && cyb_is_corporate_agent(witness, corporation_id)))
 				continue
@@ -1886,10 +2262,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		return
 	dispatched = TRUE
 	var/turf/scene = get_turf(vehicle)
-	var/notice = "[capitalize(reason)] · [get_area_name(scene)] ([scene.x], [scene.y], [scene.z])"
-	for(var/mob/living/officer in GLOB.player_list)
-		if(officer.client && officer.has_cyberpunk_crypto_access("city:police"))
-			officer.cyberpunk_show_police_dispatch(notice)
+	SScyberpunk_city_ai.cyb_security_alert(scene, reason, null, actor)
 	for(var/mob/living/carbon/human/cyberpunk_npc/officer in range(12, scene))
 		if(officer.cyberpunk_staff_slot?.role == "police" && officer.stat == CONSCIOUS && !officer.client)
 			officer.ai_controller?.cyb_report_law_case(scene, null, reason, 2)
@@ -1910,24 +2283,31 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	var/mob/living/carbon/suspect = source
 	if(istype(suspect) && corporation_id)
 		LAZYSET(suspect.cyb_network_offense_until, corporation_id, world.time + 2 MINUTES)
-	var/notice = "Сетевой взлом · [get_area_name(scene)] ([scene.x], [scene.y], [scene.z])"
-	for(var/mob/living/officer in GLOB.player_list)
-		if(!officer.client)
-			continue
-		if(officer.has_cyberpunk_crypto_access("city:police"))
-			officer.cyberpunk_show_police_dispatch(notice)
-		else if(cyb_is_corporate_agent(officer, corporation_id))
-			to_chat(officer, span_warning(notice))
+	SScyberpunk_city_ai.cyb_security_alert(scene, "Сетевой взлом")
+	if(corporation_id)
+		SScyberpunk_city_ai.cyb_security_alert(scene, "Сетевой взлом", corporation_id)
 	for(var/mob/living/carbon/human/cyberpunk_npc/officer in range(7, scene))
 		if(officer.cyberpunk_staff_slot?.role == "police" && officer.stat == CONSCIOUS && !officer.client)
 			officer.ai_controller?.cyb_report_law_case(scene, null, "сетевая тревога", 2)
 
-/proc/cyberpunk_city_witness_event(reason, atom/event_location, mob/living/actor, mob/living/victim, audible_range = 0, severity = 2)
+// One witness scan per identical gun burst in a tick. Hits are separate events.
+/mob/living/var/tmp/list/cyb_last_gunshot
+
+/proc/cyberpunk_city_witness_event(reason, atom/event_location, mob/living/actor, mob/living/victim, audible_range = 0, severity = 2, wounded = FALSE)
+	// A later, unwitnessed attack must never be attributed to an earlier suspect.
+	if(wounded && victim)
+		victim.cyb_injury = null
 	if(!cyberpunk_city_staff_enabled())
 		return
 	var/turf/scene = get_turf(event_location)
 	if(!scene || (actor == victim && !audible_range) || cyb_security_handles(actor, victim))
 		return
+	if(actor && reason == "выстрел" && audible_range)
+		var/list/last = actor.cyb_last_gunshot
+		var/victim_id = victim ? REF(victim) : null
+		if(last && last[1] == world.time && last[2] == scene && last[3] == victim_id && last[4] == audible_range && last[5] == severity)
+			return
+		actor.cyb_last_gunshot = list(world.time, scene, victim_id, audible_range, severity)
 	var/mob/living/carbon/human/cyberpunk_npc/hurt_staff = victim
 	if(istype(hurt_staff) && reason == "нападение")
 		hurt_staff.cyberpunk_staff_report()
@@ -1938,6 +2318,11 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			civilian.set_blackboard_key(BB_BASIC_MOB_FLEE_TARGET, actor)
 			civilian.cyberpunk_interrupt_schedule()
 			civilian.reset_ai_status()
+		else if(hurt_staff.cyb_street_role == "unstable" && actor && hurt_staff.cyb_street_available() && world.time >= hurt_staff.cyb_street_action_at)
+			hurt_staff.cyb_street_action_at = world.time + 5 MINUTES
+			hurt_staff.adjust_jitter(5 SECONDS)
+			if(prob(25))
+				hurt_staff.trigger_cyberpsychosis()
 		else if(ismob(actor) && !hurt_staff.cyberpunk_staff_slot && prob(25) && hurt_staff.Adjacent(actor))
 			hurt_staff.ai_controller?.cyberpunk_report_threat(actor, 1, "self defense")
 	var/victim_faction = cyberpunk_faction_of(victim)
@@ -1946,28 +2331,39 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		if(witness == actor || witness.stat != CONSCIOUS || witness.client || !witness.ai_controller || witness.z != scene.z)
 			continue
 		var/datum/cyberpunk_city_staff_slot/staff = witness.cyberpunk_staff_slot
-		var/visible_actor = actor && actor.z == witness.z && !witness.is_blind() && can_see(witness, actor, 7)
-		var/visible_scene = !witness.is_blind() && can_see(witness, scene, 7)
-		if(!visible_scene && !(witness in listeners))
-			continue
 		if(!staff || (staff.role in list("specialist", "acting")))
-			if(audible_range)
-				witness.ai_controller.set_blackboard_key(BB_CP_PANIC_UNTIL, world.time + 12 SECONDS)
-				witness.ai_controller.set_blackboard_key(BB_BASIC_MOB_FLEE_TARGET, scene)
-				witness.ai_controller.reset_ai_status()
+			if(witness.cyb_street_role == "informant" || witness.cyb_street_role == "streamer")
+				witness.cyb_witness_street_event(scene, reason)
+			if(!audible_range)
+				continue
+			var/datum/ai_controller/brain = witness.ai_controller
+			var/previous_panic = brain.blackboard[BB_CP_PANIC_UNTIL]
+			var/atom/previous_threat = brain.blackboard[BB_BASIC_MOB_FLEE_TARGET]
+			// Choose the nearest perceived danger during a volley, not the last shooter processed.
+			if(previous_panic == world.time + 12 SECONDS && previous_threat?.z == witness.z && get_dist(witness, previous_threat) <= get_dist(witness, scene))
+				continue
+			if(!(witness in listeners) && (witness.is_blind() || !can_see(witness, scene, 7)))
+				continue
+			brain.set_blackboard_key(BB_CP_PANIC_UNTIL, world.time + 12 SECONDS)
+			if(previous_threat != scene)
+				brain.set_blackboard_key(BB_BASIC_MOB_FLEE_TARGET, scene)
+			if(!previous_threat || previous_panic <= world.time || brain.on_failed_planning_timeout)
+				brain.on_failed_planning_timeout = FALSE
+				brain.reset_ai_status()
 			continue
 		if(actor && !cyb_staff_can_detain(witness, actor))
 			continue
-		if(staff.role == "guard" && (!victim_faction || victim_faction != staff.corporation_id))
+		if(staff.role == "guard" && victim_faction != staff.corporation_id && cyb_offense_corporation(scene) != staff.corporation_id)
 			continue
-		if(staff.role == "police" && actor?.has_cyberpunk_crypto_access("city:police"))
-			var/datum/cyberpunk_law_case/police_case = actor.ai_controller?.blackboard[BB_CP_LAW_CASE]
-			var/datum/record/crew/record = cyberpunk_find_security_record_for_mob(victim)
-			if(reason == "связывание" || victim && (police_case?.suspect?.resolve() == victim || record?.wanted_status == WANTED_ARREST))
-				continue
-		if(visible_actor && visible_scene && victim && reason == "нападение")
+		var/visible_scene = !witness.is_blind() && can_see(witness, scene, 7)
+		if(!visible_scene && !(witness in listeners))
+			continue
+		var/visible_actor = visible_scene && actor && actor.z == witness.z && witness.see_invisible >= actor.invisibility && (actor == event_location || can_see(witness, actor, 7))
+		if(visible_actor && victim && reason == "нападение")
 			witness.ai_controller.override_blackboard_key("cp_staff_last_assault", list("attacker" = WEAKREF(actor), "victim" = WEAKREF(victim), "expires" = world.time + 1 MINUTES))
-		witness.ai_controller.cyb_report_law_case(scene, visible_actor && visible_scene ? actor : null, reason, severity)
+			if(wounded && staff.role == "police" && ishuman(victim) && ishuman(actor))
+				victim.cyb_record_injury(actor, witness)
+		witness.ai_controller.cyb_report_law_case(scene, visible_actor ? actor : null, reason, severity)
 
 /datum/cyberpunk_law_case
 	var/turf/last_seen
@@ -1980,6 +2376,10 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	var/surrender_at
 	var/pursuit_started_at
 	var/next_cuff_at = 0
+	var/next_melee_at = 0
+	var/next_flank_at = 0
+	var/turf/firing_position
+	var/static/list/reserved_positions = list()
 	var/failed_cuffs = 0
 	var/officer_injured = FALSE
 	var/cuffing = FALSE
@@ -1991,6 +2391,15 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	var/list/rejected_z_edges
 	var/z_follow_until = 0
 	var/next_z_route_at = 0
+
+/datum/cyberpunk_law_case/Destroy()
+	release_position()
+	return ..()
+
+/datum/cyberpunk_law_case/proc/release_position()
+	if(firing_position && reserved_positions[firing_position] == src)
+		reserved_positions -= firing_position
+	firing_position = null
 
 /datum/cyberpunk_law_case/proc/observe(turf/location)
 	last_seen = location
@@ -2035,8 +2444,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		return FALSE
 	if(reason != "вторжение" || officer.cyberpunk_staff_slot?.role != "guard")
 		return TRUE
-	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.cyberpunk_corporations[officer.cyberpunk_corporation_id]
-	return !cyb_corporate_guest_is_escorted(person, corporation)
+	return !!cyb_visit_violation(person, officer.cyberpunk_corporation_id)
 
 /datum/ai_controller/proc/cyb_report_law_case(turf/scene, mob/living/suspect, reason, severity, officer_injured = FALSE)
 	var/datum/cyberpunk_law_case/current = blackboard[BB_CP_LAW_CASE]
@@ -2049,8 +2457,10 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			current.begin_z_follow()
 			reset_ai_status()
 		return
-	if(current && world.time < current.expires_at && current.severity >= severity && !officer_injured)
-		return
+	if(current && world.time < current.expires_at && !officer_injured)
+		// Let a positive identification supersede an anonymous sound at the same priority.
+		if(current.severity > severity || (current.severity == severity && (!suspect || current.suspect?.resolve())))
+			return
 	qdel(current)
 	current = new
 	current.observe(scene)
@@ -2067,7 +2477,28 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	if(blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_EMERGENCY_RESPONSE && blackboard[BB_CP_STAFF_DISPATCH])
 		cyb_finish_staff_dispatch("Прерван происшествием")
 		cyberpunk_clear_city_task()
+	else if(blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_PATROL && !blackboard[BB_CP_CONTRACT_REF] && !blackboard[BB_CP_STAFF_DISPATCH])
+		// Release the route, partner and observation deadline when responding.
+		cyberpunk_clear_city_task()
+		clear_blackboard_key(BB_CP_STAFF_NEXT_PLAN)
+	if(suspect && severity >= 2)
+		var/mob/living/carbon/human/cyberpunk_npc/responder = pawn
+		var/datum/cyberpunk_city_staff_slot/staff = istype(responder) ? responder.cyberpunk_staff_slot : null
+		if(staff?.role == "police")
+			SScyberpunk_city_ai.cyb_security_alert(scene, reason, null, suspect)
+		else if(staff?.role == "guard" && staff.corporation_id)
+			SScyberpunk_city_ai.cyb_security_alert(scene, reason, staff.corporation_id, suspect)
+		on_failed_planning_timeout = FALSE
 	reset_ai_status()
+	// Wake only responders to a new incident, outside the attack/shot call stack.
+	if(suspect && severity >= 2 && ai_status == AI_STATUS_ON)
+		addtimer(CALLBACK(src, PROC_REF(cyb_react_to_incident)), 1, TIMER_UNIQUE)
+
+/datum/ai_controller/proc/cyb_react_to_incident()
+	var/mob/living/carbon/human/cyberpunk_npc/officer = pawn
+	if(!istype(officer) || officer.client || officer.stat != CONSCIOUS || !blackboard[BB_CP_LAW_CASE] || ai_status != AI_STATUS_ON || !able_to_run || !able_to_plan)
+		return
+	SelectBehaviors(0.1)
 
 /datum/ai_controller/proc/cyb_clear_law_case()
 	var/datum/cyberpunk_law_case/current = blackboard[BB_CP_LAW_CASE]
@@ -2079,22 +2510,38 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	if(had_z_follow)
 		reset_ai_status()
 
-/datum/ai_controller/basic_controller/simple/cyberpunk_city/security/proc/cyb_is_following_z()
+/// Cuffing clears the pursuit case. The escort still needs physical movement
+/// until handoff, including when the only witness stays on the floor above.
+/datum/ai_controller/basic_controller/simple/cyberpunk_city/security/proc/cyb_needs_active_response()
 	var/datum/cyberpunk_law_case/current = blackboard[BB_CP_LAW_CASE]
+	if(!current || world.time >= current.z_follow_until)
+		var/mob/living/detainee = blackboard[BB_CP_CARGO]
+		if(blackboard[BB_CP_CITY_TASK] != CP_AI_TASK_GUARD || !istype(detainee) || QDELETED(detainee))
+			return FALSE
 	var/mob/living/carbon/human/cyberpunk_npc/officer = pawn
-	return current && world.time < current.z_follow_until && istype(officer) && officer.stat == CONSCIOUS && !officer.client && isturf(officer.loc) && able_to_run && !on_failed_planning_timeout
+	return istype(officer) && officer.stat == CONSCIOUS && !officer.client && isturf(officer.loc) && able_to_run && !on_failed_planning_timeout
+
+/// The normal pursuit leash cancels a long street route on every physical step.
+/// Only fixed waypoints are exempt. A moving suspect still uses normal combat rules.
+/datum/ai_controller/basic_controller/simple/cyberpunk_city/check_target_max_distance()
+	if(isturf(current_movement_target))
+		if(current_movement_target == blackboard[BB_CP_ARRIVAL_EXIT] || current_movement_target == blackboard[BB_CP_ROUTE_Z_TRANSITION])
+			return
+		if(current_movement_target == blackboard[BB_CP_ROUTE_TARGET] && (blackboard[BB_CP_CITY_TASK] in list(CP_AI_TASK_PATROL, CP_AI_TASK_CITY_SCHEDULE, CP_AI_TASK_EMERGENCY_RESPONSE, CP_AI_TASK_GUARD)))
+			return
+	return ..()
 
 /datum/ai_controller/basic_controller/simple/cyberpunk_city/security/get_expected_ai_status()
-	if(cyb_is_following_z())
+	if(cyb_needs_active_response())
 		return AI_STATUS_ON
 	return ..()
 
 /datum/ai_controller/basic_controller/simple/cyberpunk_city/security/on_last_client_left_z()
-	if(!cyb_is_following_z())
+	if(!cyb_needs_active_response())
 		return ..()
 
 /datum/ai_controller/basic_controller/simple/cyberpunk_city/security/should_idle()
-	return !cyb_is_following_z() && ..()
+	return !cyb_needs_active_response() && ..()
 
 /datum/ai_controller/basic_controller/simple/cyberpunk_city/security/on_changed_z_level(atom/source, turf/old_turf, turf/new_turf, same_z_layer, notify_contents)
 	var/datum/cyberpunk_law_case/current = blackboard[BB_CP_LAW_CASE]
@@ -2108,6 +2555,13 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	set_blackboard_key("cp_staff_next_watch", world.time + 3 SECONDS)
 	if(officer.is_blind() || phantom_body)
 		return
+	if(officer.cyberpunk_staff_slot.role == "police")
+		var/turf/handoff = cyberpunk_find_security_delivery_turf(officer, TRUE)
+		if(handoff && handoff.z == officer.z && get_dist(officer, handoff) <= 6 && can_see(officer, handoff, 6))
+			for(var/mob/living/carbon/detainee in handoff)
+				if(detainee.handcuffed && !detainee.pulledby && cyb_staff_can_detain(officer, detainee))
+					cyb_report_law_case(handoff, detainee, "передача задержанного", 3)
+					return
 	for(var/mob/living/carbon/human/person in view(6, officer))
 		if(!cyb_staff_can_detain(officer, person) || person.handcuffed || cyb_security_handles(person, person.pulling))
 			continue
@@ -2117,12 +2571,16 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			if(corp && person.cyb_network_offense_until?[corp] > world.time && cyb_offense_corporation(person) == corp)
 				cyb_report_law_case(position, person, "сетевой взлом корпорации", 3)
 				return
-			if(cyberpunk_corporate_area_id(person) == corp && !cyberpunk_living_has_corporate_zone_access(person, corp))
-				var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.cyberpunk_corporations[corp]
-				if(cyb_corporate_guest_is_escorted(person, corporation))
+			var/violation = cyb_visit_violation(person, corp)
+			if(violation)
+				if(person.invisibility > officer.see_invisible || (person.stealth_mode && prob(clamp(100 * person.chameleon / STEALTH_CHAMELEON_MAX, 0, 100))))
+					continue
+				if(violation != "secure" && !person.cyb_ignored_warning(officer, violation))
 					continue
 				cyb_report_law_case(position, person, "вторжение", 2)
 				return
+			if(person.cyb_warned_by == corp)
+				person.cyb_warned_by = null
 			continue
 		var/datum/record/crew/record = cyberpunk_find_security_record_for_mob(person)
 		if(record?.wanted_status == WANTED_ARREST && (person.get_id_name() == record.name || person.get_face_name() == record.name))
@@ -2167,14 +2625,8 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		return FALSE
 	if(blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_GUARD && isliving(blackboard[BB_CP_CARGO]))
 		return FALSE
-	cyb_staff_watch(officer)
-	if(officer.cyberpunk_staff_slot.role == "police")
-		var/turf/handoff = cyberpunk_find_security_delivery_turf(officer, TRUE)
-		if(handoff && handoff.z == officer.z && get_dist(officer, handoff) <= 6 && can_see(officer, handoff, 6))
-			for(var/mob/living/carbon/detainee in handoff)
-				if(detainee.handcuffed && !detainee.pulledby && cyb_staff_can_detain(officer, detainee))
-					cyb_report_law_case(handoff, detainee, "передача задержанного", 3)
-					break
+	if(!blackboard[BB_CP_LAW_CASE] && world.time >= blackboard["cp_staff_next_watch"])
+		cyb_staff_watch(officer)
 	var/datum/cyberpunk_law_case/current = blackboard[BB_CP_LAW_CASE]
 	if(!current)
 		return FALSE
@@ -2195,11 +2647,13 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		return cyb_plan_law_z_pursuit(current, officer_turf)
 	current.z_edge = null
 	var/obj/vehicle/sealed/car/cyberpunk/suspect_car = suspect?.loc
-	if(current.reason == "угон транспорта" && istype(suspect_car) && suspect_car.z == officer_turf.z && !officer.is_blind() && can_see(officer, suspect_car, 7))
+	if((current.reason in list("угон транспорта", "наезд на пешехода")) && istype(suspect_car) && suspect_car.z == officer_turf.z && !officer.is_blind() && can_see(officer, suspect_car, 7))
 		current.observe(get_turf(suspect_car))
 		if(!current.surrender_at)
 			current.surrender_at = world.time
-			officer.say("Полиция. Остановите машину и выйдите из салона.")
+			if(world.time >= suspect.cyb_next_police_order)
+				suspect.cyb_next_police_order = world.time + 3 SECONDS
+				officer.say("Полиция. Остановите машину и выйдите из салона.")
 		if(!officer.Adjacent(suspect_car))
 			set_blackboard_key(BB_CP_THREAT_TARGET, suspect_car)
 			queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city/adjacent, BB_CP_THREAT_TARGET)
@@ -2240,11 +2694,15 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		return FALSE
 	var/mob/living/cuffing_officer = suspect.cyb_cuffing_officer?.resolve()
 	if(cuffing_officer && cuffing_officer != officer)
+		current.release_position()
+		queue_behavior(/datum/ai_behavior/cyberpunk_staff_hold_fire)
 		return TRUE
 	if(!current.surrender_at)
 		current.surrender_at = world.time
-		officer.say("Стойте. Опустите оружие.")
-	var/needs_force = !HAS_TRAIT(suspect, TRAIT_CRITICAL_CONDITION) && (current.officer_injured || (cyb_law_needs_stun(current) && suspect.body_position == STANDING_UP && suspect.stat == CONSCIOUS))
+		if(world.time >= suspect.cyb_next_police_order)
+			suspect.cyb_next_police_order = world.time + 3 SECONDS
+			officer.say("Стойте. Опустите оружие.")
+	var/needs_force = cyb_staff_standing_threat(suspect) && (current.officer_injured || cyb_law_needs_stun(current))
 	var/obj/item/weapon
 	if(needs_force && (!current.cuffing || current.officer_injured))
 		weapon = cyb_staff_find_weapon(officer, current)
@@ -2252,12 +2710,31 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			set_blackboard_key(BB_CP_THREAT_TARGET, weapon)
 			queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city/adjacent, BB_CP_THREAT_TARGET)
 			return TRUE
+	if(isgun(weapon) && !cyb_staff_clear_firing_line(officer, suspect))
+		var/turf/position = current.find_firing_position(officer, suspect)
+		if(position)
+			set_blackboard_key(BB_CP_THREAT_TARGET, position)
+			queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city/firing_position, BB_CP_THREAT_TARGET)
+		else
+			queue_behavior(/datum/ai_behavior/cyberpunk_staff_hold_fire)
+		return TRUE
+	current.release_position()
 	set_blackboard_key(BB_CP_THREAT_TARGET, suspect)
 	if(officer.Adjacent(suspect) || (needs_force && isgun(weapon)))
 		queue_behavior(/datum/ai_behavior/cyberpunk_staff_detain, current, weapon)
 	else
 		queue_behavior(/datum/ai_behavior/travel_towards/cyberpunk_city/adjacent, BB_CP_THREAT_TARGET)
 	return TRUE
+
+/// Stepping into the opening triggers zFall before cyberpunk_walk_z_edge can move the pair.
+/// Match stair_ascend only for the assigned prisoner on the planned downward flight.
+/mob/living/carbon/human/cyberpunk_npc/zMove(dir, turf/target, z_move_flags = ZMOVE_FLIGHT_FLAGS)
+	if(!client && cyberpunk_staff_slot && pulling && ai_controller?.blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_GUARD)
+		var/mob/living/carbon/detainee = pulling
+		var/list/edge = ai_controller.blackboard[BB_CP_ROUTE_Z_EDGE]
+		if(istype(detainee) && detainee.handcuffed && detainee == ai_controller.blackboard[BB_CP_CARGO] && edge && !edge["up"] && edge["entry"] == loc && edge["exit"] == target && istype(edge["link"], /obj/structure/stairs/cyberpunk_auto))
+			z_move_flags |= ZMOVE_INCLUDE_PULLED
+	return ..(dir, target, z_move_flags)
 
 /datum/ai_controller/proc/cyb_begin_staff_escort(mob/living/carbon/human/cyberpunk_npc/officer, mob/living/carbon/detainee, turf/custody)
 	if(!custody || !detainee.handcuffed || !cyb_staff_can_detain(officer, detainee) || !officer.Adjacent(detainee))
@@ -2268,10 +2745,27 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		officer.start_pulling(detainee, supress_message = TRUE)
 	if(officer.pulling != detainee)
 		return FALSE
+	// The approach may have been a sprint. Bumping a door at that speed knocks
+	// the escort down and releases the prisoner before the airlock opens.
+	officer.cyb_set_travel_gait(FALSE)
 	if(blackboard[BB_CP_CONTRACT_REF])
 		set_blackboard_key(BB_CP_STAFF_PAUSED_CONTRACT, blackboard[BB_CP_CONTRACT_REF])
+	var/datum/cyberpunk_law_case/incident = blackboard[BB_CP_LAW_CASE]
+	var/datum/cyb_booking/intake
+	if(incident && incident.suspect?.resolve() == detainee && ishuman(detainee) && length(GLOB.cyb_evidence_lockers))
+		intake = new
+		if(!intake.prepare(officer, detainee, incident.reason))
+			qdel(intake)
+			cyb_clear_law_case()
+			officer.stop_pulling()
+			detainee.uncuff()
+			officer.say("Оформление недоступно. Отпускаю под наблюдение.")
+			set_blackboard_key("cp_staff_next_watch", world.time + 30 SECONDS)
+			return FALSE
+		custody = get_turf(intake.locker) || intake.destination
 	cyb_clear_law_case()
 	cyberpunk_assign_city_task(CP_AI_TASK_GUARD, detainee, custody, detainee, null, 2 MINUTES)
+	cyb_booking = intake
 	set_blackboard_key(BB_CP_CARGO_STATUS, CP_AI_CARGO_CARRIED)
 	set_blackboard_key(BB_CP_CITY_TASK_STATE, CP_AI_TASK_ROUTE_TO_TARGET)
 	var/message = "Задержанный связан. Начинаю конвой в [get_area_name(custody)]."
@@ -2281,17 +2775,91 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 
 /mob/living/carbon
 	var/datum/weakref/cyb_cuffing_officer
+	/// Avoid five simultaneous voice lines for the same suspect.
+	var/tmp/cyb_next_police_order = 0
 
-/proc/cyb_staff_clear_firing_line(mob/living/carbon/human/cyberpunk_npc/officer, mob/living/carbon/suspect)
-	if(suspect.pulledby || suspect.cyb_cuffing_officer?.resolve())
+/// A deliberate pause should not trigger the no-plan timeout.
+/datum/ai_behavior/cyberpunk_staff_hold_fire
+	behavior_flags = AI_BEHAVIOR_CAN_PLAN_DURING_EXECUTION
+	action_cooldown = 0.5 SECONDS
+
+/datum/ai_behavior/cyberpunk_staff_hold_fire/perform(seconds_per_tick, datum/ai_controller/controller)
+	return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
+
+/datum/ai_behavior/travel_towards/cyberpunk_city/firing_position
+
+/// Check both neighbours when a shot passes through a corner, including the target's tile.
+/proc/cyb_staff_safe_shot_tile(turf/tile, mob/living/officer, mob/living/suspect)
+	if(!tile || tile.density)
 		return FALSE
-	for(var/turf/tile as anything in get_line(officer, suspect))
-		for(var/mob/living/person in tile)
-			if(person == officer || person == suspect || person.stat == DEAD)
-				continue
-			// A bystander on the same tile as the target can intercept a projectile as well.
+	for(var/mob/living/person in tile)
+		if(person != officer && person != suspect && person.stat != DEAD)
+			return FALSE
+	for(var/obj/obstacle in tile)
+		if(obstacle.density)
 			return FALSE
 	return TRUE
+
+/proc/cyb_staff_clear_firing_line(mob/living/carbon/human/cyberpunk_npc/officer, mob/living/carbon/suspect, turf/origin)
+	origin ||= get_turf(officer)
+	var/turf/destination = suspect.loc
+	if(!origin || !istype(destination) || origin.z != destination.z || get_dist(origin, destination) > 7 || suspect.pulledby || suspect.cyb_cuffing_officer?.resolve())
+		return FALSE
+	var/dx = abs(destination.x - origin.x)
+	var/dy = abs(destination.y - origin.y)
+	var/step_x = destination.x > origin.x ? EAST : WEST
+	var/step_y = destination.y > origin.y ? NORTH : SOUTH
+	// Times to the next grid boundaries in common integer units. No pathfinding.
+	var/cross_x = dy
+	var/cross_y = dx
+	var/turf/cell = origin
+	if(!cyb_staff_safe_shot_tile(cell, officer, suspect))
+		return FALSE
+	while(cell != destination)
+		if(cross_x == cross_y)
+			if(!cyb_staff_safe_shot_tile(get_step(cell, step_x), officer, suspect) || !cyb_staff_safe_shot_tile(get_step(cell, step_y), officer, suspect))
+				return FALSE
+			cell = get_step(cell, step_x | step_y)
+			cross_x += 2 * dy
+			cross_y += 2 * dx
+		else if(cross_x < cross_y)
+			cell = get_step(cell, step_x)
+			cross_x += 2 * dy
+		else
+			cell = get_step(cell, step_y)
+			cross_y += 2 * dx
+		if(!cyb_staff_safe_shot_tile(cell, officer, suspect))
+			return FALSE
+	return TRUE
+
+/// Only obstructed shooters check side steps. The normal movement controller owns travel.
+/datum/cyberpunk_law_case/proc/find_firing_position(mob/living/carbon/human/cyberpunk_npc/officer, mob/living/carbon/suspect)
+	if(world.time < next_flank_at)
+		if(firing_position && get_turf(officer) != firing_position && !firing_position.is_blocked_turf())
+			return firing_position
+		release_position()
+		return
+	release_position()
+	next_flank_at = world.time + 1 SECONDS
+	if(suspect.pulledby || suspect.cyb_cuffing_officer?.resolve() || !isturf(suspect.loc))
+		return
+	var/forward = get_dir(officer, suspect)
+	if(!forward)
+		return
+	for(var/offset in list(90, -90, 45, -45))
+		var/side = turn(forward, offset)
+		var/turf/candidate = get_turf(officer)
+		for(var/distance in 1 to 2)
+			candidate = get_step(candidate, side)
+			if(!candidate || candidate.is_blocked_turf() || !can_see(officer, candidate, 2))
+				break
+			var/datum/cyberpunk_law_case/other = reserved_positions[candidate]
+			if(other && world.time < other.next_flank_at)
+				continue
+			if(cyb_staff_clear_firing_line(officer, suspect, candidate))
+				reserved_positions[candidate] = src
+				firing_position = candidate
+				return candidate
 
 /datum/ai_controller/proc/cyb_plan_law_z_pursuit(datum/cyberpunk_law_case/current, turf/origin)
 	var/list/edge = current.z_edge
@@ -2344,7 +2912,12 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			LAZYSET(current.rejected_z_edges, cyberpunk_service_z_edge_key(edge), TRUE)
 	return ..()
 
+/proc/cyb_staff_standing_threat(mob/living/carbon/suspect)
+	return suspect.stat == CONSCIOUS && suspect.body_position == STANDING_UP && !HAS_TRAIT(suspect, TRAIT_CRITICAL_CONDITION)
+
 /datum/ai_controller/proc/cyb_law_needs_stun(datum/cyberpunk_law_case/current)
+	if(current.severity >= 3 && (current.reason in list("выстрел", "нападение", "нападение и волочение раненого", "убийство")))
+		return TRUE
 	return current.failed_cuffs >= 3 || world.time >= current.pursuit_started_at + 30 SECONDS
 
 /// Prefer a working ranged weapon, then role equipment, then any usable impact or cutting tool.
@@ -2371,6 +2944,9 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	var/obj/item/best
 	var/best_score = 0
 	var/obj/item/unusable = incident.weapon_unusable?.resolve()
+	var/obj/item/held = officer.get_active_held_item()
+	if(held && held != unusable && cyb_staff_weapon_priority(held, officer, incident.officer_injured) == 50)
+		return held
 	for(var/obj/item/item in officer.contents)
 		if(item == unusable)
 			continue
@@ -2401,6 +2977,8 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 /proc/cyb_staff_ready_weapon(mob/living/carbon/human/cyberpunk_npc/officer, obj/item/weapon)
 	if(QDELETED(weapon) || !((weapon.loc == officer) || (isturf(weapon.loc) && officer.Adjacent(weapon) && weapon.IsReachableBy(officer))))
 		return FALSE
+	if(officer.get_active_held_item() == weapon)
+		return TRUE
 	if(officer.is_holding(weapon))
 		officer.swap_hand(officer.get_held_index_of_item(weapon), silent = TRUE)
 		return TRUE
@@ -2410,7 +2988,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	return !!officer.put_in_active_hand(weapon)
 
 /datum/ai_behavior/cyberpunk_staff_detain
-	action_cooldown = 2 SECONDS
+	action_cooldown = 0.2 SECONDS
 
 /datum/ai_behavior/cyberpunk_staff_detain/perform(seconds_per_tick, datum/ai_controller/controller, datum/cyberpunk_law_case/current, obj/item/weapon)
 	var/mob/living/carbon/human/cyberpunk_npc/officer = controller.pawn
@@ -2421,10 +2999,10 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
 	var/mob/living/cuffing_officer = suspect.cyb_cuffing_officer?.resolve()
 	if(cuffing_officer && cuffing_officer != officer)
-		return AI_BEHAVIOR_DELAY
-	var/critical = HAS_TRAIT(suspect, TRAIT_CRITICAL_CONDITION)
-	var/lethal = current.officer_injured && !critical
-	var/should_stun = !critical && controller.cyb_law_needs_stun(current) && suspect.body_position == STANDING_UP && suspect.stat == CONSCIOUS
+		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
+	var/standing_threat = cyb_staff_standing_threat(suspect)
+	var/lethal = current.officer_injured && standing_threat
+	var/should_stun = standing_threat && controller.cyb_law_needs_stun(current)
 	if(!lethal && !should_stun && officer.Adjacent(suspect))
 		if(!current.cuffing && world.time >= current.next_cuff_at)
 			var/obj/item/restraints/handcuffs/cuffs = locate() in officer.contents
@@ -2434,17 +3012,20 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 				INVOKE_ASYNC(controller, TYPE_PROC_REF(/datum/ai_controller, cyb_staff_attempt_cuff), current, officer, suspect, cuffs)
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
 	if(!lethal && (!should_stun || current.cuffing))
-		return AI_BEHAVIOR_DELAY
+		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
 	var/obj/item/gun/gun = weapon
 	var/armed = cyb_staff_weapon_priority(weapon, officer, lethal) && cyb_staff_ready_weapon(officer, weapon)
 	if(armed && istype(gun))
-		if(!cyb_staff_clear_firing_line(officer, suspect) || gun.fire_cd)
-			return AI_BEHAVIOR_DELAY
+		if(gun.fire_cd || !cyb_staff_clear_firing_line(officer, suspect))
+			return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
 		if(gun.can_trigger_gun(officer) && (gun.process_fire(suspect, officer) & ITEM_INTERACT_SUCCESS))
+			if(lethal && officer.cyberpunk_staff_slot?.role == "police")
+				SScyberpunk_city_ai.cyb_mark_operation(get_turf(officer))
 			return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
 		current.weapon_unusable = WEAKREF(gun)
 		armed = FALSE
-	if(officer.Adjacent(suspect))
+	if(officer.Adjacent(suspect) && world.time >= max(officer.next_move, current.next_melee_at))
+		current.next_melee_at = world.time + CLICK_CD_MELEE
 		if(!armed && officer.get_active_held_item() && !officer.temporarilyRemoveItemFromInventory(officer.get_active_held_item()))
 			return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
 		var/obj/item/melee/baton/security/baton = weapon
@@ -2472,7 +3053,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 
 /datum/ai_controller/proc/cyb_staff_attempt_cuff(datum/cyberpunk_law_case/current, mob/living/carbon/human/cyberpunk_npc/officer, mob/living/carbon/suspect, obj/item/restraints/handcuffs/cuffs)
 	var/attempted = FALSE
-	if(!QDELETED(current) && blackboard[BB_CP_LAW_CASE] == current && !QDELETED(officer) && !QDELETED(cuffs) && officer.stat == CONSCIOUS && current.can_detain(officer, suspect) && officer.Adjacent(suspect) && !suspect.handcuffed && suspect.canBeHandcuffed() && (!current.officer_injured || HAS_TRAIT(suspect, TRAIT_CRITICAL_CONDITION)) && world.time >= current.next_cuff_at)
+	if(!QDELETED(current) && blackboard[BB_CP_LAW_CASE] == current && !QDELETED(officer) && !QDELETED(cuffs) && officer.stat == CONSCIOUS && current.can_detain(officer, suspect) && officer.Adjacent(suspect) && !suspect.handcuffed && suspect.canBeHandcuffed() && (!current.officer_injured || !cyb_staff_standing_threat(suspect)) && world.time >= current.next_cuff_at)
 		if(cyb_staff_ready_weapon(officer, cuffs))
 			attempted = TRUE
 			current.next_cuff_at = world.time + 5 SECONDS
@@ -2547,7 +3128,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			order["patrol_point"] = destination
 			var/list/turf/patrol_tiles = list()
 			for(var/turf/tile in view(3, destination))
-				if(tile.z == destination.z && get_dist(destination, tile) >= 2 && cyberpunk_turf_is_clear_for_city_spawn(tile))
+				if(tile.z == destination.z && get_dist(destination, tile) >= 2 && cyb_stopping_place(tile))
 					patrol_tiles += tile
 			if(length(patrol_tiles))
 				set_blackboard_key(BB_CP_STAFF_DISPATCH_STATUS, "Обходит точку")
@@ -2568,7 +3149,8 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 /datum/ai_controller/proc/cyb_finish_staff_dispatch(status)
 	clear_blackboard_key(BB_CP_STAFF_DISPATCH)
 	set_blackboard_key(BB_CP_STAFF_DISPATCH_STATUS, status)
-	set_blackboard_key(BB_CP_STAFF_NEXT_PLAN, world.time + 30 SECONDS)
+	var/mob/living/carbon/human/cyberpunk_npc/npc = pawn
+	set_blackboard_key(BB_CP_STAFF_NEXT_PLAN, istype(npc) && npc.cyberpunk_staff_slot?.role == "police" ? world.time : world.time + 30 SECONDS)
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/cyb_get_staff_dispatch_units(corporation_id, include_busy = TRUE)
 	var/list/mob/living/carbon/human/cyberpunk_npc/units = list()
@@ -2587,11 +3169,129 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		units += npc
 	return units
 
-/datum/controller/subsystem/cyberpunk_city_ai/proc/cyb_staff_dispatch(turf/target, mob/living/requester, corporation_id, unit_ref, command = "go")
+/// Index only districts actually present on a playable city floor. Keep turfs owned by the area.
+/datum/controller/subsystem/cyberpunk_city_ai/proc/cyb_patrol_districts()
+	var/static/list/districts
+	if(districts)
+		return districts
+	districts = list()
+	for(var/area/cyberpunk/city/district/sector in GLOB.areas)
+		if(!sector.cyberpunk_district_id)
+			continue
+		for(var/list/floor_tiles as anything in sector.get_zlevel_turf_lists())
+			if(!length(floor_tiles))
+				continue
+			var/turf/sample = floor_tiles[1]
+			if(GLOB.cyberpunk_city_map_bounds["[sample.z]"] && SSmapping.level_trait(sample.z, ZTRAIT_STATION))
+				districts[sector.cyberpunk_district_id] = sector
+				break
+	return districts
+
+/datum/controller/subsystem/cyberpunk_city_ai/proc/cyb_district_destination(district_id)
+	if(!istext(district_id))
+		return
+	var/list/districts = cyb_patrol_districts()
+	return cyb_patrol_sector_stop(districts[district_id])
+
+/// Orders use the first clear pair of tiles. A remote beat prefers a short approach to the street.
+/datum/controller/subsystem/cyberpunk_city_ai/proc/cyb_patrol_sector_stop(area/sector, turf/origin, list/reserved, list/recent)
+	if(!sector)
+		return
+	var/turf/closest
+	var/best_distance = INFINITY
+	for(var/list/floor_tiles as anything in sector.get_zlevel_turf_lists())
+		if(!length(floor_tiles))
+			continue
+		var/turf/sample = floor_tiles[1]
+		if(!GLOB.cyberpunk_city_map_bounds["[sample.z]"] || !SSmapping.level_trait(sample.z, ZTRAIT_STATION))
+			continue
+		// Spread the bounded sample across the district instead of probing one block of buildings.
+		var/start = rand(1, length(floor_tiles))
+		var/stride = max(1, round(length(floor_tiles) / 64))
+		for(var/offset in 0 to min(63, length(floor_tiles) - 1))
+			var/turf/site = floor_tiles[1 + (start + offset * stride - 1) % length(floor_tiles)]
+			if(!cyb_staff_dispatch_city_turf(site) || get_area(site) != sector || !cyb_stopping_place(site) || !cyb_watch_spot(site))
+				continue
+			if(!origin)
+				if(cyb_patrol_partner_tile(site))
+					return site
+				continue
+			var/distance = max(abs(site.x - origin.x), abs(site.y - origin.y)) + 24 * abs(site.z - origin.z)
+			if(distance < 8 || distance >= best_distance || (site in recent))
+				continue
+			var/crowded = FALSE
+			for(var/turf/other as anything in reserved)
+				if(other.z == site.z && get_dist(site, other) < 5)
+					crowded = TRUE
+					break
+			if(crowded || !cyb_patrol_partner_tile(site))
+				continue
+			best_distance = distance
+			closest = site
+	return closest
+
+/proc/cyb_patrol_partner_tile(turf/target, mob/living/on_beat)
+	for(var/direction in GLOB.cardinals)
+		var/turf/tile = get_step(target, direction)
+		if(!cyb_staff_dispatch_city_turf(tile) || !cyberpunk_turf_is_clear_for_city_spawn(tile) || !tile.Adjacent(target))
+			continue
+		if(istype(get_area(tile), /area/cyberpunk/city/road) || SScyberpunk_city_ai.curbs[tile])
+			continue
+		if(on_beat)
+			if(!cyb_stopping_place(tile) || !tile.can_cross_safely(on_beat) || !cyb_watch_spot(tile))
+				continue
+		return tile
+
+/proc/cyb_patrol_available(mob/living/carbon/human/cyberpunk_npc/npc, role = "police")
+	if(!npc || npc.cyberpunk_staff_slot?.role != role || npc.stat != CONSCIOUS || npc.client || npc.mind?.key || !npc.ai_controller || npc.buckled || npc.pulledby || npc.handcuffed)
+		return FALSE
+	var/list/state = npc.ai_controller.blackboard
+	if(state[BB_CP_LAW_CASE] || state[BB_CP_THREAT_TARGET] || state[BB_CP_STAFF_DISPATCH] || state[BB_CP_STAFF_WORK_BUSY] || state[BB_CP_STAFF_DUTY] || state[BB_CP_CONTRACT_REF] || state[BB_CP_CARGO])
+		return FALSE
+	return !state[BB_CP_CITY_TASK] || (state[BB_CP_CITY_TASK] in list(CP_AI_TASK_PATROL, CP_AI_TASK_WORK))
+
+/proc/cyb_pick_patrol_unit(list/candidates, turf/target, unit_ref, mob/living/excluded)
+	var/mob/living/carbon/human/cyberpunk_npc/best
+	var/best_distance = INFINITY
+	for(var/mob/living/carbon/human/cyberpunk_npc/npc as anything in candidates)
+		if(npc == excluded || (unit_ref && REF(npc) != unit_ref) || !cyb_patrol_available(npc))
+			continue
+		var/turf/origin = npc.ai_controller.cyberpunk_city_turf()
+		if(!origin)
+			continue
+		var/distance = max(abs(origin.x - target.x), abs(origin.y - target.y)) + 30 * abs(origin.z - target.z)
+		if(distance < best_distance)
+			best = npc
+			best_distance = distance
+	return best
+
+/datum/controller/subsystem/cyberpunk_city_ai/proc/cyb_staff_dispatch(turf/target, mob/living/requester, corporation_id, unit_ref, command = "go", partner_ref)
 	if(!cyb_staff_dispatch_city_turf(target) || !(command in list("go", "hold", "patrol", "escort")) || target.is_blocked_turf(exclude_mobs = TRUE) || isgroundlessturf(target))
 		return FALSE
 	if(requester && !cyb_can_dispatch_staff(requester, corporation_id))
 		return FALSE
+	if(!corporation_id)
+		if(istype(get_area(target), /area/cyberpunk/city/road) || curbs[target])
+			var/turf/sidewalk
+			for(var/turf/tile in range(5, target))
+				if(cyb_stopping_place(tile) && (!sidewalk || get_dist(tile, target) < get_dist(sidewalk, target)) && cyb_patrol_partner_tile(tile))
+					sidewalk = tile
+			if(!sidewalk)
+				return FALSE
+			target = sidewalk
+		var/turf/partner_tile = cyb_patrol_partner_tile(target)
+		if(!partner_tile)
+			return FALSE
+		var/list/police = cyb_get_staff_dispatch_units(null, FALSE)
+		// Resolve explicit choices first so auto-selection cannot take a requested officer.
+		var/mob/living/carbon/human/cyberpunk_npc/first = cyb_pick_patrol_unit(police, target, unit_ref || partner_ref, null)
+		var/mob/living/carbon/human/cyberpunk_npc/second = cyb_pick_patrol_unit(police, target, unit_ref ? partner_ref : null, first)
+		if(!first || !second)
+			return FALSE
+		// Both orders are validated before either is queued. Only the lead handles cuffs.
+		cyb_queue_staff_order(first, target, command, second)
+		cyb_queue_staff_order(second, partner_tile, command == "escort" ? "hold" : command, first, TRUE)
+		return TRUE
 	var/mob/living/carbon/human/cyberpunk_npc/chosen
 	var/best_distance = INFINITY
 	for(var/mob/living/carbon/human/cyberpunk_npc/npc as anything in cyb_get_staff_dispatch_units(corporation_id, !!unit_ref))
@@ -2605,20 +3305,23 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			best_distance = distance
 	if(!chosen)
 		return FALSE
+	cyb_queue_staff_order(chosen, target, command)
+	return TRUE
+
+/proc/cyb_queue_staff_order(mob/living/carbon/human/cyberpunk_npc/chosen, turf/target, command, mob/living/partner, support = FALSE)
 	var/datum/ai_controller/controller = chosen.ai_controller
 	var/list/state = controller.blackboard
 	var/task = state[BB_CP_CITY_TASK]
 	var/replacing_dispatch = task == CP_AI_TASK_EMERGENCY_RESPONSE && state[BB_CP_STAFF_DISPATCH]
-	if(replacing_dispatch)
+	if(replacing_dispatch || (controller.phantom_body && task == CP_AI_TASK_PATROL && (chosen.cyberpunk_staff_slot?.role in list("guard", "police"))))
 		controller.cyberpunk_clear_city_task()
 	// A running routine behavior can block planning even when reset_ai_status leaves the AI on.
 	var/routine_task = !task || task == CP_AI_TASK_WORK || task == CP_AI_TASK_PATROL
 	if((routine_task || replacing_dispatch) && !state[BB_CP_CONTRACT_REF] && !state[BB_CP_LAW_CASE] && !state[BB_CP_THREAT_TARGET] && !isliving(state[BB_CP_CARGO]))
 		controller.CancelActions()
-	controller.override_blackboard_key(BB_CP_STAFF_DISPATCH, list("target" = target, "command" = command))
+	controller.override_blackboard_key(BB_CP_STAFF_DISPATCH, list("target" = target, "command" = command, "partner" = partner?.name, "partner_ref" = WEAKREF(partner), "support" = support))
 	controller.set_blackboard_key(BB_CP_STAFF_DISPATCH_STATUS, "В очереди")
 	controller.reset_ai_status()
-	return TRUE
 
 /proc/cyb_can_dispatch_staff(mob/user, corporation_id)
 	if(!isliving(user) || !cyberpunk_city_staff_enabled())
@@ -2627,21 +3330,28 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	if(living_user.has_cyberpunk_crypto_access("government:all"))
 		return TRUE
 	if(!corporation_id)
-		return living_user.has_cyberpunk_crypto_access("city:council")
+		return living_user.has_cyberpunk_crypto_access("city:council") || living_user.has_cyberpunk_crypto_access("city:police")
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
 	if(corporation?.reorganized)
 		return corporation.can_represent(living_user) || corporation.has_technical_policy_access(living_user, "technical")
 	return living_user.has_cyberpunk_crypto_access("corp:[corporation_id]:head")
 
 /proc/cyb_staff_dispatch_ui_act(mob/living/user, corporation_id, list/params)
-	var/x = text2num("[params["x"]]")
-	var/y = text2num("[params["y"]]")
-	var/z = text2num("[params["z"]]")
-	var/turf/target = x == round(x) && y == round(y) && z == round(z) ? locate(x, y, z) : null
-	if(SScyberpunk_city_ai.cyb_staff_dispatch(target, user, corporation_id, params["unit"], params["command"]))
-		to_chat(user, span_notice("Приказ передан наряду."))
+	if(!cyb_can_dispatch_staff(user, corporation_id) || user.stat != CONSCIOUS)
+		return FALSE
+	var/turf/target
+	if(!corporation_id && params["district"])
+		target = SScyberpunk_city_ai.cyb_district_destination(params["district"])
 	else
-		to_chat(user, span_warning("Приказ не принят. Проверьте точку и доступность наряда."))
+		var/x = text2num("[params["x"]]")
+		var/y = text2num("[params["y"]]")
+		var/z = text2num("[params["z"]]")
+		if(isnum(x) && isnum(y) && isnum(z) && x == round(x) && y == round(y) && z == round(z))
+			target = locate(x, y, z)
+	if(SScyberpunk_city_ai.cyb_staff_dispatch(target, user, corporation_id, params["unit"], params["command"], params["partner"]))
+		to_chat(user, span_notice(corporation_id ? "Приказ передан наряду." : "Двойка направлена в [get_area_name(target)]."))
+	else
+		to_chat(user, span_warning(corporation_id ? "Приказ не принят. Проверьте точку и доступность наряда." : "Нужны два свободных патрульных и место для обоих."))
 	return TRUE
 
 /proc/cyb_staff_dispatch_ui_data(mob/user, corporation_id)
@@ -2653,6 +3363,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		var/turf/location = controller.cyberpunk_city_turf()
 		var/datum/cyberpunk_law_case/incident = controller.blackboard[BB_CP_LAW_CASE]
 		var/datum/cyberpunk_city_staff_slot/staff = npc.cyberpunk_staff_slot
+		var/list/order = controller.blackboard[BB_CP_STAFF_DISPATCH]
 		var/static/list/roles = list("specialist" = "Специалист", "guard" = "Охранник", "acting" = "Представитель", "police" = "Полицейский")
 		units += list(list(
 			"ref" = REF(npc),
@@ -2660,12 +3371,23 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			"role" = roles[staff.role],
 			"status" = controller.blackboard[BB_CP_STAFF_DISPATCH_STATUS] || controller.blackboard[BB_CP_STAFF_ACTIVITY] || "На смене",
 			"incident" = incident?.reason,
+			"available" = !!corporation_id || cyb_patrol_available(npc),
+			"partner" = order?["partner"],
+			"destination" = order ? get_area_name(order["target"]) : null,
 			"x" = location?.x,
 			"y" = location?.y,
 			"z" = location?.z,
 		))
 	var/turf/viewer_turf = get_turf(user)
-	return list("units" = units, "floors" = cyb_staff_dispatch_floors(), "currentZ" = viewer_turf?.z)
+	var/list/data = list("units" = units, "floors" = cyb_staff_dispatch_floors(), "currentZ" = viewer_turf?.z)
+	if(!corporation_id)
+		var/list/districts = SScyberpunk_city_ai.cyb_patrol_districts()
+		var/list/options = list()
+		for(var/id in districts)
+			var/area/sector = districts[id]
+			options += list(list("value" = id, "displayText" = sector.cyberpunk_district_name || sector.name))
+		data["districts"] = options
+	return data
 
 /// World coordinates stay authoritative even when the map is offset by CentCom and loader padding.
 /proc/cyb_staff_dispatch_city_turf(turf/target)
@@ -2897,7 +3619,11 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	if(!istype(zone) || !corporation)
 		return FALSE
 	var/clearance = zone.cyberpunk_corporate_clearance
-	return corporation.has_employee_access(person, clearance) || (clearance == CYBERPUNK_CORP_VISIT && corporation.has_contract_visit(person)) || person.has_cyberpunk_crypto_exact_access("government:all")
+	if(clearance == CYBERPUNK_CORP_VISIT && corporation.has_contract_visit(person))
+		var/datum/cyb_zone/visits = zone.cyb_zone_at(person.z)
+		if(visits.policy != "secure")
+			return TRUE
+	return corporation.has_employee_access(person, clearance) || person.has_cyberpunk_crypto_exact_access("government:all")
 
 /// An employee can accompany a guest by hand or carry them. A nearby agent can also vouch for a free guest.
 /proc/cyb_corporate_guest_is_escorted(mob/living/carbon/person, datum/cyberpunk_corporation/corporation)
@@ -2923,51 +3649,458 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			return TRUE
 	return FALSE
 
-/datum/controller/subsystem/cyberpunk_city_ai/proc/maintain_roaming(list/active_players)
-	for(var/mob/living/candidate as anything in GLOB.mob_living_list)
-		if(!istype(candidate, /mob/living/carbon/human/cyberpunk_npc))
-			continue
-		var/mob/living/carbon/human/cyberpunk_npc/npc = candidate
-		if(!can_roam(npc))
-			continue
-		if(assign_traffic_roam(npc))
-			continue
-		var/turf/roam_turf = cyberpunk_random_city_roam_turf(npc)
-		if(!roam_turf)
-			continue
-		npc.ai_controller.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, roam_turf, null, null, rand(1 SECONDS, 3 SECONDS))
+/datum/ai_controller
+	var/cyb_wait_light_until = 0
 
-/datum/controller/subsystem/cyberpunk_city_ai/proc/assign_traffic_roam(mob/living/carbon/human/cyberpunk_npc/npc)
-	if(!traffic_network_ready || istype(npc, /mob/living/carbon/human/cyberpunk_npc/security))
+/mob/living/carbon/human/cyberpunk_npc
+	var/turf/cyb_neighborhood
+	var/cyb_walk_radius
+	var/cyb_walk_delay = 0.4 SECONDS
+	var/cyb_outing
+	var/list/turf/cyb_recent_stops
+	var/cyb_next_trip = 0
+	var/datum/weakref/cyb_station
+	var/datum/weakref/cyb_train
+	var/cyb_boarding = FALSE
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_pick_habits()
+	cyb_neighborhood = get_turf(src)
+	cyb_outing = pick("local", "shop", "linger", "passer", "metro")
+	if(istype(src, /mob/living/carbon/human/cyberpunk_npc/runner))
+		cyb_outing = "passer"
+	else if(istype(src, /mob/living/carbon/human/cyberpunk_npc/worker))
+		cyb_outing = "worker"
+	cyb_set_walk_profile()
+	cyb_recent_stops = list()
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_set_walk_profile()
+	cyb_walk_delay = rand(3, 5)
+	switch(cyb_outing)
+		if("local")
+			cyb_walk_radius = rand(8, 15)
+		if("linger")
+			cyb_walk_radius = rand(5, 12)
+			cyb_walk_delay = 0.5 SECONDS
+		if("worker")
+			cyb_walk_radius = rand(20, 50)
+		if("passer")
+			cyb_walk_radius = rand(30, 60)
+			cyb_walk_delay = 0.3 SECONDS
+		else
+			cyb_walk_radius = rand(15, 30)
+
+/// Sample destinations, not paths. Reservations last only as long as the assigned walk.
+/datum/controller/subsystem/cyberpunk_city_ai/proc/cyb_walk_destination(mob/living/carbon/human/cyberpunk_npc/npc, list/reserved)
+	var/turf/origin = get_turf(npc)
+	var/turf/home = npc.cyb_neighborhood
+	var/radius = npc.cyb_walk_radius
+	var/turf/best
+	var/best_score = -INFINITY
+	var/errand = npc.cyb_outing == "shop" || npc.cyb_outing == "linger"
+	var/range_limit = min(radius, 22)
+	for(var/attempt in 1 to 36)
+		var/turf/site
+		if(attempt <= 8 && length(street_stops))
+			site = pick(street_stops)
+		else
+			site = locate(origin.x + rand(-range_limit, range_limit), origin.y + rand(-range_limit, range_limit), origin.z)
+		if(!site || site.z != origin.z || (site in reserved) || (site in npc.cyb_recent_stops))
+			continue
+		var/distance = get_dist(site, origin)
+		if(distance < 4 || distance > range_limit || !cyb_stopping_place(site) || !site.can_cross_safely(npc))
+			continue
+		var/from_home = home.z == site.z ? get_dist(site, home) : 0
+		if(from_home > radius && from_home >= get_dist(origin, home))
+			continue
+		var/score = rand(0, 9) + (street_stops[site] ? (errand ? 19 : 6) : 0)
+		if(npc.cyb_street_role == "paranoid" && SScameras.is_visible_by_cameras(site))
+			score -= 20
+		if(npc.cyb_outing == "passer" || npc.cyb_outing == "worker")
+			score += distance
+		if(cyb_operation_near(site))
+			score -= 25
+		if(score > best_score)
+			best = site
+			best_score = score
+	return best
+
+/// Habits determine where people walk. Street roles determine what they do there.
+/datum/controller/subsystem/cyberpunk_city_ai
+	var/list/cyb_street_roles
+
+/datum/controller/subsystem/cyberpunk_city_ai/proc/cyb_assign_street_role(mob/living/carbon/human/cyberpunk_npc/npc)
+	if(!length(cyb_street_roles))
+		// One shuffled batch for the existing population, including ordinary people.
+		cyb_street_roles = list("pickpocket", "wealthy", "beggar", "prophet", "looter", "troublemaker", "streamer", "informant", "musician", "paranoid")
+		if(prob(20))
+			cyb_street_roles += "unstable"
+		while(length(cyb_street_roles) < max_bystanders)
+			cyb_street_roles += "ordinary"
+	var/role = pick_n_take(cyb_street_roles)
+	if(role != "ordinary")
+		npc.cyb_adopt_street_role(role)
+
+/mob/living/carbon/human
+	/// One roll per potential victim, shared by all nearby street thieves.
+	var/tmp/cyb_pickpocket_check_at = 0
+
+/mob/living/carbon/human/cyberpunk_npc
+	var/cyb_street_role
+	var/turf/cyb_street_post
+	var/cyb_street_action_at = 0
+	var/cyb_street_rumor
+	var/cyb_rumor_until = 0
+	var/cyb_fled_until = 0
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_adopt_street_role(role)
+	if(cyb_street_role || client || mind?.key || cyberpunk_staff_slot || !istype(src, /mob/living/carbon/human/cyberpunk_npc/bystander))
 		return FALSE
-	var/obj/effect/cyberpunk_traffic_node/current_node = nearest_traffic_node(npc, "pedestrian", 14)
-	if(!current_node || !length(current_node.linked_nodes))
-		return FALSE
-	var/list/candidates = list()
-	for(var/obj/effect/cyberpunk_traffic_node/candidate as anything in current_node.linked_nodes)
-		if(istype(candidate) && candidate.node_kind == "pedestrian")
-			candidates += candidate
-	if(!length(candidates))
-		return FALSE
-	var/obj/effect/cyberpunk_traffic_node/target_node = pick(candidates)
-	npc.ai_controller.cyberpunk_assign_city_task("traffic_roam", current_node, target_node, null, null, rand(1 SECONDS, 3 SECONDS))
+	cyb_street_role = role
+	cyberpunk_ambient_phrase_key = role
+	switch(role)
+		if("wealthy")
+			cyb_outing = "shop"
+			equip_to_slot_or_del(new /obj/item/clothing/suit/jacket/leather(src), ITEM_SLOT_OCLOTHING, initial = TRUE)
+			equip_to_slot_or_del(new /obj/item/holochip(src, rand(100, 250)), ITEM_SLOT_LPOCKET, initial = TRUE)
+			cyberpunk_city_meal_account = new(real_name, null, 1, FALSE)
+			cyberpunk_city_meal_account.adjust_money(500, "Личные средства")
+		if("beggar", "musician")
+			cyb_outing = "linger"
+			if(role == "musician")
+				put_in_hands(new /obj/item/instrument/guitar(src))
+		if("streamer")
+			put_in_hands(new /obj/item/camera(src))
+		if("informant")
+			equip_to_slot_or_del(new /obj/item/clothing/suit/toggle/jacket/trenchcoat(src), ITEM_SLOT_OCLOTHING, initial = TRUE)
+		if("unstable")
+			var/obj/item/organ/cyberimp/brain/pain_editor/editor = new
+			editor.Insert(src, special = TRUE)
+		if("paranoid")
+			cyb_outing = "local"
+	if(role == "wealthy" || role == "beggar" || role == "musician" || role == "paranoid")
+		cyb_set_walk_profile()
 	return TRUE
 
-/datum/controller/subsystem/cyberpunk_city_ai/proc/nearest_traffic_node(atom/location, node_kind, max_distance = 12)
-	RETURN_TYPE(/obj/effect/cyberpunk_traffic_node)
-	var/obj/effect/cyberpunk_traffic_node/best_node
-	var/best_distance = INFINITY
-	for(var/obj/effect/cyberpunk_traffic_node/node as anything in traffic_nodes)
-		if(QDELETED(node) || node.node_kind != node_kind || node.z != location.z)
-			continue
-		var/distance = get_dist(location, node)
-		if(distance > max_distance || distance >= best_distance)
-			continue
-		best_node = node
-		best_distance = distance
-	return best_node
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_street_available()
+	if(!cyb_street_role || !ai_controller || client || mind?.key || cyberpunk_staff_slot || !isturf(loc))
+		return FALSE
+	var/task = ai_controller.blackboard[BB_CP_CITY_TASK]
+	if((task && task != CP_AI_TASK_PATROL) || cyb_train || cyb_station || cyb_boarding || sleight_attempt)
+		return FALSE
+	return stat == CONSCIOUS && !incapacitated && !combat_mode && !cyberpsychosis_active && !pulledby && !handcuffed && !cyberpunk_has_active_threat() && ai_controller.blackboard[BB_CP_PANIC_UNTIL] <= world.time
 
-/datum/controller/subsystem/cyberpunk_city_ai/proc/process_ambient_speech(list/active_players)
+/// Called on the normal city pulse. No per-step searches for targets.
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_street_activity(list/players)
+	if(world.time < cyb_street_action_at || !(cyb_street_role in list("pickpocket", "troublemaker", "looter", "paranoid", "musician")) || !cyb_street_available())
+		return
+	switch(cyb_street_role)
+		if("pickpocket", "troublemaker")
+			for(var/mob/living/carbon/human/person in players)
+				if(!person.client || !isturf(person.loc) || person.z != z || get_dist(src, person) != 1 || person.incapacitated || !Adjacent(person) || !can_see(src, person, 1))
+					continue
+				if(cyb_street_role == "pickpocket")
+					if(!cyb_reserve_pocket_check(person))
+						continue
+					if(prob(10))
+						cyb_try_pockets(person)
+				else
+					cyb_street_action_at = world.time + 5 MINUTES
+					var/turf/landing = get_step(person, get_dir(src, person))
+					if(prob(10) && person.body_position == STANDING_UP && !person.buckled && cyb_stopping_place(landing) && landing.can_cross_safely(person))
+						say("С дороги!")
+						disarm(person)
+				return
+		if("looter", "paranoid", "musician")
+			if(!SScyberpunk_city_ai.traffic_near_players(src, players, 10))
+				return
+			if(cyb_street_role == "musician")
+				if(cyb_street_post != loc)
+					return
+				var/obj/item/instrument/guitar/guitar = get_active_held_item()
+				if(istype(guitar) && !guitar.song.playing)
+					cyb_street_action_at = world.time + 1 MINUTES
+					guitar.song.lines = list(pick("C3-E3-G3,G3,E3,D3,A2-C3-E3,E3,D3,C3", "D3-F3-A3,A3,G3,F3,C3-E3-G3,E3,D3,C3"))
+					INVOKE_ASYNC(guitar.song, TYPE_PROC_REF(/datum/song, start_playing), src)
+				return
+			if(cyb_street_role == "paranoid")
+				for(var/mob/living/carbon/human/cyberpunk_npc/officer in view(4, src))
+					if(officer.cyberpunk_staff_slot?.role == "police" && officer.stat == CONSCIOUS)
+						cyb_leave_scene(officer)
+						return
+				return
+			if(get_active_held_item())
+				return
+			for(var/mob/living/carbon/human/body in orange(1, src))
+				if(body.stat == DEAD && Adjacent(body) && cyb_try_pockets(body))
+					return
+			for(var/obj/item/holochip/money in range(1, src))
+				if(isturf(money.loc) && Adjacent(money))
+					money.attack_hand(src)
+					return
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_reserve_pocket_check(mob/living/carbon/human/person)
+	if(world.time < person.cyb_pickpocket_check_at || world.time < cyb_street_action_at || get_active_held_item() || (!person.l_store && !person.r_store))
+		return FALSE
+	person.cyb_pickpocket_check_at = world.time + 10 MINUTES
+	cyb_street_action_at = world.time + 10 MINUTES
+	return TRUE
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_try_pockets(mob/living/carbon/human/person)
+	if(!cyb_street_available() || person == src || get_active_held_item() || !Adjacent(person) || !can_perform_action(person, NEED_HANDS | FORBID_TELEKINESIS_REACH))
+		return FALSE
+	if(!person.l_store && !person.r_store)
+		return FALSE
+	var/datum/cp13_sleight/street/attempt = new(src, person)
+	sleight_attempt = attempt
+	if(!attempt.can_continue() || !attempt.start())
+		qdel(attempt)
+		return FALSE
+	return TRUE
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_leave_scene(mob/living/danger)
+	if(!cyb_street_available() || QDELETED(danger) || danger.z != z || buckled)
+		return
+	cyb_street_action_at = max(cyb_street_action_at, world.time + 30 SECONDS)
+	var/turf/best
+	var/best_distance = get_dist(src, danger)
+	for(var/attempt in 1 to 12)
+		var/turf/site = locate(x + rand(-7, 7), y + rand(-7, 7), z)
+		if(!cyb_stopping_place(site) || get_dist(site, danger) <= best_distance || !site.can_cross_safely(src))
+			continue
+		best = site
+		best_distance = get_dist(site, danger)
+	if(best)
+		cyb_fled_until = world.time + 5 SECONDS
+		ai_controller.CancelActions()
+		ai_controller.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, best, null, null, 3 SECONDS)
+
+/// Reuse the existing witness pass. No knowledge of incidents through walls.
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_witness_street_event(turf/scene, reason)
+	if(world.time < cyb_street_action_at || !cyb_street_available() || is_blind() || !can_see(src, scene, 7))
+		return
+	switch(cyb_street_role)
+		if("informant")
+			cyb_street_rumor = "В районе «[get_area_name(scene)]» недавно было неспокойно. Причина — [reason]."
+			cyb_rumor_until = world.time + 10 MINUTES
+			cyb_street_action_at = world.time + 30 SECONDS
+		if("streamer")
+			var/obj/item/camera/camera = get_active_held_item()
+			if(!istype(camera))
+				return
+			cyb_street_action_at = world.time + 2 MINUTES
+			face_atom(scene)
+			if(camera.attempt_picture(scene, src))
+				say("Видели? Всё попало в кадр!")
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_offer_street_service(mob/living/customer)
+	if(!customer.client || !cyb_street_available() || customer.incapacitated || !Adjacent(customer))
+		return FALSE
+	if(cyb_street_role == "informant")
+		if(!cyb_street_rumor || cyb_rumor_until <= world.time)
+			return FALSE
+	else if(cyb_street_role != "beggar" && cyb_street_role != "musician")
+		return FALSE
+	INVOKE_ASYNC(src, PROC_REF(cyb_street_payment), customer)
+	return TRUE
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_street_payment(mob/living/customer)
+	var/rumor = cyb_street_role == "informant" ? cyb_street_rumor : null
+	var/title = rumor ? "Узнать о происшествии" : (cyb_street_role == "musician" ? "Оставить чаевые" : "Подать милостыню")
+	var/price = rumor ? 25 : 5
+	var/datum/bank_account/payer = customer.get_bank_account()
+	if(!payer)
+		to_chat(customer, span_warning("Личный счёт недоступен."))
+		return
+	if(tgui_alert(customer, "[title] за [price] кр.?", real_name, list("Заплатить", "Отмена")) != "Заплатить")
+		return
+	if(QDELETED(src) || QDELETED(customer) || !customer.client)
+		return
+	cyb_finish_street_payment(customer, payer, rumor)
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_finish_street_payment(mob/living/customer, datum/bank_account/payer, rumor)
+	if(QDELETED(customer) || customer.incapacitated || customer.combat_mode || !isturf(customer.loc) || !Adjacent(customer) || !cyb_street_available() || QDELETED(payer) || customer.get_bank_account() != payer)
+		return FALSE
+	if(rumor ? cyb_street_role != "informant" : !(cyb_street_role in list("beggar", "musician")))
+		return FALSE
+	if(rumor && (cyb_street_rumor != rumor || world.time >= cyb_rumor_until))
+		to_chat(customer, span_notice("Сведения уже устарели."))
+		return FALSE
+	if(!cyberpunk_city_meal_account)
+		cyberpunk_city_meal_account = new(real_name, null, 1, FALSE)
+	if(!cyberpunk_city_meal_account.transfer_money(payer, rumor ? 25 : 5, rumor ? "Сведения" : "Пожертвование"))
+		to_chat(customer, span_warning("Перевод не прошёл."))
+		return FALSE
+	if(rumor)
+		to_chat(customer, span_notice("[real_name] шепчет вам: «[rumor]»"))
+		cyb_street_rumor = null
+	else
+		say("Спасибо!")
+	return TRUE
+
+/datum/controller/subsystem/cyberpunk_city_ai/proc/maintain_roaming(list/residents, list/active_players)
+	var/list/reserved = list()
+	var/list/counters = list()
+	for(var/mob/living/carbon/human/cyberpunk_npc/vendor/seller in city_scheduled_npcs)
+		if(seller.cyberpunk_vendor_is_open())
+			counters += get_turf(seller)
+	for(var/mob/living/carbon/human/cyberpunk_npc/npc as anything in residents)
+		var/turf/destination = npc.ai_controller?.blackboard[BB_CP_ROUTE_TARGET]
+		if(isturf(destination))
+			reserved[destination] = TRUE
+	for(var/mob/living/carbon/human/cyberpunk_npc/npc as anything in residents)
+		if(npc.cyb_street_role && length(active_players))
+			npc.cyb_street_activity(active_players)
+		if(!can_roam(npc) || npc.cyb_boarding || npc.sleight_attempt || npc.cyberpsychosis_active)
+			continue
+		if(!npc.cyb_outing)
+			npc.cyb_pick_habits()
+			if(istype(npc, /mob/living/carbon/human/cyberpunk_npc/bystander))
+				cyb_assign_street_role(npc)
+		if(npc.cyb_street_post == npc.loc)
+			continue
+		if(npc.cyb_train || npc.cyb_station)
+			if(npc.cyb_continue_trip())
+				continue
+		var/turf/site
+		if(npc.cyb_outing == "metro" && world.time >= npc.cyb_next_trip)
+			site = npc.cyb_pick_platform(reserved)
+		if(npc.cyb_outing == "shop" && npc.ai_controller.blackboard[BB_CP_SCHEDULE_LUNCH_DAY] != SScyberpunk_round.cyberpunk_round_day)
+			for(var/turf/counter as anything in counters)
+				if(counter.z != npc.z || get_dist(counter, npc) > 22 || get_dist(npc.cyb_neighborhood, counter) > npc.cyb_walk_radius)
+					continue
+				for(var/direction in GLOB.cardinals)
+					var/turf/queue = get_step(counter, direction)
+					if(!reserved[queue] && !(queue in npc.cyb_recent_stops) && cyb_stopping_place(queue) && queue.Adjacent(counter))
+						site = queue
+						break
+				if(site)
+					break
+		if(!site)
+			site = cyb_walk_destination(npc, reserved)
+		if(!site && !cyb_public_walk(get_turf(npc)) && length(sidewalks))
+			// A passenger leaving the subway may be one level below the street.
+			var/best = INFINITY
+			for(var/attempt in 1 to 24)
+				var/turf/exit = pick(sidewalks)
+				if(abs(exit.z - npc.z) > 1 || reserved[exit] || !cyb_stopping_place(exit))
+					continue
+				var/distance = max(abs(exit.x - npc.x), abs(exit.y - npc.y)) + 15 * abs(exit.z - npc.z)
+				if(distance < best)
+					site = exit
+					best = distance
+		if(!site)
+			continue
+		reserved[site] = TRUE
+		npc.cyb_recent_stops.Insert(1, site)
+		if(length(npc.cyb_recent_stops) > 4)
+			npc.cyb_recent_stops.Cut(5)
+		var/pause = rand(2 SECONDS, 5 SECONDS)
+		if(street_stops[site])
+			pause = rand(5 SECONDS, 10 SECONDS)
+		if(npc.cyb_outing == "linger")
+			pause += rand(4 SECONDS, 10 SECONDS)
+		npc.ai_controller.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, site, null, null, pause)
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_at_street_stop()
+	var/datum/weakref/fixture_ref = SScyberpunk_city_ai.street_stops[loc]
+	var/obj/fixture = fixture_ref?.resolve()
+	if(fixture && Adjacent(fixture))
+		face_atom(fixture)
+	if(cyberpunk_staff_slot)
+		if(!fixture)
+			setDir(turn(dir, pick(-90, 90)))
+		return
+	if(!cyb_outing)
+		return
+	if(cyb_street_role == "beggar" || cyb_street_role == "musician")
+		if(isturf(loc) && cyb_public_walk(loc) && !SScyberpunk_city_ai.curbs[loc] && !SScyberpunk_city_ai.crossings[loc] && !(locate(/obj/machinery/door) in loc) && !(locate(/obj/structure/stairs) in loc))
+			cyb_street_post = get_turf(src)
+		return
+	if(cyb_outing == "shop" && ai_controller.blackboard[BB_CP_SCHEDULE_LUNCH_DAY] != SScyberpunk_round.cyberpunk_round_day)
+		for(var/mob/living/carbon/human/cyberpunk_npc/vendor/seller in orange(1, src))
+			if(Adjacent(seller) && cyberpunk_buy_city_lunch(SScyberpunk_round.cyberpunk_round_day))
+				face_atom(seller)
+				return
+	if(istype(fixture, /obj/structure/chair) && !length(fixture.buckled_mobs) && !pulledby && !buckled && !client)
+		var/obj/structure/chair/seat = fixture
+		if(seat.anchored && !(locate(/mob/living) in seat.loc) && seat.buckle_mob(src, check_loc = FALSE))
+			addtimer(CALLBACK(src, PROC_REF(cyb_leave_seat), WEAKREF(seat)), rand(4 SECONDS, 8 SECONDS))
+			return
+	if(fixture)
+		return
+	for(var/mob/living/carbon/human/cyberpunk_npc/neighbor in orange(2, src))
+		if(neighbor.client || neighbor.stat != CONSCIOUS || neighbor.cyberpunk_staff_slot || !can_see(src, neighbor, 2))
+			continue
+		face_atom(neighbor)
+		if(world.time >= cyberpunk_next_schedule_emote && prob(25) && ai_controller.has_nearby_ai_player())
+			cyberpunk_next_schedule_emote = world.time + 2 MINUTES
+			say(pick("Здорово.", "Как смена?", "До встречи."), forced = "city greeting")
+		break
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_leave_seat(datum/weakref/reference)
+	var/obj/structure/chair/seat = reference?.resolve()
+	if(seat && buckled == seat && !client)
+		seat.unbuckle_mob(src, can_fall = FALSE)
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_pick_platform(list/reserved)
+	cyb_next_trip = world.time + 1 MINUTES
+	var/obj/effect/landmark/cyberpunk_metro_stop/closest
+	var/best_distance = INFINITY
+	var/turf/platform
+	for(var/obj/effect/landmark/cyberpunk_metro_stop/stop as anything in GLOB.cyberpunk_metro_stops)
+		if(abs(z - stop.z) > 1 || !cyberpunk_metro_train_for_route(stop.route_id))
+			continue
+		var/distance = max(abs(x - stop.x), abs(y - stop.y))
+		if(distance > 36 || distance >= best_distance)
+			continue
+		// Wait on the platform, clear of the glass platform doors.
+		var/side = get_dir(stop, stop.get_exit_turf())
+		var/turf/site = get_step(get_step(stop, side), side)
+		if(!site || reserved[site] || !cyberpunk_turf_is_clear_for_city_spawn(site) || cyberpunk_metro_rail_at(site, stop.route_id))
+			continue
+		closest = stop
+		best_distance = distance
+		platform = site
+	if(closest)
+		cyb_station = WEAKREF(closest)
+		cyb_next_trip = world.time + 2 MINUTES
+	return platform
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_continue_trip()
+	var/obj/effect/landmark/cyberpunk_metro_stop/stop = cyb_station?.resolve()
+	var/obj/structure/cyberpunk_metro_train/train = cyb_train?.resolve()
+	if(train)
+		var/obj/effect/landmark/cyberpunk_metro_interior/interior = cyberpunk_metro_interior_landmark(train.route_id, train.train_id)
+		if(interior && z == interior.z && get_dist(src, interior) <= 6)
+			if(train.state != "docked" || train.current_stop == stop || !train.exit_passenger(src))
+				return TRUE
+			cyb_neighborhood = get_turf(src)
+		cyb_train = null
+		cyb_station = null
+		cyb_next_trip = world.time + 3 MINUTES
+		return FALSE
+	if(!stop || stop.z != z || get_dist(src, stop) > 2 || world.time >= cyb_next_trip)
+		cyb_station = null
+		return FALSE
+	for(var/obj/structure/cyberpunk_metro_train/candidate as anything in GLOB.cyberpunk_metro_trains)
+		if(!candidate.is_controller || candidate.state != "docked" || candidate.current_stop != stop)
+			continue
+		if(Adjacent(candidate))
+			INVOKE_ASYNC(src, PROC_REF(cyb_board_metro), candidate)
+		else if(get_dist(src, candidate) == 2 && candidate.next_departure_at > world.time + 5 SECONDS)
+			var/turf/doorway = get_step(src, get_dir(src, candidate))
+			if(doorway && !cyberpunk_metro_rail_at(doorway, stop.route_id) && !(locate(/mob/living) in doorway))
+				ai_controller.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, doorway, null, null, 1 SECONDS)
+		break
+	return TRUE
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cyb_board_metro(obj/structure/cyberpunk_metro_train/train)
+	cyb_boarding = TRUE
+	if(!client && train.board_passenger(src, train))
+		cyb_train = WEAKREF(train)
+	cyb_boarding = FALSE
+
+/datum/controller/subsystem/cyberpunk_city_ai/proc/process_ambient_speech(list/active_players, list/residents)
 	for(var/listener_key in ambient_speech_cooldowns)
 		if(world.time >= ambient_speech_cooldowns[listener_key])
 			ambient_speech_cooldowns -= listener_key
@@ -2980,7 +4113,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		return
 
 	var/list/ready_npcs = list()
-	for(var/mob/living/carbon/human/cyberpunk_npc/npc in GLOB.mob_living_list)
+	for(var/mob/living/carbon/human/cyberpunk_npc/npc as anything in residents)
 		if(world.time >= npc.cyberpunk_next_ambient_speech)
 			ready_npcs += npc
 	sortTim(ready_npcs, GLOBAL_PROC_REF(cmp_cyberpunk_ambient_speech_ready))
@@ -2993,7 +4126,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	return left.cyberpunk_next_ambient_speech - right.cyberpunk_next_ambient_speech
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/can_roam(mob/living/carbon/human/cyberpunk_npc/npc)
-	if(!npc || QDELETED(npc) || npc.cyberpunk_staff_slot || npc.cyberpunk_stationary_npc || npc.client || npc.stat != CONSCIOUS)
+	if(!npc || QDELETED(npc) || npc.cyberpunk_staff_slot || npc.cyberpunk_stationary_npc || npc.client || npc.mind?.key || npc.stat != CONSCIOUS || !isturf(npc.loc))
 		return FALSE
 	if(istype(npc, /mob/living/carbon/human/cyberpunk_npc/vendor))
 		return FALSE
@@ -5018,10 +6151,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 		incident.next_dispatch = world.time
 		cyberpunk_vendor_case = incident
 		SScyberpunk_city_ai.city_vendor_cases += incident
-		var/area/scene_area = get_area(location)
-		for(var/mob/living/officer in GLOB.player_list)
-			if(officer.has_cyberpunk_crypto_access("city:police"))
-				officer.cyberpunk_show_police_dispatch("[incident.id] · [kind] · [scene_area?.name] ([location.x], [location.y], [location.z])")
+		SScyberpunk_city_ai.cyb_security_alert(location, "[incident.id] · [kind]")
 		log_game("City case [incident.id]: [kind] at [AREACOORD(location)].")
 	else if(kind != "пропуск смены")
 		if(kind in incident.incidents && incident.last_seen == location)
@@ -5818,3 +6948,229 @@ GLOBAL_LIST_EMPTY(cyberpunk_starlight_beacons)
 	. = ..()
 	if(!signal.data["done"])
 		signal.levels = original_levels
+
+/mob/living
+	var/cyb_warned_by
+	var/cyb_warning_kind
+	var/cyb_warning_deadline
+	var/cyb_exit_until
+	var/cyb_exit_company
+	var/list/cyb_injury
+	var/cyb_murder_until = 0
+	var/cyb_petty_history = FALSE
+
+/// Never infer hostility from tools in a bag, an operating scalpel or a holstered weapon.
+/proc/cyb_visit_violation(mob/living/carbon/person, company_id)
+	if(!company_id || cyberpunk_corporate_area_id(person) != company_id || cyberpunk_living_has_corporate_zone_access(person, company_id))
+		return null
+	var/area/room = get_area(person)
+	var/datum/cyb_zone/zone = room.cyb_zone_at(person.z)
+	if(zone.policy == "secure")
+		return "secure"
+	if(zone.policy == "public" || (person.cyb_exit_company == company_id && world.time < person.cyb_exit_until))
+		return null
+	if(zone.policy == "guest")
+		for(var/obj/item/held in person.held_items)
+			if(isgun(held) || istype(held, /obj/item/melee) || istype(held, /obj/item/grenade) || istype(held, /obj/item/knife))
+				return "weapon"
+		if(person.stealth_mode)
+			return "cloak"
+		return null
+	if(zone.admits(person) || cyb_corporate_guest_is_escorted(person, SScyberpunk_corporations.cyberpunk_corporations[company_id]))
+		return null
+	return "staff"
+
+/mob/living/proc/cyb_ignored_warning(mob/living/carbon/human/cyberpunk_npc/guard, violation)
+	var/company_id = guard.cyberpunk_corporation_id
+	if(cyb_warned_by == company_id && cyb_warning_kind == violation && world.time < cyb_warning_deadline + 1 MINUTES)
+		return world.time >= cyb_warning_deadline
+	cyb_warned_by = company_id
+	cyb_warning_kind = violation
+	cyb_warning_deadline = world.time + 20 SECONDS
+	var/message = "Покиньте служебную зону или предъявите пропуск"
+	if(violation == "weapon")
+		message = "Уберите оружие"
+	else if(violation == "cloak")
+		message = "Отключите маскировку"
+	guard.say("[name]! [message]. У вас двадцать секунд.")
+	to_chat(src, span_warning("[guard.name] требует выполнить распоряжение. [message]."))
+	return FALSE
+
+/// Only a witnessed, injurious strike can link a death to an attacker.
+/mob/living/proc/cyb_record_injury(mob/living/attacker, mob/living/carbon/human/cyberpunk_npc/witness)
+	if(attacker == src || !attacker || !witness || witness.cyberpunk_staff_slot?.role != "police")
+		return
+	var/mob/living/carbon/injured = src
+	if(stat != DEAD && !HAS_TRAIT(src, TRAIT_CRITICAL_CONDITION) && (!istype(injured) || injured.get_total_bleed_rate() <= 0))
+		return
+	if(!cyb_injury)
+		cyb_injury = list("actor" = WEAKREF(attacker), "witnesses" = list(), "time" = world.time)
+	var/list/witnesses = cyb_injury["witnesses"]
+	witnesses |= WEAKREF(witness)
+	if(stat == DEAD)
+		cyb_review_death()
+
+/mob/living/proc/cyb_review_death()
+	if(!cyb_injury || stat != DEAD)
+		return
+	var/list/report = cyb_injury
+	cyb_injury = null
+	var/datum/weakref/source_ref = report["actor"]
+	var/mob/living/attacker = source_ref.resolve()
+	if(!attacker || world.time - report["time"] > 1 MINUTES)
+		return
+	for(var/datum/weakref/officer_ref as anything in report["witnesses"])
+		var/mob/living/carbon/human/cyberpunk_npc/officer = officer_ref.resolve()
+		if(!officer || officer.stat != CONSCIOUS || officer.z != z || officer.is_blind() || !can_see(officer, src, 7))
+			continue
+		attacker.cyb_murder_until = world.time + 10 MINUTES
+		officer.ai_controller?.cyb_report_law_case(get_turf(src), attacker, "убийство", 5)
+		log_game("Свидетель убийства [key_name(officer)], погибший [key_name(src)], подозреваемый [key_name(attacker)].")
+
+/datum/ai_controller
+	var/datum/cyb_booking/cyb_booking
+
+GLOBAL_LIST_EMPTY(cyb_custody_stops)
+
+/obj/effect/landmark/cyb_custody_stop
+	name = "выход с территории"
+	var/route
+
+/obj/effect/landmark/cyb_custody_stop/Initialize(mapload)
+	. = ..()
+	GLOB.cyb_custody_stops[route] = get_turf(src)
+
+/obj/effect/landmark/cyb_custody_stop/Destroy()
+	if(GLOB.cyb_custody_stops[route] == get_turf(src))
+		GLOB.cyb_custody_stops -= route
+	return ..()
+
+/datum/cyb_booking
+	var/obj/structure/closet/secure_closet/cyb_evidence/locker
+	var/obj/machinery/status_display/door_timer/cyb_cell/cell
+	var/obj/vehicle/ridden/cyberpunk/avi/automated/prison/transport
+	var/turf/destination
+	var/company
+	var/reason
+	var/duration
+	var/strikes = 0
+	var/confiscated = FALSE
+	var/expulsion_only = FALSE
+
+/datum/cyb_booking/proc/prepare(mob/living/carbon/human/cyberpunk_npc/officer, mob/living/carbon/human/person, charge)
+	reason = charge
+	if(officer.cyberpunk_staff_slot?.role == "guard")
+		company = officer.cyberpunk_corporation_id
+		destination = GLOB.cyb_custody_stops[company]
+		if(!company || !destination)
+			return FALSE
+		if(reason == "вторжение" && cyb_visit_violation(person, company) == "staff")
+			expulsion_only = TRUE
+			return TRUE
+	else if(person.cyb_murder_until > world.time || reason == "убийство")
+		if(!reserve_flight())
+			return FALSE
+	else
+		switch(reason)
+			if("тайный обыск", "карманная кража", "попытка кражи", "кража", "толчок", "толчок в стену")
+				duration = person.cyb_petty_history ? 15 MINUTES : 5 MINUTES
+			else
+				duration = 30 MINUTES
+		for(var/obj/machinery/status_display/door_timer/cyb_cell/monitor as anything in GLOB.cyb_cells)
+			if(monitor.available())
+				cell = monitor
+				cell.reservation = WEAKREF(src)
+				destination = get_turf(cell)
+				break
+		if(!destination)
+			return FALSE
+	for(var/obj/structure/closet/secure_closet/cyb_evidence/candidate as anything in GLOB.cyb_evidence_lockers)
+		if(candidate.company != company || !candidate.available())
+			continue
+		if(!locker || !length(candidate.contents) || candidate.sealed_at < locker.sealed_at)
+			locker = candidate
+			if(!length(candidate.contents))
+				break
+	if(!locker)
+		return FALSE
+	locker.reservation = WEAKREF(src)
+	return TRUE
+
+/datum/cyb_booking/proc/reserve_flight()
+	var/obj/vehicle/ridden/cyberpunk/avi/automated/prison/plane = locate() in GLOB.cyb_custody_stops["avi"]
+	if(!plane || !plane.available())
+		return FALSE
+	if(cell)
+		cell.reservation = null
+		cell = null
+	reason = "убийство"
+	transport = plane
+	transport.reservation = WEAKREF(src)
+	destination = get_turf(transport)
+	return TRUE
+
+/datum/cyb_booking/proc/route_to_destination(datum/ai_controller/ai, mob/living/carbon/human/person)
+	// Assigning a new route clears the old task, but this booking spans both legs.
+	ai.cyb_booking = null
+	ai.cyberpunk_assign_city_task(CP_AI_TASK_GUARD, person, destination, person, null, 2 MINUTES)
+	ai.cyb_booking = src
+	ai.set_blackboard_key(BB_CP_CARGO_STATUS, CP_AI_CARGO_CARRIED)
+	ai.set_blackboard_key(BB_CP_CITY_TASK_STATE, CP_AI_TASK_ROUTE_TO_TARGET)
+	return TRUE
+
+/// Keep the patrol's actual cuffs in circulation after a completed transfer.
+/mob/living/carbon/proc/cyb_release_cuffs(mob/living/officer)
+	var/obj/item/restraints/handcuffs/cuffs = handcuffed
+	uncuff()
+	if(!QDELETED(cuffs) && cuffs.loc == loc && !QDELETED(officer) && get_dist(src, officer) <= 2 && z == officer.z)
+		cuffs.forceMove(officer)
+
+/datum/cyb_booking/proc/arrive(datum/ai_controller/ai, mob/living/carbon/human/cyberpunk_npc/officer, mob/living/carbon/human/person)
+	if(!istype(person) || person.stat == DEAD || !person.handcuffed || officer.pulling != person || !officer.Adjacent(person))
+		return FALSE
+	// A wounded victim may die while the suspect is already under escort.
+	if(cell && person.cyb_murder_until > world.time && reserve_flight() && !locker)
+		return route_to_destination(ai, person)
+	if(locker)
+		if(!confiscated)
+			if(!locker.store_outfit(person, officer, reason))
+				return FALSE
+			confiscated = TRUE
+		if(company && strikes < 5 && person.stat == CONSCIOUS && !HAS_TRAIT(person, TRAIT_CRITICAL_CONDITION) && person.health > 5)
+			var/zone = pick(BODY_ZONE_HEAD, BODY_ZONE_CHEST, BODY_ZONE_L_ARM, BODY_ZONE_R_ARM, BODY_ZONE_L_LEG, BODY_ZONE_R_LEG)
+			officer.do_attack_animation(person, ATTACK_EFFECT_PUNCH)
+			playsound(person, 'sound/items/weapons/punch1.ogg', 35, TRUE)
+			person.apply_damage(rand(1, 3), BRUTE, zone, person.run_armor_check(zone, MELEE))
+			log_combat(officer, person, "punched during corporate detention", addition = "([zone])")
+			strikes++
+			return TRUE
+		locker = null
+		return route_to_destination(ai, person)
+	if(transport)
+		if(!transport.board_prisoner(person, officer))
+			return FALSE
+	else
+		if(company)
+			if(!ai.cyberpunk_deliver_city_cargo())
+				return FALSE
+			person.cyb_warned_by = null
+			person.cyb_exit_company = company
+			person.cyb_exit_until = world.time + 30 SECONDS
+			person.cyb_release_cuffs(officer)
+			if(!expulsion_only)
+				person.Knockdown(3 SECONDS)
+				officer.visible_message(span_warning("[officer] подсекает ноги [person]."))
+			officer.say("Покиньте территорию.")
+		else
+			if(!cell || !cell.admit(person, duration, officer))
+				person.uncuff()
+				return FALSE
+			if(duration <= 15 MINUTES)
+				person.cyb_petty_history = TRUE
+			var/datum/record/crew/record = cyberpunk_find_security_record_for_mob(person)
+			if(record)
+				record.wanted_status = WANTED_PRISONER
+				update_matching_security_huds(record.name)
+			officer.say("[person.name], [reason]. Срок [DisplayTimeText(duration)].")
+	ai.cyberpunk_complete_city_task("задержание оформлено")
+	return TRUE

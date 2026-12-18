@@ -126,6 +126,8 @@
 	var/lastping = 0
 	///Average ping of the client
 	var/avgping = 0
+	var/cyb_ping_peak = 0
+	var/cyb_ping_count = 0
 	///world.time they connected
 	var/connection_time
 	///world.realtime they connected

@@ -76,7 +76,7 @@ INITIALIZE_IMMEDIATE(/mob/living/carbon/human/dummy)
 	item.item_flags |= IN_INVENTORY
 	if(!item.visual_equipped(src, slot, initial))
 		return FALSE
-	if(!(slot & item.slot_flags)) // Things below only update if slotted in (ie: not held)
+	if(!ITEM_MATCHES_SLOT(item.slot_flags, slot)) // Equipped, not held.
 		return TRUE
 	add_item_coverage(item)
 	if(item.hair_mask)

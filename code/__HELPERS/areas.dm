@@ -154,11 +154,16 @@
 
 	var/area/newA
 	var/area/oldA = get_area(get_turf(creator))
+	if(!creator.can_rezone_room(turfs, area_choice))
+		return
 	if(!isarea(area_choice))
 		var/str = tgui_input_text(creator, "New area name", "Blueprint Editing", max_length = MAX_NAME_LEN)
 		if(!str)
 			return
+		if(!creator.can_rezone_room(turfs, area_choice))
+			return
 		newA = new area_choice
+		newA.cyb_zone_owner = WEAKREF(creator.mind || creator)
 		newA.AddComponent(/datum/component/custom_area)
 		newA.setup(str)
 		newA.default_gravity = oldA.default_gravity

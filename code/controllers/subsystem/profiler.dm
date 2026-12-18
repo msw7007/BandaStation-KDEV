@@ -6,6 +6,8 @@ SUBSYSTEM_DEF(profiler)
 	var/fetch_cost = 0
 	var/write_cost = 0
 	var/cyberpunk_capture_running = FALSE
+	var/list/cyb_client_samples
+	var/cyb_capture_serial = 0
 	var/list/cyberpunk_capture_start
 	var/list/cyberpunk_route_samples
 	var/list/cyberpunk_avi_route_samples
@@ -83,6 +85,8 @@ SUBSYSTEM_DEF(profiler)
 	cyberpunk_capture_running = TRUE
 	cyberpunk_capture_viewer = WEAKREF(viewer)
 	cyberpunk_capture_start = cyberpunk_capture_sample(viewer)
+	cyb_client_samples = list()
+	cyb_sample_clients(++cyb_capture_serial)
 	if(CONFIG_GET(flag/auto_profile))
 		DumpFile()
 	else
@@ -117,11 +121,45 @@ SUBSYSTEM_DEF(profiler)
 		"subsystems" = subsystems,
 	)
 
+/// Only active during an admin capture. Counts physical actors in the viewport
+/// rectangle, before line of sight, once per sample without waking distant AI.
+/datum/controller/subsystem/profiler/proc/cyb_sample_clients(serial)
+	if(!cyberpunk_capture_running || serial != cyb_capture_serial)
+		return
+	var/list/locations = list()
+	var/phantoms = 0
+	var/awake = 0
+	for(var/mob/living/carbon/human/cyberpunk_npc/person in GLOB.mob_living_list)
+		if(person.ai_controller?.phantom_body)
+			phantoms++
+			continue
+		if(person.ai_controller?.ai_status == AI_STATUS_ON)
+			awake++
+		var/turf/site = get_turf(person)
+		if(site)
+			locations += site
+	var/list/players = list()
+	for(var/client/player as anything in GLOB.clients)
+		var/turf/eye = get_turf(player.eye) || get_turf(player.mob)
+		if(!eye)
+			continue
+		var/list/size = getviewsize(player.view)
+		var/nearby = 0
+		for(var/turf/place as anything in locations)
+			if(place.z == eye.z && abs(place.x - eye.x) <= size[1] / 2 && abs(place.y - eye.y) <= size[2] / 2)
+				nearby++
+		players += list(list("player" = player.ckey, "ghost" = isobserver(player.mob), "z" = eye.z, "ping_ms" = player.avgping, "peak_ms" = player.cyb_ping_peak, "reports" = player.cyb_ping_count, "viewport_npc" = nearby))
+		player.cyb_ping_peak = 0
+		player.cyb_ping_count = 0
+	cyb_client_samples += list(list("time" = world.time, "map_cpu" = world.map_cpu, "tidi" = SStime_track.time_dilation_current, "physical" = length(locations), "active" = awake, "phantoms" = phantoms, "clients" = players))
+	addtimer(CALLBACK(src, PROC_REF(cyb_sample_clients), serial), 5 SECONDS)
+
 /datum/controller/subsystem/profiler/proc/finish_cyberpunk_capture()
 	var/profile_time = round(world.time * 0.1, 10)
 	var/list/context = list(
 		"map" = SSmapping.current_map?.map_name,
 		"start" = cyberpunk_capture_start,
+		"client_samples" = cyb_client_samples,
 		"end" = cyberpunk_capture_sample(cyberpunk_capture_viewer?.resolve()),
 		"short_routes_enabled" = islist(cyberpunk_route_samples) ? SScyberpunk_city_ai.city_short_routes_enabled : null,
 		"city_routes" = cyberpunk_route_samples,
@@ -137,6 +175,7 @@ SUBSYSTEM_DEF(profiler)
 	SSgarbage.finish_cyberpunk_gc_profile(profile_time)
 	WRITE_FILE(file("[GLOB.log_directory]/profiler/capture-[profile_time].json"), json_encode(context))
 	cyberpunk_capture_start = null
+	cyb_client_samples = null
 	cyberpunk_capture_viewer = null
 	cyberpunk_capture_running = FALSE
 	message_admins("Профиль CP13 и источники GC сохранены в папке profiler текущего раунда.")

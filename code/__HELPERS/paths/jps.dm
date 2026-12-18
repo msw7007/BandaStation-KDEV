@@ -131,6 +131,14 @@
 	var/datum/jps_node/current_processed_node = new (start, -1, 0, end)
 	open.insert(current_processed_node)
 	found_turfs[start] = TRUE // i'm sure this is fine
+	// The one-way exit after a descent can require an immediate turn in an
+	// otherwise open corridor. Ordinary straight scans would skip that turn.
+	if(start == pass_info.cyb_stair_origin)
+		for(var/heading in GLOB.alldirs)
+			var/turf/exit = get_step(start, heading)
+			if(CAN_STEP(start, exit, simulated_only, pass_info, avoid))
+				open.insert(new /datum/jps_node(exit, current_processed_node, 1))
+				found_turfs[exit] = TRUE
 	return TRUE
 
 /datum/pathfind/jps/search_step()

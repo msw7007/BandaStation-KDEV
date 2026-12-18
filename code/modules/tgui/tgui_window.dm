@@ -369,7 +369,12 @@
 		if("ping")
 			send_message("ping/reply", payload)
 		if("ping/set")
-			client?.avgping = payload["ping"]
+			var/delay = payload["ping"]
+			if(client && isnum(delay) && delay >= 0)
+				client.avgping = delay
+				if(SSprofiler.cyberpunk_capture_running)
+					client.cyb_ping_peak = max(client.cyb_ping_peak, delay)
+					client.cyb_ping_count++
 		if("visible")
 			visible = TRUE
 			SEND_SIGNAL(src, COMSIG_TGUI_WINDOW_VISIBLE, client)

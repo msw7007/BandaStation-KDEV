@@ -360,3 +360,134 @@ GLOBAL_VAR_INIT(security_closets_count, 0)
 	new /obj/item/clothing/under/rank/security/officer/skirt(src)
 	new /obj/item/clothing/glasses/hud/security/sunglasses(src)
 	new /obj/item/flashlight/seclite(src)
+
+GLOBAL_LIST_EMPTY(cyb_evidence_lockers)
+
+/// A seized bag stays intact. It is never mixed with the next person's possessions.
+/obj/item/cyb_evidence_bag
+	name = "опечатанный конфискат"
+	icon = 'icons/obj/storage/box.dmi'
+	icon_state = "box"
+	w_class = WEIGHT_CLASS_HUGE
+	var/company
+
+/obj/item/cyb_evidence_bag/attackby(obj/item/card/id/card, mob/user, list/modifiers, list/attack_modifiers)
+	if(!istype(card))
+		return ..()
+	if(!cyb_evidence_card(card, company))
+		balloon_alert(user, "чужой пропуск")
+		return TRUE
+	for(var/obj/item/item in contents)
+		item.forceMove(drop_location())
+	user.log_message("вскрывает [name]", LOG_GAME)
+	qdel(src)
+	return TRUE
+
+/proc/cyb_evidence_card(obj/item/card/id/card, company)
+	if(!istype(card))
+		return FALSE
+	if(!company)
+		return card.has_cyberpunk_crypto_exact_access("city:police")
+	if(card.has_cyberpunk_crypto_exact_access("corp:[company]"))
+		return TRUE
+	for(var/role in list("specialist", "agent", "head"))
+		if(card.has_cyberpunk_crypto_exact_access(cyberpunk_corporation_access_id(company, role)))
+			return TRUE
+	return FALSE
+
+/obj/structure/closet/secure_closet/cyb_evidence
+	name = "шкаф конфиската"
+	desc = "Приложите служебную карту к закрытому шкафу, чтобы переключить замок."
+	icon_state = "sec"
+	anchored = TRUE
+	var/company
+	var/datum/weakref/reservation
+	var/sealed_at
+	var/receipt
+
+/obj/structure/closet/secure_closet/cyb_evidence/Initialize(mapload)
+	. = ..()
+	company = get_cyberpunk_corporate_zone_company(get_area(src))
+	GLOB.cyb_evidence_lockers += src
+
+/obj/structure/closet/secure_closet/cyb_evidence/Destroy()
+	GLOB.cyb_evidence_lockers -= src
+	return ..()
+
+/obj/structure/closet/secure_closet/cyb_evidence/examine(mob/user)
+	. = ..()
+	if(receipt)
+		. += span_notice(receipt)
+
+/obj/structure/closet/secure_closet/cyb_evidence/attackby(obj/item/card/id/card, mob/user, list/modifiers, list/attack_modifiers)
+	if(!istype(card))
+		return ..()
+	switch_lock(user, card)
+	return TRUE
+
+/obj/structure/closet/secure_closet/cyb_evidence/togglelock(mob/living/user, silent)
+	switch_lock(user, user?.get_idcard())
+	return TRUE
+
+/obj/structure/closet/secure_closet/cyb_evidence/proc/switch_lock(mob/living/user, obj/item/card/id/card)
+	if(!user || opened || broken || reserved() || !cyb_evidence_card(card, company))
+		if(user)
+			balloon_alert(user, "замок недоступен")
+		return FALSE
+	add_fingerprint(user)
+	locked = !locked
+	play_closet_lock_sound()
+	update_appearance()
+	user.log_message("[locked ? "запирает" : "отпирает"] [name]", LOG_GAME)
+	balloon_alert(user, locked ? "заперто" : "отперто")
+	return TRUE
+
+/obj/structure/closet/secure_closet/cyb_evidence/proc/reserved()
+	return !!reservation?.resolve()
+
+/obj/structure/closet/secure_closet/cyb_evidence/proc/available()
+	if(opened || broken || !locked || reserved())
+		return FALSE
+	for(var/atom/movable/thing in contents)
+		if(!isitem(thing))
+			return FALSE
+	return !length(contents) || !!receipt
+
+/obj/structure/closet/secure_closet/cyb_evidence/proc/store_outfit(mob/living/carbon/human/person, mob/living/officer, reason)
+	if(!person.handcuffed || !locked || opened || broken || !officer.Adjacent(src) || officer.pulling != person || !officer.Adjacent(person))
+		return FALSE
+	if(length(contents))
+		var/obj/item/cyb_evidence_bag/archive = new(drop_location())
+		archive.company = company
+		archive.name = "конфискат · [receipt]"
+		for(var/obj/item/item in contents)
+			item.forceMove(archive)
+	var/list/gear = person.get_equipped_items(INCLUDE_POCKETS | INCLUDE_HELD)
+	// Keep restraints until handoff. Dependent slots are emptied before their parent clothing.
+	gear -= list(person.handcuffed, person.legcuffed)
+	var/obj/item/uniform = person.w_uniform
+	var/obj/item/suit = person.wear_suit
+	gear -= list(uniform, suit)
+	if(company)
+		gear -= list(person.wear_id, person.wear_pants, person.wear_chest)
+	if(suit)
+		gear += suit
+	if(uniform && !company)
+		gear += uniform
+	for(var/obj/item/item as anything in gear)
+		if(!item || HAS_TRAIT(item, TRAIT_NODROP))
+			continue
+		if(item.loc == person)
+			person.transferItemToLoc(item, src)
+		else if(item.loc == person.loc)
+			item.forceMove(src)
+	if(!company && !person.w_uniform)
+		person.equip_to_slot_or_del(new /obj/item/clothing/under/rank/prisoner(person), ITEM_SLOT_ICLOTHING)
+	sealed_at = world.time
+	receipt = "[person.real_name] · [reason] · [round_timestamp()] · [officer.real_name]"
+	name = "[initial(name)] · [person.real_name]"
+	reservation = null
+	update_appearance()
+	officer.visible_message(span_warning("[officer] опечатывает вещи [person] в шкафу конфиската."))
+	log_game("Конфискация [AREACOORD(src)] · [receipt]")
+	return TRUE
