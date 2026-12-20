@@ -4,7 +4,6 @@ import {
   Button,
   Collapsible,
   LabeledList,
-  Section,
   Stack,
 } from 'tgui-core/components';
 import { formatMoney } from 'tgui-core/format';
@@ -12,6 +11,7 @@ import type { BooleanLike } from 'tgui-core/react';
 
 import { useBackend } from '../backend';
 import { NtosWindow } from '../layouts';
+import { CyberPanel } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
 
 type Contract = {
   id: number;
@@ -47,15 +47,18 @@ export const NtosContractOffer = () => {
 
   return (
     <NtosWindow width={560} height={520}>
-      <NtosWindow.Content scrollable className="CyberpunkPanel">
+      <NtosWindow.Content
+        scrollable
+        className="CyberpunkPanel StyleGuide CyberRecords"
+      >
         {!contract ? (
-          <Section title="Contract offer">
+          <CyberPanel title="Предложение контракта">
             <Box className="CyberpunkPanel__Muted">
-              This offer is no longer available.
+              Предложение больше недоступно.
             </Box>
-          </Section>
+          </CyberPanel>
         ) : (
-          <Section
+          <CyberPanel
             title={`#${contract.id} ${contract.title}`}
             buttons={
               <Stack>
@@ -65,7 +68,7 @@ export const NtosContractOffer = () => {
                     disabled={!contract.canAccept}
                     onClick={() => act('accept')}
                   >
-                    Accept
+                    Принять
                   </Button>
                 </Stack.Item>
                 <Stack.Item>
@@ -75,52 +78,52 @@ export const NtosContractOffer = () => {
                     disabled={!contract.canRefuse}
                     onClick={() => act('refuse_offer')}
                   >
-                    Refuse
+                    Отказаться
                   </Button>
                 </Stack.Item>
               </Stack>
             }
           >
             <LabeledList>
-              <LabeledList.Item label="Status">
+              <LabeledList.Item label="Статус">
                 {contract.status}
               </LabeledList.Item>
-              <LabeledList.Item label="Type">{contract.type}</LabeledList.Item>
-              <LabeledList.Item label="Target">
+              <LabeledList.Item label="Тип">{contract.type}</LabeledList.Item>
+              <LabeledList.Item label="Цель">
                 {contract.target}
               </LabeledList.Item>
-              <LabeledList.Item label="Creator">
+              <LabeledList.Item label="Заказчик">
                 {contract.creator}
               </LabeledList.Item>
-              <LabeledList.Item label="Assigned">
-                {contract.assignedContractor || 'open'}
+              <LabeledList.Item label="Исполнитель">
+                {contract.assignedContractor || 'не назначен'}
               </LabeledList.Item>
-              <LabeledList.Item label="Payment">
-                {formatMoney(contract.payment)} cr
+              <LabeledList.Item label="Оплата">
+                {formatMoney(contract.payment)} кр.
               </LabeledList.Item>
-              <LabeledList.Item label="Deposit">
-                {formatMoney(contract.deposit)} cr
+              <LabeledList.Item label="Залог">
+                {formatMoney(contract.deposit)} кр.
               </LabeledList.Item>
-              <LabeledList.Item label="Penalty">
-                {formatMoney(contract.penalty)} cr
+              <LabeledList.Item label="Штраф">
+                {formatMoney(contract.penalty)} кр.
               </LabeledList.Item>
-              <LabeledList.Item label="Deadline">
+              <LabeledList.Item label="Срок">
                 {contract.deadline}
               </LabeledList.Item>
-              <LabeledList.Item label="Requirement">
-                {contract.deliveredAmount}/{contract.requiredAmount}, threshold{' '}
+              <LabeledList.Item label="Требование">
+                {contract.deliveredAmount}/{contract.requiredAmount}, порог{' '}
                 {contract.requiredPercent}%
               </LabeledList.Item>
             </LabeledList>
             {!!contract.description && <Box mt={1}>{contract.description}</Box>}
-            <Collapsible title="History">
+            <Collapsible title="История">
               {(contract.history || []).map((entry, index) => (
                 <Box key={index} className="CyberpunkPanel__Muted">
                   {entry}
                 </Box>
               ))}
             </Collapsible>
-          </Section>
+          </CyberPanel>
         )}
       </NtosWindow.Content>
     </NtosWindow>

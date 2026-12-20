@@ -1,15 +1,8 @@
-import { useState } from 'react';
-import { Autofocus, Button, Input, Section, Stack } from 'tgui-core/components';
-import {
-  KEY_A,
-  KEY_DOWN,
-  KEY_ENTER,
-  KEY_ESCAPE,
-  KEY_UP,
-  KEY_Z,
-} from 'tgui-core/keycodes';
-
+import { useEffect, useRef, useState } from 'react';
+import { CutButton } from '../common/CyberpunkControls';
 import { InputButtons } from '../common/InputButtons';
+import { CyberPanel } from '../PreferencesMenu/CharacterSetup/components/CyberPanel';
+import { ChoiceList } from './ChoiceList';
 
 type ListInputModalProps = {
   items: string[];
@@ -20,214 +13,130 @@ type ListInputModalProps = {
 };
 
 export const ListInputModal = (props: ListInputModalProps) => {
-  const { items = [], default_item, message, on_selected, on_cancel } = props;
-
-  const [selected, setSelected] = useState(items.indexOf(default_item));
-  const [searchBarVisible, setSearchBarVisible] = useState(items.length > 9);
-  const [searchQuery, setSearchQuery] = useState('');
-
-  // User presses up or down on keyboard
-  // Simulates clicking an item
-  const onArrowKey = (key: number) => {
-    const len = filteredItems.length - 1;
-    if (key === KEY_DOWN) {
-      if (selected === null || selected === len) {
-        setSelected(0);
-        document!.getElementById('0')?.scrollIntoView({ behavior: 'smooth' });
-      } else {
-        setSelected(selected + 1);
-        document!
-          .getElementById((selected + 1).toString())
-          ?.scrollIntoView({ behavior: 'smooth' });
-      }
-    } else if (key === KEY_UP) {
-      if (selected === null || selected === 0) {
-        setSelected(len);
-        document!
-          .getElementById(len.toString())
-          ?.scrollIntoView({ behavior: 'smooth' });
-      } else {
-        setSelected(selected - 1);
-        document!
-          .getElementById((selected - 1).toString())
-          ?.scrollIntoView({ behavior: 'smooth' });
-      }
-    }
-  };
-  // User selects an item with mouse
-  const onClick = (index: number) => {
-    if (index === selected) {
-      return;
-    }
-    setSelected(index);
-  };
-  // User presses a letter key and searchbar is visible
-  const onFocusSearch = () => {
-    setSearchBarVisible(false);
-    setTimeout(() => {
-      setSearchBarVisible(true);
-    }, 1);
-  };
-  // User presses a letter key with no searchbar visible
-  const onLetterSearch = (key: number) => {
-    const keyChar = String.fromCharCode(key);
-    const foundItem = items.find((item) => {
-      return item?.toLowerCase().startsWith(keyChar?.toLowerCase());
-    });
-    if (foundItem) {
-      const foundIndex = items.indexOf(foundItem);
-      setSelected(foundIndex);
-      document!
-        .getElementById(foundIndex.toString())
-        ?.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
-  // User types into search bar
-  const onSearch = (query: string) => {
-    if (query === searchQuery) {
-      return;
-    }
-    setSearchQuery(query);
-    setSelected(0);
-    document!.getElementById('0')?.scrollIntoView({ behavior: 'smooth' });
-  };
-  // User presses the search button
-  const onSearchBarToggle = () => {
-    setSearchBarVisible(!searchBarVisible);
-    setSearchQuery('');
-  };
-  const filteredItems = items.filter((item) =>
-    item?.toLowerCase().includes(searchQuery.toLowerCase()),
+  const { items, default_item, message, on_selected, on_cancel } = props;
+  const [selected, setSelected] = useState(
+    Math.max(0, items.indexOf(default_item)),
   );
-  // Grabs the cursor when no search bar is visible.
-  if (!searchBarVisible) {
-    setTimeout(() => document!.getElementById(selected.toString())?.focus(), 1);
-  }
+  const [search, setSearch] = useState(items.length > 9);
+  const [query, setQuery] = useState('');
+  const panel = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const filter = query.toLowerCase();
+  const visible = filter
+    ? items.filter((item) => item.toLowerCase().includes(filter))
+    : items;
+  const current = visible[selected];
+
+  useEffect(() => {
+    const row = panel.current?.querySelector<HTMLButtonElement>(
+      '[aria-selected="true"]',
+    );
+    row?.scrollIntoView({ block: 'nearest' });
+    if (search) {
+      input.current?.focus();
+    } else {
+      (row ?? panel.current)?.focus();
+    }
+  }, [selected, search, query]);
+
+  const submit = () => {
+    if (current !== undefined) on_selected(current);
+  };
 
   return (
-    <Section
+    <div
+      className="CyberListInput__body"
+      ref={panel}
+      tabIndex={-1}
       onKeyDown={(event) => {
-        const keyCode = window.event ? event.which : event.keyCode;
-        if (keyCode === KEY_DOWN || keyCode === KEY_UP) {
-          event.preventDefault();
-          onArrowKey(keyCode);
-        }
-        if (keyCode === KEY_ENTER) {
-          event.preventDefault();
-          on_selected(filteredItems[selected]);
-        }
-        if (!searchBarVisible && keyCode >= KEY_A && keyCode <= KEY_Z) {
-          event.preventDefault();
-          onLetterSearch(keyCode);
-        }
-        if (keyCode === KEY_ESCAPE) {
+        const { key } = event;
+        if (key === 'Escape') {
           event.preventDefault();
           on_cancel();
+          return;
+        }
+        if (key === 'ArrowDown' || key === 'ArrowUp') {
+          event.preventDefault();
+          const count = visible.length;
+          if (count)
+            setSelected(
+              (selected + (key === 'ArrowDown' ? 1 : -1) + count) % count,
+            );
+          return;
+        }
+        if (
+          key === 'Enter' &&
+          !(event.target as HTMLElement).closest('.StyleGuide__cutButton')
+        ) {
+          event.preventDefault();
+          submit();
+          return;
+        }
+        if (
+          key.length !== 1 ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.target === input.current ||
+          key === ' '
+        )
+          return;
+        event.preventDefault();
+        if (search) {
+          input.current?.focus();
+          setQuery(query + key);
+          setSelected(0);
+        } else {
+          const index = items.findIndex((item) =>
+            item.toLowerCase().startsWith(key.toLowerCase()),
+          );
+          if (index >= 0) setSelected(index);
         }
       }}
-      buttons={
-        <Button
-          compact
-          icon={searchBarVisible ? 'search' : 'font'}
-          selected
-          tooltip={
-            searchBarVisible
-              ? 'Search Mode. Type to search or use arrow keys to select manually.'
-              : 'Hotkey Mode. Type a letter to jump to the first match. Enter to select.'
-          }
-          tooltipPosition="left"
-          onClick={() => onSearchBarToggle()}
-        />
-      }
-      className="ListInput__Section"
-      fill
-      title={message}
     >
-      <Stack fill vertical>
-        <Stack.Item grow>
-          <ListDisplay
-            filteredItems={filteredItems}
-            onClick={onClick}
-            onDoubleClick={on_selected}
-            onFocusSearch={onFocusSearch}
-            searchBarVisible={searchBarVisible}
-            selected={selected}
-          />
-        </Stack.Item>
-        {searchBarVisible && (
-          <Input
-            autoFocus
-            autoSelect
-            fluid
-            onEnter={() => on_selected(filteredItems[selected])}
-            onChange={onSearch}
-            placeholder="Search..."
-            value={searchQuery}
+      <CyberPanel
+        title={message || 'Выбор'}
+        buttons={
+          <CutButton
+            icon={search ? 'font' : 'magnifying-glass'}
+            tooltip={search ? 'Выбор по первой букве' : 'Поиск по списку'}
+            onClick={() => {
+              setSelected(Math.max(0, items.indexOf(current)));
+              setQuery('');
+              setSearch(!search);
+            }}
+          >
+            {search ? 'А–Я' : 'Поиск'}
+          </CutButton>
+        }
+      >
+        {search && (
+          <input
+            ref={input}
+            className="CyberShop__search"
+            placeholder="Найти в списке"
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.currentTarget.value);
+              setSelected(0);
+            }}
           />
         )}
-        <Stack.Item>
-          <InputButtons
-            input={filteredItems[selected]}
-            on_submit={() => on_selected(filteredItems[selected])}
-            on_cancel={on_cancel}
-          />
-        </Stack.Item>
-      </Stack>
-    </Section>
-  );
-};
-
-interface ListDisplayProps {
-  filteredItems: string[];
-  onClick: (itemIndex: number) => void;
-  onDoubleClick: (entry: string) => void;
-  onFocusSearch: () => void;
-  searchBarVisible: boolean;
-  selected: number;
-}
-
-/**
- * Displays the list of selectable items.
- * If a search query is provided, filters the items.
- */
-const ListDisplay = (props: ListDisplayProps) => {
-  const {
-    filteredItems,
-    onClick,
-    onDoubleClick,
-    onFocusSearch,
-    searchBarVisible,
-    selected,
-  } = props;
-
-  return (
-    <Section fill scrollable>
-      <Autofocus />
-      {filteredItems.map((item, index) => (
-        <Button
-          className="candystripe"
-          color="transparent"
-          fluid
-          id={`${index}`}
-          key={index}
-          onClick={() => onClick(index)}
-          onDoubleClick={() => onDoubleClick(item)}
-          onKeyDown={(event) => {
-            const keyCode = window.event ? event.which : event.keyCode;
-            if (searchBarVisible && keyCode >= KEY_A && keyCode <= KEY_Z) {
-              event.preventDefault();
-              onFocusSearch();
-            }
-          }}
-          selected={index === selected}
-          style={{
-            animation: 'none',
-            transition: 'none',
-          }}
-        >
-          {item.replace(/^\w/, (c) => c.toUpperCase())}
-        </Button>
-      ))}
-    </Section>
+        <ChoiceList
+          items={visible}
+          selected={selected}
+          onSelect={setSelected}
+          onConfirm={on_selected}
+        />
+      </CyberPanel>
+      <InputButtons
+        input={current}
+        disabled={current === undefined}
+        on_cancel={on_cancel}
+        on_submit={submit}
+      />
+    </div>
   );
 };

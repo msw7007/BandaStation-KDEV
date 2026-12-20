@@ -71,7 +71,10 @@
 	var/datum/sprite_accessory/clothing/accessory = get_accessory()
 	if(!accessory)
 		return null
-	return accessory.make_appearance(accessory_color, wearer.physique, wearer.bodyshape)
+	var/mutable_appearance/layer_icon = accessory.make_appearance(accessory_color, wearer.physique, wearer.bodyshape)
+	if(layer_icon && cp13_fabric_color)
+		layer_icon.color = color
+	return layer_icon
 
 /obj/item/clothing/cyberpunk_underwear/undershirt
 	name = "undershirt"
@@ -118,6 +121,7 @@
 		design["type_path"] ||= "[type]"
 		design["name"] ||= name
 		design["kind"] = "clothing"
+	design["fabric_color"] = cp13_fabric_color
 	return cyberpunk_sanitize_visual_design_record(design)
 
 /obj/item/clothing/proc/cyberpunk_apply_design(list/design)
@@ -150,6 +154,9 @@
 	design["worn_icon_state"] = base_worn_state
 	design["greyscale_colors"] = greyscale_colors
 	cyberpunk_custom_design_data = design.Copy()
+	if(design["fabric_color"] && !cp13_dye_palette())
+		cp13_fabric_color = design["fabric_color"]
+		add_atom_colour(cp13_fabric_matrix(cp13_fabric_color), FIXED_COLOUR_PRIORITY)
 	if(has_pixel_design)
 		var/list/directions = design["directions"]
 		var/has_worn_pixel_design = FALSE
@@ -633,3 +640,377 @@
 		/obj/item/melee/baton/telescopic/bronze = 1,
 		/obj/item/clipboard = 1,
 	)
+
+/// Clothing dye targets the item's own colour channels. Attachments and damage are not channels.
+/proc/cp13_valid_dye(value)
+	var/static/regex/hex = regex(@"^#[0-9a-fA-F]{6}$")
+	return istext(value) && length(value) == 7 && hex.Find(value)
+
+/obj/item/clothing
+	/// A flat sprite keeps its original icon and its own tint, never a modified shared DMI.
+	var/cp13_fabric_color
+
+/obj/item/clothing/proc/cp13_can_dye()
+	return !(flags_1 & UNPAINTABLE_1) && !(item_flags & DROPDEL) && icon && icon_state
+
+/// A design drawn over the garment replaces the original sprites. Regenerating GAGS would erase it.
+/obj/item/clothing/proc/cp13_dye_palette()
+	var/static/regex/palette = regex(@"^(#[0-9a-fA-F]{6})+$")
+	if(!greyscale_config || !greyscale_config_worn || !istext(greyscale_colors) || !palette.Find(greyscale_colors))
+		return null
+	if(cyberpunk_visual_design_has_pixel_payload(cyberpunk_custom_design_data))
+		return null
+	return SSgreyscale.ParseColorString(greyscale_colors)
+
+/obj/item/clothing/proc/cp13_dye_labels(count)
+	if(count == 1)
+		return list("Вся вещь")
+	var/list/labels = list()
+	for(var/index in 1 to count)
+		labels += "Слой [index]"
+	return labels
+
+/obj/item/clothing/under/dress/striped/cp13_dye_labels(count)
+	if(count == 3)
+		return list("Жакет", "Основа", "Полосы")
+	return ..()
+
+/// Convert original luminance to tinted light. Retain some contrast even for black dye.
+/proc/cp13_fabric_matrix(dye)
+	var/list/channels = rgb2num(dye)
+	var/red = 0.16 + 0.84 * channels[1] / 255
+	var/green = 0.16 + 0.84 * channels[2] / 255
+	var/blue = 0.16 + 0.84 * channels[3] / 255
+	return list(
+		0.30 * red, 0.30 * green, 0.30 * blue, 0,
+		0.59 * red, 0.59 * green, 0.59 * blue, 0,
+		0.11 * red, 0.11 * green, 0.11 * blue, 0,
+		0, 0, 0, 1,
+		0, 0, 0, 0,
+	)
+
+/obj/item/clothing/proc/cp13_apply_dye(list/shades)
+	var/list/previous = cp13_dye_palette()
+	if(!cp13_can_dye() || length(shades) != max(1, length(previous)))
+		return FALSE
+	for(var/shade in shades)
+		if(!cp13_valid_dye(shade))
+			return FALSE
+	if(previous)
+		set_greyscale(shades)
+		if(cyberpunk_custom_design_data)
+			cyberpunk_custom_design_data["greyscale_colors"] = greyscale_colors
+	else
+		cp13_fabric_color = shades[1]
+		add_atom_colour(cp13_fabric_matrix(cp13_fabric_color), FIXED_COLOUR_PRIORITY)
+	update_appearance()
+	if(isliving(loc))
+		var/mob/living/holder = loc
+		if(holder.is_holding(src))
+			holder.update_held_items()
+		else
+			holder.update_clothing(slot_flags)
+	return TRUE
+
+/// Render a disposable copy of just the selected state. Drafts never enter the global GAGS cache.
+/obj/item/clothing/proc/cp13_dye_preview(list/shades, worn)
+	var/source_file = worn ? cyberpunk_get_design_worn_file() : icon
+	var/sprite_state = worn ? (worn_icon_state || icon_state) : icon_state
+	var/icon/sample
+	if(shades && cp13_dye_palette())
+		var/config_path = worn ? greyscale_config_worn : greyscale_config
+		var/datum/greyscale_config/config = SSgreyscale.configurations["[config_path]"]
+		if(!config?.icon_states[sprite_state] || length(shades) < config.expected_colors)
+			return null
+		var/icon/rendered = config.GenerateLayerGroup(shades, config.icon_states[sprite_state])
+		sample = icon(rendered, dir = SOUTH, frame = 1)
+	else
+		if(!icon_exists(source_file, sprite_state))
+			return null
+		sample = icon(source_file, sprite_state, SOUTH, 1)
+		if(shades)
+			sample.MapColors(arglist(cp13_fabric_matrix(shades[1])))
+		else if(islist(color))
+			sample.MapColors(arglist(color))
+		else if(color)
+			sample.Blend(color, ICON_MULTIPLY)
+	return icon2base64(sample)
+
+/// Subscribe only while held. An ordinary Alt-click on the can itself still toggles its cap.
+/obj/item/toy/crayon/spraycan/equipped(mob/user, slot, initial)
+	. = ..()
+	if(actually_paints && (slot & ITEM_SLOT_HANDS))
+		RegisterSignal(user, COMSIG_MOB_ALTCLICKON, PROC_REF(cp13_pick_dye_layer), override = TRUE)
+
+/obj/item/toy/crayon/spraycan/dropped(mob/user, silent = FALSE)
+	UnregisterSignal(user, COMSIG_MOB_ALTCLICKON)
+	return ..()
+
+/obj/item/toy/crayon/spraycan/proc/cp13_pick_dye_layer(mob/living/user, atom/target)
+	SIGNAL_HANDLER
+	if(!isclothing(target) || user.get_active_held_item() != src)
+		return NONE
+	INVOKE_ASYNC(src, PROC_REF(cp13_spray_garment), target, user, TRUE)
+	return COMSIG_MOB_CANCEL_CLICKON
+
+/obj/item/toy/crayon/spraycan/proc/cp13_can_spray(obj/item/clothing/garment, mob/living/user)
+	if(QDELETED(src) || QDELETED(user) || QDELETED(garment) || user.get_active_held_item() != src)
+		return FALSE
+	if(!user.can_perform_action(garment, NEED_HANDS|NEED_DEXTERITY|ALLOW_RESTING))
+		return FALSE
+	if(is_capped)
+		balloon_alert(user, "снимите колпачок")
+		return FALSE
+	if(!actually_paints || !cp13_valid_dye(paint_color) || !garment.cp13_can_dye())
+		balloon_alert(user, "покраска невозможна")
+		return FALSE
+	if(!isturf(garment.loc) && garment.loc != user)
+		to_chat(user, span_warning("Положите вещь перед собой или возьмите в руку."))
+		return FALSE
+	return !check_empty(user)
+
+/obj/item/toy/crayon/spraycan/proc/cp13_spray_garment(obj/item/clothing/garment, mob/living/user, choose_layer = FALSE)
+	if(!cp13_can_spray(garment, user))
+		return ITEM_INTERACT_BLOCKING
+	var/list/shades = garment.cp13_dye_palette() || list(garment.cp13_fabric_color || "")
+	if(choose_layer)
+		if(length(shades) < 2)
+			to_chat(user, span_notice("У вещи один цвет. Нанесите краску обычным щелчком."))
+			return ITEM_INTERACT_BLOCKING
+		var/list/options = garment.cp13_dye_labels(length(shades))
+		for(var/i in 1 to length(options))
+			options[i] = "[options[i]] · [shades[i]]"
+		var/selected_dye = paint_color
+		var/choice = tgui_input_list(user, "Краска [selected_dye] ляжет сразу.", "Выберите слой", options)
+		var/index = options.Find(choice)
+		if(!index || !cp13_can_spray(garment, user))
+			return ITEM_INTERACT_BLOCKING
+		if(paint_color != selected_dye)
+			balloon_alert(user, "цвет баллончика изменился")
+			return ITEM_INTERACT_BLOCKING
+		// Another painter may have changed the other channels while this menu was open.
+		shades = garment.cp13_dye_palette()
+		if(length(shades) != length(options))
+			return ITEM_INTERACT_BLOCKING
+		shades[index] = paint_color
+	else
+		for(var/index in 1 to length(shades))
+			shades[index] = paint_color
+
+	var/list/before = garment.cp13_dye_palette() || list(garment.cp13_fabric_color || "")
+	if(lowertext(shades.Join()) == lowertext(before.Join()))
+		balloon_alert(user, "уже такой цвет")
+		return ITEM_INTERACT_BLOCKING
+	if(!use_charges(user, 1))
+		return ITEM_INTERACT_BLOCKING
+	garment.cp13_apply_dye(shades)
+	if(pre_noise || post_noise)
+		playsound(garment, 'sound/effects/spray.ogg', 5, TRUE, 5)
+	user.visible_message(span_notice("[user] наносит краску на [garment]."), span_notice("Вы окрашиваете [garment] в [paint_color]."))
+	return ITEM_INTERACT_SUCCESS
+
+#define CP13_DYE_FEE 200
+
+/obj/machinery/cp13_paint_station
+	name = "автомат покраски одежды"
+	desc = "Вставьте одежду и выберите цвет. Примерка обойдётся в 200 кредитов. При отмене плата не возвращается."
+	icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/paint_station.dmi'
+	icon_state = "paint"
+	density = TRUE
+	processing_flags = NONE
+	/// Only the person who inserted the garment may operate this machine.
+	var/mob/living/customer
+	var/obj/item/clothing/garment
+	var/list/original_shades
+	/// Non-null only after a successful debit. No preview operation changes the real item.
+	var/list/draft
+	var/list/samples
+	var/finish_timer
+
+/obj/machinery/cp13_paint_station/update_icon_state()
+	if(machine_stat & BROKEN)
+		icon_state = "paint_broken"
+	else if(!is_operational)
+		icon_state = "paint_off"
+	else if(finish_timer)
+		icon_state = "paint_work"
+	else
+		icon_state = garment ? "paint_loaded" : "paint"
+	return ..()
+
+/obj/machinery/cp13_paint_station/item_interaction(mob/living/user, obj/item/tool, list/modifiers)
+	if(!isclothing(tool))
+		return ..()
+	if(!is_operational || panel_open || !user.Adjacent(src))
+		balloon_alert(user, "автомат недоступен")
+		return ITEM_INTERACT_BLOCKING
+	if(garment)
+		balloon_alert(user, "автомат занят")
+		return ITEM_INTERACT_BLOCKING
+	var/obj/item/clothing/offered = tool
+	if(!offered.cp13_can_dye())
+		balloon_alert(user, "не подходит для покраски")
+		return ITEM_INTERACT_BLOCKING
+	if(!user.transferItemToLoc(offered, src))
+		return ITEM_INTERACT_BLOCKING
+	garment = offered
+	customer = user
+	original_shades = garment.cp13_dye_palette() || list(garment.cp13_fabric_color || "")
+	samples = render_samples(null)
+	if(!samples["item"] && !samples["worn"])
+		to_chat(customer, span_warning("Автомат не распознал выкройку. Плата не списана."))
+		eject_garment()
+		return ITEM_INTERACT_BLOCKING
+	update_appearance()
+	ui_interact(user)
+	return ITEM_INTERACT_SUCCESS
+
+/obj/machinery/cp13_paint_station/ui_interact(mob/user, datum/tgui/ui)
+	if(!garment)
+		balloon_alert(user, "вставьте одежду")
+		return
+	if(customer != user || finish_timer)
+		balloon_alert(user, "автомат занят")
+		return
+	ui = SStgui.try_update_ui(user, src, ui)
+	if(!ui)
+		ui = new(user, src, "CyberpunkPaintStation", name)
+		ui.set_autoupdate(FALSE)
+		if(!ui.open())
+			eject_garment()
+
+/obj/machinery/cp13_paint_station/ui_status(mob/user, datum/ui_state/state)
+	if(user != customer || !garment || !user.Adjacent(src) || !is_operational || panel_open)
+		return UI_CLOSE
+	return ..()
+
+/obj/machinery/cp13_paint_station/proc/has_changes(list/shades)
+	return shades && lowertext(shades.Join()) != lowertext(original_shades.Join())
+
+/obj/machinery/cp13_paint_station/proc/render_samples(list/shades)
+	var/list/changed = has_changes(shades) ? shades : null
+	return list(
+		"item" = garment.cp13_dye_preview(changed, FALSE),
+		"worn" = garment.cp13_dye_preview(changed, TRUE),
+	)
+
+/obj/machinery/cp13_paint_station/ui_data(mob/user)
+	if(!garment || user != customer)
+		return list()
+	var/datum/bank_account/account = customer.get_bank_account()
+	return list(
+		"garment" = garment.name,
+		"fee" = CP13_DYE_FEE,
+		"balance" = account?.account_balance || 0,
+		"paid" = !!draft,
+		"labels" = garment.cp13_dye_labels(length(original_shades)),
+		"shades" = draft || original_shades,
+		"changed" = has_changes(draft),
+		"samples" = samples,
+	)
+
+/obj/machinery/cp13_paint_station/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
+	if(..())
+		return TRUE
+	if(QDELETED(customer) || ui.user != customer || finish_timer || QDELETED(garment) || garment.loc != src)
+		return FALSE
+	if(!is_operational || panel_open || !customer.Adjacent(src) || !customer.can_perform_action(src, NEED_HANDS|NEED_DEXTERITY))
+		return FALSE
+	switch(action)
+		if("cancel")
+			ui.close()
+			return TRUE
+		if("confirm")
+			if(!has_changes(draft))
+				return FALSE
+			if(!garment.cp13_apply_dye(draft))
+				to_chat(customer, span_warning("Вещь изменилась. Покраска отменена."))
+				ui.close()
+				return TRUE
+			finish_timer = addtimer(CALLBACK(src, PROC_REF(eject_garment)), 0.9 SECONDS, TIMER_STOPPABLE)
+			update_appearance()
+			playsound(src, 'sound/effects/spray.ogg', 35, TRUE)
+			ui.close()
+			return TRUE
+		if("reset")
+			if(!draft)
+				return FALSE
+			draft = original_shades.Copy()
+			samples = render_samples(null)
+			return TRUE
+		if("pay", "tint")
+			var/layer_id = params["index"]
+			var/dye = params["color"]
+			if(!cp13_valid_dye(dye) || !isnum(layer_id) || round(layer_id) != layer_id || layer_id < 0 || layer_id > length(original_shades))
+				return FALSE
+			if((action == "pay" && draft) || (action == "tint" && !draft))
+				return FALSE
+			var/list/next_shades = draft ? draft.Copy() : original_shades.Copy()
+			if(layer_id)
+				next_shades[layer_id] = dye
+			else
+				for(var/index in 1 to length(next_shades))
+					next_shades[index] = dye
+			if(draft && draft.Join() == next_shades.Join())
+				return FALSE
+			var/datum/bank_account/account = customer.get_bank_account()
+			if(!draft && !account?.has_money(CP13_DYE_FEE))
+				to_chat(customer, span_warning("Для примерки нужно [CP13_DYE_FEE] кр. Проверьте счёт."))
+				return TRUE
+			var/list/next_samples = render_samples(next_shades)
+			if(!next_samples["item"] && !next_samples["worn"])
+				to_chat(customer, span_warning("Не удалось показать цвет на этой вещи."))
+				return FALSE
+			if(!draft && !account.adjust_money(-CP13_DYE_FEE, name))
+				to_chat(customer, span_warning("Не удалось оплатить примерку."))
+				return TRUE
+			draft = next_shades
+			samples = next_samples
+			return TRUE
+	return FALSE
+
+/obj/machinery/cp13_paint_station/ui_close(mob/user)
+	. = ..()
+	if(user == customer && !finish_timer)
+		eject_garment()
+
+/obj/machinery/cp13_paint_station/proc/eject_garment()
+	if(!garment)
+		return
+	var/obj/item/clothing/returned = garment
+	var/mob/living/recipient = customer
+	// Exited also handles external removals. Clear ownership before closing the UI.
+	clear_session()
+	if(!QDELETED(returned) && returned.loc == src)
+		returned.forceMove(drop_location())
+		if(!QDELETED(recipient) && recipient.Adjacent(src) && !recipient.incapacitated)
+			recipient.put_in_hands(returned)
+
+/obj/machinery/cp13_paint_station/proc/clear_session()
+	if(finish_timer)
+		deltimer(finish_timer)
+		finish_timer = null
+	garment = null
+	customer = null
+	draft = null
+	original_shades = null
+	samples = null
+	SStgui.close_uis(src)
+	update_appearance()
+
+/obj/machinery/cp13_paint_station/Exited(atom/movable/gone, direction)
+	. = ..()
+	if(gone == garment)
+		clear_session()
+
+/obj/machinery/cp13_paint_station/on_set_is_operational(old_value)
+	. = ..()
+	if(!is_operational)
+		eject_garment()
+	update_appearance()
+
+/obj/machinery/cp13_paint_station/Destroy()
+	eject_garment()
+	return ..()
+
+#undef CP13_DYE_FEE

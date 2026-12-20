@@ -27,13 +27,10 @@
 /obj/effect/landmark/cyberpunk_npc_trader,
 /turf/open/floor/wood,
 /area/cyberpunk/city/business/lot_01)
-"ai" = (
-/obj/machinery/computer/business_terminal{
-	name = "Рынок — управление участком 1"
-	},
-/turf/open/floor/wood,
-/area/cyberpunk/city/business/lot_01)
 "aj" = (
+/obj/item/toy/crayon/spraycan,
+/obj/item/clothing/under/dress/striped,
+/obj/item/clothing/under/cyberpunk_formal/shirt/benn,
 /obj/structure/table/greyscale{
 	name = "Прилавок 2"
 	},
@@ -41,12 +38,6 @@
 /area/cyberpunk/city/business/lot_02)
 "ak" = (
 /obj/effect/landmark/cyberpunk_npc_trader/clothing,
-/turf/open/floor/wood,
-/area/cyberpunk/city/business/lot_02)
-"al" = (
-/obj/machinery/computer/business_terminal{
-	name = "Рынок — управление участком 2"
-	},
 /turf/open/floor/wood,
 /area/cyberpunk/city/business/lot_02)
 "am" = (
@@ -59,12 +50,6 @@
 /obj/effect/landmark/cyberpunk_npc_trader/designer,
 /turf/open/floor/wood,
 /area/cyberpunk/city/business/lot_03)
-"ao" = (
-/obj/machinery/computer/business_terminal{
-	name = "Рынок — управление участком 3"
-	},
-/turf/open/floor/wood,
-/area/cyberpunk/city/business/lot_03)
 "ap" = (
 /obj/structure/table/greyscale{
 	name = "Прилавок 4"
@@ -73,12 +58,6 @@
 /area/cyberpunk/city/business/lot_04)
 "aq" = (
 /obj/effect/landmark/cyberpunk_npc_trader/food,
-/turf/open/floor/wood,
-/area/cyberpunk/city/business/lot_04)
-"ar" = (
-/obj/machinery/computer/business_terminal{
-	name = "Рынок — управление участком 4"
-	},
 /turf/open/floor/wood,
 /area/cyberpunk/city/business/lot_04)
 "as" = (
@@ -133,12 +112,6 @@
 /obj/effect/landmark/cyberpunk_npc_trader/misc,
 /turf/open/floor/wood,
 /area/cyberpunk/city/business/lot_05)
-"aF" = (
-/obj/machinery/computer/business_terminal{
-	name = "Рынок — управление участком 5"
-	},
-/turf/open/floor/wood,
-/area/cyberpunk/city/business/lot_05)
 "aG" = (
 /obj/structure/table/greyscale{
 	name = "Прилавок 6"
@@ -147,12 +120,6 @@
 /area/cyberpunk/city/business/lot_06)
 "aH" = (
 /obj/effect/landmark/cyberpunk_npc_trader/stylist,
-/turf/open/floor/wood,
-/area/cyberpunk/city/business/lot_06)
-"aI" = (
-/obj/machinery/computer/business_terminal{
-	name = "Рынок — управление участком 6"
-	},
 /turf/open/floor/wood,
 /area/cyberpunk/city/business/lot_06)
 "aJ" = (
@@ -193,12 +160,6 @@
 /obj/effect/landmark/cyberpunk_npc_trader/toys,
 /turf/open/floor/wood,
 /area/cyberpunk/city/business/lot_07)
-"aP" = (
-/obj/machinery/computer/business_terminal{
-	name = "Рынок — управление участком 7"
-	},
-/turf/open/floor/wood,
-/area/cyberpunk/city/business/lot_07)
 "aQ" = (
 /obj/structure/table/greyscale{
 	name = "Прилавок 8"
@@ -207,12 +168,6 @@
 /area/cyberpunk/city/business/lot_08)
 "aR" = (
 /obj/effect/landmark/cyberpunk_npc_trader/supplies,
-/turf/open/floor/wood,
-/area/cyberpunk/city/business/lot_08)
-"aS" = (
-/obj/machinery/computer/business_terminal{
-	name = "Рынок — управление участком 8"
-	},
 /turf/open/floor/wood,
 /area/cyberpunk/city/business/lot_08)
 "aT" = (
@@ -10914,6 +10869,123 @@
 /turf/open/floor/iron/dark/textured,
 /area/cyberpunk/city/district/district_05)
 
+"ai" = (
+/obj/structure/table/greyscale{
+	name = "Фиксер · работа и скупка";
+	color = "#60EFED";
+	desc = "Доставки, ремонт реле, готовка и поставки нетданных. Подойди слева с пустой рукой."
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"al" = (
+/obj/effect/landmark/cyberpunk_npc_trader/fixer{
+	dir = 8
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/business)
+"ao" = (
+/obj/structure/table/greyscale{
+	name = "Прилавок клиники"
+	},
+/turf/open/floor/wood,
+/area/cyberpunk/city/business/lot_01)
+"ar" = (
+/obj/structure/table/greyscale{
+	name = "Прилавок автосалона"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"aF" = (
+/mob/living/carbon/human/cyberpunk_npc/bystander{
+	cp13_initial_role = "wealthy"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/infrastructure/transit_hub/skyway)
+"aI" = (
+/mob/living/carbon/human/cyberpunk_npc/bystander{
+	cp13_initial_role = "ordinary"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/infrastructure/transit_hub/skyway)
+"aP" = (
+/mob/living/carbon/human/cyberpunk_npc/bystander{
+	cp13_initial_role = "beggar"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"aS" = (
+/mob/living/carbon/human/cyberpunk_npc/bystander{
+	cp13_initial_role = "prophet"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"yQ" = (
+/mob/living/carbon/human/cyberpunk_npc/bystander{
+	cp13_initial_role = "musician"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"yW" = (
+/mob/living/carbon/human/cyberpunk_npc/bystander{
+	cp13_initial_role = "streamer"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"CS" = (
+/mob/living/carbon/human/cyberpunk_npc/bystander{
+	cp13_initial_role = "informant"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"CT" = (
+/mob/living/carbon/human/cyberpunk_npc/bystander{
+	cp13_initial_role = "netrunner"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"CU" = (
+/mob/living/carbon/human/cyberpunk_npc/bystander{
+	cp13_initial_role = "pickpocket"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"CV" = (
+/mob/living/carbon/human/cyberpunk_npc/bystander{
+	cp13_initial_role = "troublemaker"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"CW" = (
+/mob/living/carbon/human/cyberpunk_npc/bystander{
+	cp13_initial_role = "troublemaker"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"CX" = (
+/mob/living/carbon/human/cyberpunk_npc/bystander{
+	cp13_initial_role = "paranoid"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"CY" = (
+/mob/living/carbon/human/cyberpunk_npc/bystander{
+	cp13_initial_role = "looter"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"CZ" = (
+/mob/living/carbon/human/cyberpunk_npc/bystander{
+	cp13_initial_role = "unstable"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/district/district_05)
+"Da" = (
+/obj/machinery/cp13_paint_station,
+/turf/open/floor/wood,
+/area/cyberpunk/city/business/lot_02)
+
 (1,1,1) = {"
 aa
 aa
@@ -11282,13 +11354,13 @@ bb
 aY
 gF
 gE
-aF
+ax
 ax
 jC
 Qq
 jB
+ao
 ac
-ai
 ac
 aa
 "}
@@ -11453,11 +11525,11 @@ ay
 aG
 ay
 ab
-ab
+ai
 ab
 ad
 aj
-ad
+Da
 aa
 "}
 (14,1,1) = {"
@@ -11494,8 +11566,8 @@ ab
 ay
 aH
 ZV
-ab
-ab
+jC
+al
 ab
 ad
 ak
@@ -11534,13 +11606,13 @@ bb
 aY
 ab
 ay
-aI
+ay
 ay
 ab
 ab
 ab
 ad
-al
+ad
 ad
 aa
 "}
@@ -12080,13 +12152,13 @@ bb
 aY
 ab
 az
-aP
+az
 aA
 ab
 ab
 ab
 at
-ao
+ae
 ae
 aa
 "}
@@ -12332,13 +12404,13 @@ be
 aY
 ab
 aC
-aS
+aC
 aC
 ab
 ew
 ab
 af
-ar
+af
 af
 aa
 "}
@@ -12779,7 +12851,7 @@ dO
 dE
 dE
 dE
-dE
+aS
 dE
 dE
 dE
@@ -12794,7 +12866,7 @@ dE
 dE
 dE
 dE
-dE
+CU
 dE
 dE
 dE
@@ -12995,7 +13067,7 @@ zL
 zH
 yh
 dE
-dE
+aP
 dE
 eG
 rn
@@ -13189,7 +13261,7 @@ dG
 dH
 dG
 dE
-dE
+yQ
 yh
 zS
 zS
@@ -13219,7 +13291,7 @@ eM
 rE
 rD
 eG
-dE
+CV
 dG
 dH
 dG
@@ -13303,7 +13375,7 @@ eM
 eM
 eM
 eG
-dE
+CW
 dG
 dI
 dG
@@ -13409,7 +13481,7 @@ dE
 dL
 dE
 dE
-dE
+CS
 dL
 dE
 dE
@@ -13625,7 +13697,7 @@ si
 si
 sc
 dE
-dE
+CT
 dE
 dP
 dP
@@ -13666,7 +13738,7 @@ si
 sp
 sg
 sc
-dE
+Qe
 dE
 dE
 dP
@@ -13792,8 +13864,8 @@ sF
 sF
 sI
 sc
-Qe
 dE
+ar
 Qw
 yb
 xZ
@@ -13834,7 +13906,7 @@ sF
 sF
 sK
 sc
-dE
+CX
 dE
 ye
 yc
@@ -14034,12 +14106,12 @@ dE
 dE
 dE
 dE
+CY
 dE
 dE
 dE
 dE
-dE
-dE
+yW
 sY
 xH
 dE
@@ -14049,7 +14121,7 @@ dE
 dE
 dE
 dE
-dE
+CZ
 dE
 rY
 rY
@@ -16694,7 +16766,7 @@ eE
 eE
 xz
 tP
-tP
+aF
 ny
 ny
 ny
@@ -16823,7 +16895,7 @@ tP
 tP
 tP
 tP
-tP
+aI
 xq
 gi
 gi

@@ -846,6 +846,11 @@
 	if(!user.can_perform_action(src, NEED_DEXTERITY|NEED_HANDS|SILENT_ADJACENCY))
 		return .
 
+	if(actually_paints && isclothing(target))
+		context[SCREENTIP_CONTEXT_LMB] = "Покрасить целиком"
+		context[SCREENTIP_CONTEXT_ALT_LMB] = "Выбрать слой"
+		return CONTEXTUAL_SCREENTIP_SET
+
 	context[SCREENTIP_CONTEXT_LMB] = "Paint"
 	context[SCREENTIP_CONTEXT_RMB] = "Coat with paint"
 
@@ -885,7 +890,10 @@
 			. += "It's roughly [PERCENT(charges_left/charges)]% full."
 		else
 			. += "It is empty."
-	. += span_notice("Alt-click [src] to [ is_capped ? "take the cap off" : "put the cap on"].")
+	if(has_cap)
+		. += span_notice("Alt+ЛКМ по баллончику — [is_capped ? "снять" : "надеть"] колпачок.")
+	if(actually_paints)
+		. += span_notice("ЛКМ по одежде — покрасить целиком. Alt+ЛКМ — выбрать слой. Краска наносится сразу.")
 
 
 /obj/item/toy/crayon/spraycan/can_use_on(atom/target, mob/user, list/modifiers)
@@ -901,6 +909,9 @@
 	return ..()
 
 /obj/item/toy/crayon/spraycan/use_on(atom/target, mob/user, list/modifiers)
+	if(actually_paints && isclothing(target))
+		return cp13_spray_garment(target, user)
+
 	if(is_capped)
 		balloon_alert(user, "take the cap off first!")
 		return ITEM_INTERACT_BLOCKING

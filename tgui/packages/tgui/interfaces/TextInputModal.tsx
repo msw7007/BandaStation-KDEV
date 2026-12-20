@@ -55,9 +55,14 @@ export const TextInputModal = (props) => {
     135 +
     (message.length > 30 ? Math.ceil(message.length / 4) : 0) +
     (visualMultiline ? 75 : 0) +
-    (message.length && large_buttons ? 5 : 0);
+    (large_buttons ? 12 : 0);
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (
+      event.key === KEY.Enter &&
+      (event.target as HTMLElement).closest('button')
+    )
+      return;
     if (event.key === KEY.Enter && (!visualMultiline || !event.shiftKey)) {
       act('submit', { entry: input });
     }

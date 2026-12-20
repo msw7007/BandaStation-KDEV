@@ -15,7 +15,8 @@
 /datum/element/gags_recolorable/proc/on_item_interaction(atom/movable/source, mob/living/user, obj/item/toy/crayon/spraycan/item, modifiers)
 	SIGNAL_HANDLER
 
-	if(!istype(item))
+	// Fabric uses the same pigments as the CP13 dye station, without a free preview.
+	if(!istype(item) || isclothing(source))
 		return NONE
 
 	if(item.is_capped)

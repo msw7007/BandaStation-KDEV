@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { Dropdown, Icon } from 'tgui-core/components';
+import { Icon } from 'tgui-core/components';
 
 import { useBackend } from '../backend';
 import { NtosWindow, Window } from '../layouts';
@@ -476,7 +476,13 @@ const DemonWorkshop = () => {
               </label>
               <div className="StyleGuide__fieldSample">
                 <span>Производитель</span>
-                <Dropdown options={manufacturerOptions} displayText={manufacturer} selected={manufacturer} onSelected={setManufacturer} searchInput width="100%" />
+                <CyberpunkDropdown
+                  inlineMenu
+                  filterable
+                  options={manufacturerOptions}
+                  selected={manufacturer}
+                  onSelected={setManufacturer}
+                />
               </div>
               <div className="StyleGuide__topTabSwitch">
                 {(['network', 'physical', 'both'] as const).map((id) => (

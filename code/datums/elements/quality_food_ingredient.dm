@@ -12,6 +12,8 @@
 	if(HAS_TRAIT_FROM(target, TRAIT_QUALITY_FOOD_INGREDIENT, REF(src))) //It already has this element attached.
 		return
 
+	// Several ingredients can contribute the same quality before cooking finishes.
+	ADD_TRAIT(target, TRAIT_QUALITY_FOOD_INGREDIENT, REF(src))
 	src.complexity_increase = complexity_increase
 
 	RegisterSignal(target, COMSIG_ATOM_USED_IN_CRAFT, PROC_REF(used_in_craft))
@@ -55,7 +57,6 @@
 	SIGNAL_HANDLER
 	//The target of the food quality and the source are the same, there's no need to re-add the whole element.
 	RegisterSignal(source, COMSIG_FOOD_GET_EXTRA_COMPLEXITY, PROC_REF(add_complexity), TRUE)
-	ADD_TRAIT(source, TRAIT_QUALITY_FOOD_INGREDIENT, REF(src))
 	var/obj/item/food/food_source = source
 	if(istype(food_source))
 		food_source.cyberpunk_update_quality_effects()
@@ -67,7 +68,6 @@
 /datum/element/quality_food_ingredient/proc/add_quality(atom/target)
 	target.AddElement(/datum/element/quality_food_ingredient, complexity_increase)
 	RegisterSignal(target, COMSIG_FOOD_GET_EXTRA_COMPLEXITY, PROC_REF(add_complexity), TRUE)
-	ADD_TRAIT(target, TRAIT_QUALITY_FOOD_INGREDIENT, REF(src))
 	var/obj/item/food/food_target = target
 	if(istype(food_target))
 		food_target.cyberpunk_update_quality_effects()

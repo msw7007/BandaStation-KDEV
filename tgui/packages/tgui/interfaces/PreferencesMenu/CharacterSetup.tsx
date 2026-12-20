@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { useBackend } from 'tgui/backend';
-import { Button, Dropdown, Icon } from 'tgui-core/components';
+import { Button, Dropdown, Icon, Stack } from 'tgui-core/components';
 
 import type { PreferencesMenuData } from './types';
-import { CyberTabs, type CyberTab } from './CharacterSetup/components/CyberTabs';
+import {
+  CyberTabs,
+  type CyberTab,
+} from './CharacterSetup/components/CyberTabs';
 import { CharacterTab } from './CharacterSetup/tabs/CharacterTab';
 import { CharacterTraitsTab } from './CharacterSetup/tabs/CharacterTraitsTab';
 import { DataTab } from './CharacterSetup/tabs/DataTab';
@@ -52,7 +55,21 @@ export function CharacterSetupWindow() {
           <Icon name="hexagon-nodes" />
           <div>
             <b>Настройки персонажа</b>
-            <span>Space Station 13</span>
+            {data.account_rep === undefined ? (
+              <span>Cyberpunk 13</span>
+            ) : (
+              <Stack align="center">
+                <span title="Репутация аккаунта (репутация персонажа)">
+                  REP {data.account_rep} ({data.character_rep ?? 0})
+                </span>
+                <Button
+                  tooltip="Посмотреть паспорт, отзывы и статистику EX"
+                  onClick={() => act('view_passport', { slot: data.active_slot })}
+                >
+                  Паспорт
+                </Button>
+              </Stack>
+            )}
           </div>
         </div>
         <CyberTabs activeTab={activeTab} tabs={tabs} onSelect={setActiveTab} />
@@ -66,7 +83,11 @@ export function CharacterSetupWindow() {
             }))}
             onSelected={(slot) => act('change_slot', { slot: Number(slot) })}
           />
-          <Button icon="cog" onClick={() => act('change_preferences_window')} />
+          <Button
+            icon="cog"
+            tooltip="Настройки игры"
+            onClick={() => act('change_preferences_window')}
+          />
         </div>
       </header>
       <main className="CharacterSetup__content">{content}</main>

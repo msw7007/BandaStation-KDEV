@@ -390,3 +390,325 @@
 				to_chat(living_user, span_notice("Contract #[contract.id] evidence disclosed."))
 			return TRUE
 	return FALSE
+
+/// City passports can be inspected from an ID, Citylink, a PDA or the round report.
+/datum/cp13_passport_registry/proc/open_results()
+	finished = TRUE
+	for(var/client/player as anything in GLOB.clients)
+		if(!participants[player.ckey])
+			continue
+		to_chat(player, span_boldnotice("<a href='?src=[REF(src)];results=1'>Итоги Брайт-Сити · Выдать REP и оставить отзывы</a>"))
+		show_results(player.mob)
+
+/datum/cp13_passport_registry/Topic(href, list/href_list)
+	if(href_list["results"])
+		show_results(usr)
+
+/datum/cp13_passport_registry/proc/show_results(mob/user)
+	if(!finished || !user?.client || !participants[user.client.ckey])
+		return
+	var/datum/cp13_passport_view/browser = new(user)
+	browser.final_report = TRUE
+	browser.ui_interact(user)
+
+/datum/computer_file/program/city_passport
+	filename = "city_passport"
+	filedesc = "Паспорт"
+	extended_desc = "Реестр жителей Брайт-Сити, отзывы и статистика контрактов."
+	program_icon = "id-card"
+	downloader_category = PROGRAM_CATEGORY_EQUIPMENT
+	can_run_on_flags = PROGRAM_PDA
+	size = 0
+	tgui_id = "CyberpunkPassport"
+
+/// Keep the selection on the viewer. A shared PDA must never act as the previous user.
+/client/var/datum/cp13_passport_view/passport_app
+
+/datum/computer_file/program/city_passport/ui_data(mob/user)
+	if(!user.client || !cyberpunk_uses_city_comms())
+		return list("pda" = TRUE)
+	var/datum/cp13_passport_view/browser = user.client.passport_app
+	if(!browser || browser.viewer?.resolve() != user)
+		browser = new(user)
+		user.client.passport_app = browser
+		browser.on_pda = TRUE
+		browser.selected = browser.author(user)
+	return browser.ui_data(user)
+
+/datum/computer_file/program/city_passport/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
+	. = ..()
+	if(.)
+		return
+	var/datum/cp13_passport_view/browser = ui.user.client?.passport_app
+	return browser?.handle(ui.user, action, params)
+
+/datum/cp13_passport_view
+	var/datum/weakref/viewer
+	var/datum/weakref/card_ref
+	var/datum/cp13_passport/selected
+	var/on_pda = FALSE
+	var/final_report = FALSE
+	var/list/matches
+	var/query = ""
+	var/page = 1
+	var/review_page = 1
+	var/message
+
+/datum/cp13_passport_view/New(mob/user)
+	viewer = WEAKREF(user)
+
+/datum/cp13_passport_view/proc/author(mob/user)
+	RETURN_TYPE(/datum/cp13_passport)
+	if(!user?.client || viewer?.resolve() != user)
+		return
+	var/datum/cp13_passport_registry/registry = cp13_registry()
+	if(final_report)
+		return registry.finished ? registry.participants[user.client.ckey] : null
+	var/datum/cp13_passport/profile = user.mind?.city_passport
+	if(profile?.account?.owner_key == user.client.ckey)
+		return profile
+
+/datum/cp13_passport_view/proc/allowed(mob/user)
+	if(!user?.client || viewer?.resolve() != user)
+		return FALSE
+	if(final_report)
+		return !!author(user)
+	if(!isliving(user) || user.stat != CONSCIOUS)
+		return FALSE
+	if(card_ref)
+		var/obj/item/card/id/card = card_ref.resolve()
+		return card && card.city_passport == selected && card.passport_readable(user)
+	if(on_pda)
+		return TRUE // The computer enforces access to its active program.
+	var/mob/living/carbon/subscriber = user
+	return istype(subscriber) && !!subscriber.get_citylink_interface()
+
+/datum/cp13_passport_view/ui_state(mob/user)
+	return final_report ? GLOB.always_state : GLOB.conscious_state
+
+/datum/cp13_passport_view/ui_status(mob/user, datum/ui_state/state)
+	return allowed(user) ? UI_INTERACTIVE : UI_CLOSE
+
+/datum/cp13_passport_view/ui_interact(mob/user, datum/tgui/ui)
+	if(!allowed(user))
+		qdel(src)
+		return
+	ui = new(user, src, "CyberpunkPassport", final_report ? "Итоги Брайт-Сити" : "Паспорт")
+	if(!ui.open())
+		qdel(ui)
+		qdel(src)
+		return
+	ui.set_autoupdate(FALSE)
+
+/datum/cp13_passport_view/ui_close(mob/user)
+	qdel(src)
+
+/datum/cp13_passport_view/proc/search(value)
+	var/datum/cp13_passport_registry/registry = cp13_registry()
+	query = trim(copytext_char(value, 1, 65))
+	matches = list()
+	page = 1
+	selected = null
+	var/list/documents = final_report ? registry.player_documents : registry.records
+	for(var/document in documents)
+		var/datum/cp13_passport/profile = registry.records[document]
+		if(!query || findtext(profile.full_name, query) || findtext(document, query))
+			matches += document
+	shuffle_inplace(matches)
+
+/datum/cp13_passport_view/ui_data(mob/user)
+	if(!allowed(user))
+		return list("pda" = on_pda)
+	var/datum/cp13_passport_registry/registry = cp13_registry()
+	var/datum/cp13_passport/own = author(user)
+	var/list/data = list("pda" = on_pda, "final" = final_report, "card" = !!card_ref, "query" = query, "own" = own?.number, "message" = message)
+	if(selected && !card_ref && !registry.records[selected.number])
+		selected = null
+	if(!selected)
+		if(isnull(matches))
+			search("")
+		var/list/rows = list()
+		for(var/index in ((page - 1) * 16 + 1) to min(page * 16, length(matches)))
+			var/datum/cp13_passport/profile = registry.records[matches[index]]
+			if(profile)
+				rows += list(list("id" = profile.number, "name" = profile.full_name))
+		data["entries"] = rows
+		data["page"] = page
+		data["pages"] = max(1, CEILING(length(matches) / 16, 1))
+		return data
+
+	data["profile"] = profile_data()
+	if(!final_report && !card_ref && own == selected && selected.subject?.resolve() == user)
+		data["edit"] = selected.resident
+	if(selected.can_rate(own))
+		data["canReview"] = !selected.reviewed_by[own.number]
+		if(final_report && selected.account)
+			var/delay = selected.account.remaining(own.account, world.realtime)
+			data["waitDays"] = CEILING(delay / (1 DAYS), 1)
+	return data
+
+/datum/cp13_passport_view/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
+	. = ..()
+	if(.)
+		return
+	return handle(ui.user, action, params)
+
+/datum/cp13_passport_view/proc/handle(mob/user, action, list/params)
+	if(!allowed(user))
+		return FALSE
+	var/datum/cp13_passport_registry/registry = cp13_registry()
+	var/datum/cp13_passport/own = author(user)
+	message = null
+	if(!card_ref)
+		switch(action)
+			if("lookup")
+				if(!istext(params["query"]))
+					return FALSE
+				search(params["query"])
+				return TRUE
+			if("directory")
+				selected = null
+				return TRUE
+			if("browse")
+				if(!isnum(params["page"]))
+					return FALSE
+				page = clamp(round(params["page"]), 1, max(1, CEILING(length(matches) / 16, 1)))
+				return TRUE
+			if("inspect")
+				var/doc = params["id"]
+				if(!istext(doc) || (doc != own?.number && !(doc in matches)))
+					return FALSE
+				var/datum/cp13_passport/profile = registry.records[doc]
+				if(!profile || (final_report && !profile.account))
+					return FALSE
+				selected = profile
+				review_page = 1
+				return TRUE
+	if(!selected || params["id"] != selected.number)
+		return FALSE
+	if(action == "comments" && isnum(params["page"]))
+		review_page = clamp(round(params["page"]), 1, max(1, CEILING(length(selected.reviews) / 8, 1)))
+		return TRUE
+	if(!own)
+		return FALSE
+	if(action == "commend" && final_report && registry.finished)
+		if(selected.commend(own, world.realtime))
+			message = "REP выдана."
+		return TRUE
+	if(action == "review")
+		if(selected.review(own, params["rating"], params["text"]))
+			message = "Отзыв опубликован."
+			review_page = 1
+		else
+			message = "Отзыв отклонён."
+		return TRUE
+	if(final_report || card_ref || selected != own || selected.subject?.resolve() != user)
+		return FALSE
+	if(action != "occupation" || !selected.resident || !istext(params["job"]))
+		return FALSE
+	var/datum/preferences/prefs = user.client.prefs
+	var/title = prefs.sanitize_role_custom_title(params["job"])
+	if(title && is_ic_filtered(title))
+		message = "Недопустимое название."
+		return TRUE
+	if(prefs.passport_character_id() != selected.character_id)
+		message = "Выберите своего персонажа в настройках."
+		return TRUE
+	var/datum/job/cyberpunk/city_worker/role = SSjob.get_job_type(/datum/job/cyberpunk/city_worker)
+	var/list/setup = prefs.character_role_setups[role.title] || list()
+	if(title)
+		setup["custom_title"] = title
+	else
+		setup -= "custom_title"
+	prefs.character_role_setups[role.title] = setup
+	prefs.save_character()
+	selected.occupation = title || "Житель"
+	message = "Должность в реестре обновлена."
+	return TRUE
+
+/datum/cp13_passport_view/proc/profile_data()
+	selected.prepare()
+	var/list/labels = cp13_contract_labels()
+	var/list/ex = list()
+	for(var/kind in labels)
+		var/list/counters = selected.results[kind]
+		ex += list(list("label" = labels[kind], "done" = counters?[1] || 0, "failed" = counters?[2] || 0))
+	var/list/comments = list()
+	for(var/index in (length(selected.reviews) - (review_page - 1) * 8) to max(1, length(selected.reviews) - review_page * 8 + 1) step -1)
+		comments += list(selected.reviews[index])
+	return list(
+		"id" = selected.number, "name" = selected.full_name, "job" = selected.occupation,
+		"rep" = selected.rep, "ex" = selected.completed(), "results" = ex,
+		"photo" = selected.photo(), "visible" = selected.show_photo,
+		"counts" = selected.stars, "reviews" = comments, "page" = review_page,
+		"pages" = max(1, CEILING(length(selected.reviews) / 8, 1)),
+	)
+
+/// Character setup can inspect the selected slot even before the first spawn.
+/// Keep this view out of the city register and never resolve it from a client-supplied ID.
+/datum/cp13_passport_view/preview
+	var/slot
+
+/datum/cp13_passport_view/preview/New(mob/user)
+	..()
+	var/datum/preferences/prefs = user.client.prefs
+	slot = prefs.default_slot
+	var/datum/cp13_rep_account/account = cp13_registry().account_for(user.client.ckey)
+	var/character_id = prefs.passport_character_id()
+	if(character_id)
+		selected = account.characters[character_id]
+		if(selected)
+			return
+	selected = new
+	selected.account = account
+	selected.character_id = character_id
+	var/list/saved = character_id ? account.storage.get_key(character_id) : null
+	if(saved)
+		selected.load_history(saved)
+	selected.full_name = prefs.read_preference(/datum/preference/name/real_name)
+	var/list/setup = prefs.character_role_setups["City Worker"]
+	selected.occupation = setup?["custom_title"] || "Должность не назначена"
+	if(prefs.character_preview_view?.body)
+		selected.subject = WEAKREF(prefs.character_preview_view.body)
+
+/datum/cp13_passport_view/preview/allowed(mob/user)
+	if(!user?.client || viewer?.resolve() != user || user.client.ckey != selected.account.owner_key)
+		return FALSE
+	var/datum/preferences/prefs = user.client.prefs
+	return prefs?.default_slot == slot && prefs.passport_character_id() == selected.character_id
+
+/datum/cp13_passport_view/preview/ui_state(mob/user)
+	return GLOB.always_state
+
+/datum/cp13_passport_view/preview/ui_data(mob/user)
+	if(!allowed(user))
+		return list()
+	return list("preview" = TRUE, "profile" = profile_data(), "message" = message)
+
+/datum/cp13_passport_view/preview/handle(mob/user, action, list/params)
+	if(action == "comments")
+		return ..()
+	if(!allowed(user) || params["id"] != selected.number)
+		return FALSE
+	message = null
+	if(action == "portrait")
+		if(!selected.show_photo || world.time < selected.next_photo || !selected.subject?.resolve())
+			return FALSE
+		selected.next_photo = world.time + 5 SECONDS
+		selected.portrait = null
+		message = "Фото обновлено."
+		return TRUE
+	if(action != "visibility")
+		return FALSE
+	// A new slot needs a private history key, not a public document number.
+	if(!selected.character_id)
+		selected.character_id = user.client.prefs.passport_character_id(TRUE)
+		if(!selected.character_id)
+			return FALSE
+	// A passport may have been issued since this preview was opened.
+	var/datum/cp13_passport/issued = selected.account.characters[selected.character_id]
+	if(issued)
+		selected = issued
+	selected.show_photo = !selected.show_photo
+	selected.save_history()
+	return TRUE

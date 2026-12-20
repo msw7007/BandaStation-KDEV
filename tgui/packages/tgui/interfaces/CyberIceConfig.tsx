@@ -1,9 +1,10 @@
 import { useState } from 'react';
 
-import { Button, LabeledList, Section, Stack } from 'tgui-core/components';
+import { Button, LabeledList, Stack } from 'tgui-core/components';
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { CyberPanel } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
 import { CutButton } from './common/CyberpunkControls';
 
 type CyberIceConfigData = {
@@ -28,10 +29,8 @@ type CyberIceConfigData = {
 
 const cy = {
   bg: '#05080d',
-  panel: '#0b141a',
   panelSoft: '#101b22',
   red: '#ff334a',
-  redDark: '#4a0b13',
   cyan: '#18d8ff',
   cyanSoft: '#0b5f73',
   text: '#d7e7ee',
@@ -56,13 +55,11 @@ const IceTuning = ({ data }: { data: CyberIceConfigData }) => {
     return (
       <Window title="Настройка ЛЬДА" width={440} height={240}>
         <Window.Content
-          className="CyberpunkPanel StyleGuide"
+          className="CyberpunkPanel StyleGuide CyberRecords"
           scrollable
           style={{ background: cy.bg, color: cy.text }}
         >
-          <Section title="ЛЁД" style={{ background: cy.panel }}>
-            Нейроинтерфейс недоступен.
-          </Section>
+          <CyberPanel title="ЛЁД">Нейроинтерфейс недоступен.</CyberPanel>
         </Window.Content>
       </Window>
     );
@@ -80,22 +77,16 @@ const IceTuning = ({ data }: { data: CyberIceConfigData }) => {
   return (
     <Window title="Настройка ЛЬДА" width={560} height={594}>
       <Window.Content
-        className="CyberpunkPanel StyleGuide"
+        className="CyberpunkPanel StyleGuide CyberRecords"
         scrollable
         style={{ background: cy.bg, color: cy.text }}
       >
         <Stack vertical fill>
           <Stack.Item>
-            <Section
-              title="Состояние защиты"
-              style={{
-                background: cy.panel,
-                border: `1px solid ${cy.redDark}`,
-              }}
-            >
+            <CyberPanel title="Состояние защиты">
               <LabeledList>
                 <LabeledList.Item label="Пациент">
-                  {data.patient_name || 'unknown'}
+                  {data.patient_name || 'неизвестен'}
                 </LabeledList.Item>
                 <LabeledList.Item label="Модель">
                   {data.model_name || data.model}
@@ -117,66 +108,34 @@ const IceTuning = ({ data }: { data: CyberIceConfigData }) => {
                   {data.effective_chromity}
                 </LabeledList.Item>
               </LabeledList>
-            </Section>
+            </CyberPanel>
           </Stack.Item>
 
           <Stack.Item>
-            <Section
-              title="Модель"
-              style={{
-                background: cy.panel,
-                border: `1px solid ${cy.redDark}`,
-              }}
-            >
-              <Stack>
-                <Stack.Item grow>
-                  <Button
-                    fluid
-                    selected={data.model === 'basic'}
-                    onClick={() => act('set_model', { model: 'basic' })}
+            <CyberPanel title="Модель">
+              <div className="StyleGuide__topTabs">
+                {[
+                  ['basic', 'Базовая'],
+                  ['mk2', 'MK2'],
+                  ['corporate', 'Корпоративная'],
+                  ['improved', 'Улучшенная'],
+                ].map(([model, label]) => (
+                  <button
+                    key={model}
+                    type="button"
+                    className={data.model === model ? 'active' : ''}
+                    aria-pressed={data.model === model}
+                    onClick={() => act('set_model', { model })}
                   >
-                    Базовая
-                  </Button>
-                </Stack.Item>
-                <Stack.Item grow>
-                  <Button
-                    fluid
-                    selected={data.model === 'mk2'}
-                    onClick={() => act('set_model', { model: 'mk2' })}
-                  >
-                    MK2
-                  </Button>
-                </Stack.Item>
-                <Stack.Item grow>
-                  <Button
-                    fluid
-                    selected={data.model === 'corporate'}
-                    onClick={() => act('set_model', { model: 'corporate' })}
-                  >
-                    Корпоративная
-                  </Button>
-                </Stack.Item>
-                <Stack.Item grow>
-                  <Button
-                    fluid
-                    selected={data.model === 'improved'}
-                    onClick={() => act('set_model', { model: 'improved' })}
-                  >
-                    Улучшенная
-                  </Button>
-                </Stack.Item>
-              </Stack>
-            </Section>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </CyberPanel>
           </Stack.Item>
 
           <Stack.Item grow>
-            <Section
-              title="Распределение очков"
-              style={{
-                background: cy.panel,
-                border: `1px solid ${cy.redDark}`,
-              }}
-            >
+            <CyberPanel title="Распределение очков">
               <IceRow
                 label="Таймер"
                 value={draft.timer}
@@ -205,7 +164,7 @@ const IceTuning = ({ data }: { data: CyberIceConfigData }) => {
                 onMinus={() => adjust('reserve', -1)}
                 onPlus={() => adjust('reserve', 1)}
               />
-            </Section>
+            </CyberPanel>
           </Stack.Item>
 
           <Stack.Item>

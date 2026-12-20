@@ -1,10 +1,11 @@
 // CYBERPUNK BUILD - rebuild and delete before release
 import { useState } from 'react';
-import { Dropdown, Input } from 'tgui-core/components';
+import { Input } from 'tgui-core/components';
 
 import { BinarySwitch, CutButton } from './common/CyberpunkControls';
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { CyberpunkDropdown } from './common/CyberpunkDropdown';
 import { NetworkHeader } from './common/CyberNetwork';
 import { CyberPanel } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
 
@@ -67,10 +68,11 @@ export const CyberpunkNpcTrade = () => {
   const items = data.items || [];
   const section = (item: TradeItem) => categories[item.category] || item.category;
   const options = ['Все разделы', ...new Set(items.map(section))];
+  const activeCategory = options.includes(category) ? category : options[0];
   const query = search.trim().toLowerCase();
   const visible = items.filter((item) =>
     (!inStock || item.stock !== 0) &&
-    (category === options[0] || category === section(item)) &&
+    (activeCategory === options[0] || activeCategory === section(item)) &&
     [item.name, item.description, section(item)].some(
       (text) => text?.toLowerCase().includes(query),
     ),
@@ -83,18 +85,17 @@ export const CyberpunkNpcTrade = () => {
           <b>{data.balance} кр.</b>
           <CutButton icon="arrow-left" onClick={() => act('dialog')}>К разговору</CutButton>
         </NetworkHeader>
-        <div className="CyberNet__actions">
+        <div className="CyberShop__filters">
           <Input
             value={search}
             placeholder="Найти товар"
             onChange={setSearch}
-            width="42%"
+            fluid
           />
-          <Dropdown
+          <CyberpunkDropdown
             options={options}
-            selected={category}
+            selected={activeCategory}
             onSelected={setCategory}
-            width="26%"
           />
           <BinarySwitch label="В наличии" checked={inStock} onClick={() => setInStock(!inStock)} />
         </div>

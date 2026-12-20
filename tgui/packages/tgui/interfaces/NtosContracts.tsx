@@ -11,6 +11,7 @@ import type { BooleanLike } from 'tgui-core/react';
 
 import { useBackend } from '../backend';
 import { NtosWindow } from '../layouts';
+import { CyberpunkDropdown } from './common/CyberpunkDropdown';
 import { CyberpunkPicker, type PickerKind, type PickerRow } from './common/CyberpunkPicker';
 import { CyberpunkToggle as Toggle } from './common/CyberpunkToggle';
 
@@ -227,59 +228,16 @@ const Dropdown = (props: {
   filterable?: boolean;
   placeholder?: string;
 }) => {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const selectedLabel =
-    props.options.find(([value]) => value === props.selected)?.[1] ||
-    props.selected ||
-    props.placeholder;
-  const normalizedQuery = query.trim().toLowerCase().replaceAll('ё', 'е');
-  const options = props.options.filter(([, label]) =>
-    label.toLowerCase().replaceAll('ё', 'е').includes(normalizedQuery),
-  );
-
   return (
-    <div className="StyleGuide__dropdown">
-      <button
-        type="button"
-        className="StyleGuide__dropdownControl"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <span>{selectedLabel}</span>
-        <Icon name="chevron-down" />
-      </button>
-      {open && (
-        <div
-          className="StyleGuide__dropdownMenu"
-          style={{ position: 'static', maxHeight: '12rem', overflowY: 'auto' }}
-        >
-          {props.filterable && (
-            <input
-              className="StyleGuide__textInput"
-              placeholder="Поиск по названию"
-              value={query}
-              onChange={(event) => setQuery(event.currentTarget.value)}
-            />
-          )}
-          {!options.length && <span>Совпадений нет.</span>}
-          {options.map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              className={props.selected === value ? 'selected' : ''}
-              onClick={() => {
-                props.onSelected(value);
-                setQuery('');
-                setOpen(false);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <CyberpunkDropdown
+      inlineMenu
+      filterable={props.filterable}
+      options={props.options.map(([value, displayText]) => ({ value, displayText }))}
+      selected={props.selected}
+      displayText={props.options.find(([value]) => value === props.selected)?.[1] ||
+        props.selected || props.placeholder}
+      onSelected={props.onSelected}
+    />
   );
 };
 

@@ -132,6 +132,11 @@ GLOBAL_DATUM_INIT(latejoin_menu, /datum/latejoin_menu, new)
 					continue
 				job_data["unavailable_reason"] = get_job_unavailable_error_message(job_availability, job_datum.title)
 
+			if(job_datum.cyberpunk_allow_custom_title)
+				var/list/role_setup = owner.client?.prefs?.character_role_setups?[job_datum.title]
+				if(role_setup?["custom_title"])
+					job_data["custom_title"] = role_setup["custom_title"]
+
 			if(job_datum.total_positions < 0)
 				department_data["open_slots"] = "∞"
 

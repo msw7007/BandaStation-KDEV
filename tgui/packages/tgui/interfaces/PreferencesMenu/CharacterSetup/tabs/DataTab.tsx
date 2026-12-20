@@ -16,9 +16,9 @@ import {
   CyberNumberInput,
   CyberSelect,
   CyberSlider,
-  CyberTextarea,
 } from '../components/CyberInput';
 import { CyberPanel, CyberSectionHeader } from '../components/CyberPanel';
+import { ProfileFields } from '../components/ProfileFields';
 import {
   getCharacterPreviewScale,
   getChoiceOptions,
@@ -628,21 +628,7 @@ export function DataTab() {
           value={numberValue(data, 'age', ageConfig.minimum)}
           onChange={(newValue) => setPreference(act, 'age', newValue)}
         />
-        <CyberTextarea
-          height={180}
-          icon="message"
-          label="Flavor / описание"
-          value={String(value(data, 'flavor_text') ?? '')}
-          onChange={(newValue) => setPreference(act, 'flavor_text', newValue)}
-        />
-        <CyberTextarea
-          disabled
-          height={95}
-          hint="Доработка"
-          icon="comments"
-          label="Слухи"
-          value="Доработка"
-        />
+        <ProfileFields key={data.active_slot} />
 
         <div className="CharacterSetup__leftBottom">
           <CyberSectionHeader>Быстрые действия</CyberSectionHeader>

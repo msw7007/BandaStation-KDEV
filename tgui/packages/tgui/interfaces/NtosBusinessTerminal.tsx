@@ -112,6 +112,13 @@ type Business = {
 };
 
 type Data = {
+  visitors?: {
+    opened?: BooleanLike;
+    entry?: string;
+    cashier?: string;
+    menu: { id: string; name: string; price: number }[];
+    places: { id: string; name: string; status: string }[];
+  };
   accountName?: string;
   accountBalance: number;
   hasNeural: BooleanLike;
@@ -267,6 +274,13 @@ export const NtosBusinessTerminal = () => {
                     icon: 'warehouse',
                     content: <BusinessWarehouse business={business} />,
                   },
+                  ...(data.visitors
+                    ? [{
+                        label: 'Гости',
+                        icon: 'utensils',
+                        content: <BusinessVisitors key={business.id} business={business} />,
+                      }]
+                    : []),
                   {
                     label: 'Персонал',
                     icon: 'users',
@@ -1562,3 +1576,94 @@ const BusinessStaff = (props: { business: Business }) => {
 };
 
 // CYBERPUNK BUILD - rebuild and delete before release
+
+function BusinessVisitors({ business }: { business: Business }) {
+  const { act, data } = useBackend<Data>();
+  const [price, setPrice] = useState(75);
+  const visitors = data.visitors;
+  if (!visitors) return null;
+  const { opened, entry, cashier, menu, places } = visitors;
+  const send = (command: string, key?: string) =>
+    act('visitors', { id: business.id, command, key, price });
+
+  return (
+    <>
+      <Section title="Обслуживание">
+        <Stack align="center">
+          <Stack.Item grow>
+            <BinarySwitch
+              label={opened ? 'Принимаем гостей' : 'Смена закрыта'}
+              checked={!!opened}
+              onClick={() => send('toggle')}
+            />
+          </Stack.Item>
+          <Stack.Item>
+            <CutButton disabled={!!opened} onClick={() => send('entry')}>
+              Вход · {entry || 'отметить под собой'}
+            </CutButton>
+          </Stack.Item>
+          <Stack.Item>
+            <CutButton disabled={!!opened} onClick={() => send('register')}>
+              {cashier || 'Выбрать кассу'}
+            </CutButton>
+          </Stack.Item>
+        </Stack>
+        <Box mt={1} color="label">
+          {opened
+            ? 'Подайте заказ на стол гостя. Изменения меню действуют только на новые заказы.'
+            : 'Отметьте вход в помещении. Для подачи нужны касса HoloPay и меню. Автомат работает самостоятельно.'}
+        </Box>
+      </Section>
+      <Section title={`Места · ${places.length} / 16`}>
+        <Stack mb={1}>
+          {[
+            ['seat', 'Столик'],
+            ['counter', 'Стойка'],
+            ['machine', 'Автомат'],
+          ].map(([command, label]) => (
+            <Stack.Item key={command}>
+              <CutButton icon="plus" disabled={!!opened || places.length >= 16}
+                onClick={() => send(command)}>
+                {label}
+              </CutButton>
+            </Stack.Item>
+          ))}
+        </Stack>
+        {places.map((place) => (
+          <Stack key={place.id} align="center" mt={0.5}>
+            <Stack.Item color="cyan">{place.name}</Stack.Item>
+            <Stack.Item grow>{place.status}</Stack.Item>
+            <Stack.Item>
+              <CutButton tone="red-dark" disabled={!!opened}
+                onClick={() => send('clear', place.id)}>Убрать</CutButton>
+            </Stack.Item>
+          </Stack>
+        ))}
+      </Section>
+      <Section title={`Меню · ${menu.length} / 24`}>
+        <Stack align="center" mb={1}>
+          <Stack.Item grow>Возьмите в руку целое блюдо, напиток или одежду.</Stack.Item>
+          <Stack.Item>
+            <NumberInput value={price} minValue={1} maxValue={10000} step={1} onChange={setPrice} /> кр.
+          </Stack.Item>
+          <Stack.Item>
+            <CutButton icon="plus" disabled={menu.length >= 24} onClick={() => send('sample')}>
+              По образцу
+            </CutButton>
+          </Stack.Item>
+        </Stack>
+        {menu.map((item) => (
+          <Stack key={item.id} align="center" mt={0.5}>
+            <Stack.Item grow>{item.name}</Stack.Item>
+            <Stack.Item color="cyan">{formatMoney(item.price)} кр.</Stack.Item>
+            <Stack.Item>
+              <CutButton tone="red-dark" onClick={() => send('remove', item.id)}>
+                Убрать
+              </CutButton>
+            </Stack.Item>
+          </Stack>
+        ))}
+      </Section>
+    </>
+  );
+}

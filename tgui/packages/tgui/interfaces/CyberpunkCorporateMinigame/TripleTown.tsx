@@ -26,9 +26,9 @@ export const TripleTown = () => {
 
   return (
     <div className="StyleGuide__blockShell" style={{ display: 'inline-block' }}>
-      <div className="StyleGuide__blockTitle">Next biological element: {tripleLabel(data.nextLevel || 0)}</div>
+      <div className="StyleGuide__blockTitle">Следующий элемент · {tripleLabel(data.nextLevel || 0)}</div>
       <div className="StyleGuide__trapezoidNote">
-        Place elements on empty squares. Three connected matching letters merge into the next letter. M and P are blockers.
+        Ставьте элементы на пустые клетки. Три соседние одинаковые буквы образуют следующую. M и P блокируют клетки.
       </div>
       {data.tripleBoard?.map((row, y) => (
         <Stack key={y} mb={0.5}>

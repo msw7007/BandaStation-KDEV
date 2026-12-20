@@ -13,6 +13,8 @@
 	var/creator_account_id
 	var/creator_business_id = 0
 	var/contractor_ckey
+	/// Freeze the actual issuer of the acceptance, even if they go offline.
+	var/datum/cp13_passport/contractor_passport
 	var/contractor_name
 	var/contractor_character_key
 	var/contractor_account_id
@@ -506,6 +508,7 @@
 	if(deposit > 0 && !account.adjust_money(-deposit, "Contract deposit: [title]"))
 		return FALSE
 	contractor_ckey = user.ckey
+	contractor_passport = user.mind?.city_passport
 	contractor_name = user.real_name || user.name
 	contractor_character_key = SSeconomy.get_cyberpunk_contract_participant_key(user, account)
 	contractor_account_id = account.account_id
@@ -572,6 +575,7 @@
 	add_history("failed: [reason]")
 	clear_delivery_tracking()
 	SSeconomy.adjust_cyberpunk_contract_stat(contractor_character_key, "failed")
+	contractor_passport?.record_contract(contract_type, FALSE)
 	return TRUE
 
 
@@ -603,6 +607,7 @@
 		SScyberpunk_corporations.record_cyberpunk_corporate_activity(source_corporation, data_type, max(1, round(payment / 100)), max(1, round(payment * 0.02)), "contract completed #[id]")
 	clear_delivery_tracking()
 	SSeconomy.adjust_cyberpunk_contract_stat(contractor_character_key, "completed")
+	contractor_passport?.record_contract(contract_type, TRUE)
 	return TRUE
 
 

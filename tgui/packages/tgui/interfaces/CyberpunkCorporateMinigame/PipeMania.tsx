@@ -12,9 +12,9 @@ export const PipeMania = () => {
 
   return (
     <div className="StyleGuide__blockShell" style={{ display: 'inline-block' }}>
-      <div className="StyleGuide__blockTitle">Energy contour</div>
+      <div className="StyleGuide__blockTitle">Контур питания</div>
       <div className="StyleGuide__trapezoidNote">
-        Rotate pipes to connect the source in the top-left to the output in the bottom-left, then start the flow.
+        Поворачивайте трубы, чтобы соединить левый верхний вход с левым нижним выходом. Затем запустите поток.
       </div>
       <div className="StyleGuide__actionRow">
         <button
@@ -23,7 +23,7 @@ export const PipeMania = () => {
           disabled={data.flowStarted}
           onClick={() => act('pipe_flow')}
         >
-          Start flow
+          Запустить поток
         </button>
       </div>
       <Box mt={1} className="StyleGuide__innerPanel">

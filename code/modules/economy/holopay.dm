@@ -372,11 +372,11 @@
 		return FALSE
 	return TRUE
 
-/obj/structure/holopay/proc/receive_payment(mob/living/buyer, amount, datum/bank_account/payer, obj/item/holochip/chip, tip = FALSE)
+/obj/structure/holopay/proc/receive_payment(mob/living/buyer, amount, datum/bank_account/payer, obj/item/holochip/chip, tip = FALSE, sale_label)
 	if(!can_receive_payment() || (tip && !allow_tips))
 		return FALSE
 	var/datum/cyberpunk_business/business = SScyberpunk_property.get_cyberpunk_business(merchant_id)
-	if(!holopay_transaction(payer, linked_card.registered_account, amount, name, business, operator_ref?.resolve(), tip, chip))
+	if(!holopay_transaction(payer, linked_card.registered_account, amount, sale_label || name, business, operator_ref?.resolve(), tip, chip))
 		return FALSE
 	to_chat(buyer, span_notice("HoloPay · Оплачено [amount] кр."))
 	playsound(src, 'sound/effects/cashregister.ogg', 20, TRUE)

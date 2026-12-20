@@ -410,14 +410,14 @@ export const CyberpunkSkillInterface = () => {
   const convertLevelPoint = () => act('convert_level_points');
 
   return (
-    <Window title="Skill Interface" width={1240} height={840}>
+    <Window title="Навыки и импланты" width={1240} height={840}>
       <Window.Content className="CharacterSetup SkillInterface" scrollable>
         <header className="CharacterSetup__topbar">
           <div className="CharacterSetup__brand">
             <Icon name="eye" />
             <div>
               <b>ИНТЕРФЕЙС НАВЫКОВ</b>
-              <span>SPACE STATION 13</span>
+              <span>CYBERPUNK 13</span>
             </div>
           </div>
           <div className="SkillInterface__topMetrics">

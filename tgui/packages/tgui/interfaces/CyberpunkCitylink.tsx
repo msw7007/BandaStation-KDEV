@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Box, Button, Input, Section, Stack } from 'tgui-core/components';
+import { Box, Button, Input, Stack } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { CutButton } from './common/CyberpunkControls';
+import { CyberPanel } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
 
 type Contact = {
   key: string;
@@ -26,8 +28,11 @@ export function CyberpunkCitylink() {
 
   return (
     <Window width={540} height={455}>
-      <Window.Content scrollable>
-        <Section title="Ваш ключ">
+      <Window.Content
+        scrollable
+        className="CyberpunkPanel StyleGuide CyberRecords"
+      >
+        <CyberPanel title="Ваш ключ">
           <Box color="label" style={{ fontFamily: 'monospace' }}>
             {data.ownKey}
           </Box>
@@ -41,40 +46,44 @@ export function CyberpunkCitylink() {
                 onChange={setKey}
               />
             </Stack.Item>
-            <Button
+            <CutButton
               icon="phone"
               disabled={key.trim().length !== 16 || !!data.peer}
               onClick={() => act('call', { key })}
             >
               Вызов
-            </Button>
-            <Button
+            </CutButton>
+            <CutButton
               icon="map-marker-alt"
               disabled={key.trim().length !== 16}
               onClick={() => act('locate', { key })}
             >
               На карте
-            </Button>
+            </CutButton>
           </Stack>
-        </Section>
+        </CyberPanel>
         {!!data.peer && (
-          <Section
+          <CyberPanel
             title={data.peer}
             buttons={
-              <Button icon="phone-slash" onClick={() => act('hangup')}>
+              <CutButton
+                icon="phone-slash"
+                tone="red-dark"
+                onClick={() => act('hangup')}
+              >
                 {data.ringing
                   ? data.incoming
                     ? 'Отклонить'
                     : 'Отменить'
                   : 'Завершить'}
-              </Button>
+              </CutButton>
             }
           >
             {data.ringing ? (
               data.incoming ? (
-                <Button icon="phone" color="good" onClick={() => act('accept')}>
+                <CutButton icon="phone" onClick={() => act('accept')}>
                   Принять вызов
-                </Button>
+                </CutButton>
               ) : (
                 <Box>Ожидание ответа…</Box>
               )
@@ -84,9 +93,9 @@ export function CyberpunkCitylink() {
                 с собеседником.
               </Box>
             )}
-          </Section>
+          </CyberPanel>
         )}
-        <Section title="Контакты">
+        <CyberPanel title="Контакты">
           {!data.contacts?.length && (
             <Box color="label">Новый контакт можно добавить при осмотре.</Box>
           )}
@@ -98,6 +107,12 @@ export function CyberpunkCitylink() {
                   {contact.group} · {contact.online ? 'На связи' : 'Недоступен'}
                 </Box>
               </Stack.Item>
+              <Button
+                icon="id-card"
+                tooltip="Открыть паспорт"
+                disabled={!contact.online}
+                onClick={() => act('passport', { key: contact.key })}
+              />
               <Button
                 icon="phone"
                 tooltip="Вызов"
@@ -118,7 +133,7 @@ export function CyberpunkCitylink() {
               />
             </Stack>
           ))}
-        </Section>
+        </CyberPanel>
       </Window.Content>
     </Window>
   );

@@ -264,9 +264,45 @@
 		var/mutable_appearance/highlight = mutable_appearance(point.icon, "[point.icon_state]_highlights", appearance_flags = RESET_COLOR)
 		point.add_overlay(highlight)
 
+/// The ID is bound when issued, never resolved from the name or its current bearer.
+/obj/item/card/id/var/datum/cp13_passport/city_passport
+/obj/item/card/id/var/tmp/passport_shown_until = 0
+
+/obj/item/card/id/proc/passport_summary()
+	if(!city_passport)
+		return ""
+	city_passport.prepare()
+	return "<a href='?src=[REF(src)];passport=1'>Паспорт [city_passport.number]</a> · [html_encode(city_passport.full_name)] · [html_encode(city_passport.occupation)] · REP [city_passport.rep] · EX [city_passport.completed()]"
+
+/obj/item/card/id/proc/passport_readable(mob/user)
+	if(!city_passport || !isliving(user) || !user.can_read(src, silent = TRUE))
+		return FALSE
+	if(loc == user)
+		return TRUE
+	if(isturf(loc))
+		return user.Adjacent(src) && (src in view(1, user))
+	var/mob/living/carbon/human/holder = locate() in get_nested_locs(src)
+	if(!istype(holder) || !(holder in view(ID_EXAMINE_DISTANCE, user)))
+		return FALSE
+	if(holder.is_holding(src) && world.time < passport_shown_until)
+		return TRUE
+	return holder.cp13_visible_card() == src && !HAS_TRAIT(holder, TRAIT_UNKNOWN_APPEARANCE)
+
+/obj/item/card/id/Topic(href, list/href_list)
+	if(!href_list["passport"])
+		return ..()
+	if(!passport_readable(usr))
+		return
+	var/datum/cp13_passport_view/browser = new(usr)
+	browser.card_ref = WEAKREF(src)
+	browser.selected = city_passport
+	browser.ui_interact(usr)
+
 /obj/item/card/id/get_id_examine_strings(mob/user)
 	. = ..()
 	. += list("[icon2html(get_cached_flat_icon(), user, extra_classes = "hugeicon")]")
+	if(city_passport && passport_readable(user))
+		. += "<div>[passport_summary()]</div>"
 
 /obj/item/card/id/get_examine_icon(mob/user)
 	return icon2html(get_cached_flat_icon(), user)
@@ -579,7 +615,11 @@
 		var/minor
 		if(registered_name && registered_age && registered_age < AGE_MINOR)
 			minor = " <b>(НЕСОВЕРШЕННОЛЕТНИЙ)</b>"
-		user.visible_message(span_notice("[user] показывает вам: [icon2html(src, viewers(user))] [src.name][minor]."), span_notice("Вы показываете [src.name][minor]."))
+		var/summary = ""
+		if(city_passport && user.is_holding(src))
+			passport_shown_until = world.time + 10 SECONDS
+			summary = "<br>[passport_summary()]"
+		user.visible_message(span_notice("[user] показывает вам: [icon2html(src, viewers(user))] [src.name][minor].[summary]"), span_notice("Вы показываете [src.name][minor].[summary]"))
 	add_fingerprint(user)
 
 /obj/item/card/id/interact_with_atom_secondary(atom/interacting_with, mob/living/user, list/modifiers)
@@ -896,6 +936,9 @@
 	. = ..()
 	if(!user.can_read(src))
 		return
+
+	if(city_passport)
+		. += passport_summary()
 
 	if(registered_account && !isnull(registered_account.account_id))
 		. += "Аккаунт привязанный к ID-карте принадлежит '[registered_account.account_holder]' и отображает баланс в размере [registered_account.account_balance][MONEY_SYMBOL]."

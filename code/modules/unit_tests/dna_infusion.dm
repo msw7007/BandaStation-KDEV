@@ -385,6 +385,17 @@
 						TEST_ASSERT_EQUAL(profile[first] || 0, first_expected, "First effect mismatch in [left.describe()] for [tissue]")
 						TEST_ASSERT_EQUAL(profile[second] || 0, second_expected, "Second effect mismatch in [left.describe()] for [tissue]")
 
+/// FULL_BODY is an inventory bitmask. Height filters need an overlay location.
+/datum/unit_test/cp13_mutation_height/Run()
+	var/mob/living/carbon/human/species/monkey/subject = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(subject.mob_height != HUMAN_HEIGHT_MEDIUM, "Default height skips overlay filtering.")
+	for(var/datum/mutation/variant as anything in subtypesof(/datum/mutation/adaptation) + list(/datum/mutation/radioactive))
+		TEST_ASSERT_EQUAL(initial(variant.offset_location), ENTIRE_BODY, "Wrong height location on [variant].")
+	subject.dna.add_mutation(/datum/mutation/adaptation/cold, MUTATION_SOURCE_MUTATOR)
+	TEST_ASSERT(subject.dna.get_mutation(/datum/mutation/adaptation/cold), "Cold adaptation was not applied.")
+	subject.update_appearance(UPDATE_OVERLAYS)
+	subject.dna.remove_mutation(/datum/mutation/adaptation/cold, GLOB.standard_mutation_sources)
+
 /datum/unit_test/cp13_genetics_catalog
 /datum/unit_test/cp13_genetics_catalog/Run()
 	TEST_ASSERT(cyberpunk_genetics_map(), "Run CP13 genetics tests on a city map (LOWMEMORYMODE)")

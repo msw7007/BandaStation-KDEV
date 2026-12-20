@@ -108,6 +108,10 @@
 	TEST_ASSERT_NOTNULL(contract, "An orderer with funding must be able to publish a request.")
 	TEST_ASSERT_EQUAL(orderer_account.account_balance, 200, "Publishing reserves the payment.")
 	TEST_ASSERT(!contract.accept(orderer), "The orderer cannot take their own request.")
+	if(!worker.mind)
+		worker.mind_initialize()
+	var/datum/cp13_passport/passport = allocate(__IMPLIED_TYPE__)
+	worker.mind.city_passport = passport
 	TEST_ASSERT(contract.accept(worker), "A second participant must be able to accept the request.")
 	TEST_ASSERT_EQUAL(worker_account.account_balance, 40, "Accepting reserves the deposit.")
 	TEST_ASSERT(!contract.submit_held_item(worker), "A remote worker must not be able to submit to a person.")
@@ -124,8 +128,12 @@
 	var/datum/cyberpunk_contract/expired = SSeconomy.create_cyberpunk_contract(orderer, params)
 	TEST_ASSERT_NOTNULL(expired, "A second request must be publishable after the first.")
 	TEST_ASSERT(expired.accept(worker), "The second request must be accepted before expiration.")
+	worker.mind.city_passport = null
 	expired.timeout_check()
 	TEST_ASSERT_EQUAL(expired.status, CYBERPUNK_CONTRACT_FAILED, "A request with no submission must fail at the deadline.")
+	TEST_ASSERT(!expired.fail(), "An expired contract must not settle twice.")
+	TEST_ASSERT_EQUAL(passport.completed(), 1, "A completed request must count once.")
+	TEST_ASSERT_EQUAL(passport.results[CYBERPUNK_CONTRACT_MINING][2], 1, "The original contractor retains their failure when offline.")
 	TEST_ASSERT_EQUAL(orderer_account.account_balance, 210, "Failure must return the reserved payment and settle the forfeited deposit.")
 	SSeconomy.cyberpunk_contracts -= "[expired.id]"
 	qdel(expired)
@@ -5357,3 +5365,679 @@
 	TEST_ASSERT(car.cp13_needs_service(), "Damage not detected.")
 	engine.repair(engine.max_health)
 	TEST_ASSERT(!car.cp13_needs_service(), "Repeated repair possible.")
+
+/datum/unit_test/cp13_npc_counter/Run()
+	var/turf/base = run_loc_floor_bottom_left
+	var/turf/middle = get_step(base, EAST)
+	var/turf/far = get_step(middle, EAST)
+	var/mob/living/carbon/human/buyer = cp13_demon_subject()
+	var/obj/structure/table/counter = allocate(__IMPLIED_TYPE__, middle)
+	var/mob/living/carbon/human/cyberpunk_npc/vendor/food/seller = allocate(__IMPLIED_TYPE__, far)
+	seller.cyberpunk_vendor_stall_turf = far
+	var/mob/living/carbon/human/cyberpunk_npc/vendor/other = allocate(__IMPLIED_TYPE__, get_step(far, NORTH))
+	other.cyberpunk_vendor_stall_turf = get_turf(other)
+	buyer.set_combat_mode(FALSE)
+	TEST_ASSERT_EQUAL(counter.cp13_counter_vendor(buyer), seller, "Picked a neighbouring stall.")
+	TEST_ASSERT(seller.cyberpunk_can_talk_to_npc(buyer), "Counter blocked the interaction.")
+	seller.cyberpunk_work_point = allocate(/obj/effect/landmark/cyberpunk_npc_trader/food, far)
+	seller.cyberpunk_set_vendor_open(TRUE)
+	var/obj/item/card/id/advanced/badge = allocate(__IMPLIED_TYPE__)
+	var/datum/bank_account/wallet = allocate(__IMPLIED_TYPE__, "Customer", null)
+	badge.registered_account = wallet
+	wallet.account_balance = 100
+	buyer.equip_to_slot(badge, ITEM_SLOT_NECK)
+	var/datum/cyberpunk_business/shop = seller.cyb_get_stall_business()
+	var/datum/bank_account/till = shop.get_account()
+	var/balance = till.account_balance
+	TEST_ASSERT(seller.cyberpunk_npc_profile.buy_item(buyer, "food_bread"), "Cannot buy across the counter.")
+	var/obj/item/food/bread/plain/loaf = locate() in buyer.held_items
+	TEST_ASSERT(loaf && wallet.account_balance == 65 && till.account_balance == balance + 35, "No physical goods or incorrect price.")
+	TEST_ASSERT(seller.cyberpunk_npc_profile.sell_item(buyer, REF(loaf)) && wallet.account_balance == 75 && till.account_balance == balance + 25, "Cannot sell back across the counter.")
+	TEST_ASSERT(!other.cp13_npc_in_reach(buyer), "The nearer counter belongs to the other vendor.")
+	buyer.set_combat_mode(TRUE)
+	TEST_ASSERT(!seller.cp13_npc_in_reach(buyer), "Remote trade active in combat.")
+	buyer.set_combat_mode(FALSE)
+	counter.is_flipped = TRUE
+	TEST_ASSERT(!seller.cp13_npc_in_reach(buyer), "Flipped table still works.")
+	counter.is_flipped = FALSE
+	seller.forceMove(get_step(far, NORTH))
+	TEST_ASSERT(!seller.cp13_npc_in_reach(buyer), "Vendor left the assigned counter.")
+	other.forceMove(get_step(far, NORTHWEST))
+	TEST_ASSERT_NULL(counter.cp13_counter_vendor(buyer), "Empty table intercepted a click.")
+	seller.forceMove(far)
+	qdel(counter)
+	TEST_ASSERT(!seller.cp13_npc_in_reach(buyer), "Trade after counter removal.")
+	buyer.forceMove(middle)
+	TEST_ASSERT(seller.cp13_npc_in_reach(buyer), "Direct trade unavailable.")
+	SScyberpunk_property.cyberpunk_businesses -= "[shop.id]"
+	qdel(shop)
+	qdel(till)
+
+/datum/unit_test/cp13_npc_dining/Run()
+	var/turf/base = run_loc_floor_bottom_left
+	var/turf/service = get_step(base, EAST)
+	var/turf/dining = get_step(service, EAST)
+	var/mob/living/carbon/human/owner = cp13_demon_subject()
+	owner.real_name = "Cafe owner"
+	var/mob/living/carbon/human/worker = cp13_demon_subject()
+	worker.real_name = "Cafe waiter"
+	var/datum/cyberpunk_business/shop = allocate(__IMPLIED_TYPE__)
+	shop.legal = FALSE
+	shop.id = -39414
+	shop.terminal = allocate(/obj/machinery/computer/business_terminal, base)
+	shop.terminal.business_id = shop.id
+	shop.owner_character_key = shop.user_key(owner)
+	var/datum/bank_account/funds = allocate(__IMPLIED_TYPE__, "Test Cafe", null)
+	var/datum/bank_account/staff = allocate(__IMPLIED_TYPE__, worker.real_name, null)
+	var/obj/item/card/id/advanced/badge = allocate(__IMPLIED_TYPE__)
+	badge.registered_account = staff
+	worker.equip_to_slot(badge, ITEM_SLOT_NECK)
+	shop.account_id = funds.account_id
+	funds.account_balance = 0
+	staff.account_balance = 0
+	SScyberpunk_property.cyberpunk_businesses["[shop.id]"] = shop
+	TEST_ASSERT(shop.add_employee(owner, worker.real_name, 10) && shop.answer_employee_invite(worker, 10, TRUE), "Hire the waiter.")
+	var/key = SSeconomy.get_cyberpunk_contract_participant_key(worker, staff)
+	TEST_ASSERT(shop.set_commission_limit(owner, key, 20) && shop.set_commission(worker, 20), "Set cashier commission.")
+	var/obj/structure/holopay/cash = allocate(__IMPLIED_TYPE__, service)
+	cash.linked_card = badge
+	cash.operator_ref = WEAKREF(worker)
+	cash.merchant_id = shop.id
+	var/obj/structure/table/counter = allocate(__IMPLIED_TYPE__, service)
+	var/obj/structure/chair/chair = allocate(__IMPLIED_TYPE__, dining)
+	var/mob/living/carbon/human/cyberpunk_npc/bystander/guest = allocate(__IMPLIED_TYPE__, dining)
+	var/datum/bank_account/payer = guest.cp13_wallet()
+	payer.account_balance = 100
+	var/datum/cp13_venue/venue = new(shop)
+	shop.venue = venue
+	venue.entrance = dining
+	venue.register = cash
+	var/datum/cp13_service_place/place = new(venue, dining, counter, chair)
+	venue.places += place
+	var/obj/item/food/sandwich/food = allocate(__IMPLIED_TYPE__, service)
+	var/list/offer = venue.describe_sample(food, 100)
+	TEST_ASSERT(offer && !venue.describe_sample(food, -20), "Invalid pricing for sandwich.")
+	venue.menu["test"] = offer
+	TEST_ASSERT(venue.set_open(TRUE), "Cafe failed to open.")
+	TEST_ASSERT(guest.cp13_seek_service(), "Idle resident missed a free seat.")
+	TEST_ASSERT(!place.reserve(guest, offer), "Double booking.")
+	place.tick_visit()
+	TEST_ASSERT(guest.buckled == chair && place.phase == "Ждёт", "Guest must sit and order.")
+	var/obj/item/food/bread/plain/wrong = allocate(__IMPLIED_TYPE__, service)
+	var/list/ticket = place.order
+	TEST_ASSERT(!place.serve(WEAKREF(wrong), ticket) && payer.account_balance == 100, "Paid for the wrong meal.")
+	offer["price"] = 150
+	var/history_before = length(shop.history)
+	food.forceMove(base)
+	food.forceMove(service)
+	sleep(2)
+	TEST_ASSERT(place.phase == "Подано" && !payer.account_balance, "Table placement must serve one valid meal.")
+	TEST_ASSERT_EQUAL(length(shop.history), history_before + 1, "Duplicate or missing HoloPay receipt.")
+	TEST_ASSERT(!place.serve(WEAKREF(food), ticket), "Same order completed twice.")
+	TEST_ASSERT(payer.account_balance == 0 && staff.account_balance == 20 && funds.account_balance == 80, "Wrong sale split [payer.account_balance]/[staff.account_balance]/[funds.account_balance].")
+	place.expires = world.time
+	place.tick_visit()
+	TEST_ASSERT(!guest.buckled && !guest.cp13_visit && !place.guest, "Visit did not release its seat.")
+	TEST_ASSERT(place.reserve(guest, offer), "Cannot reserve after timeout.")
+	place.tick_visit()
+	cash.operator_ref = null
+	place.tick_visit()
+	TEST_ASSERT(!guest.cp13_visit && !guest.buckled && !(place in SScyberpunk_city_ai.cp13_busy_places), "Missing operator did not cancel.")
+	cash.operator_ref = WEAKREF(worker)
+	var/mob/living/carbon/human/cyberpunk_npc/bystander/second = allocate(__IMPLIED_TYPE__, dining)
+	guest.forceMove(base)
+	var/datum/cp13_service_place/bar = new(venue, dining, counter)
+	venue.places += bar
+	var/obj/item/clothing/head/beret/hat = allocate(__IMPLIED_TYPE__, service)
+	var/list/garment = venue.describe_sample(hat, 30)
+	TEST_ASSERT(garment && bar.reserve(second, garment), "No clothing order.")
+	bar.tick_visit()
+	TEST_ASSERT(bar.serve(WEAKREF(hat), bar.order) && second.head == hat, "Customer did not wear the purchased hat.")
+	bar.release_guest()
+	var/obj/item/reagent_containers/cup/soda_cans/sodawater/drink = allocate(__IMPLIED_TYPE__, service)
+	var/list/cup = venue.describe_sample(drink, 15)
+	TEST_ASSERT(cup && bar.reserve(second, cup), "No drink order.")
+	bar.tick_visit()
+	drink.reagents.remove_all(drink.reagents.total_volume / 2)
+	TEST_ASSERT(!bar.serve(WEAKREF(drink), bar.order) && second.cp13_wallet().account_balance == 70, "Charged for a half-empty drink.")
+	second.ai_controller.set_blackboard_key(BB_CP_PANIC_UNTIL, world.time + 5 SECONDS)
+	bar.tick_visit()
+	TEST_ASSERT(!bar.guest && !second.cp13_visit, "Danger did not cancel the order.")
+	second.forceMove(base)
+	guest.forceMove(dining)
+	var/turf/other_seat = get_step(service, NORTH)
+	var/obj/structure/chair/second_chair = allocate(__IMPLIED_TYPE__, other_seat)
+	var/datum/cp13_service_place/window = new(venue, other_seat, counter, second_chair)
+	venue.places += window
+	var/mob/living/carbon/human/cyberpunk_npc/bystander/rich = allocate(__IMPLIED_TYPE__, other_seat)
+	rich.cyb_adopt_street_role("wealthy")
+	var/datum/bank_account/purse = rich.cp13_wallet()
+	venue.menu["cup"] = cup
+	venue.places -= bar
+	qdel(bar)
+	TEST_ASSERT(place.reserve(guest, offer), "Last reservation failed.")
+	venue.entrance = other_seat
+	TEST_ASSERT(window.reserve(rich, offer) && !second.cp13_seek_service(), "Admitted a third customer to two seats.")
+	window.tick_visit()
+	window.tick_visit()
+	TEST_ASSERT(rich.buckled == second_chair && window.phase == "Ждёт", "Second diner never sat down.")
+	cash.allow_tips = FALSE
+	var/obj/item/food/sandwich/lunch = allocate(__IMPLIED_TYPE__, service)
+	TEST_ASSERT(window.serve(WEAKREF(lunch), window.order), "Second guest could not pay.")
+	qdel(lunch)
+	window.next_bite = 0
+	window.tick_visit()
+	TEST_ASSERT(window.phase == "Ждёт" && window.order["drink"] && purse.account_balance == 350, "No separate order after lunch.")
+	var/obj/item/reagent_containers/cup/soda_cans/sodawater/full = allocate(__IMPLIED_TYPE__, service)
+	TEST_ASSERT(window.serve(WEAKREF(full), window.order) && purse.account_balance == 335, "Bad second receipt.")
+	TEST_ASSERT(!window.order_drink(), "Repeated drink loop.")
+	venue.set_open(FALSE)
+	TEST_ASSERT(!guest.cp13_visit && !rich.cp13_visit && !rich.buckled && !(venue in SScyberpunk_city_ai.cp13_open_venues), "Closed venue retained a customer.")
+	SScyberpunk_property.cyberpunk_businesses -= "[shop.id]"
+
+/datum/unit_test/cp13_npc_fixer/Run()
+	var/turf/base = run_loc_floor_bottom_left
+	var/turf/near = get_step(base, EAST)
+	var/mob/living/carbon/human/player = cp13_demon_subject()
+	var/mob/living/carbon/human/other = cp13_demon_subject()
+	player.real_name = "Courier"
+	other.real_name = player.real_name
+	var/obj/item/card/id/advanced/badge = allocate(__IMPLIED_TYPE__)
+	var/datum/bank_account/wallet = allocate(__IMPLIED_TYPE__, player.real_name, null)
+	badge.registered_account = wallet
+	wallet.account_balance = 0
+	player.equip_to_slot(badge, ITEM_SLOT_NECK)
+	var/mob/living/carbon/human/cyberpunk_npc/vendor/fixer/broker = allocate(__IMPLIED_TYPE__, near)
+	broker.cyberpunk_vendor_stall_turf = near
+	broker.cyberpunk_work_point = allocate(/obj/effect/landmark/cyberpunk_npc_trader/fixer, near)
+	broker.cyberpunk_set_vendor_open(TRUE)
+	var/mob/living/carbon/human/cyberpunk_npc/vendor/recipient = allocate(/mob/living/carbon/human/cyberpunk_npc/vendor/supplies, get_step(base, NORTH))
+	recipient.cyberpunk_vendor_stall_turf = get_turf(recipient)
+	recipient.cyberpunk_work_point = allocate(/obj/effect/landmark/cyberpunk_npc_trader/supplies, recipient.loc)
+	recipient.cyberpunk_set_vendor_open(TRUE)
+	var/datum/cyberpunk_business/shop = broker.cyb_get_stall_business()
+	var/datum/bank_account/till = shop.get_account()
+	var/original = till.account_balance
+	TEST_ASSERT(broker.offer_job(player, "tools"), "No job. Vendor [broker.cyberpunk_vendor_is_open()] / talk [broker.cyberpunk_can_talk_to_npc(player)] / bank [!!player.get_bank_account()].")
+	var/datum/cyberpunk_contract/fixer/job = player.mind.courier_job
+	TEST_ASSERT(!broker.offer_job(player, "food") && till.account_balance == original - job.payment, "Duplicate escrow.")
+	TEST_ASSERT(!job.deliver(player, broker) && !job.deliver(other, recipient) && !job.complete(), "Delivery bypass.")
+	job.due_time = world.time
+	TEST_ASSERT(!job.deliver(player, recipient) && till.account_balance == original && !length(broker.personal_offer(player)["rewards"]), "Expired job did not refund.")
+	SSeconomy.cyberpunk_contracts -= "[job.id]"
+	qdel(job)
+	TEST_ASSERT(broker.offer_job(player, "tools"), "Repeat after timeout failed.")
+	job = player.mind.courier_job
+	for(var/route in list("food", "clothing"))
+		TEST_ASSERT(job.fail("Abandoned") && !length(broker.personal_offer(player)["rewards"]), "Abandoned job issued an offer.")
+		SSeconomy.cyberpunk_contracts -= "[job.id]"
+		qdel(job)
+		TEST_ASSERT(broker.offer_job(player, route), "Failed route [route].")
+		job = player.mind.courier_job
+		TEST_ASSERT(!job.deliver(player, recipient), "Delivered to wrong vendor.")
+	recipient = allocate(/mob/living/carbon/human/cyberpunk_npc/vendor/clothing, get_step(base, NORTH))
+	recipient.cyberpunk_vendor_stall_turf = get_turf(recipient)
+	recipient.cyberpunk_work_point = allocate(/obj/effect/landmark/cyberpunk_npc_trader/clothing, recipient.loc)
+	recipient.cyberpunk_set_vendor_open(TRUE)
+	TEST_ASSERT(job.deliver(player, recipient) && wallet.account_balance == job.payment, "Delivery incomplete.")
+	TEST_ASSERT(!job.deliver(player, recipient) && !job.complete(), "Repeated payment.")
+	TEST_ASSERT(length(broker.personal_offer(player)["rewards"]) && !length(broker.personal_offer(other)["rewards"]), "Namesake saw the private listing.")
+	wallet.account_balance = 0
+	TEST_ASSERT(!job.purchase(player, broker) && !job.purchased, "Lost reward on insufficient funds.")
+	wallet.account_balance = 500
+	player.dropItemToGround(badge)
+	other.equip_to_slot(badge, ITEM_SLOT_NECK)
+	TEST_ASSERT(!job.purchase(other, broker), "Namesake with the same card bought a private reward.")
+	other.dropItemToGround(badge)
+	player.equip_to_slot(badge, ITEM_SLOT_NECK)
+	TEST_ASSERT(job.purchase(player, broker) && !job.purchase(player, broker) && wallet.account_balance == 500 - job.price, "Single-use listing failed.")
+	TEST_ASSERT(locate(/obj/item/clothing/neck/scarf/cyan/cp13_express) in player.held_items, "Scarf not issued.")
+	var/obj/item/food/bread/plain/bread = allocate(__IMPLIED_TYPE__, base)
+	TEST_ASSERT_EQUAL(broker.cyberpunk_npc_profile.get_sell_price(bread), 6, "Fixer quote must be below the specialist.")
+	player.put_in_hands(bread)
+	var/old_money = wallet.account_balance
+	TEST_ASSERT(broker.cyberpunk_npc_profile.sell_item(player, REF(bread)) && wallet.account_balance == old_money + 6, "Fixer purchase failed.")
+	SSeconomy.cyberpunk_contracts -= "[job.id]"
+	SScyberpunk_property.cyberpunk_businesses -= "[shop.id]"
+	qdel(job)
+	qdel(shop)
+	qdel(till)
+
+/datum/unit_test/cp13_npc_street/Run()
+	var/turf/base = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/customer = cp13_demon_subject()
+	customer.set_combat_mode(FALSE)
+	var/obj/item/card/id/advanced/badge = allocate(__IMPLIED_TYPE__)
+	var/datum/bank_account/wallet = allocate(__IMPLIED_TYPE__, "Pedestrian", null)
+	badge.registered_account = wallet
+	wallet.account_balance = 100
+	customer.equip_to_slot(badge, ITEM_SLOT_NECK)
+	var/mob/living/carbon/human/cyberpunk_npc/bystander/npc = allocate(__IMPLIED_TYPE__, get_step(base, EAST))
+	TEST_ASSERT(npc.cyb_adopt_street_role("troublemaker"), "No troublemaker.")
+	npc.set_combat_mode(FALSE)
+	var/budget = npc.cp13_wallet().account_balance
+	TEST_ASSERT(npc.cp13_collect_demand(customer, wallet), "An accepted payment failed.")
+	TEST_ASSERT(wallet.account_balance == 80 && npc.cp13_wallet().account_balance == budget + 20, "Street payment was not transferred.")
+	customer.set_combat_mode(TRUE)
+	TEST_ASSERT(npc.cp13_risky_mark(customer) && !npc.cp13_collect_demand(customer, wallet), "Do not charge a threatening target.")
+	customer.set_combat_mode(FALSE)
+	var/obj/item/knife/knife = allocate(__IMPLIED_TYPE__, base)
+	customer.put_in_active_hand(knife)
+	TEST_ASSERT(npc.cp13_risky_mark(customer), "No weapon check.")
+	customer.dropItemToGround(knife)
+	var/guard_type = /mob/living/carbon/human/cyberpunk_npc/security
+	var/datum/cyberpunk_city_staff_slot/slot = allocate(__IMPLIED_TYPE__, 1, "police", null, guard_type, list(base))
+	allocate(guard_type, get_step(base, NORTH), null, slot)
+	TEST_ASSERT(npc.cp13_risky_mark(customer), "Ignoring visible patrol.")
+	TEST_ASSERT(SScyberpunk_city_ai.cp13_file_report(base, "вымогательство"), "Report not posted.")
+	TEST_ASSERT(!SScyberpunk_city_ai.cp13_file_report(base, "вымогательство") && !SScyberpunk_city_ai.cp13_file_report(base, "secret name"), "Duplicate report or leaked identity.")
+	if(!npc.get_neural_interface())
+		var/obj/item/organ/cyberimp/brain/neural_interface/bridge = allocate(__IMPLIED_TYPE__)
+		bridge.Insert(npc, special = TRUE)
+	TEST_ASSERT(npc.start_cyberspace_session(), "NPC did not connect.")
+	var/datum/cyberspace_session/session = npc.cyberspace_session
+	var/obj/effect/cyberspace_object_trace/trace = allocate(__IMPLIED_TYPE__, session.avatar_origin)
+	allocate(/obj/effect/cyberspace_node_shell, session.avatar_origin)
+	TEST_ASSERT(istype(npc.cp13_net_landmark(session), /obj/effect/cyberspace_object_trace), "No interest in local traces.")
+	npc.cyb_street_role = "informant"
+	TEST_ASSERT(istype(npc.cp13_net_landmark(session), /obj/effect/cyberspace_node_shell), "Informant ignored nearby node.")
+	npc.cp13_net_target = WEAKREF(trace)
+	npc.cp13_net_until = world.time + 10 SECONDS
+	TEST_ASSERT(npc.cp13_net_walk() && session.active && npc.cp13_net_until == world.time + 4 SECONDS, "No inspection on arrival.")
+	TEST_ASSERT(npc.cp13_net_walk() && get_turf(session.avatar) == session.avatar_origin, "Wandered off during inspection.")
+	npc.ai_controller.set_blackboard_key(BB_CP_PANIC_UNTIL, world.time + 2 SECONDS)
+	TEST_ASSERT(npc.cp13_net_walk() && !npc.cyberspace_session && !npc.cp13_net_until, "Did not return on danger.")
+
+/datum/unit_test/cp13_npc_taxi/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/turf/stop = run_loc_floor_top_right
+	var/obj/vehicle/sealed/car/cyberpunk/car = allocate(__IMPLIED_TYPE__, start)
+	STOP_PROCESSING(SSfastprocess, car)
+	var/obj/item/cyberpunk_vehicle_part/taximeter/module = allocate(__IMPLIED_TYPE__)
+	car.install_vehicle_part(module.build_part_datum())
+	var/mob/living/carbon/human/driver = cp13_demon_subject()
+	var/obj/item/card/id/advanced/badge = allocate(__IMPLIED_TYPE__)
+	var/datum/bank_account/wallet = allocate(__IMPLIED_TYPE__, "Driver", null)
+	badge.registered_account = wallet
+	wallet.account_balance = 100
+	driver.equip_to_slot(badge, ITEM_SLOT_NECK)
+	TEST_ASSERT(car.mob_enter(driver, TRUE) && car.cabin_action(driver, "startTaxi", list()), "Meter unavailable.")
+	var/mob/living/carbon/human/cyberpunk_npc/bystander/customer = allocate(__IMPLIED_TYPE__, get_step(start, NORTH))
+	var/datum/bank_account/budget = customer.cp13_wallet()
+	TEST_ASSERT(car.cp13_board_customer(customer, stop), "Customer did not board.")
+	car.mob_exit(customer, TRUE)
+	TEST_ASSERT(budget.account_balance == 100 && wallet.account_balance == 100, "Paid for an incomplete journey.")
+	customer.forceMove(get_step(start, NORTH))
+	TEST_ASSERT(car.cp13_board_customer(customer, stop), "Customer did not return.")
+	car.taxi_trip.pixels += 10 * ICON_SIZE_X
+	car.forceMove(stop)
+	car.cp13_check_stop(WEAKREF(customer), car.taxi_sequence, world.time + 10 SECONDS)
+	TEST_ASSERT(customer.loc != car && budget.account_balance == 88 && wallet.account_balance == 112, "One trip should cost 12. Balances [budget.account_balance] / [wallet.account_balance].")
+	TEST_ASSERT(!car.taxi_trip.settle(customer), "Duplicate charge.")
+
+/datum/unit_test/cp13_npc_vend/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/turf/near = get_step(start, NORTH)
+	var/datum/cyberpunk_business/shop = allocate(__IMPLIED_TYPE__)
+	shop.legal = FALSE
+	shop.id = -39415
+	shop.terminal = allocate(/obj/machinery/computer/business_terminal, get_step(start, EAST))
+	var/datum/bank_account/till = allocate(__IMPLIED_TYPE__, "Vending", null)
+	shop.account_id = till.account_id
+	till.account_balance = 0
+	SScyberpunk_property.cyberpunk_businesses["[shop.id]"] = shop
+	var/obj/machinery/vending/snack/machine = allocate(__IMPLIED_TYPE__, near)
+	var/obj/item/cyberpunk_machine_module/business_vending_bus/bus = allocate(__IMPLIED_TYPE__, start)
+	TEST_ASSERT(machine.apply_cyberpunk_module(bus.create_module_datum()), "Vending module rejected.")
+	machine.cyberpunk_business_id = shop.id
+	machine.set_machine_stat(0)
+	var/mob/living/carbon/human/cyberpunk_npc/bystander/guest = allocate(__IMPLIED_TYPE__, start)
+	var/datum/bank_account/wallet = guest.cp13_wallet()
+	var/datum/cp13_venue/venue = new(shop)
+	shop.venue = venue
+	venue.entrance = start
+	var/datum/cp13_service_place/place = new(venue, start, machine)
+	venue.places += place
+	TEST_ASSERT(venue.set_open(TRUE), "No self-service.")
+	var/datum/data/vending_product/product
+	var/list/offer
+	for(var/datum/data/vending_product/candidate as anything in machine.product_records)
+		offer = place.machine_offer(candidate)
+		if(offer)
+			product = candidate
+			break
+	TEST_ASSERT(product, "No affordable stock.")
+	var/stock = product.amount
+	wallet.account_balance = offer["price"]
+	TEST_ASSERT(place.reserve(guest, offer), "No vending ticket.")
+	product.amount = 0
+	place.tick_visit()
+	TEST_ASSERT(wallet.account_balance == offer["price"] && !place.guest, "Charged after stock disappeared.")
+	product.amount = stock
+	TEST_ASSERT(place.reserve(guest, offer), "Vending queue stuck.")
+	place.tick_visit()
+	TEST_ASSERT(wallet.account_balance == 0 && till.account_balance > 0 && product.amount == stock - 1, "Machine sale failed.")
+	venue.set_open(FALSE)
+	SScyberpunk_property.cyberpunk_businesses -= "[shop.id]"
+
+/datum/unit_test/cp13_npc_market_layout/Run()
+	if(SSmapping.current_map.map_name != "Cyberpunk Test")
+		return
+	var/checked = 0
+	var/mob/living/carbon/human/customer = cp13_demon_subject()
+	customer.set_combat_mode(FALSE)
+	for(var/mob/living/carbon/human/cyberpunk_npc/vendor/seller in SScyberpunk_city_ai.city_scheduled_npcs)
+		var/turf/stall = seller.cyberpunk_vendor_stall_turf
+		if(!stall)
+			continue
+		var/direction = WEST
+		if(istype(seller, /mob/living/carbon/human/cyberpunk_npc/vendor/implants))
+			direction = SOUTH
+		else if(istype(seller, /mob/living/carbon/human/cyberpunk_npc/vendor/motor))
+			direction = NORTH
+		var/obj/structure/table/counter = locate() in get_step(stall, direction)
+		TEST_ASSERT(counter, "Missing counter [AREACOORD(stall)].")
+		var/turf/approach = get_step(counter, direction)
+		TEST_ASSERT(!approach.density && !isspaceturf(approach) && !(locate(/obj/structure/bed) in approach), "Blocked approach [AREACOORD(counter)].")
+		for(var/obj/obstacle in approach)
+			TEST_ASSERT(!obstacle.density || !obstacle.anchored, "Permanent obstacle [obstacle] at [AREACOORD(approach)].")
+		customer.forceMove(approach)
+		TEST_ASSERT(customer.Adjacent(counter) && can_see(customer, stall, 2), "Cannot reach counter [AREACOORD(counter)].")
+		if(seller.loc == stall)
+			TEST_ASSERT_EQUAL(counter.cp13_counter_vendor(customer), seller, "Wrong seller [AREACOORD(counter)].")
+		for(var/obj/machinery/computer/business_terminal/terminal in get_area(counter))
+			TEST_FAIL("Unexpected business controls at the counter [AREACOORD(terminal)].")
+		checked++
+	TEST_ASSERT_EQUAL(checked, 11, "Expected ten market counters and a fixer.")
+	var/list/cast = list()
+	for(var/mob/living/carbon/human/cyberpunk_npc/bystander/npc in GLOB.mob_living_list)
+		if(npc.cp13_initial_role)
+			cast[npc.cp13_initial_role]++
+			if(npc.cp13_initial_role == "netrunner")
+				TEST_ASSERT(npc.cp13_net_at && npc.has_neural_implant(), "No civilian netrunner.")
+			else if(npc.cp13_initial_role != "ordinary")
+				TEST_ASSERT_EQUAL(npc.cyb_street_role, npc.cp13_initial_role, "Role not initialized.")
+	TEST_ASSERT(length(cast) == 13 && cast["troublemaker"] == 2 && cast["unstable"] == 1, "Incomplete map cast [json_encode(cast)].")
+
+/datum/unit_test/cp13_npc_professions/Run()
+	// Check separate starting budgets, then all six jobs on one mind with accumulated offers.
+	run_jobs(TRUE)
+	run_jobs(FALSE)
+
+/datum/unit_test/cp13_npc_professions/proc/run_jobs(independent)
+	var/turf/base = run_loc_floor_bottom_left
+	var/turf/near = get_step(base, EAST)
+	var/mob/living/carbon/human/player
+	var/mob/living/carbon/human/other = cp13_demon_subject()
+	var/datum/bank_account/wallet
+	var/mob/living/carbon/human/cyberpunk_npc/vendor/fixer/broker = allocate(__IMPLIED_TYPE__, near)
+	broker.cyberpunk_vendor_stall_turf = near
+	broker.cyberpunk_work_point = allocate(/obj/effect/landmark/cyberpunk_npc_trader/fixer, near)
+	broker.cyberpunk_set_vendor_open(TRUE)
+	var/datum/cyberpunk_business/shop = broker.cyb_get_stall_business()
+	var/datum/bank_account/till = shop.get_account()
+	var/list/routes = list("tools" = SKILL_ATHLETICS, "data" = SKILL_HACKING, "cook" = SKILL_COOKING, "repair" = SKILL_ELECTRICS)
+	var/list/supplies = list("data" = list("shard"), "cook" = list("burger_bun", "burger_patty"), "repair" = list("screwdriver", "cable_coil"))
+	var/list/net_income = list("tools" = 150, "data" = 150, "cook" = 175, "repair" = 195)
+	if(!independent)
+		routes["food"] = SKILL_ATHLETICS
+		routes["clothing"] = SKILL_ATHLETICS
+	var/list/jobs = list()
+	for(var/route in routes)
+		if(independent || !player)
+			player = cp13_demon_subject()
+			var/obj/item/card/id/advanced/badge = allocate(__IMPLIED_TYPE__)
+			wallet = allocate(/datum/bank_account, "Freelancer [route]", null)
+			badge.registered_account = wallet
+			wallet.account_balance = 300
+			player.equip_to_slot(badge, ITEM_SLOT_NECK)
+		player.mind.set_character_skill_level(routes[route], 3, free = TRUE)
+		var/start_balance = wallet.account_balance
+		var/total = till.account_balance + start_balance
+		TEST_ASSERT(broker.offer_job(player, route), "Cannot accept [route].")
+		var/datum/cyberpunk_contract/fixer/job = player.mind.courier_job
+		var/mob/living/carbon/human/cyberpunk_npc/vendor/seller = allocate(job.recipient_type, get_step(base, NORTH))
+		seller.cyberpunk_vendor_stall_turf = seller.loc
+		seller.cyberpunk_work_point = allocate(/obj/effect/landmark/cyberpunk_npc_trader, seller.loc)
+		seller.cyberpunk_set_vendor_open(TRUE)
+		var/datum/cyberpunk_business/store = seller.cyb_get_stall_business()
+		var/datum/bank_account/register = store.get_account()
+		var/opening = register.account_balance
+		var/list/parts = list()
+		if(independent)
+			for(var/id in supplies[route])
+				TEST_ASSERT(seller.cyberpunk_npc_profile.buy_item(player, id), "Could not buy [id] at [job.target_text].")
+				var/datum/cyberpunk_npc_shop_item/entry = seller.cyberpunk_npc_profile.get_shop_item(id)
+				var/obj/item/material = locate(entry.item_path) in player.held_items
+				TEST_ASSERT(material && player.dropItemToGround(material), "Missing purchase [id].")
+				parts[id] = material
+		var/before = wallet.account_balance
+		TEST_ASSERT(!broker.offer_job(player, "food") && !job.deliver(other, seller), "Two jobs or wrong contractor.")
+		TEST_ASSERT_EQUAL(length(broker.personal_offer(player)["rewards"]), (independent ? 0 : length(jobs)), "Lost earlier offer.")
+		switch(route)
+			if("tools", "food", "clothing")
+				var/obj/item/package = job.parcel.resolve()
+				player.dropItemToGround(package)
+				TEST_ASSERT(!job.deliver(player, seller), "Missing luggage accepted.")
+				player.put_in_hands(package)
+			if("repair")
+				var/obj/item/cp13_service_relay/relay = job.parcel.resolve()
+				var/obj/item/screwdriver/driver = independent ? parts["screwdriver"] : allocate(/obj/item/screwdriver, base)
+				var/obj/item/stack/cable_coil/cable = independent ? parts["cable_coil"] : allocate(/obj/item/stack/cable_coil, base, 2)
+				var/units = cable.amount
+				TEST_ASSERT(!job.deliver(player, seller) && relay.item_interaction(player, cable) == ITEM_INTERACT_BLOCKING, "Broken or sealed relay accepted.")
+				player.put_in_hands(driver)
+				TEST_ASSERT(relay.item_interaction(player, driver) == ITEM_INTERACT_SUCCESS && relay.cover_open, "Could not open relay.")
+				player.dropItemToGround(driver)
+				player.put_in_hands(cable)
+				TEST_ASSERT(relay.item_interaction(player, cable) == ITEM_INTERACT_SUCCESS && (QDELETED(cable) ? units == 1 : cable.amount == units - 1), "Wiring was not replaced.")
+				TEST_ASSERT(!job.deliver(player, seller), "Open relay accepted.")
+				if(!QDELETED(cable))
+					TEST_ASSERT(relay.item_interaction(player, cable) == ITEM_INTERACT_BLOCKING, "Cable charged twice.")
+					player.dropItemToGround(cable)
+				player.put_in_hands(driver)
+				TEST_ASSERT(relay.item_interaction(player, driver) == ITEM_INTERACT_SUCCESS && !relay.cover_open, "Could not close relay.")
+				player.dropItemToGround(driver)
+			if("cook")
+				var/obj/item/food/burger/plain/bought = allocate(__IMPLIED_TYPE__, base)
+				player.put_in_hands(bought)
+				TEST_ASSERT(!job.deliver(player, seller), "Accepted retail food.")
+				player.dropItemToGround(bought)
+				if(!independent)
+					allocate(/obj/item/food/bun, base)
+					allocate(/obj/item/food/patty/plain, base)
+				var/datum/component/personal_crafting/unit_test/kitchen = player.AddComponent(__IMPLIED_TYPE__)
+				var/datum/crafting_recipe/food/burger/recipe = allocate(__IMPLIED_TYPE__)
+				var/obj/item/food/burger/plain/burger = kitchen.construct_item(player, recipe)
+				TEST_ASSERT(istype(burger), "Burger recipe failed [burger].")
+				player.put_in_hands(burger)
+				var/datum/component/edible/meal = burger.GetComponent(/datum/component/edible)
+				meal.bitecount = 1
+				TEST_ASSERT(!job.deliver(player, seller), "Accepted half a burger.")
+				meal.bitecount = 0
+			if("data")
+				var/obj/item/cyberdemon_disk/chip = independent ? parts["shard"] : allocate(/obj/item/cyberdemon_disk/prebuilt, base)
+				player.put_in_active_hand(chip)
+				var/programs = length(chip.demons)
+				player.mind.cyber_net_data = 7
+				TEST_ASSERT(chip.download_net_data(player, 4) && !job.deliver(player, seller) && chip.stored_net_data == 4, "Partial transfer lost data.")
+				TEST_ASSERT(chip.download_net_data(player, 3) && job.deliver(player, seller), "Full disk rejected.")
+				TEST_ASSERT(player.is_holding(chip) && chip.stored_net_data == 2 && length(chip.demons) == programs && (independent || programs), "Disk, programs or change lost.")
+				player.dropItemToGround(chip)
+		if(route != "data")
+			TEST_ASSERT(job.deliver(player, seller), "Hand-in failed [route].")
+		TEST_ASSERT(wallet.account_balance == before + job.payment && !job.deliver(player, seller) && !broker.offer_job(player, route), "Duplicate or missing payout [route].")
+		TEST_ASSERT_EQUAL(wallet.account_balance + till.account_balance + register.account_balance - opening, total, "Money lost [route].")
+		if(independent)
+			TEST_ASSERT_EQUAL(wallet.account_balance - start_balance, net_income[route], "Unexpected profit [route].")
+			log_world("CP13 profession [route] paid=[start_balance - before] earned=[job.payment] balance=[wallet.account_balance]")
+		jobs[job] = player
+		SScyberpunk_property.cyberpunk_businesses -= "[store.id]"
+		qdel(store)
+		qdel(register)
+		seller.moveToNullspace()
+	TEST_ASSERT_EQUAL(length(broker.personal_offer(other)["rewards"]), 0, "Other buyer saw private stock.")
+	for(var/datum/cyberpunk_contract/fixer/job as anything in jobs)
+		player = jobs[job]
+		wallet = player.get_bank_account()
+		var/combined = wallet.account_balance + till.account_balance
+		TEST_ASSERT(!job.purchase(other, broker) && job.purchase(player, broker) && !job.purchase(player, broker), "Personal purchase failed [job.title].")
+		var/obj/item/reward = locate(job.paid_item) in player.held_items
+		TEST_ASSERT(reward, "Wrong reward.")
+		qdel(reward)
+		TEST_ASSERT_EQUAL(till.account_balance + wallet.account_balance, combined, "Money lost on buyback.")
+		SSeconomy.cyberpunk_contracts -= "[job.id]"
+		qdel(job)
+	TEST_ASSERT_EQUAL(length(broker.personal_offer(player)["rewards"]), 0, "Sold out items still listed.")
+	SScyberpunk_property.cyberpunk_businesses -= "[shop.id]"
+	qdel(shop)
+	qdel(till)
+
+/datum/unit_test/cp13_npc_spending/Run()
+	var/turf/base = run_loc_floor_bottom_left
+	for(var/rich in list(FALSE, TRUE))
+		var/mob/living/carbon/human/cyberpunk_npc/bystander/customer = allocate(__IMPLIED_TYPE__, base)
+		if(rich)
+			customer.cyb_adopt_street_role("wealthy")
+		var/datum/bank_account/wallet = customer.cp13_wallet()
+		var/cap = rich ? 500 : 100
+		var/daily = rich ? 250 : 75
+		TEST_ASSERT_EQUAL(wallet.account_balance, cap, "Initial allowance.")
+		var/initial_time = world.time
+		wallet.account_balance = 0
+		for(var/period in 1 to 6)
+			var/now = initial_time + period * (30 MINUTES)
+			customer.cp13_refresh_allowance(now - 1)
+			TEST_ASSERT_EQUAL(wallet.account_balance, 0, "Early refill.")
+			customer.cp13_refresh_allowance(now)
+			customer.cp13_refresh_allowance(now)
+			TEST_ASSERT_EQUAL(wallet.account_balance, daily, "Missing or duplicate refill.")
+			wallet.account_balance = 0
+		customer.cp13_refresh_allowance(initial_time + 9 * (30 MINUTES))
+		TEST_ASSERT_EQUAL(wallet.account_balance, daily, "No back pay for missed periods.")
+		wallet.account_balance = cap + 20
+		customer.cp13_refresh_allowance(initial_time + 10 * (30 MINUTES))
+		TEST_ASSERT_EQUAL(wallet.account_balance, cap + 20, "Lost tips or unbounded allowance.")
+
+/datum/unit_test/cp13_passport_rep/Run()
+	var/datum/cp13_rep_account/sender = allocate(__IMPLIED_TYPE__)
+	var/datum/cp13_rep_account/receiver = allocate(__IMPLIED_TYPE__)
+	sender.owner_key = "sender"
+	receiver.owner_key = "receiver"
+	var/datum/cp13_passport/author = allocate(__IMPLIED_TYPE__)
+	var/datum/cp13_passport/alt = allocate(__IMPLIED_TYPE__)
+	var/datum/cp13_passport/target = allocate(__IMPLIED_TYPE__)
+	var/datum/cp13_passport/other = allocate(__IMPLIED_TYPE__)
+	author.account = sender
+	alt.account = sender
+	target.account = receiver
+	other.account = receiver
+	author.number = "BC-1"
+	author.full_name = "Алина"
+	alt.number = "BC-2"
+	target.number = "BC-3"
+	other.number = "BC-4"
+	var/now = 10 DAYS
+	TEST_ASSERT(!alt.commend(author, now) && !alt.review(author, 2), "Self-awards across characters must fail.")
+	TEST_ASSERT(target.commend(author, now), "First commendation should be accepted.")
+	TEST_ASSERT_EQUAL(receiver.rep, 1, "An award must increase account REP once.")
+	TEST_ASSERT_EQUAL(target.rep, 1, "The selected character must gain REP.")
+	TEST_ASSERT(!other.commend(alt, now + 29 DAYS), "Changing either character must not bypass the account cooldown.")
+	TEST_ASSERT_EQUAL(other.rep, 0, "An alternate character must not inherit the award.")
+	TEST_ASSERT(!other.review(author, 3) && !other.review(author, -1) && !other.review(author, null), "Reject malformed ratings.")
+	TEST_ASSERT(other.review(author, 0, ""), "A review without text must work during cooldown.")
+	TEST_ASSERT_EQUAL(other.rep, -1, "A negative rating must permit negative character REP.")
+	TEST_ASSERT(!other.review(author, 2, "Again"), "One rating per character pair per round.")
+	TEST_ASSERT(target.review(author, 1), "A neutral review for another character must work.")
+	TEST_ASSERT_EQUAL(target.rep, 1, "Neutral reviews must not change REP.")
+	TEST_ASSERT(other.review(alt, 2, "Всё в порядке."), "A second character may sign a review.")
+	TEST_ASSERT_EQUAL(other.rep, 0, "A positive review must add one to the character.")
+	TEST_ASSERT_EQUAL(receiver.rep, 1, "Reviews must not affect the account.")
+	TEST_ASSERT(other.commend(alt, now + 30 DAYS), "Cooldown must expire after 30 days.")
+	TEST_ASSERT_EQUAL(receiver.rep, 2, "The next award must count for the account.")
+	TEST_ASSERT_EQUAL(other.rep, 1, "The next award must count for the chosen character.")
+	TEST_ASSERT_EQUAL(target.rep, 1, "The first character must be unaffected.")
+	other.record_contract(CYBERPUNK_CONTRACT_DELIVERY, TRUE)
+	other.record_contract(CYBERPUNK_CONTRACT_GUARD, FALSE)
+	other.show_photo = TRUE
+	var/datum/cp13_passport/restored = allocate(__IMPLIED_TYPE__)
+	restored.load_history(json_decode(json_encode(other.history())))
+	restored.account = receiver
+	TEST_ASSERT_EQUAL(restored.number, other.number, "Document identity must survive a save cycle.")
+	TEST_ASSERT_EQUAL(restored.rep, other.rep, "Character REP must survive a save cycle.")
+	TEST_ASSERT_EQUAL(restored.reviews[1]["author"], author.full_name, "Reviews must retain the IC signature.")
+	TEST_ASSERT_EQUAL(restored.stars[1], 1, "Zero-star reviews must remain visible.")
+	TEST_ASSERT_EQUAL(restored.completed(), 1, "Only completed contracts contribute to EX.")
+	TEST_ASSERT_EQUAL(restored.results[CYBERPUNK_CONTRACT_GUARD][2], 1, "Failures must be counted by contract type.")
+	TEST_ASSERT(restored.show_photo && restored.review(author, 2), "Consent persists. Review limits reset with the round.")
+	TEST_ASSERT(!restored.commend(author, now + 31 DAYS), "Changing rounds must not clear the cooldown.")
+
+/datum/unit_test/cp13_passport_registry/Run()
+	var/datum/cp13_passport_registry/registry = allocate(__IMPLIED_TYPE__)
+	var/datum/cp13_passport/first = allocate(__IMPLIED_TYPE__)
+	var/datum/cp13_passport/second = allocate(__IMPLIED_TYPE__)
+	first.full_name = "Алекс"
+	second.full_name = first.full_name
+	registry.index_record(first)
+	second.number = first.number
+	registry.index_record(second)
+	TEST_ASSERT(first.number != second.number && length(registry.records) == 2, "Names and stale IDs must not merge records.")
+	var/obj/item/card/id/card = allocate(__IMPLIED_TYPE__)
+	card.city_passport = first
+	var/mob/living/carbon/human/consistent/holder = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	holder.put_in_hands(card)
+	TEST_ASSERT_EQUAL(card.city_passport, first, "Card transfer must keep the original passport.")
+	first.prepare()
+	var/list/previous = first.reviews
+	first.prepare()
+	TEST_ASSERT_EQUAL(previous, first.reviews, "NPC records must not reroll when reopened.")
+	first.show_photo = FALSE
+	first.portrait = "cached"
+	TEST_ASSERT(!first.photo(), "Hiding a cached portrait must take effect immediately.")
+
+/datum/unit_test/cp13_examine_profile/Run()
+	var/mob/living/carbon/human/consistent/person = allocate(__IMPLIED_TYPE__, run_loc_floor_bottom_left)
+	person.age = 25
+	var/datum/preference/text/profile_image/headshot/portrait = GLOB.preference_entries[/datum/preference/text/profile_image/headshot]
+	var/datum/preference/text/profile_image/art/gallery = GLOB.preference_entries[/datum/preference/text/profile_image/art]
+	var/datum/preference/text/profile_image/nsfw_art/private_gallery = GLOB.preference_entries[/datum/preference/text/profile_image/nsfw_art]
+	var/datum/preference/text/nsfw_flavor_text/private_text = GLOB.preference_entries[/datum/preference/text/nsfw_flavor_text]
+	var/datum/preference/text/flavor_text/public_text = GLOB.preference_entries[/datum/preference/text/flavor_text]
+	var/link_a = "https://i.postimg.cc/abc/image.png"
+	var/link_b = "https://i.ibb.co/abc/image.webp"
+	TEST_ASSERT(isnull(portrait.deserialize("[link_a]\n[link_b]")), "A portrait can only contain one image.")
+	TEST_ASSERT(isnull(gallery.deserialize("https://i.imgur.com.example.org/a.png")), "Only supported hosts are valid.")
+	TEST_ASSERT(isnull(gallery.deserialize("https://i.imgur.com/a.html")), "Reject gallery pages.")
+	TEST_ASSERT(isnull(gallery.deserialize("http://i.imgur.com/a.jpg")), "Require HTTPS.")
+	var/list/too_many = list()
+	for(var/i in 1 to 7)
+		too_many += "https://i.imgur.com/[i].png"
+	TEST_ASSERT(isnull(gallery.deserialize(jointext(too_many, "\n"))), "Reject more than six images.")
+	portrait.apply_to_human(person, portrait.deserialize(link_a))
+	gallery.apply_to_human(person, gallery.deserialize("[link_a]\n[link_a]\n"))
+	private_gallery.apply_to_human(person, private_gallery.deserialize(link_b))
+	public_text.apply_to_human(person, "Public")
+	private_text.apply_to_human(person, "Private")
+	var/datum/component/examine_panel/panel = person.AddComponent(/datum/component/examine_panel)
+	var/list/normal = panel.profile_page()
+	TEST_ASSERT_EQUAL(normal["headshot"], link_a, "Public portrait missing.")
+	TEST_ASSERT_EQUAL(length(normal["arts"]), 1, "Deduplicate gallery images.")
+	TEST_ASSERT_EQUAL(normal["flavor_text"], "Public", "Existing public description lost.")
+	TEST_ASSERT(!findtext(json_encode(normal), "Private") && !findtext(json_encode(normal), link_b), "No NSFW fields in public data.")
+	var/list/alternate = panel.profile_page(TRUE)
+	TEST_ASSERT_EQUAL(alternate["flavor_text"], "Private", "Wrong tab content.")
+	TEST_ASSERT_EQUAL(alternate["arts"][1], link_b, "Wrong gallery.")
+	TEST_ASSERT(!alternate["headshot"], "No implicit fallback to the other tab.")
+	TEST_ASSERT_EQUAL(panel.profile_page()["tab"], "sfw", "Tab choice cannot affect another reader.")
+	var/list/chat = list()
+	panel.on_examine(person, person, chat)
+	TEST_ASSERT(!findtext(jointext(chat, " "), "Private"), "Adult text leaked into chat.")
+	person.age = 17
+	TEST_ASSERT_EQUAL(panel.profile_page(TRUE)["tab"], "sfw", "Underage characters only have a public profile.")
+	portrait.apply_to_human(person, "")
+	TEST_ASSERT(!panel.profile_page()["headshot"], "Clearing a portrait must work.")
+	var/datum/cp13_passport/document = new
+	document.subject = WEAKREF(person)
+	document.show_photo = TRUE
+	TEST_ASSERT(length(document.photo()) && !findtext(document.photo(), "https://"), "Passport should contain a sprite, not an image URL.")
+	qdel(document)

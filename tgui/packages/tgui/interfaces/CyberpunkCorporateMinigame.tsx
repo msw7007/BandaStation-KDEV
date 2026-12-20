@@ -19,11 +19,11 @@ export const CyberpunkCorporateMinigame = () => {
       <Window.Content scrollable className="CyberpunkPanel StyleGuide">
         <div className="StyleGuide__compactHeader">
           <div>
-            <div className="StyleGuide__eyebrow">Corporate research</div>
+            <div className="StyleGuide__eyebrow">Исследования корпорации</div>
             <h1>{data.title}</h1>
           </div>
           <div className={data.completed ? 'StyleGuide__statusPill' : 'StyleGuide__statusPill danger'}>
-            {data.completed ? 'Complete' : 'Active'}
+            {data.completed ? 'Завершено' : 'В работе'}
           </div>
         </div>
 
@@ -32,7 +32,7 @@ export const CyberpunkCorporateMinigame = () => {
           style={{ alignItems: 'center', marginBottom: '0.6rem' }}
         >
           <div className="StyleGuide__statusPill">
-            Progress: {data.progress} / {data.goal}
+            Прогресс · {data.progress} / {data.goal}
           </div>
           <div className="StyleGuide__actionRow" style={{ marginLeft: 'auto' }}>
             <button
@@ -40,14 +40,14 @@ export const CyberpunkCorporateMinigame = () => {
               className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
               onClick={() => act('restart_game')}
             >
-              Restart
+              Сначала
             </button>
             <button
               type="button"
               className="StyleGuide__cutButton StyleGuide__cutButton--red-dark"
               onClick={() => act('PC_exit')}
             >
-              Exit
+              Выйти
             </button>
           </div>
         </div>
@@ -63,14 +63,14 @@ export const CyberpunkCorporateMinigame = () => {
                 className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
                 onClick={() => act('restart_game')}
               >
-                New session
+                Новая сессия
               </button>
               <button
                 type="button"
                 className="StyleGuide__cutButton StyleGuide__cutButton--red-dark"
                 onClick={() => act('PC_exit')}
               >
-                Exit
+                Выйти
               </button>
             </Box>
           </div>

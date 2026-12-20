@@ -31,12 +31,14 @@ export function PreferencesMenu() {
       width={isCharacterWindow ? 1250 : 900}
       height={isCharacterWindow ? 900 : 741}
       title={title}
-      theme="ss220"
       buttons={
-        <Button
-          icon={isCharacterWindow ? 'cog' : 'user'}
-          onClick={() => act('change_preferences_window')}
-        />
+        !isCharacterWindow && (
+          <Button
+            icon="user"
+            tooltip="Настройки персонажа"
+            onClick={() => act('change_preferences_window')}
+          />
+        )
       }
     >
       <Window.Content className="PreferencesMenu">

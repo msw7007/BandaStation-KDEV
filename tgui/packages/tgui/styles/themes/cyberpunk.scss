@@ -1,0 +1,364 @@
+@use '../interfaces/CyberpunkControls' as cyber;
+
+// Floating menus and tooltips are mounted outside .Window, on the document.
+:root.theme-cyberpunk {
+  @include cyber.panel-colors;
+  @include cyber.palette;
+
+  --cy-danger-border: rgba(240, 44, 66, 0.52);
+  --cy-border: rgba(24, 216, 255, 0.4);
+  --cy-header: rgba(74, 11, 19, 0.32);
+  --cy-highlight: rgba(20, 198, 238, 0.18);
+
+  --color-base: var(--cy-bg);
+  --base-gradient-spread: 0;
+  --color-section: var(--cy-panel);
+  --color-secondary: var(--cy-panel-soft);
+  --color-text: var(--cy-text);
+  --color-label: var(--sg-cyan);
+  --color-primary: var(--sg-cyan);
+  --color-hyperlink: var(--cy-cyan);
+  --color-hyperlink-visited: var(--sg-cyan-dim);
+  --color-action: var(--sg-cyan);
+  --color-selected: var(--cy-highlight);
+  --color-good: var(--cy-green);
+  --color-average: #f6c64a;
+  --color-bad: var(--cy-red);
+  --color-border: rgba(20, 198, 238, 0.24);
+  --color-border-primary: var(--cy-border);
+  --color-border-secondary: var(--sg-cyan);
+  --color-scrollbar-base: var(--sg-black);
+  --color-scrollbar-thumb: #ae2436;
+  --candystripe-odd: rgba(20, 198, 238, 0.055);
+  --border-radius-unit: 0px;
+
+  --titlebar-background: var(--cy-panel-soft);
+  --titlebar-text: var(--cy-text);
+  --titlebar-shadow-core: var(--sg-red);
+  --section-title-color: var(--cy-red);
+  --section-separator-color: var(--cy-danger-border);
+  --section-separator-thickness: 1px;
+  --button-background-default: var(--sg-cyan-dark);
+  --button-background-selected: var(--sg-cyan-light);
+  --button-color-transparent: var(--sg-cyan);
+  --button-disabled-opacity: 0.48;
+  --button-transition: 90ms;
+  --input-background: var(--sg-black);
+  --input-color: var(--cy-cyan);
+  --input-color-placeholder: #829da9;
+  --input-border-color: rgba(20, 198, 238, 0.62);
+  --input-border-color-focus: var(--cy-cyan);
+  --dropdown-menu-color: var(--cy-red);
+  --dropdown-menu-blur: none;
+  --dropdown-entry-background-hover: var(--cy-highlight);
+  --dropdown-entry-background-selected: var(--cy-highlight);
+  --tab-background: #031219;
+  --tab-background-selected: var(--sg-red-dark);
+  --tab-color: var(--sg-cyan);
+  --tab-color-selected: white;
+  --tab-background-hover: var(--cy-highlight);
+  --progress-bar-background: var(--sg-black);
+  --progress-bar-fill: var(--sg-cyan);
+  --tooltip-background: #08141c;
+  --tooltip-color: var(--cy-text);
+  --tooltip-blur: none;
+  --modal-background: var(--cy-panel);
+  --dialog-background: rgba(2, 7, 11, 0.82);
+  --menu-bar-background: var(--cy-panel-soft);
+  --knob-color: var(--sg-cyan-dark);
+}
+
+// Low specificity lets individual interfaces keep their own layout and accents.
+:where(:root.theme-cyberpunk) {
+  .TitleBar {
+    background-image: linear-gradient(105deg, #241118, transparent 58%);
+    box-shadow: inset 3px 0 var(--sg-red);
+  }
+
+  .TitleBar__title {
+    font-weight: bold;
+  }
+
+  .TitleBar__close {
+    opacity: 1;
+    color: var(--cy-red);
+    background-image: linear-gradient(
+      110deg,
+      transparent 20%,
+      var(--cy-header) 21%
+    );
+
+    &:hover {
+      color: white;
+      background-color: var(--cy-red-dark);
+    }
+  }
+
+  .NtosWindow__header {
+    color: var(--sg-cyan);
+    background: var(--cy-panel);
+    box-shadow: inset 0 -1px var(--cy-danger-border);
+  }
+
+  // Inset rules avoid consuming space or clipping children of fitted sections.
+  .Section {
+    box-shadow: inset 0 0 0 1px var(--cy-danger-border);
+  }
+
+  .Section__title {
+    background:
+      linear-gradient(90deg, rgba(240, 44, 66, 0.13), transparent 86%),
+      var(--cy-header);
+  }
+
+  .Section__titleText {
+    font-size: 1em;
+    font-weight: 800;
+    letter-spacing: 0;
+    text-transform: uppercase;
+  }
+
+  .Section__title:has(> .Section__buttons:not(:empty)) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-m);
+
+    > .Section__titleText {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    > .Section__buttons {
+      position: static;
+      margin-block: calc(-1 * var(--space-xxs));
+    }
+  }
+
+  .Button:not(.Button--circular, .Button--color--transparent) {
+    @include cyber.cut-corners(0.38em);
+  }
+
+  // Keep icon-only and transparent controls at their native size.
+  .CyberpunkPanel .Button:not(
+    .Button--empty,
+    .Button--circular,
+    .Button--color--transparent
+  ) .Button__content {
+    font-size: 0.86rem;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  .Button--empty:not(.Button--circular, .Button--color--transparent) {
+    @include cyber.cut-corners(0.22em);
+  }
+
+  // Leave explicitly colored tools, swatches and transparent hit areas intact.
+  .Button:is(
+    .Button--color--default,
+    .Button--color--primary
+  ) {
+    --button-background: var(--sg-cyan-dark);
+    --button-color: var(--sg-cyan);
+    background-image: linear-gradient(
+      135deg,
+      rgba(24, 216, 255, 0.12),
+      transparent 55%
+    );
+    box-shadow: inset 0 0 0 1px var(--input-border-color);
+  }
+
+  .Button:is(.Button--color--bad, .Button--color--danger, .Button--color--red) {
+    --button-color: #ff6676;
+    --button-background: var(--sg-red-dark);
+    background-image: linear-gradient(
+      135deg,
+      rgba(255, 51, 74, 0.18),
+      transparent 55%
+    );
+    box-shadow: inset 0 0 0 1px var(--cy-danger-border);
+  }
+
+  .Button:is(.Button--color--good, .Button--color--green) {
+    --button-color: var(--cy-green);
+    --button-background: #09281e;
+    box-shadow: inset 0 0 0 1px #237952;
+  }
+
+  .Button:is(.Button--color--average, .Button--color--caution) {
+    --button-color: var(--color-average);
+    --button-background: #2b2108;
+    box-shadow: inset 0 0 0 1px #8e7124;
+  }
+
+  .Button.Button--selected:not(.Button--color--transparent) {
+    --button-color: white;
+    --button-background: var(--sg-cyan-light);
+    box-shadow: inset 0 0 0 1px var(--cy-cyan);
+  }
+
+  .Button:focus-visible,
+  .Dropdown__control:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: -2px;
+  }
+
+  // Button.Checkbox is a transparent button with a regular square icon.
+  .Button--color--transparent:has(
+    > .Button__content > .Button--icon.far:is(.fa-square, .fa-check-square)
+  ) {
+    --button-color: var(--sg-cyan);
+    background-color: var(--sg-cyan-dark);
+    box-shadow: inset 0 0 0 1px var(--cy-border);
+
+    > .Button__content > .Button--icon::before {
+      @include cyber.switch-mark(0.82em);
+      content: '';
+      display: inline-block;
+      border-color: var(--sg-cyan);
+    }
+
+    &.Button--selected,
+    &:hover:not(.Button--disabled) {
+      --button-color: white;
+      background-color: var(--cy-highlight);
+      box-shadow: inset 0 0 0 1px var(--sg-cyan);
+    }
+
+    > .Button__content > .fa-check-square::before {
+      background: var(--sg-cyan);
+    }
+
+    &.Button--disabled {
+      opacity: var(--button-disabled-opacity);
+      --button-color: var(--sg-cyan);
+    }
+  }
+
+  .Dropdown__control,
+  .Dropdown__input {
+    @include cyber.dropdown-field;
+  }
+
+  .Dropdown__selected-text {
+    border-right: none;
+  }
+
+  .Dropdown__menu--wrapper {
+    @include cyber.dropdown-menu;
+  }
+
+  .Dropdown__menu {
+    padding: 0.25rem;
+  }
+
+  .Dropdown__menu--entry {
+    @include cyber.dropdown-entry;
+
+    &:not(:last-child) {
+      margin-bottom: 0.16rem;
+    }
+  }
+
+  .Input:focus,
+  .NumberInput:focus-within {
+    box-shadow: inset 0 0 0 1px var(--cy-border);
+  }
+
+  .Tabs--horizontal .Tab {
+    clip-path: polygon(0.45rem 0, 100% 0, calc(100% - 0.45rem) 100%, 0 100%);
+  }
+
+  .Tab {
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+
+  .Tab--selected {
+    background-image: linear-gradient(
+      90deg,
+      rgba(255, 51, 74, 0.36),
+      transparent 78%
+    );
+    box-shadow: inset 0 0 0 1px var(--sg-red);
+  }
+
+  .Tabs .Tab--selected::before {
+    background-color: var(--sg-red);
+  }
+
+  .ProgressBar--color--default {
+    --progress-bar-color: var(--sg-cyan);
+    border-color: var(--input-border-color);
+  }
+
+  // Keep the original status hue on the outline and a dark track under the label.
+  .ProgressBar__fill {
+    background-color: color-mix(
+      in srgb,
+      var(--progress-bar-color) 46%,
+      var(--sg-black)
+    );
+  }
+
+  .ProgressBar--color--default > .ProgressBar__fill {
+    background-image: linear-gradient(90deg, #084752, #06677d);
+    box-shadow: inset -2px 0 var(--cy-cyan);
+  }
+
+  .ProgressBar__content {
+    text-shadow: 0 1px 2px #000;
+  }
+
+  .Table__row--header,
+  .Table__cell--header {
+    color: var(--cy-cyan);
+    box-shadow: inset 0 -1px var(--cy-border);
+  }
+
+  .NoticeBox {
+    background: color-mix(
+      in srgb,
+      var(--noticebox-background) 19%,
+      var(--cy-panel)
+    );
+    box-shadow: inset 3px 0 var(--noticebox-background);
+    color: var(--cy-text);
+    font-style: normal;
+  }
+
+  .NoticeBox--type--info {
+    --noticebox-background: var(--sg-cyan);
+  }
+
+  .ImageButton__color--default {
+    --imagebutton-color: var(--sg-cyan-light);
+    box-shadow: inset 0 0 0 1px var(--cy-border);
+  }
+
+  .Tooltip,
+  .MenuBar__menu {
+    box-shadow:
+      inset 0 0 0 1px var(--cy-border),
+      0 0.35rem 1rem #0008;
+  }
+
+  .Modal,
+  .Dialog__content {
+    box-shadow:
+      inset 0 0 0 1px var(--sg-red),
+      0 0.6rem 1.6rem #0009;
+  }
+
+  .Dialog__header {
+    background: var(--cy-header);
+    box-shadow: inset 0 -1px var(--cy-danger-border);
+  }
+
+  .Dialog__title {
+    color: var(--cy-red);
+    font-style: normal;
+    font-weight: bold;
+    opacity: 1;
+  }
+}

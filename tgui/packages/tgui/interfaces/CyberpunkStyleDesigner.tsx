@@ -5,9 +5,7 @@ import {
   Button,
   Input,
   LabeledList,
-  Section,
   Stack,
-  Tabs,
   TextArea,
 } from 'tgui-core/components';
 
@@ -513,64 +511,39 @@ export const CyberpunkStyleDesigner = () => {
     <Window
       title={
         data.mode === 'hair'
-          ? 'Stylist module'
+          ? 'Стилист'
           : data.mode === 'wardrobe'
-            ? 'Wardrobe'
-            : 'Design module'
+            ? 'Гардероб'
+            : 'Дизайнер'
       }
       width={900}
       height={760}
     >
-      <Window.Content scrollable className="CyberpunkPanel StyleGuide">
-        <Section title="Мастерская">
-          <Stack>
-            <Stack.Item grow className="CyberpunkPanel__Metric">
-              <Box className="CyberpunkPanel__Title">
-                {data.mode === 'hair'
-                  ? 'Custom hair'
-                  : data.mode === 'wardrobe'
-                    ? 'Persistent wardrobe'
-                    : 'Custom clothing'}
-              </Box>
-              <Box className="CyberpunkPanel__Muted">
-                Рисуйте по пикселям. Каждый ракурс сохраняется отдельно.
-              </Box>
-            </Stack.Item>
-            {data.mode === 'hair' && (
-              <Stack.Item className="CyberpunkPanel__Metric">
-                <Box className="CyberpunkPanel__Muted">Current hair</Box>
-                <Box className="CyberpunkPanel__Title">
-                  {data.currentHair || 'none'}
-                </Box>
-                {!!data.currentHairColor && (
-                  <Stack align="center" mt={0.5}>
-                    <Stack.Item>
-                      <Box
-                        style={{
-                          width: '18px',
-                          height: '18px',
-                          background: data.currentHairColor,
-                          border: '1px solid #88f7ff',
-                        }}
-                      />
-                    </Stack.Item>
-                    <Stack.Item className="CyberpunkPanel__Small">
-                      {data.currentHairColor}
-                    </Stack.Item>
-                  </Stack>
-                )}
-              </Stack.Item>
-            )}
-          </Stack>
-          {!!data.lastMessage && (
-            <Box mt={1} className="CyberpunkPanel__Card">
-              {data.lastMessage}
-            </Box>
+      <Window.Content scrollable className="CyberpunkPanel StyleGuide CyberRecords">
+        <NetworkHeader
+          icon={data.mode === 'hair' ? 'scissors' : 'shirt'}
+          title={data.mode === 'hair' ? 'Причёска' : data.mode === 'wardrobe' ? 'Гардероб' : 'Одежда'}
+          subtitle="Мастерская"
+        >
+          {data.mode === 'hair' && (
+            <span>
+              Сейчас · {data.currentHair || 'нет'}
+              {data.currentHairColor && (
+                <span className="CyberRecords__swatch" style={{ borderLeftColor: data.currentHairColor }}>
+                  {data.currentHairColor}
+                </span>
+              )}
+            </span>
           )}
-        </Section>
+        </NetworkHeader>
+        {!!data.lastMessage && (
+          <Box mb={1} className="CyberpunkPanel__Card">
+            {data.lastMessage}
+          </Box>
+        )}
 
         {data.mode === 'clothing' && (
-          <Section title="Clothing target">
+          <CyberPanel title="Выбор одежды">
             {data.clothingItems?.length ? (
               <Stack wrap>
                 {data.clothingItems.map((item) => (
@@ -596,27 +569,28 @@ export const CyberpunkStyleDesigner = () => {
               </Stack>
             ) : (
               <Box className="CyberpunkPanel__Muted">
-                No clothing in hands or pockets.
+                В руках и карманах нет одежды.
               </Box>
             )}
-          </Section>
+          </CyberPanel>
         )}
 
         {data.mode !== 'wardrobe' && (
-          <Section title="Pixel editor">
+          <CyberPanel title="Редактор" subtitle="Каждый ракурс сохраняется отдельно">
             <Stack align="start">
               <Stack.Item>
-                <Tabs vertical>
+                <div className="StyleGuide__topTabs CyberRecords__views">
                   {Object.entries(availableLayers).map(([id, label]) => (
-                    <Tabs.Tab
+                    <button type="button"
                       key={id}
-                      selected={activeLayer === id}
+                      className={activeLayer === id ? 'active' : ''}
+                      aria-pressed={activeLayer === id}
                       onClick={() => setActiveLayer(id)}
                     >
                       {label}
-                    </Tabs.Tab>
+                    </button>
                   ))}
-                </Tabs>
+                </div>
               </Stack.Item>
               <Stack.Item>
                 <PixelCanvas
@@ -629,15 +603,15 @@ export const CyberpunkStyleDesigner = () => {
               </Stack.Item>
               <Stack.Item grow>
                 <LabeledList>
-                  <LabeledList.Item label="Name">
+                  <LabeledList.Item label="Название">
                     <Input fluid value={name} onChange={setName} />
                   </LabeledList.Item>
                   {data.mode === 'hair' && (
-                    <LabeledList.Item label="Base hair">
+                    <LabeledList.Item label="Основа">
                       <Input fluid value={base} onChange={setBase} />
                     </LabeledList.Item>
                   )}
-                  <LabeledList.Item label="Color">
+                  <LabeledList.Item label="Цвет">
                     <Stack align="center">
                       <Stack.Item>
                         <input
@@ -653,41 +627,21 @@ export const CyberpunkStyleDesigner = () => {
                   </LabeledList.Item>
                 </LabeledList>
 
-                <Stack mt={1}>
-                  <Stack.Item>
-                    <Button
-                      icon="eraser"
-                      selected={erasing}
-                      onClick={() => setErasing(!erasing)}
-                    >
-                      Eraser
-                    </Button>
-                  </Stack.Item>
-                  <Stack.Item>
-                    <Button
-                      icon="trash"
-                      onClick={() => setLayerPayload(activeLayer, '')}
-                    >
-                      Clear layer
-                    </Button>
-                  </Stack.Item>
-                  <Stack.Item grow>
-                    <Button
-                      fluid
-                      icon="floppy-disk"
-                      onClick={() =>
-                        act(
-                          data.mode === 'hair' ? 'save_hair' : 'save_clothing',
-                          payload(),
-                        )
-                      }
-                    >
-                      Save and apply
-                    </Button>
-                  </Stack.Item>
-                </Stack>
+                <div className="CyberRecords__tools">
+                  <CutButton icon="eraser" tone={erasing ? 'cyan-light' : 'cyan-dark'}
+                    onClick={() => setErasing(!erasing)}>
+                    Ластик
+                  </CutButton>
+                  <CutButton icon="trash" tone="red-dark" onClick={() => setLayerPayload(activeLayer, '')}>
+                    Очистить слой
+                  </CutButton>
+                  <CutButton icon="floppy-disk" onClick={() =>
+                    act(data.mode === 'hair' ? 'save_hair' : 'save_clothing', payload())}>
+                    Сохранить и применить
+                  </CutButton>
+                </div>
 
-                <Section title="Cache import / export" mt={1}>
+                <CyberPanel title="Импорт и экспорт слоя">
                   <TextArea
                     fluid
                     height="70px"
@@ -703,7 +657,7 @@ export const CyberpunkStyleDesigner = () => {
                           setLayerPayload(activeLayer, importPayload)
                         }
                       >
-                        Load into active layer
+                        Загрузить в слой
                       </Button>
                     </Stack.Item>
                     <Stack.Item grow>
@@ -714,22 +668,22 @@ export const CyberpunkStyleDesigner = () => {
                           setImportPayload(directions[activeLayer] || '')
                         }
                       >
-                        Copy active layer
+                        Скопировать слой
                       </Button>
                     </Stack.Item>
                   </Stack>
-                </Section>
+                </CyberPanel>
               </Stack.Item>
             </Stack>
-          </Section>
+          </CyberPanel>
         )}
 
         {data.mode === 'wardrobe' && (
-          <Section title="Wardrobe intake">
+          <CyberPanel title="Добавить в гардероб">
             <Stack align="center" mb={1}>
               <Stack.Item grow>
                 <Box className="CyberpunkPanel__Metric">
-                  <Box className="CyberpunkPanel__Muted">Capacity</Box>
+                  <Box className="CyberpunkPanel__Muted">Вместимость</Box>
                   <Box className="CyberpunkPanel__Title">
                     {data.wardrobeCount || 0} / {data.wardrobeLimit || 1}
                   </Box>
@@ -742,22 +696,22 @@ export const CyberpunkStyleDesigner = () => {
               disabled={(data.wardrobeCount || 0) >= (data.wardrobeLimit || 1)}
               onClick={() => act('store_wardrobe')}
             >
-              Store active modular clothing
+              Сдать модульную одежду из активной руки
             </Button>
             <Box mt={1} className="CyberpunkPanel__Muted">
-              Stored clothing is consumed. Hardware modules and inserts are not
-              preserved. Capacity is tied to your account: 1 + donator tier.
+              Сданная одежда исчезнет из инвентаря. Модули и вставки не сохранятся.
+              Вместимость гардероба равна единице плюс уровень поддержки проекта.
             </Box>
-          </Section>
+          </CyberPanel>
         )}
 
-        <Section
+        <CyberPanel
           title={
             data.mode === 'hair'
-              ? 'Hair cache'
+              ? 'Сохранённые причёски'
               : data.mode === 'clothing'
-                ? 'Saved wardrobe designs'
-                : 'Wardrobe cache'
+                ? 'Сохранённые эскизы'
+                : 'Мой гардероб'
           }
         >
           {records.length ? (
@@ -772,7 +726,7 @@ export const CyberpunkStyleDesigner = () => {
                     </Box>
                     {!!record.material_signature && (
                       <Box className="CyberpunkPanel__Small">
-                        Materials: {record.material_signature}
+                        Материалы · {record.material_signature}
                       </Box>
                     )}
                   </Stack.Item>
@@ -783,7 +737,7 @@ export const CyberpunkStyleDesigner = () => {
                         mr={0.5}
                         onClick={() => loadRecord(record)}
                       >
-                        Load
+                        Загрузить
                       </Button>
                     )}
                     {data.mode === 'wardrobe' ? (
@@ -800,7 +754,7 @@ export const CyberpunkStyleDesigner = () => {
                             )
                           }
                         >
-                          Extract
+                          Забрать
                         </Button>
                         {record.kind !== 'loadout' && (
                           <Button
@@ -810,7 +764,7 @@ export const CyberpunkStyleDesigner = () => {
                               act('remove_wardrobe', { id: record.id })
                             }
                           >
-                            Remove
+                            Удалить
                           </Button>
                         )}
                       </>
@@ -819,7 +773,7 @@ export const CyberpunkStyleDesigner = () => {
                         icon="paintbrush"
                         onClick={() => act('apply_clothing', { id: record.id })}
                       >
-                        Apply
+                        Применить
                       </Button>
                     ) : null}
                   </Stack.Item>
@@ -827,9 +781,9 @@ export const CyberpunkStyleDesigner = () => {
               </Box>
             ))
           ) : (
-            <Box className="CyberpunkPanel__Muted">No saved records.</Box>
+            <Box className="CyberpunkPanel__Muted">Сохранённых записей нет.</Box>
           )}
-        </Section>
+        </CyberPanel>
       </Window.Content>
     </Window>
   );

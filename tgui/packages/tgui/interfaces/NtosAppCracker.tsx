@@ -45,45 +45,45 @@ export const NtosAppCracker = () => {
 
   return (
     <NtosWindow width={760} height={560}>
-      <NtosWindow.Content>
+      <NtosWindow.Content className="CyberpunkPanel StyleGuide">
         <Stack vertical fill>
           <Stack.Item>
             <Section
-              title="App Cracker"
+              title="Взлом приложений"
               buttons={
                 <Button icon="trash" onClick={() => act('clear')}>
-                  Clear
+                  Очистить
                 </Button>
               }
             >
               <Stack>
                 <Stack.Item grow>
-                  <Box color="label">NODE</Box>
+                  <Box color="label">Узел</Box>
                   <Box>
-                    {connected ? `${connectedDns} ${connectedName}` : 'none'}
+                    {connected ? `${connectedDns} ${connectedName}` : '—'}
                   </Box>
                 </Stack.Item>
                 <Stack.Item grow>
-                  <Box color="label">OBJECT</Box>
+                  <Box color="label">Объект</Box>
                   <Box>
-                    {selected ? `${selectedDns} ${selectedName}` : 'none'}
+                    {selected ? `${selectedDns} ${selectedName}` : '—'}
                   </Box>
                 </Stack.Item>
                 <Stack.Item>
-                  <Box color="label">ICE</Box>
+                  <Box color="label">ЛЁД</Box>
                   <Box>{connected ? `${integrity}%` : '-'}</Box>
                 </Stack.Item>
                 <Stack.Item>
-                  <Box color="label">CRACK</Box>
+                  <Box color="label">Взлом</Box>
                   <Box color={cracking ? 'orange' : 'good'}>
-                    {cracking ? `${nextCrack}s` : 'idle'}
+                    {cracking ? `${nextCrack} с` : 'ожидание'}
                   </Box>
                 </Stack.Item>
               </Stack>
             </Section>
           </Stack.Item>
           <Stack.Item grow>
-            <Section fill scrollable title="Terminal">
+            <Section fill scrollable title="Терминал">
               <Box
                 style={{
                   fontFamily: 'monospace',
@@ -114,7 +114,7 @@ export const NtosAppCracker = () => {
                 </Stack.Item>
                 <Stack.Item>
                   <Button icon="terminal" onClick={() => submit()}>
-                    Run
+                    Выполнить
                   </Button>
                 </Stack.Item>
               </Stack>

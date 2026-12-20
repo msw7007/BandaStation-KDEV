@@ -6131,7 +6131,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/list/entry = riders[passenger]
 	if(!entry)
 		return 0
-	return prices["base"] + round((pixels - entry["start"]) / (10 * ICON_SIZE_X)) * prices["distance"] + round((wait_time - entry["wait"]) / (1 MINUTES)) * prices["wait"]
+	var/total = prices["base"] + round((pixels - entry["start"]) / (10 * ICON_SIZE_X)) * prices["distance"] + round((wait_time - entry["wait"]) / (1 MINUTES)) * prices["wait"]
+	return entry["stop"] ? min(total, entry["limit"]) : total
 
 /datum/cyberpunk_taxi_trip/proc/settle(mob/living/passenger)
 	var/list/entry = riders[passenger]
@@ -6140,6 +6141,12 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/amount = fare(passenger)
 	// Exited and mob_exit can both release the same seat. Close it before posting.
 	riders -= passenger
+	var/turf/stop = entry["stop"]
+	if(stop)
+		var/turf/arrival = get_turf(passenger)
+		if(!arrival || arrival.z != stop.z || get_dist(arrival, stop) > 3 || pixels <= entry["start"] || !driver || get_turf(driver) != arrival)
+			to_chat(driver, span_notice("Поездка не завершена. Пассажир не у места назначения."))
+			return FALSE
 	var/paid = !amount || ((!prices["company"] || business) && holopay_transaction(entry["payer"], recipient, amount, "Такси", business, driver))
 	var/message = "Такси · [passenger] · [amount] кр. · [paid ? "оплачено" : "платёж не прошёл"]"
 	to_chat(driver, span_notice(message))

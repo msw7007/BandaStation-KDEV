@@ -415,6 +415,8 @@ export type PreferencesMenuData = {
   selected_antags: string[];
 
   active_slot: number;
+  account_rep?: number;
+  character_rep?: number;
   name_to_use: string;
   window: PrefsWindow;
 

@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import {
-  Button,
+  DmIcon,
   Icon,
-  ImageButton,
+  Image,
   Input,
   NoticeBox,
-  Section,
   Stack,
 } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
@@ -14,7 +13,11 @@ import { capitalizeAll, createSearch } from 'tgui-core/string';
 import { useBackend } from '../backend';
 import { JOBS_RU } from '../bandastation/ru_jobs';
 import { Window } from '../layouts';
-import { getLayoutState, LAYOUT, LayoutToggle } from './common/LayoutToggle';
+import { NetworkHeader } from './common/CyberNetwork';
+import { CutButton } from './common/CyberpunkControls';
+import { CyberpunkDropdown } from './common/CyberpunkDropdown';
+import { getLayoutState, LAYOUT } from './common/LayoutToggle';
+import { CyberPanel } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
 
 type StockItem = {
   amount: number;
@@ -62,7 +65,12 @@ type VendingData = {
     name: string;
     price: number;
     subscribed: BooleanLike;
-    services: { id: string; label: string; description: string }[];
+    services: {
+      id: string;
+      label: string;
+      description: string;
+      icon: string;
+    }[];
   };
   corporateMarkup?: number;
   ryaznovScrapPrice?: number;
@@ -77,223 +85,302 @@ type VendingData = {
   product_records: ProductRecord[];
   coin_records: ProductRecord[];
   hidden_records: ProductRecord[];
-  user: UserData;
-  stock: Record<string, StockItem>[];
+  user: UserData | null;
+  stock: Record<string, StockItem>;
   extended_inventory: boolean;
   access: boolean;
   categories: Record<string, Category>;
 };
 
+const serviceNames: Record<string, string> = {
+  medical: 'Медицинская помощь',
+  body: 'Стабилизация тела',
+  stealth: 'Скрытность',
+  chemistry: 'Набор химикатов',
+  technical: 'Техподдержка',
+  salvage: 'Комплект материалов',
+  fortify: 'Укрепление',
+  power: 'Настройка питания',
+  delivery: 'Доставка груза',
+  return: 'Возврат товара',
+  transport: 'Вызов транспорта',
+  influence: 'Импульс влияния',
+};
+
 export const Vending = () => {
   const { act, data } = useBackend<VendingData>();
-
   const {
-    all_products_free,
+    all_products_free: free,
+    user,
     ad,
     product_records = [],
     coin_records = [],
     hidden_records = [],
-    categories,
+    categories = {},
+    corporateSubscription: subscription,
+    displayed_currency_name: currency,
   } = data;
 
-  const [selectedCategory, setSelectedCategory] = useState(
-    Object.keys(categories)[0],
+  const [category, setCategory] = useState('');
+  const [search, setSearch] = useState('');
+  const [layout, setLayout] = useState(
+    getLayoutState(LAYOUT.Grid) || LAYOUT.Grid,
   );
-
-  const [stockSearch, setStockSearch] = useState('');
-  const stockSearchFn = createSearch(
-    stockSearch,
-    (item: ProductRecord) => item.name,
-  );
-
-  let inventory: ProductRecord[] = [...product_records, ...coin_records];
-  if (data.extended_inventory) {
-    inventory = [...inventory, ...hidden_records];
-  }
-
-  // Just in case we still have undefined values in the list
-  inventory = inventory.filter(
+  const list = layout === LAYOUT.List;
+  const inventory = [
+    ...product_records,
+    ...coin_records,
+    ...(data.extended_inventory ? hidden_records : []),
+  ].filter(
     (item) => item && (!item.subscriptionOnly || data.subscriptionStock),
   );
-
-  if (stockSearch.length >= 2) {
-    inventory = inventory.filter(stockSearchFn);
-  }
-
-  const filteredCategories = Object.fromEntries(
-    Object.entries(categories).filter(([categoryName]) => {
-      return inventory.find((product) => {
-        if ('category' in product) {
-          return product.category === categoryName;
-        } else {
-          return false;
-        }
-      });
-    }),
+  const available = new Set(inventory.map((item) => item.category));
+  const sections = Object.keys(categories).filter((name) =>
+    available.has(name),
+  );
+  const active = sections.includes(category) ? category : '';
+  const categoryLabel = (name: string) =>
+    name === 'Products' ? 'Товары' : name;
+  const matches = createSearch(
+    search.trim(),
+    (item: ProductRecord) => item.name,
+  );
+  const visible = inventory.filter(
+    (item) =>
+      (!active || active === item.category) &&
+      (!search.trim() || matches(item)),
   );
 
   return (
-    <Window width={431} height={635}>
-      <Window.Content>
-        <Stack fill vertical>
-          {!!data.canConfigureAssortment && (
-            <Button
-              icon="box"
-              tooltip="Возьми образец товара в активную руку"
-              onClick={() => act('configure_assortment')}
-            >
-              Настроить товар
-            </Button>
+    <Window width={556} height={635}>
+      <Window.Content
+        fitted
+        className="CyberpunkPanel StyleGuide CyberNet CyberVending"
+      >
+        <NetworkHeader
+          icon="store"
+          title={subscription?.name || 'Торговый автомат'}
+          subtitle={subscription ? 'Корпоративный автомат' : 'Самообслуживание'}
+        >
+          {free ? (
+            <b>Бесплатно</b>
+          ) : user ? (
+            <b>
+              <Icon name={data.displayed_currency_icon || 'coins'} />{' '}
+              {user.cash || 0}
+              {currency}
+            </b>
+          ) : (
+            <span className="CyberNet__danger">Нет ID-карты</span>
           )}
-          {data.corporateSupply && (
-            <Stack.Item>
-              <Section title="Поставки корпорации">
-                <div>
-                  Сертификация{' '}
-                  {data.corporateSupply.active ? 'действует' : 'не действует'}
-                </div>
-                <div>Интервал · {data.corporateSupply.interval}</div>
-                <div>Следующая поставка через {data.corporateSupply.next}</div>
-              </Section>
-            </Stack.Item>
-          )}
-          {!!data.starlightContractTurnIn && (
-            <Button
-              icon="box"
-              onClick={() => act('submit_starlight_contract')}
-            >
-              Сдать груз Старлайту
-            </Button>
-          )}
-          {!!data.cargoTracking && (
-            <Stack.Item>
-              <Button
-                icon="location-dot"
-                fluid
-                onClick={() => act('attach_cargo_tracker')}
-              >
-                Attach cargo tracker
-              </Button>
-            </Stack.Item>
-          )}
-          {data.diagnostics && (
-            <Stack.Item>
-              <Section title="Диагностика">
-                <Button
-                  icon="magnifying-glass"
-                  onClick={() => act('corporate_diagnostics')}
-                >
-                  {data.diagnostics.type === 'medical'
-                    ? 'Проверить здоровье'
-                    : 'Проверить оборудование'}
-                  {data.diagnostics.price > 0
-                    ? ` · ${data.diagnostics.price} кр.`
-                    : ''}
-                </Button>
-                {data.diagnostics.canPrint && (
-                  <Button
-                    icon="print"
-                    onClick={() => act('print_corporate_diagnostics')}
-                  >
-                    Распечатать отчёт
-                  </Button>
-                )}
-              </Section>
-            </Stack.Item>
-          )}
-          {(typeof data.corporateMarkup === 'number' || !!data.ryaznovScrapPrice) && (
-            <Section>
-              {typeof data.corporateMarkup === 'number' && (
-                <Button icon="tags" onClick={() => act('set_corporate_markup')}>
-                  Изменить цены · {data.corporateMarkup}%
-                </Button>
-              )}
-              {!!data.ryaznovScrapPrice && (
-                <Button icon="recycle" onClick={() => act('sell_ryaznov_scrap')}>
-                  Сдать обломки · {data.ryaznovScrapPrice} кр. за шт.
-                </Button>
-              )}
-            </Section>
-          )}
-          {data.corporateSubscription && (
-            <Section title={data.corporateSubscription.name}>
-              <Button
-                icon="id-card"
-                disabled={!!data.corporateSubscription.subscribed}
-                onClick={() => act('buy_corporate_subscription')}
-              >
-                {data.corporateSubscription.subscribed
-                  ? 'Подписка активна'
-                  : `Оформить подписку · ${data.corporateSubscription.price} кр.`}
-              </Button>
-              {data.corporateSubscription.services?.map((service) => (
-                <Button
-                  key={service.id}
-                  tooltip={service.description}
-                  onClick={() => act('request_corporate_service', { service: service.id })}
-                >
-                  {service.label}
-                </Button>
-              ))}
-            </Section>
-          )}
-          {data.corporateChip && (
-            <Stack.Item>
-              <Button
-                icon="microchip"
-                fluid
-                onClick={() => act('buy_corporate_chip')}
-              >
-                {data.corporateChip.name}: {data.corporateChip.price}
-              </Button>
-            </Stack.Item>
-          )}
-          {data.corporateAid && (
-            <Stack.Item>
-              <Button onClick={() => act('corporate_local_aid')}>
-                {data.corporateAid.label} · {data.corporateAid.cost} кр.
-              </Button>
-              {!!data.corporateAid.drone && (
-                <Button onClick={() => act('corporate_aid_drone')}>
-                  Вызвать дрон по договору
-                </Button>
-              )}
-            </Stack.Item>
-          )}
-          {!all_products_free && (
-            <Stack.Item>
-              <UserDetails />
-            </Stack.Item>
-          )}
-          {ad && (
-            <Stack.Item>
-              <AdSection AdDisplay={ad} />
-            </Stack.Item>
-          )}
-          <Stack.Item grow>
-            <ProductDisplay
-              inventory={inventory}
-              stockSearch={stockSearch}
-              setStockSearch={setStockSearch}
-              selectedCategory={selectedCategory}
+        </NetworkHeader>
+        {!free && user && (
+          <div className="CyberNet__row">
+            <Icon name="id-card" />
+            <b>{user.name || 'Неизвестно'}</b>
+            <span className="CyberNet__hint">
+              {JOBS_RU[user.job] || user.job || 'Без работы'}
+            </span>
+          </div>
+        )}
+        <Services />
+        {!!ad && <div className="CyberNet__hint CyberVending__ad">{ad}</div>}
+        <div className="CyberShop__filters">
+          <Input
+            fluid
+            onChange={setSearch}
+            value={search}
+            placeholder="Найти товар"
+          />
+          {sections.length > 1 && (
+            <CyberpunkDropdown
+              selected={active}
+              displayText={active ? categoryLabel(active) : 'Все разделы'}
+              options={[
+                { value: '', displayText: 'Все разделы' },
+                ...sections.map((name) => ({
+                  value: name,
+                  displayText: categoryLabel(name),
+                })),
+              ]}
+              onSelected={setCategory}
             />
-          </Stack.Item>
-
-          {stockSearch.length < 2 &&
-            Object.keys(filteredCategories).length > 1 && (
-              <Stack.Item>
-                <CategorySelector
-                  categories={filteredCategories}
-                  selectedCategory={selectedCategory!}
-                  onSelect={setSelectedCategory}
-                />
-              </Stack.Item>
-            )}
-        </Stack>
+          )}
+          <CutButton
+            icon={list ? 'border-all' : 'list'}
+            onClick={() => {
+              const next = list ? LAYOUT.Grid : LAYOUT.List;
+              setLayout(next);
+              act('change_ui_state', { new_state: next });
+            }}
+          >
+            {list ? 'Сетка' : 'Список'}
+          </CutButton>
+        </div>
+        <CyberPanel
+          title="Товары"
+          buttons={visible.length + ' / ' + inventory.length}
+          className="CyberVending__catalog"
+          scrollable
+        >
+          {!visible.length && (
+            <div className="CyberNet__hint">
+              {inventory.length
+                ? 'По этим условиям товаров нет.'
+                : 'Автомат пуст.'}
+            </div>
+          )}
+          <div className={'CyberVending__products' + (list ? ' list' : '')}>
+            {visible.map((product) => (
+              <Product
+                key={product.ref}
+                product={product}
+                productStock={data.stock[product.path]}
+                fluid={list}
+              />
+            ))}
+          </div>
+        </CyberPanel>
       </Window.Content>
     </Window>
   );
 };
+
+function Services() {
+  const { data, act } = useBackend<VendingData>();
+  const {
+    corporateSubscription: subscription,
+    corporateSupply: supply,
+    corporateMarkup: markup,
+    corporateChip: chip,
+    corporateAid: aid,
+    diagnostics,
+    ryaznovScrapPrice: scrap,
+  } = data;
+
+  if (
+    !subscription &&
+    !supply &&
+    typeof markup !== 'number' &&
+    !chip &&
+    !aid &&
+    !diagnostics &&
+    !scrap &&
+    !data.canConfigureAssortment &&
+    !data.starlightContractTurnIn &&
+    !data.cargoTracking
+  ) {
+    return null;
+  }
+
+  return (
+    <CyberPanel title="Услуги" className="CyberVending__services" scrollable>
+      {supply && (
+        <div className="CyberNet__hint">
+          Сертификация {supply.active ? 'действует' : 'не действует'} · Интервал{' '}
+          {supply.interval} · Следующая поставка через {supply.next}
+        </div>
+      )}
+      <div className="CyberNet__actions">
+        {subscription && (
+          <CutButton
+            icon="id-card"
+            disabled={subscription.subscribed}
+            onClick={() => act('buy_corporate_subscription')}
+          >
+            {subscription.subscribed
+              ? 'Подписка активна'
+              : 'Оформить подписку · ' + subscription.price + ' кр.'}
+          </CutButton>
+        )}
+        {subscription?.services?.map((service) => (
+          <CutButton
+            key={service.id}
+            icon={service.icon}
+            tooltip={service.description}
+            onClick={() =>
+              act('request_corporate_service', { service: service.id })
+            }
+          >
+            {serviceNames[service.id] || service.label}
+          </CutButton>
+        ))}
+        {!!data.canConfigureAssortment && (
+          <CutButton
+            icon="box"
+            tooltip="Возьми образец товара в активную руку"
+            onClick={() => act('configure_assortment')}
+          >
+            Настроить товар
+          </CutButton>
+        )}
+        {!!data.starlightContractTurnIn && (
+          <CutButton
+            icon="box"
+            onClick={() => act('submit_starlight_contract')}
+          >
+            Сдать груз Старлайту
+          </CutButton>
+        )}
+        {!!data.cargoTracking && (
+          <CutButton
+            icon="location-dot"
+            onClick={() => act('attach_cargo_tracker')}
+          >
+            Закрепить маяк на грузе
+          </CutButton>
+        )}
+        {diagnostics && (
+          <CutButton
+            icon="magnifying-glass"
+            onClick={() => act('corporate_diagnostics')}
+          >
+            {diagnostics.type === 'medical'
+              ? 'Проверить здоровье'
+              : 'Проверить оборудование'}
+            {diagnostics.price > 0 && ' · ' + diagnostics.price + ' кр.'}
+          </CutButton>
+        )}
+        {!!diagnostics?.canPrint && (
+          <CutButton
+            icon="print"
+            onClick={() => act('print_corporate_diagnostics')}
+          >
+            Распечатать отчёт
+          </CutButton>
+        )}
+        {typeof markup === 'number' && (
+          <CutButton icon="tags" onClick={() => act('set_corporate_markup')}>
+            Изменить цены · {markup}%
+          </CutButton>
+        )}
+        {!!scrap && (
+          <CutButton icon="recycle" onClick={() => act('sell_ryaznov_scrap')}>
+            Сдать обломки · {scrap} кр. за шт.
+          </CutButton>
+        )}
+        {chip && (
+          <CutButton icon="microchip" onClick={() => act('buy_corporate_chip')}>
+            {chip.name} · {chip.price} кр.
+          </CutButton>
+        )}
+        {aid && (
+          <CutButton onClick={() => act('corporate_local_aid')}>
+            {aid.label} · {aid.cost} кр.
+          </CutButton>
+        )}
+        {!!aid?.drone && (
+          <CutButton
+            icon="helicopter"
+            onClick={() => act('corporate_aid_drone')}
+          >
+            Вызвать дрон по договору
+          </CutButton>
+        )}
+      </div>
+    </CyberPanel>
+  );
+}
 
 /** Displays user details if an ID is present and the user is on the station */
 export const UserDetails = () => {
@@ -301,7 +388,7 @@ export const UserDetails = () => {
   const { user } = data;
 
   return (
-    <NoticeBox m={0} color={user && 'blue'}>
+    <NoticeBox m={0} color={user ? 'blue' : undefined}>
       <Stack align="center">
         <Stack.Item>
           <Icon name="id-card" size={1.5} />
@@ -316,273 +403,97 @@ export const UserDetails = () => {
   );
 };
 
-const AdSection = (props: { AdDisplay: string }) => {
-  const { AdDisplay } = props;
-
-  return (
-    <NoticeBox m={0} color={'yellow'}>
-      <Stack align="center">
-        <Stack.Item>{AdDisplay}</Stack.Item>
-      </Stack>
-    </NoticeBox>
-  );
-};
-
-/** Displays  products in a section, with user balance at top */
-const ProductDisplay = (props: {
-  inventory: ProductRecord[];
-  stockSearch: string;
-  setStockSearch: (search: string) => void;
-  selectedCategory: string | null;
-}) => {
-  const { data } = useBackend<VendingData>();
-  const { inventory, stockSearch, setStockSearch, selectedCategory } = props;
-  const {
-    stock,
-    all_products_free,
-    user,
-    displayed_currency_icon,
-    displayed_currency_name,
-  } = data;
-  const [toggleLayout, setToggleLayout] = useState(getLayoutState(LAYOUT.Grid));
-
-  return (
-    <Section
-      fill
-      scrollable
-      title="Товары"
-      buttons={
-        <Stack>
-          {!all_products_free && user && (
-            <Stack.Item fontSize="16px" color="green">
-              {user?.cash || 0}
-              {displayed_currency_name}
-              <Icon name={displayed_currency_icon} color="gold" />
-            </Stack.Item>
-          )}
-          <Stack.Item>
-            <Input
-              onChange={setStockSearch}
-              expensive
-              placeholder="Поиск..."
-              value={stockSearch}
-            />
-          </Stack.Item>
-          <LayoutToggle state={toggleLayout} setState={setToggleLayout} />
-        </Stack>
-      }
-    >
-      {inventory
-        .filter((product) => {
-          if (!stockSearch && 'category' in product) {
-            return product.category === selectedCategory;
-          } else {
-            return true;
-          }
-        })
-        .map((product) => (
-          <Product
-            key={product.path}
-            fluid={toggleLayout === LAYOUT.List}
-            product={product}
-            productStock={stock[product.path]}
-          />
-        ))}
-    </Section>
-  );
-};
-
-type ProductProps = {
+function Product(props: {
   product: ProductRecord;
-  productStock: StockItem;
+  productStock?: StockItem;
   fluid: boolean;
-};
-
-/**
- * An individual listing for an item.
- */
-const Product = (props: ProductProps) => {
+}) {
   const { act, data } = useBackend<VendingData>();
   const { product, productStock, fluid } = props;
   const { department, jobDiscount, all_products_free, user } = data;
-
-  const colorable = !!product.colorable;
-  const free = all_products_free || productStock.free || product.price === 0;
+  const remaining = productStock?.amount ?? 0;
+  const free = all_products_free || productStock?.free || product.price === 0;
   const discount = !product.premium && department === user?.department;
-  const remaining = productStock.amount;
-  const canOrder = !!data.canOrderStock && !product.premium && remaining === 0;
-  const redPrice = Math.round(product.price * jobDiscount);
-  const disabled =
-    (remaining === 0 && !canOrder) ||
-    (!all_products_free && !user) ||
-    (!free && (discount ? redPrice : product.price) > user?.cash);
-
-  const baseProps = {
-    base64: product.image,
-    dmIcon: product.icon,
-    dmIconState: product.icon_state,
-    asset: ['vending32x32', product.path],
-    disabled: disabled,
-    tooltipPosition: 'bottom',
-    buttons: colorable && !canOrder && (
-      <ProductColorSelect disabled={disabled} product={product} fluid={fluid} />
-    ),
-    product: product,
-    colorable: colorable,
-    remaining: remaining,
-    canOrder: canOrder,
-    onClick: () => {
-      act(canOrder ? 'order_missing_stock' : 'vend', {
-        ref: product.ref,
-        discountless: !!product.premium,
-      });
-    },
-  };
-
-  const priceProps = {
-    discount: discount,
-    free: free,
-    product: product,
-    redPrice: redPrice,
-  };
-
-  return fluid ? (
-    <ProductList {...baseProps} {...priceProps} />
-  ) : (
-    <ProductGrid {...baseProps} {...priceProps} />
-  );
-};
-
-const ProductGrid = (props: any) => {
-  const { product, remaining, canOrder, ...baseProps } = props;
-  const { ...priceProps } = props;
-
-  return (
-    <ImageButton
-      {...baseProps}
-      tooltip={capitalizeAll(product.name)}
-      buttonsAlt={
-        <Stack fontSize={0.8}>
-          <Stack.Item grow textAlign={'left'}>
-            <ProductPrice {...priceProps} />
-          </Stack.Item>
-          <Stack.Item color={'lightgray'}>
-            {canOrder ? 'Заказать' : `x${remaining}`}
-          </Stack.Item>
-        </Stack>
-      }
-    >
-      {capitalizeAll(product.name)}
-    </ImageButton>
-  );
-};
-
-const ProductList = (props: any) => {
-  const { colorable, product, remaining, canOrder, ...baseProps } = props;
-  const { ...priceProps } = props;
-
-  return (
-    <ImageButton {...baseProps} fluid imageSize={32}>
-      <Stack textAlign={'right'} align="center">
-        <Stack.Item grow textAlign={'left'}>
-          {capitalizeAll(product.name)}
-        </Stack.Item>
-        <Stack.Item
-          width={3.5}
-          fontSize={0.8}
-          color={'rgba(255, 255, 255, 0.5)'}
-        >
-          {canOrder ? 'Заказать' : `${remaining} ост.`}
-        </Stack.Item>
-        <Stack.Item
-          width={3.5}
-          style={{ marginRight: !colorable ? '32px' : '' }}
-        >
-          <ProductPrice {...priceProps} />
-        </Stack.Item>
-      </Stack>
-    </ImageButton>
-  );
-};
-
-/**
- * In the case of customizable items, ie: shoes,
- * this displays a color wheel button that opens another window.
- */
-
-type ProductColorSelectProps = {
-  disabled: boolean;
-  product: ProductRecord;
-  fluid: boolean;
-};
-
-const ProductColorSelect = (props: ProductColorSelectProps) => {
-  const { act } = useBackend<VendingData>();
-  const { disabled, product, fluid } = props;
-
-  return (
-    <Button
-      width={fluid ? '32px' : '20px'}
-      icon={'palette'}
-      color={'transparent'}
-      tooltip={'Change color'}
-      style={disabled ? { pointerEvents: 'none', opacity: 0.5 } : {}}
-      onClick={() => act('select_colors', { ref: product.ref })}
+  const price = discount
+    ? Math.round(product.price * jobDiscount)
+    : product.price;
+  const canOrder =
+    !!productStock &&
+    !!data.canOrderStock &&
+    !product.premium &&
+    remaining === 0;
+  const reason =
+    remaining === 0 && !canOrder
+      ? 'Распродано'
+      : !all_products_free && !user
+        ? 'Нужна ID-карта'
+        : !free && price > (user?.cash ?? 0)
+          ? 'Недостаточно средств'
+          : '';
+  const label = capitalizeAll(product.name);
+  const size = fluid ? 32 : 64;
+  const sprite = (
+    <Image
+      className={'vending32x32 ' + product.path}
+      width="32px"
+      height="32px"
+      style={{ transform: 'scale(' + size / 32 + ')' }}
     />
   );
-};
-
-type ProductPriceProps = {
-  discount: boolean;
-  free: boolean;
-  product: ProductRecord;
-  redPrice: number;
-};
-
-/** The main button to purchase an item. */
-const ProductPrice = (props: ProductPriceProps) => {
-  const { data } = useBackend<VendingData>();
-  const { displayed_currency_name } = data;
-  const { discount, free, product, redPrice } = props;
-  let standardPrice = `${product.price}`;
-  if (free) {
-    standardPrice = 'Бесплатно';
-  } else if (discount) {
-    standardPrice = `${redPrice}`;
-  }
-  return (
-    <Stack.Item fontSize={0.85} color={'gold'}>
-      {standardPrice}
-      {!free && displayed_currency_name}
-    </Stack.Item>
-  );
-};
-
-const CATEGORY_COLORS = {
-  Контрабанда: 'red',
-  Премиум: 'yellow',
-};
-
-const CategorySelector = (props: {
-  categories: Record<string, Category>;
-  selectedCategory: string;
-  onSelect: (category: string) => void;
-}) => {
-  const { categories, selectedCategory, onSelect } = props;
 
   return (
-    <Section>
-      {Object.entries(categories).map(([name, category]) => (
-        <Button
-          key={name}
-          selected={name === selectedCategory}
-          color={CATEGORY_COLORS[name]}
-          icon={category.icon}
-          onClick={() => onSelect(name)}
+    <div className="CyberVending__product">
+      <button
+        type="button"
+        className="CyberVending__buy"
+        disabled={!!reason}
+        title={reason ? label + ' · ' + reason : label}
+        onClick={() =>
+          act(canOrder ? 'order_missing_stock' : 'vend', {
+            ref: product.ref,
+            discountless: !!product.premium,
+          })
+        }
+      >
+        <span className="CyberVending__image">
+          {product.image ? (
+            <Image
+              src={'data:image/png;base64,' + product.image}
+              width={size + 'px'}
+              height={size + 'px'}
+            />
+          ) : product.icon && product.icon_state ? (
+            <DmIcon
+              icon={product.icon}
+              icon_state={product.icon_state}
+              height={size + 'px'}
+              width={size + 'px'}
+              fallback={sprite}
+            />
+          ) : (
+            sprite
+          )}
+        </span>
+        <span className="CyberVending__name">{label}</span>
+        <span className="CyberVending__stock">
+          {canOrder
+            ? 'Заказать'
+            : remaining
+              ? 'Остаток · ' + remaining
+              : 'Распродано'}
+        </span>
+        <b>{free ? 'Бесплатно' : price + data.displayed_currency_name}</b>
+      </button>
+      {!!product.colorable && !canOrder && (
+        <CutButton
+          icon="palette"
+          tooltip="Изменить цвет"
+          disabled={!!reason}
+          onClick={() => act('select_colors', { ref: product.ref })}
         >
-          {name}
-        </Button>
-      ))}
-    </Section>
+          Цвет
+        </CutButton>
+      )}
+    </div>
   );
-};
+}

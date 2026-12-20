@@ -52,6 +52,31 @@ export const flavor_text: Feature<string> = {
   component: FeatureTextInput,
 };
 
+export const profile_headshot: Feature<string> = {
+  name: 'Хедшот',
+  component: FeatureTextInput,
+};
+
+export const profile_art: Feature<string> = {
+  name: 'Арты',
+  component: FeatureTextInput,
+};
+
+export const nsfw_headshot: Feature<string> = {
+  name: 'Хедшот NSFW',
+  component: FeatureTextInput,
+};
+
+export const nsfw_art: Feature<string> = {
+  name: 'Арты NSFW',
+  component: FeatureTextInput,
+};
+
+export const nsfw_flavor_text: Feature<string> = {
+  name: 'Флавор NSFW',
+  component: FeatureTextInput,
+};
+
 export const incognito_adjective: FeatureChoiced = {
   name: 'Incognito adjective',
   component: FeatureDropdownInput,

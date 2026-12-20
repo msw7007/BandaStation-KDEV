@@ -16,7 +16,7 @@
 	/// Icon used for the adaptation overlay
 	mutation_icon_state = "meow"
 	layer_used = MUTATIONS_LAYER
-	offset_location = FULL_BODY
+	offset_location = ENTIRE_BODY
 
 /datum/mutation/adaptation/New(datum/mutation/copymut)
 	..()

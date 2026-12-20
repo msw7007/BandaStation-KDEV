@@ -1,0 +1,131 @@
+.CyberpunkPanel.StyleGuide.CyberNet.JobSelection {
+  .JobSelection__groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
+    align-content: start;
+    gap: 0.65rem;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .CyberPanel {
+    min-height: min-content;
+    border-color: var(--cy-border);
+    background: #070f15;
+  }
+
+  .CyberPanel__header {
+    background: linear-gradient(100deg, #12202b, #0a141c);
+    border-color: var(--cy-border);
+    padding: 0.65rem 0.8rem;
+  }
+
+  .CyberPanel__content {
+    display: grid;
+    align-content: start;
+    gap: 0.4rem;
+    padding: 0.55rem;
+  }
+
+  .JobSelection__group, .JobSelection__free {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .JobSelection__group {
+    letter-spacing: 0.04em;
+
+    i { width: 1.3rem; text-align: center; }
+  }
+
+  .JobSelection__free {
+    color: #a3b9c5;
+    font-size: 0.82rem;
+    white-space: nowrap;
+
+    b {
+      color: var(--sg-cyan);
+      font-size: 1.1rem;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  .JobSelection__job {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 0.65rem;
+    min-height: 2.65rem;
+    padding: 0.3rem 0.75rem;
+    font: inherit;
+    font-size: 1.05rem;
+    color: #e3f2fa;
+    background: #071e28;
+    border: 1px solid #104555;
+    clip-path: polygon(0.45rem 0, 100% 0, 100% calc(100% - 0.45rem), calc(100% - 0.45rem) 100%, 0 100%, 0 0.45rem);
+    text-align: left;
+    cursor: pointer;
+
+    i, .JobSelection__slots {
+      color: var(--sg-cyan);
+    }
+
+    i {
+      width: 1.1rem;
+      font-size: 0.9rem;
+      text-align: center;
+    }
+
+    .JobSelection__name {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .JobSelection__slots {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    &.priority {
+      border-color: #ac853c;
+      background: #2b2416;
+    }
+
+    .JobSelection__priority {
+      text-transform: uppercase;
+      font-size: 0.8rem;
+      font-weight: bold;
+      color: #ffdc64;
+    }
+
+    &[aria-disabled='true'] {
+      background: #10161b;
+      border-color: #23313b;
+      color: #8da0ab;
+      cursor: help;
+
+      i, .JobSelection__slots { color: inherit; }
+      i:last-child { visibility: hidden; }
+    }
+
+    &:hover, &:focus-visible {
+      outline: none;
+      border-color: var(--sg-cyan);
+      background: #0a3a49;
+    }
+
+    &[aria-disabled='true']:hover, &[aria-disabled='true']:focus-visible {
+      background: #181c22;
+      border-color: #8da0ab;
+    }
+  }
+
+  .JobSelection__notice {
+    padding: 0.6rem;
+    background: #240d13;
+    border-left: 2px solid var(--sg-red);
+    color: #ffbec7;
+  }
+}

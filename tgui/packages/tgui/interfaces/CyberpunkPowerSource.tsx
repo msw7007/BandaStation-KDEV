@@ -5,13 +5,13 @@ import {
   NoticeBox,
   NumberInput,
   ProgressBar,
-  Section,
   Stack,
 } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { CyberPanel } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
 
 type Data = {
   name: string;
@@ -150,13 +150,13 @@ export const CyberpunkPowerSource = (props) => {
 
   return (
     <Window width={760} height={560}>
-      <Window.Content scrollable>
-        {!anchored && <NoticeBox color="average">Machine is not anchored.</NoticeBox>}
-        {!connected && <NoticeBox danger>No powernet connection.</NoticeBox>}
+      <Window.Content scrollable className="CyberpunkPanel StyleGuide CyberRecords">
+        {!anchored && <NoticeBox color="average">Устройство не закреплено.</NoticeBox>}
+        {!connected && <NoticeBox danger>Нет подключения к электросети.</NoticeBox>}
         <Stack>
           <Stack.Item width="46%">
-            <Section
-              title="Power"
+            <CyberPanel
+              title="Энергия"
               buttons={
                 <Button
                   icon={active ? 'power-off' : 'power-off'}
@@ -168,23 +168,23 @@ export const CyberpunkPowerSource = (props) => {
                   }
                   onClick={() => act('toggle')}
                 >
-                  {active ? 'Online' : 'Offline'}
+                  {active ? 'Включено' : 'Выключено'}
                 </Button>
               }
             >
               <LabeledList>
-                <LabeledList.Item label="State">
+                <LabeledList.Item label="Состояние">
                   <Box color={can_generate ? 'good' : 'bad'}>
-                    {can_generate ? 'ready' : 'blocked'}
+                    {can_generate ? 'готово' : 'заблокировано'}
                   </Box>
                 </LabeledList.Item>
-                <LabeledList.Item label="Current output">
+                <LabeledList.Item label="Мощность">
                   {output}
                 </LabeledList.Item>
-                <LabeledList.Item label="Base output">
+                <LabeledList.Item label="Базовая мощность">
                   {base_output}
                 </LabeledList.Item>
-                <LabeledList.Item label="Output ratio">
+                <LabeledList.Item label="Коэффициент">
                   <Button icon="minus" onClick={() => act('adjust_output', { delta: -0.25 })} />
                   <NumberInput
                     animated
@@ -197,28 +197,28 @@ export const CyberpunkPowerSource = (props) => {
                   />
                   <Button icon="plus" onClick={() => act('adjust_output', { delta: 0.25 })} />
                 </LabeledList.Item>
-                <LabeledList.Item label="Manufacturer">{corp}</LabeledList.Item>
-                <LabeledList.Item label="Technology">
-                  {technology || 'basic'}
+                <LabeledList.Item label="Производитель">{corp}</LabeledList.Item>
+                <LabeledList.Item label="Технология">
+                  {technology || 'базовая'}
                 </LabeledList.Item>
               </LabeledList>
-            </Section>
-            <Section title="Condition">
+            </CyberPanel>
+            <CyberPanel title="Диагностика">
               <LabeledList>
-                <LabeledList.Item label={`Heat (${heat} C)`}>
+                <LabeledList.Item label={`Нагрев (${heat} °C)`}>
                   <ProgressBar value={heat_ratio} ranges={barRanges} />
                   <Box color="label" mt={0.5}>
                     safe {safe_heat} C / critical {critical_heat} C
                   </Box>
                 </LabeledList.Item>
-                <LabeledList.Item label={`Wear (${wear}/${max_wear})`}>
+                <LabeledList.Item label={`Износ (${wear}/${max_wear})`}>
                   <ProgressBar value={wear_ratio} ranges={barRanges} />
                 </LabeledList.Item>
-                <LabeledList.Item label={`Integrity (${integrity}/${max_integrity})`}>
+                <LabeledList.Item label={`Прочность (${integrity}/${max_integrity})`}>
                   <ProgressBar value={integrity_ratio} ranges={inverseBarRanges} />
                 </LabeledList.Item>
               </LabeledList>
-            </Section>
+            </CyberPanel>
           </Stack.Item>
           <Stack.Item grow>
             <SpecialPanel special={special} act={act} />
@@ -239,33 +239,33 @@ const SpecialPanel = ({
   switch (special.kind) {
     case 'government_import':
       return (
-        <Section title="Government Import">
+        <CyberPanel title="Городская сеть">
           <LabeledList>
-            <LabeledList.Item label="Authorization">
-              {special.authorized ? special.authorized_by || 'authorized' : 'missing'}
+            <LabeledList.Item label="Авторизация">
+              {special.authorized ? special.authorized_by || 'есть' : 'нет'}
             </LabeledList.Item>
-            <LabeledList.Item label="Billing">
+            <LabeledList.Item label="Оплата">
               {special.credits_per_tick} cr/tick
             </LabeledList.Item>
           </LabeledList>
           <Button icon="id-card" color="bad" onClick={() => act('clear_auth')}>
-            Clear Authorization
+            Сбросить авторизацию
           </Button>
-        </Section>
+        </CyberPanel>
       );
     case 'corporate_uplink':
       return (
-        <Section title="Corporate Uplink">
+        <CyberPanel title="Связь с корпорацией">
           <CorporationSelector
             selected={special.corporation_id}
             action="set_corporation"
             act={act}
           />
           <LabeledList>
-            <LabeledList.Item label="Reserve">
+            <LabeledList.Item label="Резерв">
               {special.reserve_kj}/{special.reserve_limit_kj} kJ
             </LabeledList.Item>
-            <LabeledList.Item label="Input">
+            <LabeledList.Item label="Вход">
               <Button icon="minus" onClick={() => act('adjust_input', { delta: -5000 })} />
               {special.input_level}
               <Button icon="plus" onClick={() => act('adjust_input', { delta: 5000 })} />
@@ -287,11 +287,11 @@ const SpecialPanel = ({
               Отвязать счёт
             </Button>
           )}
-        </Section>
+        </CyberPanel>
       );
     case 'corporate_collector':
       return (
-        <Section title="Коллектор энергии">
+        <CyberPanel title="Коллектор энергии">
           {special.subscription_enabled ||
           special.subscription_remaining ||
           (special.customer_account_id && !special.can_manage_account) ? (
@@ -304,7 +304,7 @@ const SpecialPanel = ({
             />
           )}
           <LabeledList>
-            <LabeledList.Item label="Reserve">
+            <LabeledList.Item label="Резерв">
               {special.reserve_kj}/{special.reserve_limit_kj} kJ
             </LabeledList.Item>
             <LabeledList.Item label="Плательщик">
@@ -360,73 +360,73 @@ const SpecialPanel = ({
           >
             Отвязать счёт
           </Button>
-        </Section>
+        </CyberPanel>
       );
     case 'kinetic':
       return (
-        <Section title="Kinetic Train">
+        <CyberPanel title="Кинетический привод">
           <LabeledList>
-            <LabeledList.Item label="Wheels">
+            <LabeledList.Item label="Колёса">
               {special.wheels}/{special.max_wheels}
             </LabeledList.Item>
-            <LabeledList.Item label="Shaft">{special.shaft_rating}</LabeledList.Item>
-            <LabeledList.Item label="Motor">{special.motor_rating}</LabeledList.Item>
-            <LabeledList.Item label={`Rotation (${special.rotation}/${special.max_rotation})`}>
+            <LabeledList.Item label="Вал">{special.shaft_rating}</LabeledList.Item>
+            <LabeledList.Item label="Двигатель">{special.motor_rating}</LabeledList.Item>
+            <LabeledList.Item label={`Вращение (${special.rotation}/${special.max_rotation})`}>
               <ProgressBar value={special.rotation_ratio || 0} ranges={inverseBarRanges} />
             </LabeledList.Item>
           </LabeledList>
           <Button icon="rotate-right" onClick={() => act('spin_up')}>
-            Manual Spin-up
+            Ручная раскрутка
           </Button>
-        </Section>
+        </CyberPanel>
       );
     case 'chemical_teg':
       return (
-        <Section title="Chemical TEG">
+        <CyberPanel title="Химический ТЭГ">
           <LabeledList>
-            <LabeledList.Item label={`Hot feed (${special.hot_units}/${special.max_units})`}>
+            <LabeledList.Item label={`Горячий контур (${special.hot_units}/${special.max_units})`}>
               <ProgressBar value={special.hot_ratio || 0} ranges={inverseBarRanges} />
             </LabeledList.Item>
-            <LabeledList.Item label={`Cold feed (${special.cold_units}/${special.max_units})`}>
+            <LabeledList.Item label={`Холодный контур (${special.cold_units}/${special.max_units})`}>
               <ProgressBar value={special.cold_ratio || 0} ranges={inverseBarRanges} />
             </LabeledList.Item>
-            <LabeledList.Item label="Temperature">
+            <LabeledList.Item label="Температура">
               {special.hot_temperature} C / {special.cold_temperature} C
             </LabeledList.Item>
-            <LabeledList.Item label="Delta">{special.delta} K</LabeledList.Item>
+            <LabeledList.Item label="Перепад">{special.delta} K</LabeledList.Item>
           </LabeledList>
           <Button icon="trash" onClick={() => act('purge_hot')}>
-            Purge Hot
+            Слить горячий контур
           </Button>
           <Button icon="trash" onClick={() => act('purge_cold')}>
-            Purge Cold
+            Слить холодный контур
           </Button>
           <Button icon="biohazard" color="bad" onClick={() => act('purge_all')}>
-            Purge All
+            Слить оба контура
           </Button>
-        </Section>
+        </CyberPanel>
       );
     case 'gasoline':
       return (
-        <Section title="Gasoline Generator">
+        <CyberPanel title="Бензогенератор">
           <LabeledList>
-            <LabeledList.Item label={`Fuel (${special.fuel}/${special.max_fuel})`}>
+            <LabeledList.Item label={`Топливо (${special.fuel}/${special.max_fuel})`}>
               <ProgressBar value={special.fuel_ratio || 0} ranges={inverseBarRanges} />
             </LabeledList.Item>
           </LabeledList>
           <Button icon="trash" color="bad" onClick={() => act('purge_fuel')}>
-            Purge Fuel
+            Слить топливо
           </Button>
-        </Section>
+        </CyberPanel>
       );
     case 'nuclear':
       return (
-        <Section title="Nuclear Block">
+        <CyberPanel title="Ядерный блок">
           <LabeledList>
-            <LabeledList.Item label={`Fuel (${special.fuel}/${special.max_fuel})`}>
+            <LabeledList.Item label={`Топливо (${special.fuel}/${special.max_fuel})`}>
               <ProgressBar value={special.fuel_ratio || 0} ranges={inverseBarRanges} />
             </LabeledList.Item>
-            <LabeledList.Item label="Reaction rate">
+            <LabeledList.Item label="Скорость реакции">
               <Button icon="minus" onClick={() => act('adjust_reaction_rate', { delta: -0.25 })} />
               <NumberInput
                 animated
@@ -465,52 +465,52 @@ const SpecialPanel = ({
           <Button icon="warning" color="bad" onClick={() => act('scram')}>
             SCRAM
           </Button>
-        </Section>
+        </CyberPanel>
       );
     case 'cold_fusion':
       return (
-        <Section title="Cold Fusion">
+        <CyberPanel title="Холодный синтез">
           <LabeledList>
-            <LabeledList.Item label={`Instability (${special.instability})`}>
+            <LabeledList.Item label={`Нестабильность (${special.instability})`}>
               <ProgressBar value={special.instability_ratio || 0} ranges={barRanges} />
             </LabeledList.Item>
           </LabeledList>
           <Button icon="snowflake" onClick={() => act('stabilize')}>
-            Stabilize
+            Стабилизировать
           </Button>
-        </Section>
+        </CyberPanel>
       );
     case 'bioreactor':
       return (
-        <Section title="Bioreactor">
+        <CyberPanel title="Биореактор">
           <LabeledList>
-            <LabeledList.Item label={`Biomass (${special.biomass}/${special.max_biomass})`}>
+            <LabeledList.Item label={`Биомасса (${special.biomass}/${special.max_biomass})`}>
               <ProgressBar value={special.biomass_ratio || 0} ranges={inverseBarRanges} />
             </LabeledList.Item>
           </LabeledList>
           <Button icon="trash" color="bad" onClick={() => act('purge_biomass')}>
-            Purge Biomass
+            Сбросить биомассу
           </Button>
-        </Section>
+        </CyberPanel>
       );
     case 'energy_portal':
       return (
-        <Section title="Energy Portal">
+        <CyberPanel title="Энергопортал">
           <LabeledList>
-            <LabeledList.Item label={`Portal size (${special.portal_size})`}>
+            <LabeledList.Item label={`Размер портала (${special.portal_size})`}>
               <ProgressBar value={special.portal_ratio || 0} ranges={barRanges} />
             </LabeledList.Item>
-            <LabeledList.Item label={`Containment (${special.containment})`}>
+            <LabeledList.Item label={`Сдерживание (${special.containment})`}>
               <ProgressBar value={special.containment_ratio || 0} ranges={inverseBarRanges} />
             </LabeledList.Item>
           </LabeledList>
           <Button icon="compress" onClick={() => act('tighten_containment')}>
-            Tighten Containment
+            Усилить сдерживание
           </Button>
-        </Section>
+        </CyberPanel>
       );
     default:
-      return <Section title="Reactor">No dedicated controls.</Section>;
+      return <CyberPanel title="Реактор">Дополнительного управления нет.</CyberPanel>;
   }
 };
 

@@ -618,6 +618,9 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			active_players += player
 	process_cyberpunk_schedules()
 	process_cyberpunk_vendor_cases()
+	if(length(cp13_busy_places))
+		for(var/datum/cp13_service_place/place as anything in cp13_busy_places.Copy())
+			place.tick_visit()
 	if(length(active_players) || length(traffic_vehicles))
 		ensure_traffic_network()
 	if(SSticker.IsRoundInProgress())
@@ -3667,6 +3670,14 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 
 /mob/living/carbon/human/cyberpunk_npc/proc/cyb_pick_habits()
 	cyb_neighborhood = get_turf(src)
+	if(istype(src, /mob/living/carbon/human/cyberpunk_npc/bystander) && (cp13_initial_role == "netrunner" || prob(15)))
+		if(!get_neural_interface())
+			var/obj/item/organ/cyberimp/brain/neural_interface/bridge = new
+			bridge.Insert(src, special = TRUE)
+		cp13_net_at = world.time + (cp13_initial_role == "netrunner" ? 30 SECONDS : rand(1 MINUTES, 5 MINUTES))
+	cp13_patient = prob(50)
+	cp13_interest = pick("food", "drink", "clothes", "food")
+	cp13_desire_at = world.time + rand(5 SECONDS, 90 SECONDS)
 	cyb_outing = pick("local", "shop", "linger", "passer", "metro")
 	if(istype(src, /mob/living/carbon/human/cyberpunk_npc/runner))
 		cyb_outing = "passer"
@@ -3738,8 +3749,13 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			cyb_street_roles += "unstable"
 		while(length(cyb_street_roles) < max_bystanders)
 			cyb_street_roles += "ordinary"
-	var/role = pick_n_take(cyb_street_roles)
-	if(role != "ordinary")
+	var/role = npc.cp13_initial_role
+	if(role)
+		if(!cyb_street_roles.Remove(role))
+			cyb_street_roles.Remove("ordinary")
+	else
+		role = pick_n_take(cyb_street_roles)
+	if(role != "ordinary" && role != "netrunner")
 		npc.cyb_adopt_street_role(role)
 
 /mob/living/carbon/human
@@ -3748,6 +3764,8 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 
 /mob/living/carbon/human/cyberpunk_npc
 	var/cyb_street_role
+	/// Optional map casting. These residents also count towards max_bystanders.
+	var/cp13_initial_role
 	var/turf/cyb_street_post
 	var/cyb_street_action_at = 0
 	var/cyb_street_rumor
@@ -3764,8 +3782,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			cyb_outing = "shop"
 			equip_to_slot_or_del(new /obj/item/clothing/suit/jacket/leather(src), ITEM_SLOT_OCLOTHING, initial = TRUE)
 			equip_to_slot_or_del(new /obj/item/holochip(src, rand(100, 250)), ITEM_SLOT_LPOCKET, initial = TRUE)
-			cyberpunk_city_meal_account = new(real_name, null, 1, FALSE)
-			cyberpunk_city_meal_account.adjust_money(500, "Личные средства")
+			cp13_wallet()
 		if("beggar", "musician")
 			cyb_outing = "linger"
 			if(role == "musician")
@@ -3803,12 +3820,17 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 				if(cyb_street_role == "pickpocket")
 					if(!cyb_reserve_pocket_check(person))
 						continue
-					if(prob(10))
+					if(prob(10) && !cp13_risky_mark(person) && cp13_escape_point(person))
 						cyb_try_pockets(person)
 				else
+					if(person.cp13_demand_at > world.time)
+						continue
 					cyb_street_action_at = world.time + 5 MINUTES
+					if(prob(10))
+						INVOKE_ASYNC(src, PROC_REF(cp13_demand), person)
+						return
 					var/turf/landing = get_step(person, get_dir(src, person))
-					if(prob(10) && person.body_position == STANDING_UP && !person.buckled && cyb_stopping_place(landing) && landing.can_cross_safely(person))
+					if(prob(10) && !cp13_risky_mark(person) && person.body_position == STANDING_UP && !person.buckled && cyb_stopping_place(landing) && landing.can_cross_safely(person))
 						say("С дороги!")
 						disarm(person)
 				return
@@ -3863,6 +3885,13 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	if(!cyb_street_available() || QDELETED(danger) || danger.z != z || buckled)
 		return
 	cyb_street_action_at = max(cyb_street_action_at, world.time + 30 SECONDS)
+	var/turf/best = cp13_escape_point(danger)
+	if(best)
+		cyb_fled_until = world.time + 5 SECONDS
+		ai_controller.CancelActions()
+		ai_controller.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, best, null, null, 3 SECONDS)
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cp13_escape_point(mob/living/danger)
 	var/turf/best
 	var/best_distance = get_dist(src, danger)
 	for(var/attempt in 1 to 12)
@@ -3871,10 +3900,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			continue
 		best = site
 		best_distance = get_dist(site, danger)
-	if(best)
-		cyb_fled_until = world.time + 5 SECONDS
-		ai_controller.CancelActions()
-		ai_controller.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, best, null, null, 3 SECONDS)
+	return best
 
 /// Reuse the existing witness pass. No knowledge of incidents through walls.
 /mob/living/carbon/human/cyberpunk_npc/proc/cyb_witness_street_event(turf/scene, reason)
@@ -3892,6 +3918,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			cyb_street_action_at = world.time + 2 MINUTES
 			face_atom(scene)
 			if(camera.attempt_picture(scene, src))
+				SScyberpunk_city_ai.cp13_file_report(scene, reason)
 				INVOKE_ASYNC(src, TYPE_PROC_REF(/atom/movable, say), "Видели? Всё попало в кадр!")
 
 /mob/living/carbon/human/cyberpunk_npc/proc/cyb_offer_street_service(mob/living/customer)
@@ -3950,6 +3977,11 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		if(isturf(destination))
 			reserved[destination] = TRUE
 	for(var/mob/living/carbon/human/cyberpunk_npc/npc as anything in residents)
+		if(npc.cp13_visit || npc.cp13_demand_pending)
+			continue
+		if(npc.cp13_net_until)
+			npc.cp13_net_walk()
+			continue
 		if(npc.cyb_street_role && length(active_players))
 			npc.cyb_street_activity(active_players)
 		if(!can_roam(npc) || npc.cyb_boarding || npc.sleight_attempt || npc.cyberpsychosis_active)
@@ -3959,6 +3991,8 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			if(istype(npc, /mob/living/carbon/human/cyberpunk_npc/bystander))
 				cyb_assign_street_role(npc)
 		if(npc.cyb_street_post == npc.loc)
+			continue
+		if(npc.cp13_demand_pending || npc.cp13_seek_service() || (npc.cp13_net_at && npc.cp13_net_walk()) || npc.cp13_seek_taxi(reserved))
 			continue
 		if(npc.cyb_train || npc.cyb_station)
 			if(npc.cyb_continue_trip())
@@ -4004,6 +4038,8 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		npc.ai_controller.cyberpunk_assign_city_task(CP_AI_TASK_PATROL, null, site, null, null, pause)
 
 /mob/living/carbon/human/cyberpunk_npc/proc/cyb_at_street_stop()
+	if(cp13_visit)
+		return
 	var/datum/weakref/fixture_ref = SScyberpunk_city_ai.street_stops[loc]
 	var/obj/fixture = fixture_ref?.resolve()
 	if(fixture && Adjacent(fixture))
@@ -5922,8 +5958,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 /mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_lunch_vendor(turf/location)
 	if(!location || !SSeconomy.is_cyberpunk_bank_online())
 		return null
-	var/datum/bank_account/budget = get_bank_account() || cyberpunk_city_meal_account
-	var/available_funds = budget ? budget.account_balance : 100
+	var/datum/bank_account/budget = cp13_wallet()
+	var/available_funds = budget.account_balance
 	for(var/mob/living/carbon/human/cyberpunk_npc/vendor/seller in SScyberpunk_city_ai.city_scheduled_npcs)
 		if(seller == src || seller.z != location.z || get_dist(location, seller) > 1 || !seller.cyberpunk_vendor_is_open())
 			continue
@@ -5945,12 +5981,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 	var/mob/living/carbon/human/cyberpunk_npc/vendor/seller = cyberpunk_lunch_vendor(location)
 	if(!seller || !Adjacent(seller) || !seller.IsReachableBy(src))
 		return FALSE
-	var/datum/bank_account/budget = get_bank_account()
-	if(!budget)
-		if(!cyberpunk_city_meal_account)
-			cyberpunk_city_meal_account = new("[real_name] meal allowance", null, 1, FALSE)
-			cyberpunk_city_meal_account.adjust_money(100, "City meal allowance")
-		budget = cyberpunk_city_meal_account
+	var/datum/bank_account/budget = cp13_wallet()
 	var/datum/cyberpunk_business/business = seller.cyb_get_stall_business()
 	var/bought_meal = FALSE
 	for(var/category in list("food", "water"))
@@ -5984,20 +6015,15 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 	return get_area(counter_ref?.resolve())
 
 /mob/living/carbon/human/cyberpunk_npc/vendor/proc/cyb_get_stall_business(create_if_missing = TRUE)
+	RETURN_TYPE(/datum/cyberpunk_business)
 	if(!cyberpunk_work_point || !cyberpunk_npc_profile)
 		return null
-	var/area/premises = get_area(cyberpunk_work_point)
-	if(!premises)
-		return null
-	for(var/business_id in SScyberpunk_property.cyberpunk_businesses)
-		var/datum/cyberpunk_business/existing = SScyberpunk_property.get_cyberpunk_business(business_id)
-		if(existing?.terminal && existing.get_business_area() == premises)
-			return existing
+	// Public counters keep their own till even if a player opens a business nearby.
 	if(cyb_stall_business || !create_if_missing)
 		return cyb_stall_business
 	var/datum/cyberpunk_business/city_stall/business = new
 	var/datum/bank_account/account = new("[name] stall", null, 1, TRUE)
-	account.adjust_money(600, "City stall opening balance")
+	account.adjust_money(istype(src, /mob/living/carbon/human/cyberpunk_npc/vendor/fixer) ? 3000 : 600, "City stall opening balance")
 	business.id = SScyberpunk_property.next_cyberpunk_business_id++
 	business.name = "[name] stall"
 	business.account_id = account.account_id
@@ -7176,3 +7202,201 @@ GLOBAL_LIST_EMPTY(cyb_custody_stops)
 			officer.say("[person.name], [reason]. Срок [DisplayTimeText(duration)].")
 	ai.cyberpunk_complete_city_task("задержание оформлено")
 	return TRUE
+
+/mob/living/carbon/human
+	var/tmp/cp13_demand_at = 0
+
+/mob/living/carbon/human/cyberpunk_npc
+	var/tmp/cp13_demand_pending = FALSE
+	var/tmp/cp13_net_at
+	var/tmp/cp13_net_until
+	var/tmp/datum/weakref/cp13_net_target
+
+/// Called only after a street encounter actually passes its cooldown and chance roll.
+/mob/living/carbon/human/cyberpunk_npc/proc/cp13_risky_mark(mob/living/carbon/human/person)
+	if(QDELETED(person) || person.combat_mode || person.incapacitated || person.buckled || person.body_position != STANDING_UP || person.handcuffed || !Adjacent(person) || !can_see(src, person, 1))
+		return TRUE
+	for(var/obj/item/held in person.held_items)
+		if(isgun(held) || istype(held, /obj/item/melee) || istype(held, /obj/item/grenade) || istype(held, /obj/item/knife))
+			return TRUE
+	var/witnesses = 0
+	for(var/mob/living/carbon/human/witness in view(5, src))
+		if(witness == person || witness == src || witness.stat != CONSCIOUS || witness.is_blind() || !can_see(witness, src, 5))
+			continue
+		var/mob/living/carbon/human/cyberpunk_npc/staff = witness
+		if(istype(staff) && (staff.cyberpunk_staff_slot?.role in list("police", "guard")))
+			return TRUE
+		if(++witnesses >= 2)
+			return TRUE
+	return FALSE
+
+/// Find one visible accomplice only when the demand actually starts.
+/mob/living/carbon/human/cyberpunk_npc/proc/cp13_lookout(mob/living/carbon/human/person)
+	for(var/mob/living/carbon/human/cyberpunk_npc/peer in view(3, src))
+		if(peer == src || peer.cyb_street_role != "troublemaker" || peer.cp13_demand_pending || peer.cp13_visit || peer.cp13_net_until || peer.cyb_street_action_at > world.time)
+			continue
+		if(peer.cyb_street_available() && !peer.is_blind() && can_see(peer, person, 3) && peer.cp13_escape_point(person))
+			return peer
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cp13_demand(mob/living/carbon/human/person)
+	if(cp13_demand_pending || !cyb_street_available() || person.cp13_demand_at > world.time)
+		return
+	if(cp13_risky_mark(person) || !cp13_escape_point(person))
+		cyb_leave_scene(person)
+		return
+	var/datum/bank_account/payer = person.get_bank_account()
+	if(!payer)
+		return
+	var/mob/living/carbon/human/cyberpunk_npc/peer = cp13_lookout(person)
+	if(peer)
+		peer.cp13_demand_pending = TRUE
+		peer.cyb_street_action_at = world.time + 5 MINUTES
+		if(peer.ai_controller.blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_PATROL)
+			peer.ai_controller.cyberpunk_complete_city_task("На стрёме")
+		peer.face_atom(person)
+		peer.say("Я смотрю за улицей.")
+	cp13_demand_pending = TRUE
+	person.cp13_demand_at = world.time + 10 MINUTES
+	if(ai_controller.blackboard[BB_CP_CITY_TASK] == CP_AI_TASK_PATROL)
+		ai_controller.cyberpunk_complete_city_task("Разговор на улице")
+	face_atom(person)
+	say("Двадцатку за проход. И разойдёмся.")
+	cyberpunk_city_witness_event("вымогательство", src, src, person)
+	var/response = tgui_alert(person, "Отдать 20 кр.?", name, list("Отказать", "Заплатить", "Пригрозить"), timeout = 8 SECONDS, autofocus = FALSE)
+	if(!QDELETED(peer))
+		peer.cp13_demand_pending = FALSE
+	if(QDELETED(src))
+		return
+	cp13_demand_pending = FALSE
+	if(QDELETED(person) || !person.client || !cyb_street_available())
+		return
+	if(response == "Заплатить" && cp13_collect_demand(person, payer))
+		say("Проходи.")
+	else if(response == "Пригрозить" && Adjacent(person))
+		say("Да ладно, шучу я!")
+	else if(response == "Отказать" && !QDELETED(peer) && peer.cyb_street_available() && peer.z == z && get_dist(peer, src) <= 3 && can_see(peer, person, 3) && !cp13_risky_mark(person))
+		var/turf/landing = get_step(person, get_dir(src, person))
+		if(cyb_stopping_place(landing) && landing.can_cross_safely(person))
+			disarm(person)
+	if(!QDELETED(peer))
+		peer.cyb_leave_scene(person)
+	cyb_leave_scene(person)
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cp13_collect_demand(mob/living/carbon/human/person, datum/bank_account/payer)
+	if(cyb_street_role != "troublemaker" || !cyb_street_available() || cp13_risky_mark(person) || QDELETED(payer) || person.get_bank_account() != payer || !SSeconomy.is_cyberpunk_bank_online())
+		return FALSE
+	var/datum/bank_account/wallet = cp13_wallet()
+	return wallet != payer && wallet.transfer_money(payer, 20, "Плата за проход")
+
+/datum/controller/subsystem/cyberpunk_city_ai
+	var/list/cp13_recent_reports = list()
+
+/// A bounded debounce per area and incident kind. Never publish an actor or a victim.
+/datum/controller/subsystem/cyberpunk_city_ai/proc/cp13_file_report(turf/scene, reason)
+	if(!scene || !GLOB.news_network || !(reason in list("взрыв", "выстрел", "нападение", "связывание", "толчок в стену", "попытка кражи", "вымогательство")))
+		return FALSE
+	var/area/district = get_area(scene)
+	var/key = "[REF(district)]-[scene.z]-[reason]"
+	if(cp13_recent_reports[key] > world.time)
+		return FALSE
+	var/channel = "Брайт-Сити · очевидцы"
+	if(!GLOB.news_network.network_channels_by_name[channel])
+		GLOB.news_network.create_feed_channel(channel, "Starlight City Network", "Сводки с улиц города", locked = TRUE)
+	if(!GLOB.news_network.submit_article("В кадре · [html_encode(get_area_name(scene))] · [reason].", "Уличный эфир", channel, null, update_alert = FALSE))
+		return FALSE
+	cp13_recent_reports[key] = world.time + 2 MINUTES
+	return TRUE
+
+/// Only civilians with a functioning neural interface use a normal, short-range session.
+/// Pick one nearby public landmark per visit. Never issue device commands for a passer-by.
+/mob/living/carbon/human/cyberpunk_npc/proc/cp13_net_landmark(datum/cyberspace_session/session)
+	var/atom/fallback
+	for(var/obj/effect/feature in range(min(2, CYBERSPACE_RETURN_TO_BODY_RANGE), session.avatar_origin))
+		if(istype(feature, /obj/effect/cyberspace_node_shell))
+			if(cyb_street_role == "informant" || cyb_street_role == "paranoid")
+				return feature
+			fallback = feature
+		else if(istype(feature, /obj/effect/cyberspace_object_trace))
+			if(cyb_street_role != "informant" && cyb_street_role != "paranoid")
+				return feature
+			fallback = feature
+	return fallback
+
+/mob/living/carbon/human/cyberpunk_npc/proc/cp13_net_walk()
+	if(cp13_net_until)
+		var/datum/cyberspace_session/session = cyberspace_session
+		if(!session?.active || !session.avatar || client || mind?.key)
+			cp13_net_until = null
+			cp13_net_target = null
+			return FALSE
+		if(world.time >= cp13_net_until || stat != CONSCIOUS || handcuffed || pulledby || !has_neural_implant() || cyberpunk_has_active_threat() || ai_controller?.blackboard[BB_CP_PANIC_UNTIL] > world.time)
+			cp13_net_until = null
+			cp13_net_target = null
+			session.end_session(FALSE)
+			return TRUE
+		var/atom/goal = cp13_net_target?.resolve()
+		if(goal && goal.z == session.avatar.z && get_dist(session.avatar, goal) <= 1)
+			session.avatar.face_atom(goal)
+			cp13_net_until = min(cp13_net_until, world.time + 4 SECONDS)
+			return TRUE
+		var/direction = goal ? get_dir(session.avatar, goal) : pick(GLOB.cardinals)
+		var/turf/destination = get_step(session.avatar, direction)
+		if(destination && get_dist(destination, session.avatar_origin) <= min(2, CYBERSPACE_RETURN_TO_BODY_RANGE) && istype(destination, /turf/open/indestructible/cyberspace) && !istype(destination, /turf/open/indestructible/cyberspace/veil))
+			session.avatar.relaymove(src, direction)
+		return TRUE
+	if(!cp13_net_at || world.time < cp13_net_at || cyberspace_session || client || mind?.key || cp13_visit || cyb_station || cyb_train || cp13_demand_pending)
+		return FALSE
+	cp13_net_at = world.time + rand(6 MINUTES, 12 MINUTES)
+	if(!has_neural_implant() || !cyb_public_walk(loc) || SScyberpunk_city_ai.curbs[loc] || (locate(/obj/structure/stairs) in loc) || (locate(/obj/machinery/door) in loc) || !SScyberspace?.global_layer || !start_cyberspace_session())
+		return FALSE
+	var/atom/goal = cp13_net_landmark(cyberspace_session)
+	cp13_net_target = goal ? WEAKREF(goal) : null
+	cp13_net_until = world.time + rand(15 SECONDS, 30 SECONDS)
+	addtimer(CALLBACK(src, PROC_REF(cp13_net_walk)), cp13_net_until - world.time)
+	return TRUE
+
+/mob/living/carbon/human/cyberpunk_npc
+	var/tmp/cp13_taxi_at = 0
+
+/// Only a passing pedestrian next to a parked, open taxi can take a ride.
+/mob/living/carbon/human/cyberpunk_npc/proc/cp13_seek_taxi(list/reserved)
+	if(world.time < cp13_taxi_at || cyb_train || cyb_station || !(cyb_outing == "passer" || cyb_street_role == "wealthy") || !istype(src, /mob/living/carbon/human/cyberpunk_npc/bystander))
+		return FALSE
+	cp13_taxi_at = world.time + 30 SECONDS
+	for(var/obj/vehicle/sealed/car/cyberpunk/car in orange(1, src))
+		if(!car.taxi_trip?.driver?.client || car.cy_get_speed() >= 1 || car.doors_locked || length(car.taxi_trip.riders) || !car.enter_checks(src))
+			continue
+		var/turf/destination = SScyberpunk_city_ai.cyb_walk_destination(src, reserved)
+		if(!destination || get_dist(destination, src) < 8 || !car.cp13_board_customer(src, destination))
+			continue
+		reserved[destination] = TRUE
+		return TRUE
+	return FALSE
+
+/obj/vehicle/sealed/car/cyberpunk/proc/cp13_board_customer(mob/living/carbon/human/cyberpunk_npc/bystander/rider, turf/destination)
+	var/datum/cyberpunk_taxi_trip/meter = taxi_trip
+	if(!istype(rider) || rider.client || rider.mind?.key || rider.cp13_visit || !destination || destination.z != z || !meter?.driver || !is_driver(meter.driver) || length(meter.riders) || doors_locked || cy_get_speed() >= 1 || !enter_checks(rider))
+		return FALSE
+	var/datum/bank_account/wallet = rider.cp13_wallet()
+	var/limit = min(wallet.account_balance, rider.cyb_street_role == "wealthy" ? 150 : 40)
+	var/estimate = meter.prices["base"] + CEILING(get_dist(src, destination) / 10, 1) * meter.prices["distance"]
+	if(!estimate || estimate > limit || wallet == meter.recipient || !SSeconomy.is_cyberpunk_bank_online() || !mob_enter(rider))
+		return FALSE
+	meter.riders[rider] = list("payer" = wallet, "start" = meter.pixels, "wait" = meter.wait_time, "stop" = destination, "limit" = limit)
+	rider.cp13_taxi_at = world.time + 10 MINUTES
+	to_chat(meter.driver, span_notice("[rider] · [get_area_name(destination)] ([destination.x], [destination.y]). Остановитесь рядом. Бюджет до [limit] кр."))
+	addtimer(CALLBACK(src, PROC_REF(cp13_check_stop), WEAKREF(rider), taxi_sequence, world.time + 2 MINUTES), 2 SECONDS)
+	return TRUE
+
+/obj/vehicle/sealed/car/cyberpunk/proc/cp13_check_stop(datum/weakref/rider_ref, sequence, deadline)
+	var/mob/living/carbon/human/cyberpunk_npc/bystander/rider = rider_ref?.resolve()
+	if(!rider || rider.loc != src || rider.client || rider.mind?.key || rider.stat != CONSCIOUS)
+		return
+	var/list/ticket = taxi_trip?.riders?[rider]
+	if(ticket && sequence != taxi_sequence)
+		return
+	var/turf/stop = ticket?["stop"]
+	if(cy_get_speed() < 1 && (!stop || deadline <= world.time || (stop.z == z && get_dist(stop, src) <= 3)))
+		mob_exit(rider)
+		return
+	addtimer(CALLBACK(src, PROC_REF(cp13_check_stop), rider_ref, sequence, deadline), 2 SECONDS)

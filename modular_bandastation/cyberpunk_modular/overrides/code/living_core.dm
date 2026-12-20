@@ -1064,6 +1064,31 @@
 	)
 	return cyberpunk_setup_npc_profile("Что ищешь?", "Универсальная лавка", "independent", dialog, shop, services)
 
+/// The customer tile determines the far side. Prefer the tile directly opposite.
+/obj/structure/table/proc/cp13_counter_vendor(mob/living/user)
+	if(is_flipped || !isturf(loc) || !isturf(user?.loc) || user.z != z || get_dist(user, src) != 1 || !user.Adjacent(src))
+		return null
+	var/facing = get_dir(user, src)
+	for(var/angle in list(0, 45, -45))
+		var/turf/spot = get_step(src, turn(facing, angle))
+		for(var/mob/living/carbon/human/cyberpunk_npc/vendor/seller in spot)
+			if(!QDELETED(seller) && seller.cyberpunk_vendor_stall_turf == spot && seller.Adjacent(src) && can_see(user, seller, 2))
+				return seller
+	return null
+
+/// Recheck the intervening table on every action, including after modal prompts.
+/mob/living/proc/cp13_npc_in_reach(mob/living/user)
+	if(Adjacent(user))
+		return TRUE
+	if(!istype(src, /mob/living/carbon/human/cyberpunk_npc/vendor) || user.z != z || get_dist(user, src) != 2 || user.combat_mode || !isturf(user.loc))
+		return FALSE
+	var/facing = get_dir(user, src)
+	for(var/angle in list(0, 45, -45))
+		var/obj/structure/table/counter = locate() in get_step(user, turn(facing, angle))
+		if(counter?.cp13_counter_vendor(user) == src)
+			return TRUE
+	return FALSE
+
 /mob/living/proc/cyberpunk_can_talk_to_npc(mob/living/user)
 	if(!cyberpunk_npc_profile || QDELETED(cyberpunk_npc_profile))
 		return FALSE
@@ -1071,8 +1096,8 @@
 		return FALSE
 	if(!istype(user) || user.stat != CONSCIOUS)
 		return FALSE
-	if(!Adjacent(user))
-		to_chat(user, span_warning("You need to be closer."))
+	if(!cp13_npc_in_reach(user))
+		to_chat(user, span_warning("Подойдите к собеседнику или к прилавку."))
 		return FALSE
 	return TRUE
 
@@ -1249,6 +1274,11 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		ADD_TRAIT(src, TRAIT_IMMOBILIZED, "cyberpunk_stationary_npc")
 		QDEL_NULL(ai_controller)
 	cyberpunk_setup_city_npc_profile()
+	if(cyberpunk_uses_city_comms())
+		cp13_registry().issue_npc(src, get_idcard(FALSE))
+	if(mapload && cp13_initial_role && istype(src, /mob/living/carbon/human/cyberpunk_npc/bystander))
+		cyb_pick_habits()
+		SScyberpunk_city_ai.cyb_assign_street_role(src)
 	update_body()
 
 /mob/living/carbon/human/cyberpunk_npc/proc/cyberpunk_equip_staff_clothing()
@@ -1302,12 +1332,17 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 			equip_to_slot_or_del(new /obj/item/clothing/shoes/workboots/black(src), ITEM_SLOT_FEET, initial = TRUE)
 
 /mob/living/carbon/human/cyberpunk_npc/Destroy()
+	if(city_record)
+		var/datum/cp13_passport_registry/registry = cp13_registry()
+		registry.records -= city_record.number
+		city_record = null
 	if(SScyberpunk_round?.cyberpunk_round_started_at && !SScyberpunk_round.cyberpunk_round_end_credits_started && !mind?.key)
 		var/list/credit = SScyberpunk_round.cyberpunk_extra_credit(src)
 		if(credit)
 			SScyberpunk_round.cyberpunk_round_departed_extras += list(credit)
 	if(istype(src, /mob/living/carbon/human/cyberpunk_npc/security) && mind && !mind.key && mind.current == src && !client)
 		QDEL_NULL(mind)
+	cp13_visit?.release_guest()
 	QDEL_NULL(cyberpunk_city_meal_account)
 	cyberpunk_staff_slot = null
 	return ..()
@@ -1483,6 +1518,8 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		new /datum/cyberpunk_npc_shop_item("toolbox", "Ящик инструментов", "Механические инструменты для ремонта.", /obj/item/storage/toolbox/mechanical, "supplies", 180, 25, 3),
 		new /datum/cyberpunk_npc_shop_item("cable_coil", "Кабель", "Проводка для электросети.", /obj/item/stack/cable_coil, "supplies", 50, 8, 8),
 		new /datum/cyberpunk_npc_shop_item("sandwich", "Бутерброд", "", /obj/item/food/sandwich, "food", 48, 9, 4, 1),
+		new /datum/cyberpunk_npc_shop_item("burger_bun", "Булочка", "Для сборки бургера.", /obj/item/food/bun, "food", 15, 3, 8, 1),
+		new /datum/cyberpunk_npc_shop_item("burger_patty", "Котлета", "Для сборки бургера.", /obj/item/food/patty/plain, "food", 30, 6, 8, 1),
 		new /datum/cyberpunk_npc_shop_item("burger", "Бургер", "", /obj/item/food/burger/plain, "food", 65, 13, 4, 1),
 		new /datum/cyberpunk_npc_shop_item("chips", "Чипсы", "", /obj/item/food/chips, "food", 25, 5, 4, 1),
 		new /datum/cyberpunk_npc_shop_item("cola", "Кола", "", /obj/item/reagent_containers/cup/soda_cans/cola, "water", 30, 6, 4, 1),
@@ -1853,6 +1890,13 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	data["dialogOptions"] = options
 	data["services"] = service_data
 	data["canTrade"] = length(shop_items) > 0
+	var/mob/living/carbon/human/cyberpunk_npc/vendor/fixer/fixer = owner
+	if(istype(fixer))
+		data["fixer"] = fixer.personal_offer(user)
+	else
+		var/datum/cyberpunk_contract/fixer/job = user.mind?.courier_job
+		if(job && job.status == CYBERPUNK_CONTRACT_ACCEPTED && job.is_contractor(user) && istype(owner, job.recipient_type))
+			data["delivery"] = job.id
 	var/datum/cyberpunk_npc_dialog_option/selected = get_dialog_option(selected_dialog)
 	data["selectedText"] = selected?.text || greeting
 	return data
@@ -1953,13 +1997,23 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	return TRUE
 
 /datum/cyberpunk_npc_profile/proc/get_sell_price(obj/item/sold_item)
-	if(!length(shop_items) || QDELETED(sold_item) || sold_item.cyberpunk_contract_id || (sold_item.item_flags & ABSTRACT) || (sold_item.flags_1 & (HOLOGRAM_1 | ADMIN_SPAWNED_1)) || (sold_item.atom_storage && length(sold_item.contents)))
+	var/broker = istype(owner, /mob/living/carbon/human/cyberpunk_npc/vendor/fixer)
+	if((!broker && !length(shop_items)) || QDELETED(sold_item) || (broker && HAS_TRAIT(sold_item, TRAIT_CONTRABAND)) || sold_item.cyberpunk_contract_id || (sold_item.item_flags & ABSTRACT) || (sold_item.flags_1 & (HOLOGRAM_1 | ADMIN_SPAWNED_1)) || (sold_item.atom_storage && length(sold_item.contents)))
 		return 0
 	if(cp13_resale_tier(sold_item) >= 3)
 		var/mob/living/carbon/human/cyberpunk_npc/vendor/seller = owner
 		if(istype(seller) && seller.cyberpunk_work_point)
 			return max(1, round(sold_item.get_cyberpunk_price() / 4))
 		return 0
+	if(broker)
+		var/static/list/quotes
+		if(!quotes)
+			quotes = list()
+			for(var/datum/cyberpunk_npc_shop_item/stock as anything in cyberpunk_city_shop_items(null))
+				if(stock.sell_price > 0)
+					quotes[stock.item_path] = FLOOR(stock.sell_price * 0.6, 1)
+				qdel(stock)
+		return quotes[sold_item.type] || 0
 	for(var/datum/cyberpunk_npc_shop_item/item as anything in shop_items)
 		if(sold_item.type == item.item_path && item.sell_price > 0)
 			return item.sell_price
@@ -1980,8 +2034,6 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	if(!istype(vendor) || !vendor.cyberpunk_work_point)
 		last_message = item.buy(user, owner)
 		return TRUE
-	if(!user.Adjacent(vendor))
-		return FALSE
 	var/datum/cyberpunk_business/business = vendor.cyb_get_stall_business()
 	var/obj/item/bought = item.buy_from_business(business, user.get_bank_account(), get_turf(user))
 	if(!bought)
@@ -2011,7 +2063,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		return FALSE
 	var/mob/living/carbon/human/cyberpunk_npc/vendor/vendor = owner
 	if(istype(vendor) && vendor.cyberpunk_work_point)
-		if(!user.Adjacent(vendor) || (sold_item.item_flags & ABSTRACT))
+		if(sold_item.item_flags & ABSTRACT)
 			return FALSE
 		var/datum/cyberpunk_business/business = vendor.cyb_get_stall_business()
 		var/datum/bank_account/cash_register = business?.get_account()
@@ -2046,7 +2098,8 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 			if(sold_item.type == product.item_path)
 				matching = product
 				break
-		business.receive_stock(matching.stock_label(business), list("amount" = entry["stack_amount"] || 1, "items" = list(entry)))
+		if(matching)
+			business.receive_stock(matching.stock_label(business), list("amount" = entry["stack_amount"] || 1, "items" = list(entry)))
 		qdel(sold_item)
 		business.add_history("Скупка: [item_name] за [price] кр.")
 	else
@@ -3141,6 +3194,12 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 /datum/cyberpunk_npc_dialog_ui/New(datum/cyberpunk_npc_profile/new_profile)
 	profile = new_profile
 
+/datum/cyberpunk_npc_dialog_ui/ui_status(mob/user, datum/ui_state/state)
+	var/mob/living/customer = user
+	if(!istype(customer) || customer.stat != CONSCIOUS || !profile?.owner?.cyberpunk_vendor_is_open() || !profile.owner.cp13_npc_in_reach(customer))
+		return UI_CLOSE
+	return ..()
+
 /datum/cyberpunk_npc_dialog_ui/ui_state(mob/user)
 	return GLOB.always_state
 
@@ -3168,8 +3227,28 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 			profile.selected_dialog = params["id"]
 		if("service")
 			profile.use_service(user, params["id"], params)
+		if("deliver")
+			var/datum/cyberpunk_contract/fixer/job = user.mind?.courier_job
+			if(!job || job.id != params["id"] || !job.deliver(user, profile.owner))
+				to_chat(user, span_warning("Проверьте срок, прилавок, банк и предмет в руке. [job?.description]"))
+		if("fixer")
+			var/mob/living/carbon/human/cyberpunk_npc/vendor/fixer/seller = profile.owner
+			if(!istype(seller) || !seller.cyberpunk_vendor_is_open())
+				return TRUE
+			var/datum/cyberpunk_contract/fixer/job = user.mind?.courier_job
+			var/success = FALSE
+			if(params["command"] == "accept")
+				success = seller.offer_job(user, params["route"])
+			else if(params["command"] == "buy" && isnum(params["id"]))
+				var/datum/cyberpunk_contract/fixer/listing = SSeconomy.cyberpunk_contracts["[params["id"]]"]
+				if(istype(listing))
+					success = listing.purchase(user, seller)
+			else if(params["command"] == "refuse" && job && job.id == params["id"] && job.is_contractor(user) && job.at_counter(seller) && job.status == CYBERPUNK_CONTRACT_ACCEPTED)
+				success = job.fail("Отказ исполнителя")
+			if(!success)
+				to_chat(user, span_warning("Сделка не состоялась. Проверьте заказ, оплату и свободную руку."))
 		if("trade")
-			if(length(profile.shop_items))
+			if(length(profile.shop_items) || istype(profile.owner, /mob/living/carbon/human/cyberpunk_npc/vendor/fixer))
 				profile.open_trade(user)
 				ui.close()
 				return FALSE
@@ -3180,6 +3259,12 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 
 /datum/cyberpunk_npc_trade_ui/New(datum/cyberpunk_npc_profile/new_profile)
 	profile = new_profile
+
+/datum/cyberpunk_npc_trade_ui/ui_status(mob/user, datum/ui_state/state)
+	var/mob/living/customer = user
+	if(!istype(customer) || customer.stat != CONSCIOUS || !profile?.owner?.cyberpunk_vendor_is_open() || !profile.owner.cp13_npc_in_reach(customer))
+		return UI_CLOSE
+	return ..()
 
 /datum/cyberpunk_npc_trade_ui/ui_state(mob/user)
 	return GLOB.always_state
@@ -6082,3 +6167,319 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 	for(var/report in ready)
 		var/datum/signal/subspace/messaging/tablet_message/signal = new(app.computer, list("message" = report, "automated" = TRUE, "fakename" = "Информатор", "fakejob" = "Городское бюро"))
 		app.receive_message(signal)
+
+// A delivery and the right to buy its reward belong to a round's mind, never to an ID.
+/datum/mind
+	var/datum/cyberpunk_contract/fixer/courier_job
+	var/list/fixer_completed
+
+/obj/item/cp13_sealed_parcel
+	name = "опечатанный чемодан"
+	desc = "Пломба курьерской службы. Номер сверяют при передаче."
+	icon = 'icons/obj/storage/case.dmi'
+	icon_state = "briefcase"
+	inhand_icon_state = "briefcase"
+	lefthand_file = 'icons/mob/inhands/equipment/briefcase_lefthand.dmi'
+	righthand_file = 'icons/mob/inhands/equipment/briefcase_righthand.dmi'
+	w_class = WEIGHT_CLASS_BULKY
+
+/obj/item/storage/backpack/satchel/cp13_express
+	name = "курьерская сумка «Ночная линия»"
+	desc = "Ограниченная серия для курьеров Брайт-Сити. На клапане вышита схема ночного маршрута."
+	color = "#69E8FF"
+
+/obj/effect/landmark/cyberpunk_npc_trader/fixer
+	name = "Фиксер"
+	trader_type = /mob/living/carbon/human/cyberpunk_npc/vendor/fixer
+
+/mob/living/carbon/human/cyberpunk_npc/vendor/fixer
+	name = "фиксер"
+	real_name = "фиксер"
+	cyberpunk_vendor_profile = "Фиксер · заказы и скупка"
+	cyberpunk_vendor_categories = list()
+
+/obj/item/clothing/neck/scarf/cyan/cp13_express
+	name = "шарф «Полярная смена»"
+	desc = "Шарф из закрытой коллекции городского ателье."
+	color = "#8EACFF"
+
+/obj/item/clothing/head/soft/cp13_express
+	name = "кепка «Горячая доставка»"
+	desc = "Фирменная кепка ночных курьеров."
+	color = "#FF946E"
+
+/obj/item/clothing/head/utility/chefhat/cp13_express
+	name = "колпак «После полуночи»"
+	color = "#83DFFF"
+
+/obj/item/storage/toolbox/electrical/cp13_express
+	name = "чемодан электрика «Пятая линия»"
+	desc = "Жёлтый ремонтный комплект с бирюзовой полосой городской службы."
+	color = "#6EE5DA"
+
+/obj/item/cyberdemon_disk/prebuilt/cp13_express
+	name = "щепка «Тихий ход»"
+	desc = "Персональная серия для сетевых связных. Содержит программу исчезновения."
+	color = "#A98CFF"
+	prebuilt_demon_types = list(/datum/cyberspace_demon/vanish)
+
+/obj/item/cp13_service_relay
+	name = "неисправное реле"
+	desc = "Открой крышку отвёрткой, замени проводку одной единицей кабеля и закрой крышку."
+	icon = 'icons/obj/devices/circuitry_n_data.dmi'
+	icon_state = "mcontroller"
+	w_class = WEIGHT_CLASS_SMALL
+	var/cover_open = FALSE
+	var/rewired = FALSE
+
+/obj/item/cp13_service_relay/item_interaction(mob/living/user, obj/item/tool, list/modifiers)
+	if(tool.tool_behaviour == TOOL_SCREWDRIVER)
+		var/was_open = cover_open
+		if(!tool.use_tool(src, user, 2 SECONDS * user.get_cyberpunk_electrics_time_multiplier(), volume = 30) || cover_open != was_open)
+			return ITEM_INTERACT_BLOCKING
+		cover_open = !cover_open
+		name = cover_open ? "вскрытое реле" : (rewired ? "исправное реле" : initial(name))
+		to_chat(user, span_notice((cover_open ? "Крышка открыта." : "Крышка закрыта.")))
+		return ITEM_INTERACT_SUCCESS
+	if(!istype(tool, /obj/item/stack/cable_coil))
+		return ..()
+	var/obj/item/stack/cable_coil/cable = tool
+	if(!cover_open || rewired || !cable.use(1))
+		to_chat(user, span_warning((rewired ? "Проводка уже заменена." : "Сначала откройте крышку отвёрткой.")))
+		return ITEM_INTERACT_BLOCKING
+	rewired = TRUE
+	to_chat(user, span_notice("Проводка заменена. Закройте крышку отвёрткой."))
+	return ITEM_INTERACT_SUCCESS
+
+/datum/cyberpunk_contract/fixer
+	title = "Ночная линия"
+	description = "Передай опечатанный чемодан продавцу. Держи груз в руке и нажми «Передать груз» в разговоре."
+	legal = FALSE
+	public_contract = FALSE
+	payment = 150
+	var/datum/weakref/courier
+	var/datum/weakref/counter
+	var/datum/weakref/parcel
+	var/recipient_type = /mob/living/carbon/human/cyberpunk_npc/vendor/supplies
+	var/issue_type = /obj/item/cp13_sealed_parcel
+	var/paid_item = /obj/item/storage/backpack/satchel/cp13_express
+	var/price = 180
+	var/purchased = FALSE
+	var/handing_over = FALSE
+
+/datum/cyberpunk_contract/fixer/atelier
+	title = "Срочная примерка"
+	recipient_type = /mob/living/carbon/human/cyberpunk_npc/vendor/clothing
+	paid_item = /obj/item/clothing/neck/scarf/cyan/cp13_express
+	price = 100
+
+/datum/cyberpunk_contract/fixer/grocer
+	title = "До открытия"
+	recipient_type = /mob/living/carbon/human/cyberpunk_npc/vendor/food
+	paid_item = /obj/item/clothing/head/soft/cp13_express
+	price = 90
+
+/datum/cyberpunk_contract/fixer/electrician
+	title = "Пятая линия"
+	description = "Вскрой выданное реле отвёрткой, замени проводку одной единицей кабеля и закрой крышку. Передай реле в мастерскую."
+	payment = 300
+	issue_type = /obj/item/cp13_service_relay
+	paid_item = /obj/item/storage/toolbox/electrical/cp13_express
+	price = 280
+
+/datum/cyberpunk_contract/fixer/cook
+	title = "Обед для смены"
+	description = "Собери обычный бургер из булочки и котлеты. Передай целый бургер в продуктовый. Покупной не примут."
+	recipient_type = /mob/living/carbon/human/cyberpunk_npc/vendor/food
+	issue_type = null
+	payment = 220
+	paid_item = /obj/item/clothing/head/utility/chefhat/cp13_express
+	price = 140
+
+/datum/cyberpunk_contract/fixer/netrunner
+	title = "Тихий ход"
+	description = "Запиши на свою щепку 5 нетданных. Передай данные нетраннеру. Если щепок в руках две, выбери активную. Щепка, программы и остаток данных останутся у тебя."
+	recipient_type = /mob/living/carbon/human/cyberpunk_npc/vendor/toys
+	issue_type = null
+	payment = 350
+	paid_item = /obj/item/cyberdemon_disk/prebuilt/cp13_express
+	price = 400
+
+/datum/cyberpunk_contract/fixer/can_manage(mob/living/user)
+	return FALSE
+
+/datum/cyberpunk_contract/fixer/can_confirm_completion(mob/living/user)
+	return FALSE
+
+/datum/cyberpunk_contract/fixer/can_accept(mob/living/user)
+	return user?.mind && user.mind.current == user && courier?.resolve() == user.mind && world.time < due_time && ..()
+
+/datum/cyberpunk_contract/fixer/is_contractor(mob/living/user)
+	return user?.mind && user.mind.current == user && courier?.resolve() == user.mind && (user.mind.courier_job == src || LAZYACCESS(user.mind.fixer_completed, type) == src)
+
+/datum/cyberpunk_contract/fixer/complete(reason)
+	if(!handing_over)
+		return FALSE
+	return ..()
+
+/datum/cyberpunk_contract/fixer/fail(reason, partial_payout_multiplier = 0)
+	. = ..()
+	if(.)
+		var/obj/item/package = parcel?.resolve()
+		if(package)
+			qdel(package)
+
+/datum/cyberpunk_contract/fixer/proc/at_counter(mob/living/carbon/human/cyberpunk_npc/vendor/seller)
+	return seller.cyberpunk_work_point && seller.cyberpunk_work_point == counter?.resolve()
+
+/datum/cyberpunk_contract/fixer/proc/accepts_item(obj/item/product, mob/living/user)
+	return product == parcel?.resolve() && product.cyberpunk_contract_id == id
+
+/datum/cyberpunk_contract/fixer/electrician/accepts_item(obj/item/cp13_service_relay/product, mob/living/user)
+	return istype(product) && ..() && product.rewired && !product.cover_open
+
+/datum/cyberpunk_contract/fixer/cook/accepts_item(obj/item/product, mob/living/user)
+	if(product.type != /obj/item/food/burger/plain || product.cyberpunk_contract_id || !HAS_TRAIT_FROM(product, TRAIT_HANDMADE, REF(user.mind)))
+		return FALSE
+	var/datum/component/edible/meal = product.GetComponent(/datum/component/edible)
+	return meal && !meal.bitecount && product.reagents?.total_volume > 0
+
+/datum/cyberpunk_contract/fixer/netrunner/accepts_item(obj/item/cyberdemon_disk/product, mob/living/user)
+	return istype(product) && !product.cyberpunk_contract_id && (product == user.get_active_held_item() || !istype(user.get_active_held_item(), /obj/item/cyberdemon_disk)) && product.stored_net_data >= 5
+
+/datum/cyberpunk_contract/fixer/proc/hand_in(obj/item/product, mob/living/user, mob/living/carbon/human/cyberpunk_npc/vendor/seller)
+	if(!user.transferItemToLoc(product, seller) || QDELETED(product) || product.loc != seller)
+		return FALSE
+	if(!complete("Передача · [seller.cyberpunk_vendor_profile]"))
+		user.put_in_hands(product)
+		return FALSE
+	qdel(product)
+	return TRUE
+
+/datum/cyberpunk_contract/fixer/netrunner/hand_in(obj/item/cyberdemon_disk/product, mob/living/user, mob/living/carbon/human/cyberpunk_npc/vendor/seller)
+	product.stored_net_data -= 5
+	if(!complete("Передано 5 нетданных"))
+		product.stored_net_data += 5
+		return FALSE
+	return TRUE
+
+/datum/cyberpunk_contract/fixer/proc/deliver(mob/living/user, mob/living/carbon/human/cyberpunk_npc/vendor/seller)
+	if(!is_contractor(user) || status != CYBERPUNK_CONTRACT_ACCEPTED || handing_over || !istype(seller, recipient_type) || !seller.cyberpunk_vendor_is_open() || !seller.cyberpunk_can_talk_to_npc(user))
+		return FALSE
+	if(world.time >= due_time)
+		timeout_check()
+		return FALSE
+	if(!get_contractor_account() || !SSeconomy.is_cyberpunk_bank_online())
+		return FALSE
+	for(var/obj/item/product in user.held_items)
+		if(QDELETED(product) || !accepts_item(product, user))
+			continue
+		handing_over = TRUE
+		. = hand_in(product, user, seller)
+		handing_over = FALSE
+		if(.)
+			LAZYSET(user.mind.fixer_completed, type, src)
+			to_chat(user, span_notice("Заказ №[id] сдан. Получено [payment] кр. Фиксер открыл личное предложение."))
+		return
+	return FALSE
+
+/datum/cyberpunk_contract/fixer/proc/purchase(mob/living/user, mob/living/carbon/human/cyberpunk_npc/vendor/fixer/seller)
+	if(!istype(seller) || !is_contractor(user) || status != CYBERPUNK_CONTRACT_COMPLETED || purchased || !at_counter(seller) || !seller.cyberpunk_vendor_is_open() || !seller.cyberpunk_can_talk_to_npc(user))
+		return FALSE
+	var/datum/bank_account/buyer = user.get_bank_account()
+	var/datum/bank_account/till = seller.cyb_get_stall_business()?.get_account()
+	if(!buyer || !till || buyer == till || !buyer.has_money(price) || !SSeconomy.is_cyberpunk_bank_online() || !length(user.get_empty_held_indexes()))
+		return FALSE
+	purchased = TRUE
+	var/obj/item/product = new paid_item(get_turf(user))
+	if(QDELETED(product) || !user.put_in_hands(product) || !user.is_holding(product) || !till.transfer_money(buyer, price, "Витрина фиксера №[id]"))
+		purchased = FALSE
+		qdel(product)
+		return FALSE
+	add_history("Курьер выкупил товар за [price] кр.")
+	return TRUE
+
+/// One completion per assignment and mind. The active order never overwrites old listings.
+/mob/living/carbon/human/cyberpunk_npc/vendor/fixer
+	var/static/list/assignments = list(
+		"tools" = /datum/cyberpunk_contract/fixer,
+		"clothing" = /datum/cyberpunk_contract/fixer/atelier,
+		"food" = /datum/cyberpunk_contract/fixer/grocer,
+		"repair" = /datum/cyberpunk_contract/fixer/electrician,
+		"cook" = /datum/cyberpunk_contract/fixer/cook,
+		"data" = /datum/cyberpunk_contract/fixer/netrunner,
+	)
+
+/mob/living/carbon/human/cyberpunk_npc/vendor/fixer/proc/offer_job(mob/living/user, route)
+	if(!user?.mind || user.mind.current != user || !cyberpunk_vendor_is_open() || !cyberpunk_can_talk_to_npc(user) || !cyberpunk_work_point || !istext(route))
+		return FALSE
+	var/datum/cyberpunk_contract/fixer/old = user.mind.courier_job
+	var/datum/cyberpunk_contract/fixer/assignment = assignments[route]
+	if(!assignment || old?.status == CYBERPUNK_CONTRACT_ACCEPTED || LAZYACCESS(user.mind.fixer_completed, assignment))
+		return FALSE
+	if(initial(assignment.issue_type) && !length(user.get_empty_held_indexes()))
+		return FALSE
+	var/datum/bank_account/bank = user.get_bank_account()
+	var/datum/bank_account/till = cyb_get_stall_business()?.get_account()
+	if(!bank || !till || bank == till || !SSeconomy.is_cyberpunk_bank_online())
+		return FALSE
+	var/datum/cyberpunk_contract/fixer/job = new assignment
+	if(!till.has_money(job.payment) || !till.adjust_money(-job.payment, job.title))
+		qdel(job)
+		return FALSE
+	job.id = SSeconomy.next_cyberpunk_contract_id++
+	job.counter = WEAKREF(cyberpunk_work_point)
+	job.courier = WEAKREF(user.mind)
+	job.creator_name = name
+	job.creator_account_id = till.account_id
+	job.creator_character_key = "fixer_[till.account_id]"
+	job.created_at = world.time
+	job.due_time = world.time + 15 MINUTES
+	job.escrow_payment = job.payment
+	var/mob/living/carbon/human/cyberpunk_npc/vendor/destination = job.recipient_type
+	job.target_text = initial(destination.cyberpunk_vendor_profile)
+	if(job.issue_type)
+		var/obj/item/package = new job.issue_type(get_turf(user))
+		package.cyberpunk_contract_id = job.id
+		package.name += " №[job.id] · [job.target_text]"
+		job.parcel = WEAKREF(package)
+		if(!user.put_in_hands(package) || !user.is_holding(package))
+			job.fail("Не удалось выдать груз")
+			qdel(job)
+			return FALSE
+	if(!job.accept(user))
+		job.fail("Не удалось принять заказ")
+		qdel(job)
+		return FALSE
+	user.mind.courier_job = job
+	SSeconomy.cyberpunk_contracts["[job.id]"] = job
+	addtimer(CALLBACK(job, TYPE_PROC_REF(/datum/cyberpunk_contract, timeout_check)), job.due_time - world.time)
+	to_chat(user, span_notice("Заказ №[job.id] · [job.target_text] · 15 мин. [job.description]"))
+	return TRUE
+
+/mob/living/carbon/human/cyberpunk_npc/vendor/fixer/proc/personal_offer(mob/living/user)
+	var/list/jobs = list()
+	var/list/rewards = list()
+	var/list/info = list("jobs" = jobs, "rewards" = rewards)
+	if(!user.mind || user.mind.current != user)
+		return info
+	var/datum/cyberpunk_contract/fixer/job = user.mind.courier_job
+	if(job?.status == CYBERPUNK_CONTRACT_ACCEPTED && job.is_contractor(user))
+		info["id"] = job.id
+		info["title"] = job.title
+		info["description"] = job.description
+		info["payment"] = job.payment
+		info["destination"] = job.target_text
+		info["remaining"] = max(0, CEILING((job.due_time - world.time) / (1 MINUTES), 1))
+		info["local"] = job.at_counter(src)
+	for(var/route in assignments)
+		var/datum/cyberpunk_contract/fixer/assignment = assignments[route]
+		var/datum/cyberpunk_contract/fixer/done = LAZYACCESS(user.mind.fixer_completed, assignment)
+		var/obj/item/product = initial(assignment.paid_item)
+		if(done)
+			if(!done.purchased && done.is_contractor(user) && done.at_counter(src))
+				rewards += list(list("id" = done.id, "reward" = initial(product.name), "price" = done.price))
+		else if(!info["id"])
+			var/mob/living/carbon/human/cyberpunk_npc/vendor/destination = initial(assignment.recipient_type)
+			jobs += list(list("route" = route, "title" = initial(assignment.title), "description" = initial(assignment.description), "payment" = initial(assignment.payment), "destination" = initial(destination.cyberpunk_vendor_profile), "reward" = initial(product.name), "price" = initial(assignment.price)))
+	return info

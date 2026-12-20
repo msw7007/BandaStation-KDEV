@@ -101,16 +101,16 @@ const ActionSection = (props: {
 
   if (ordered) {
     return (
-      <Section title="Actions">
+      <Section title="Действия">
         <Button fluid icon="parachute-box" color="good" onClick={onClaim}>
-          Claim marked drop
+          Забрать отмеченную посылку
         </Button>
       </Section>
     );
   }
 
   return (
-    <Section title="Actions">
+    <Section title="Действия">
       <Stack vertical>
         {actions.map((action) => (
           <Stack.Item key={action.id}>
@@ -124,7 +124,7 @@ const ActionSection = (props: {
                 )}
                 {!!action.cost && (
                   <Box color="average" mt={0.5}>
-                    {action.cost} credits
+                    {action.cost} кр.
                   </Box>
                 )}
               </Stack.Item>
@@ -134,7 +134,7 @@ const ActionSection = (props: {
                   color={actionColor(action)}
                   onClick={() => onAction(action.id)}
                 >
-                  Run
+                  Запустить
                 </Button>
               </Stack.Item>
             </Stack>
@@ -171,10 +171,10 @@ export const CyberpunkAntagChip = () => {
   const progressValue = Math.min(progress, maxGoal);
 
   return (
-    <Window title={subtitle || 'Antagonist Chip'} width={560} height={520}>
-      <Window.Content scrollable>
+    <Window title={subtitle || 'Спецчип'} width={560} height={520}>
+      <Window.Content scrollable className="CyberpunkPanel StyleGuide">
         {!valid ? (
-          <NoticeBox danger>Access denied.</NoticeBox>
+          <NoticeBox danger>Нет доступа.</NoticeBox>
         ) : (
           <Stack vertical>
             <Stack.Item>
@@ -183,23 +183,23 @@ export const CyberpunkAntagChip = () => {
                 buttons={
                   <Button
                     icon="sync"
-                    tooltip="Refresh"
+                    tooltip="Обновить"
                     onClick={() => act('refresh')}
                   />
                 }
               >
                 <LabeledList>
                   {!!team && (
-                    <LabeledList.Item label="Team">{team}</LabeledList.Item>
+                    <LabeledList.Item label="Команда">{team}</LabeledList.Item>
                   )}
                   {balance !== undefined && (
-                    <LabeledList.Item label="Balance">
-                      {balance} credits
+                    <LabeledList.Item label="Баланс">
+                      {balance} кр.
                     </LabeledList.Item>
                   )}
-                  {drop && <LabeledList.Item label="Drop">{drop}</LabeledList.Item>}
+                  {drop && <LabeledList.Item label="Посылка">{drop}</LabeledList.Item>}
                   {damageScore !== undefined && (
-                    <LabeledList.Item label="Damage score">
+                    <LabeledList.Item label="Урон">
                       {damageScore}
                     </LabeledList.Item>
                   )}
@@ -211,7 +211,7 @@ export const CyberpunkAntagChip = () => {
                       {completedToday}
                     </LabeledList.Item>
                   )}
-                  <LabeledList.Item label="Progress">
+                  <LabeledList.Item label="Прогресс">
                     <ProgressBar
                       value={progressValue}
                       minValue={0}
@@ -228,7 +228,7 @@ export const CyberpunkAntagChip = () => {
                 </LabeledList>
                 {!!complete && (
                   <NoticeBox mt={1} color="green">
-                    Objective complete.
+                    Цель достигнута.
                   </NoticeBox>
                 )}
               </Section>
@@ -236,7 +236,7 @@ export const CyberpunkAntagChip = () => {
 
             {!!briefing && (
               <Stack.Item>
-                <Section title="Directive">
+                <Section title="Директива">
                   <NoticeBox info>{briefing}</NoticeBox>
                 </Section>
               </Stack.Item>
@@ -244,18 +244,18 @@ export const CyberpunkAntagChip = () => {
 
             {!!resources && (
               <Stack.Item>
-                <Section title="Resources">
+                <Section title="Ресурсы">
                   <LabeledList>
-                    <LabeledList.Item label="Influence">
+                    <LabeledList.Item label="Влияние">
                       {resources.influence || 0}
                     </LabeledList.Item>
-                    <LabeledList.Item label="Funds">
+                    <LabeledList.Item label="Средства">
                       {resources.funds || 0}
                     </LabeledList.Item>
-                    <LabeledList.Item label="Supplies">
+                    <LabeledList.Item label="Снабжение">
                       {resources.supplies || 0}
                     </LabeledList.Item>
-                    <LabeledList.Item label="Manpower">
+                    <LabeledList.Item label="Личный состав">
                       {resources.manpower || 0}
                     </LabeledList.Item>
                   </LabeledList>
@@ -265,7 +265,7 @@ export const CyberpunkAntagChip = () => {
 
             {!!tasks.length && (
               <Stack.Item>
-                <Section title="Current Tasks">
+                <Section title="Текущие задачи">
                   <Stack vertical>
                     {tasks.map((task, index) => (
                       <Stack.Item key={`${index}-${task.text}`}>

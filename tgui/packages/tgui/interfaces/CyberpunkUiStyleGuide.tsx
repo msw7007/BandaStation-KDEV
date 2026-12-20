@@ -14,6 +14,8 @@ import {
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
 import { BinarySwitch, CutButton } from './common/CyberpunkControls';
+import { CyberpunkDropdown } from './common/CyberpunkDropdown';
+import { ChoiceList } from './ListInputWindow/ChoiceList';
 import {
   CyberPanel,
   CyberSectionHeader,
@@ -53,47 +55,6 @@ function TextUnderlineSwitch(props: {
   );
 }
 
-function StyleGuideDropdown(props: {
-  options: string[];
-  selected: string;
-  onSelected: (value: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <div
-      className="StyleGuide__dropdown"
-      onMouseDown={(event) => event.stopPropagation()}
-    >
-      <button
-        type="button"
-        className="StyleGuide__dropdownControl"
-        onClick={() => setOpen(!open)}
-      >
-        <span>{props.selected}</span>
-        <Icon name={open ? 'angle-up' : 'angle-down'} />
-      </button>
-      {open && (
-        <div className="StyleGuide__dropdownMenu">
-          {props.options.map((option) => (
-            <button
-              key={option}
-              type="button"
-              className={props.selected === option ? 'selected' : ''}
-              onClick={() => {
-                props.onSelected(option);
-                setOpen(false);
-              }}
-            >
-              {option}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function StyleGuideDropdownStepper(props: {
   options: string[];
   selected: string;
@@ -112,7 +73,7 @@ function StyleGuideDropdownStepper(props: {
       <button type="button" onClick={() => step(-1)}>
         -
       </button>
-      <StyleGuideDropdown
+      <CyberpunkDropdown
         options={props.options}
         selected={props.selected}
         onSelected={props.onSelected}
@@ -348,7 +309,7 @@ export const CyberpunkUiStyleGuide = () => {
           <ElementNumber value={2} />
           <div className="StyleGuide__fieldSample">
             <span>Dropdown</span>
-            <StyleGuideDropdown
+            <CyberpunkDropdown
               options={dropdownOptions}
               selected={dropdown}
               onSelected={setDropdown}
@@ -457,6 +418,18 @@ export const CyberpunkUiStyleGuide = () => {
                 </div>
               </Box>
             </div>
+          </div>
+        </div>
+
+        <div className="StyleGuide__numberedControl StyleGuide__numberedControl--block">
+          <ElementNumber value={8} />
+          <div className="StyleGuide__fieldSample">
+            <span>Selection list</span>
+            <ChoiceList
+              items={dropdownOptions}
+              selected={dropdownOptions.indexOf(dropdown)}
+              onSelect={(index) => setDropdown(dropdownOptions[index])}
+            />
           </div>
         </div>
       </div>

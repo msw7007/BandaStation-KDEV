@@ -9,9 +9,9 @@ export const Research = () => {
 
   return (
     <div className="StyleGuide__blockShell" style={{ display: 'inline-block' }}>
-      <div className="StyleGuide__blockTitle">Research</div>
+      <div className="StyleGuide__blockTitle">Проверка отчётов</div>
       <div className="StyleGuide__trapezoidNote">
-        Find the bad report. A wrong theory appears briefly among clean documents. Click it for 1 data.
+        Найдите ошибочный отчёт среди правильных. Он появляется ненадолго. За каждый найденный отчёт вы получите единицу данных.
       </div>
       {[0, 1, 2].map((row) => (
         <Stack key={row} mb={0.5}>

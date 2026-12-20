@@ -1,0 +1,151 @@
+.CyberpunkPanel.StyleGuide.CyberNet.Passport {
+  .Passport__lookup {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    .Input {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+
+  .Passport__entries {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+
+    button {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      justify-content: space-between;
+      align-items: center;
+      text-align: left;
+      font: inherit;
+      padding-block: 0.5rem;
+      color: var(--cy-text);
+      cursor: pointer;
+      overflow-wrap: anywhere;
+
+      span {
+        font: 0.88rem monospace;
+        color: var(--sg-cyan);
+      }
+
+      &:hover, &:focus-visible {
+        background: #0a303b;
+        border-color: var(--sg-cyan);
+      }
+    }
+  }
+
+  .Passport__identity {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 11.5rem;
+    gap: 1rem;
+    padding: 0.9rem;
+    background: linear-gradient(105deg, #0a1d25, #080d13);
+
+    h2 {
+      margin: 0.35rem 0 0;
+      font-size: 1.55rem;
+      line-height: 1.2;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .Passport__number {
+    font: bold 1rem monospace;
+    letter-spacing: 0.1em;
+  }
+
+  .Passport__job {
+    color: #9cc3d0;
+    overflow-wrap: anywhere;
+    margin-top: 0.25rem;
+  }
+
+  .Passport__scores {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    margin: 0.7rem 0;
+    padding: 0.5rem 0;
+    border-block: 1px solid #163a48;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+
+    strong {
+      color: var(--sg-cyan);
+      font-size: 1.3rem;
+    }
+  }
+
+  .Passport__stars {
+    color: #ffcf61;
+    font: 1.1rem 'Segoe UI Symbol', sans-serif;
+  }
+
+  .Passport__face {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.7rem;
+    background: repeating-linear-gradient(0deg, #071118, #071118 3px, #0b1d26 4px);
+    color: #799eac;
+    border: 1px solid #13728b;
+    clip-path: polygon(0 0, 91% 0, 100% 9%, 100% 100%, 9% 100%, 0 91%);
+
+    img {
+      image-rendering: pixelated;
+      width: 9.7rem;
+    }
+  }
+
+  .Passport__review {
+    overflow-wrap: anywhere;
+    padding: 0.45rem;
+    line-height: 1.45;
+    border-bottom: 1px solid #163a48;
+    white-space: pre-wrap;
+
+    .CyberNet__meta {
+      margin-left: auto;
+    }
+  }
+
+  .Passport__stats {
+    width: 100%;
+    text-align: right;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+
+    th {
+      color: var(--sg-cyan);
+    }
+
+    th, td {
+      padding: 0.12rem 0.4rem;
+      line-height: 1.15rem;
+      border-bottom: 1px solid #163a48;
+      &:first-child { text-align: left; }
+    }
+  }
+
+  textarea {
+    width: 100%;
+    height: 6rem;
+    margin: 0.7rem 0;
+    padding: 0.45rem;
+    background: #060e14;
+    border: 1px solid #13728b;
+    color: inherit;
+    font: inherit;
+    resize: none;
+    &:focus { outline: 1px solid var(--sg-cyan); }
+  }
+}

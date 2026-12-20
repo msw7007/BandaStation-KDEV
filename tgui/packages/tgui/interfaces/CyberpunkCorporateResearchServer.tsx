@@ -2,13 +2,13 @@ import {
   Box,
   Button,
   LabeledList,
-  Section,
   Stack,
   Table,
 } from 'tgui-core/components';
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { CyberPanel } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
 import { CutButton } from './common/CyberpunkControls';
 
 type Technology = {
@@ -52,9 +52,9 @@ export const CyberpunkCorporateResearchServer = () => {
   const technologyKeys = disk?.technologyKeys || [];
 
   return (
-    <Window title="Corporate research archive" width={760} height={620}>
-      <Window.Content scrollable className="CyberpunkPanel StyleGuide">
-        <Section
+    <Window title="Архив исследований" width={760} height={620}>
+      <Window.Content scrollable className="CyberpunkPanel StyleGuide CyberRecords">
+        <CyberPanel
           title={data.serverName || 'Сервер исследований'}
           buttons={
             !!data.canReset && (
@@ -70,33 +70,33 @@ export const CyberpunkCorporateResearchServer = () => {
           }
         >
           <LabeledList>
-            <LabeledList.Item label="Manufacturer">
-              {data.manufacturer || 'independent'}
+            <LabeledList.Item label="Производитель">
+              {data.manufacturer || 'Независимый'}
             </LabeledList.Item>
-            <LabeledList.Item label="Status">{data.status}</LabeledList.Item>
-            <LabeledList.Item label="Corporation">
-              {corporation?.name || 'No corporate archive'}
+            <LabeledList.Item label="Статус">{data.status}</LabeledList.Item>
+            <LabeledList.Item label="Корпорация">
+              {corporation?.name || 'Нет архива'}
             </LabeledList.Item>
-            <LabeledList.Item label="Data disk">
+            <LabeledList.Item label="Носитель">
               {disk
-                ? `${disk.name} (${technologyKeys.length} tech keys)`
-                : 'not inserted'}
+                ? `${disk.name} (${technologyKeys.length} ключей)`
+                : 'не подключён'}
             </LabeledList.Item>
           </LabeledList>
-        </Section>
+        </CyberPanel>
 
-        <Section title="Unlocked research nodes">
+        <CyberPanel title="Открытые технологии">
           {!technologies.length ? (
             <Box className="CyberpunkPanel__Muted">
-              No unlocked corporate technologies are stored in this archive.
+              В архиве нет открытых технологий.
             </Box>
           ) : (
             <Table>
               <Table.Row header>
-                <Table.Cell>Node</Table.Cell>
-                <Table.Cell collapsing>Tier</Table.Cell>
-                <Table.Cell>Description</Table.Cell>
-                <Table.Cell collapsing>Download</Table.Cell>
+                <Table.Cell>Узел</Table.Cell>
+                <Table.Cell collapsing>Уровень</Table.Cell>
+                <Table.Cell>Описание</Table.Cell>
+                <Table.Cell collapsing>Скачать</Table.Cell>
               </Table.Row>
               {technologies.map((technology) => (
                 <Table.Row key={technology.id}>
@@ -121,7 +121,7 @@ export const CyberpunkCorporateResearchServer = () => {
                             })
                           }
                         >
-                          Memory
+                          В память
                         </Button>
                       </Stack.Item>
                       <Stack.Item>
@@ -134,7 +134,7 @@ export const CyberpunkCorporateResearchServer = () => {
                             })
                           }
                         >
-                          Disk
+                          На диск
                         </Button>
                       </Stack.Item>
                     </Stack>
@@ -143,33 +143,33 @@ export const CyberpunkCorporateResearchServer = () => {
               ))}
             </Table>
           )}
-        </Section>
+        </CyberPanel>
 
-        <Section
-          title="Inserted disk keys"
+        <CyberPanel
+          title="Ключи на носителе"
           buttons={
             disk ? (
               <Button icon="eject" onClick={() => act('eject_disk')}>
-                Eject
+                Извлечь
               </Button>
             ) : undefined
           }
         >
           {!disk ? (
             <Box className="CyberpunkPanel__Muted">
-              Insert a CP13 data disk to upload or store technology keys.
+              Вставьте диск для чтения или записи ключей технологий.
             </Box>
           ) : !technologyKeys.length ? (
             <Box className="CyberpunkPanel__Muted">
-              Disk contains no technology keys.
+              На диске нет ключей технологий.
             </Box>
           ) : (
             <Table>
               <Table.Row header>
-                <Table.Cell>Key</Table.Cell>
-                <Table.Cell>Source</Table.Cell>
-                <Table.Cell collapsing>Code</Table.Cell>
-                <Table.Cell collapsing>Action</Table.Cell>
+                <Table.Cell>Ключ</Table.Cell>
+                <Table.Cell>Источник</Table.Cell>
+                <Table.Cell collapsing>Код</Table.Cell>
+                <Table.Cell collapsing>Действие</Table.Cell>
               </Table.Row>
               {technologyKeys.map((key) => (
                 <Table.Row key={key.keyCode}>
@@ -187,14 +187,14 @@ export const CyberpunkCorporateResearchServer = () => {
                         })
                       }
                     >
-                      Upload
+                      Загрузить
                     </Button>
                   </Table.Cell>
                 </Table.Row>
               ))}
             </Table>
           )}
-        </Section>
+        </CyberPanel>
       </Window.Content>
     </Window>
   );

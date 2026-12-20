@@ -238,6 +238,8 @@
 	if(card_only)
 		spawned_human.cyberpunk_remove_starting_neural_interface()
 	apply_cyberpunk_role_grants(spawned_human, card_only)
+	if(player_client && cyberpunk_uses_city_comms())
+		cp13_registry().issue(spawned_human, player_client, src)
 
 	SEND_GLOBAL_SIGNAL(COMSIG_GLOB_JOB_AFTER_SPAWN, src, spawned, player_client)
 

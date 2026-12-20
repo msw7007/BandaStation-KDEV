@@ -3,28 +3,101 @@
  * SPDX-License-Identifier: MIT
  */
 
-@use '../colors.scss';
-@use '../base.scss';
+// The same selectable rows are shown in the guide and in tgui_input_list.
+.StyleGuide .StyleGuide__dropdownMenu.CyberChoices {
+  position: static;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--sg-panel);
+  border-color: rgba(20, 198, 238, 0.32);
+  box-shadow: none;
 
-.ListInput__Section .Section__title {
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 2rem;
+    padding: 0.35rem 0.6rem;
+    color: var(--cy-text);
+    font: inherit;
+    overflow-wrap: anywhere;
+    border-bottom-color: rgba(20, 198, 238, 0.17);
+
+    &:focus-visible {
+      outline: 1px solid var(--sg-cyan);
+      outline-offset: -1px;
+    }
+
+    &.selected {
+      color: var(--sg-cyan);
+      border-left: 0.2rem solid var(--sg-cyan);
+      background: rgba(20, 198, 238, 0.18);
+      font-weight: bold;
+    }
+  }
+}
+
+.CyberListInput {
+  &__body,
+  .CyberPanel__content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    gap: 0.55rem;
+  }
+
+  .CyberPanel,
+  .CyberChoices {
+    flex: 1;
+  }
+
+  .CyberPanel__header {
+    max-height: 35%;
+    overflow-y: auto;
+    flex-shrink: 0;
+    text-transform: none;
+
+    > div:first-child {
+      min-width: 0;
+    }
+  }
+}
+
+.CyberDialogActions {
+  display: flex;
   flex-shrink: 0;
-}
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--sg-cyan-dim);
 
-.ListInput__Section .Section__titleText {
-  font-size: 1rem;
-}
+  .StyleGuide__cutButton {
+    flex: 1;
+    min-width: 0;
+    padding: 0.3rem 0.45rem;
+    font-size: 0.82rem;
+    overflow-wrap: anywhere;
+  }
 
-.ListInput__Loader {
-  position: relative;
-  width: 100%;
-  height: 4px;
-}
+  &.large .StyleGuide__cutButton {
+    min-height: 2.6rem;
+    font-size: 1rem;
+  }
 
-.ListInput__LoaderProgress {
-  position: absolute;
-  height: 100%;
-  background-color: colors.bg(var(--color-primary));
-  transition-property: background-color, width;
-  transition-duration: var(--transition-time-slow);
-  transition-timing-function: ease-out;
+  &.vertical {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.3rem;
+
+    .StyleGuide__cutButton {
+      flex: none;
+    }
+  }
+
+  .StyleGuide__cutButton[aria-pressed='true'] {
+    color: white;
+    background-color: var(--sg-cyan-light);
+    box-shadow: inset 0 0 0 1px var(--sg-cyan);
+  }
 }

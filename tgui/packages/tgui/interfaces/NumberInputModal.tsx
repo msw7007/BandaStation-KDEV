@@ -45,9 +45,14 @@ export function NumberInputModal(props) {
   const windowHeight =
     140 +
     (message.length > 30 ? Math.ceil(message.length / 3) : 0) +
-    (message.length && large_buttons ? 5 : 0);
+    (large_buttons ? 12 : 0);
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (
+      event.key === KEY.Enter &&
+      (event.target as HTMLElement).closest('button')
+    )
+      return;
     if (event.key === KEY.Enter && isValid) {
       act('submit', { entry: value });
     }
@@ -72,7 +77,7 @@ export function NumberInputModal(props) {
                     disabled={value === min_value}
                     icon="angle-double-left"
                     onClick={() => setValue(min_value ?? 0)}
-                    tooltip={min_value ? `Min (${min_value})` : 'Min'}
+                    tooltip={min_value ? `Минимум (${min_value})` : 'Минимум'}
                   />
                 </Stack.Item>
 
@@ -111,7 +116,7 @@ export function NumberInputModal(props) {
                     disabled={value === max_value}
                     icon="angle-double-right"
                     onClick={() => setValue(max_value ?? 10000)}
-                    tooltip={max_value ? `Max (${max_value})` : 'Max'}
+                    tooltip={max_value ? `Максимум (${max_value})` : 'Максимум'}
                   />
                 </Stack.Item>
                 <Stack.Item>
@@ -119,7 +124,7 @@ export function NumberInputModal(props) {
                     disabled={value === init_value}
                     icon="redo"
                     onClick={() => setValue(init_value ?? 0)}
-                    tooltip={init_value ? `Reset (${init_value})` : 'Reset'}
+                    tooltip={init_value ? `Сброс (${init_value})` : 'Сброс'}
                   />
                 </Stack.Item>
               </Stack>

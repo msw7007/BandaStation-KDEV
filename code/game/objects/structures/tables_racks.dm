@@ -272,7 +272,12 @@
 /obj/structure/table/attack_hand(mob/living/user, list/modifiers)
 	if(is_flipped)
 		return
-	return ..()
+	. = ..()
+	if(. || !ishuman(user) || user.combat_mode || user.get_active_held_item() || LAZYACCESS(modifiers, RIGHT_CLICK) || LAZYACCESS(modifiers, CTRL_CLICK) || LAZYACCESS(modifiers, SHIFT_CLICK) || LAZYACCESS(modifiers, ALT_CLICK))
+		return
+	var/mob/living/carbon/human/cyberpunk_npc/vendor/seller = cp13_counter_vendor(user)
+	if(seller)
+		return seller.attack_hand(user, modifiers)
 
 /obj/structure/table/attack_hand_secondary(mob/user, list/modifiers)
 	. = ..()

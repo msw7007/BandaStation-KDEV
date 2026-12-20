@@ -46,7 +46,7 @@ export const CyberpunkVehicle = () => {
           <Stack.Item>
             <Section title={name}>
               <LabeledList>
-                <LabeledList.Item label="Hull">
+                <LabeledList.Item label="Корпус">
                   <ProgressBar
                     minValue={0}
                     maxValue={maxIntegrity}
@@ -60,7 +60,7 @@ export const CyberpunkVehicle = () => {
                     {integrity} / {maxIntegrity}
                   </ProgressBar>
                 </LabeledList.Item>
-                <LabeledList.Item label="Resource">
+                <LabeledList.Item label="Ресурс">
                   <ProgressBar
                     minValue={0}
                     maxValue={maxFuel}
@@ -74,16 +74,16 @@ export const CyberpunkVehicle = () => {
                     {resourceType}: {fuel} / {maxFuel}
                   </ProgressBar>
                 </LabeledList.Item>
-                <LabeledList.Item label="Speed">
-                  {speed} / {maxSpeed} px/s {drift ? '(drift)' : ''}
+                <LabeledList.Item label="Скорость">
+                  {speed} / {maxSpeed} пикс./с {drift ? '(занос)' : ''}
                 </LabeledList.Item>
-                <LabeledList.Item label="Surface grip">
+                <LabeledList.Item label="Сцепление">
                   {surfaceGrip}
                 </LabeledList.Item>
-                <LabeledList.Item label="Occupants">
+                <LabeledList.Item label="В салоне">
                   {occupants} / {maxOccupants}
                 </LabeledList.Item>
-                <LabeledList.Item label="Mechanisms">
+                <LabeledList.Item label="Механизмы">
                   {mechanisms} / {mechanismSlots}
                 </LabeledList.Item>
               </LabeledList>
@@ -91,10 +91,10 @@ export const CyberpunkVehicle = () => {
           </Stack.Item>
 
           <Stack.Item>
-            <Section title="Vector state">
+            <Section title="Движение">
               <Table>
                 <Table.Row header>
-                  <Table.Cell>Vector</Table.Cell>
+                  <Table.Cell>Вектор</Table.Cell>
                   <Table.Cell collapsing>X</Table.Cell>
                   <Table.Cell collapsing>Y</Table.Cell>
                 </Table.Row>
@@ -110,7 +110,7 @@ export const CyberpunkVehicle = () => {
           </Stack.Item>
 
           <Stack.Item>
-            <Section title="Starlight parts">
+            <Section title="Детали Старлайт">
               {parts.map((part) => (
                 <Box key={part.category} className="CyberpunkPanel__Card">
                   <LabeledList>
@@ -131,10 +131,10 @@ export const CyberpunkVehicle = () => {
                         {part.health} / {part.maxHealth}
                       </ProgressBar>
                     </LabeledList.Item>
-                    <LabeledList.Item label="Manufacturer">
+                    <LabeledList.Item label="Производитель">
                       {part.manufacturer}
                     </LabeledList.Item>
-                    <LabeledList.Item label="Effect">
+                    <LabeledList.Item label="Эффект">
                       {part.effect}
                     </LabeledList.Item>
                   </LabeledList>
@@ -152,17 +152,17 @@ export const CyberpunkVehicle = () => {
           </Stack.Item>
 
           <Stack.Item>
-            <Section title="Mounted mechanisms">
+            <Section title="Установленные механизмы">
               {!mechanismData.length && (
                 <Box className="CyberpunkPanel__Muted">
-                  No mechanisms mounted.
+                  Механизмы не установлены.
                 </Box>
               )}
               {!!mechanismData.length && (
                 <Table>
                   <Table.Row header>
-                    <Table.Cell>Name</Table.Cell>
-                    <Table.Cell collapsing>Integrity</Table.Cell>
+                    <Table.Cell>Название</Table.Cell>
+                    <Table.Cell collapsing>Прочность</Table.Cell>
                     <Table.Cell collapsing />
                   </Table.Row>
                   {mechanismData.map((mechanism) => (
@@ -174,7 +174,7 @@ export const CyberpunkVehicle = () => {
                       <Table.Cell>
                         <Button
                           icon="eject"
-                          tooltip="Eject mechanism"
+                          tooltip="Извлечь механизм"
                           onClick={() =>
                             act('ejectMechanism', { index: mechanism.index })
                           }

@@ -9,22 +9,22 @@ export const PapersPlease = () => {
 
   return (
     <div className="StyleGuide__blockShell">
-      <div className="StyleGuide__blockTitle">Trade review</div>
+      <div className="StyleGuide__blockTitle">Проверка сделок</div>
       <div className="StyleGuide__trapezoidNote">
-        Approve good deals, reject unsafe or useless deals, adjust the price when demand is high but the client cannot pay.
+        Подтверждайте выгодные сделки и отклоняйте опасные или бесполезные. Если спрос высок, а покупателю не хватает денег, скорректируйте цену.
       </div>
       {paper && (
         <>
           <div className="StyleGuide__definitionGrid">
-            <span>Product</span>
+            <span>Товар</span>
             <b>{paper.product}</b>
-            <span>Offer</span>
-            <b>{paper.price} credits</b>
-            <span>Client budget</span>
-            <b>{paper.budget} credits</b>
-            <span>Demand</span>
+            <span>Предложение</span>
+            <b>{paper.price} кр.</b>
+            <span>Бюджет клиента</span>
+            <b>{paper.budget} кр.</b>
+            <span>Спрос</span>
             <b>{paper.demand}%</b>
-            <span>Psychic profile</span>
+            <span>Психопрофиль</span>
             <b>{paper.profile}</b>
           </div>
           <Stack mt={1}>
@@ -34,7 +34,7 @@ export const PapersPlease = () => {
                 className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
                 onClick={() => act('paper_decide', { decision: 'approve' })}
               >
-                Approve
+                Принять
               </button>
             </Stack.Item>
             <Stack.Item grow>
@@ -43,7 +43,7 @@ export const PapersPlease = () => {
                 className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
                 onClick={() => act('paper_decide', { decision: 'adjust' })}
               >
-                Adjust
+                Изменить цену
               </button>
             </Stack.Item>
             <Stack.Item grow>
@@ -52,7 +52,7 @@ export const PapersPlease = () => {
                 className="StyleGuide__cutButton StyleGuide__cutButton--red-dark"
                 onClick={() => act('paper_decide', { decision: 'reject' })}
               >
-                Reject
+                Отказать
               </button>
             </Stack.Item>
           </Stack>

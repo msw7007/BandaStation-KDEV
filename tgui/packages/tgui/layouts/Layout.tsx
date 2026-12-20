@@ -4,7 +4,7 @@
  * @license MIT
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { Box } from 'tgui-core/components';
 import { addScrollableNode, removeScrollableNode } from 'tgui-core/events';
 import { classes } from 'tgui-core/react';
@@ -17,12 +17,18 @@ type Props = Partial<{
 }> &
   BoxProps;
 
+// Stock NtOS and older windows use these names for the base skin.
+// Explicit skins (including alternate PDA themes) keep their own styles.
+const baseThemes = new Set(['nanotrasen', 'generic', 'dark', 'ntos']);
+
 export function Layout(props: Props) {
-  const { className, theme = 'nanotrasen', children, ...rest } = props;
+  const { className, theme, children, ...rest } = props;
 
-  const themeClass = `theme-${theme}`;
+  const themeClass =
+    !theme || baseThemes.has(theme) ? 'theme-cyberpunk' : `theme-${theme}`;
 
-  useEffect(() => {
+  // The document also owns floating menus and tooltips outside the layout.
+  useLayoutEffect(() => {
     document.documentElement.className = themeClass;
   }, [themeClass]);
 

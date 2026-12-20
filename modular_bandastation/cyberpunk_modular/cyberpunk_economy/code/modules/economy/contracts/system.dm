@@ -566,3 +566,302 @@
 	return contract
 
 #undef CYBERPUNK_CONTRACT_STATS_FILE
+
+/// City register. Only profiles issued this round are searchable. Wallets, names,
+/// cards and the slot currently open in Preferences are never authentication.
+/datum/mind/var/datum/cp13_passport/city_passport
+/mob/living/carbon/human/cyberpunk_npc/var/datum/cp13_passport/city_record
+
+/proc/cp13_registry()
+	RETURN_TYPE(/datum/cp13_passport_registry)
+	var/static/datum/cp13_passport_registry/registry = new
+	return registry
+
+/datum/cp13_passport_registry
+	/// Public document number -> player or NPC. The other indices stay on the server.
+	var/list/records = list()
+	var/list/participants = list()
+	var/list/player_documents = list()
+	var/list/accounts = list()
+	var/roundend_registered = FALSE
+	var/finished = FALSE
+
+/datum/cp13_passport_registry/proc/account_for(account_key)
+	RETURN_TYPE(/datum/cp13_rep_account)
+	if(!account_key || ckey(account_key) != account_key)
+		return
+	var/datum/cp13_rep_account/account = accounts[account_key]
+	if(!account)
+		account = new
+		account.owner_key = account_key
+		account.storage = new("data/cp13_passports/rep_[account_key].json")
+		account.rep = account.storage.get_key("rep") || 0
+		account.awarded = account.storage.get_key("awarded") || list()
+		accounts[account_key] = account
+	return account
+
+/datum/cp13_passport_registry/proc/index_record(datum/cp13_passport/profile)
+	while(!profile.number || records[profile.number])
+		profile.number = "BC-[rand(100, 999)][rand(100, 999)][rand(100, 999)]"
+	records[profile.number] = profile
+
+/// Stored inside the character tree so a deleted and re-used slot gets a fresh history.
+/datum/preferences/proc/passport_character_id(create = FALSE)
+	if(!savefile)
+		return
+	var/list/slot = savefile.get_entry("character[default_slot]")
+	if(!create)
+		return slot?["city_passport_id"]
+	if(!islist(slot))
+		save_character()
+		slot = savefile.get_entry("character[default_slot]")
+	if(!islist(slot))
+		return
+	if(!slot["city_passport_id"])
+		slot["city_passport_id"] = GUID()
+		savefile.save()
+	return slot["city_passport_id"]
+
+/datum/cp13_passport_registry/proc/issue(mob/living/carbon/human/person, client/player, datum/job/role)
+	if(!player?.prefs || !person.mind || finished)
+		return
+	var/character_id = player.prefs.passport_character_id(TRUE)
+	var/datum/cp13_rep_account/account = account_for(player.ckey)
+	if(!character_id || !account)
+		return
+	var/datum/cp13_passport/profile = account.characters[character_id]
+	if(!profile)
+		profile = new
+		profile.account = account
+		profile.character_id = character_id
+		account.characters[character_id] = profile
+		var/list/saved = account.storage.get_key(character_id)
+		if(saved)
+			profile.load_history(saved)
+		index_record(profile)
+		player_documents += profile.number
+		if(profile.number != saved?["number"])
+			profile.save_history()
+	profile.full_name = person.real_name
+	profile.resident = istype(role, /datum/job/cyberpunk/city_worker)
+	profile.occupation = job_title_ru(role.title)
+	if(profile.resident)
+		var/list/setup = player.prefs.character_role_setups[role.title]
+		profile.occupation = setup?["custom_title"] || "Житель"
+	else if(istype(role, /datum/job/cyberpunk/corporate))
+		var/datum/job_department/group = role.get_cyberpunk_role_menu_department()
+		if(group)
+			var/title = role.get_cyberpunk_role_class() == "representative" ? "Представитель" : "Агент"
+			profile.occupation = "[title] [initial(group.department_name)]"
+	else if(istype(role, /datum/job/cyberpunk/mercenary))
+		profile.occupation = "Наёмник"
+	else if(istype(role, /datum/job/cyberpunk/councilor))
+		profile.occupation = "Член совета"
+	else if(istype(role, /datum/job/cyberpunk/netrunner))
+		profile.occupation = "Нетраннер"
+	profile.subject = WEAKREF(person)
+	profile.portrait = null
+	if(profile.show_photo)
+		profile.photo()
+	person.mind.city_passport = profile
+	participants[player.ckey] = profile
+	var/obj/item/card/id/card = person.get_idcard(FALSE)
+	if(card && card.registered_name == person.real_name && !card.city_passport)
+		card.city_passport = profile
+	if(!roundend_registered)
+		roundend_registered = TRUE
+		SSticker.OnRoundend(CALLBACK(src, PROC_REF(open_results)))
+
+/datum/cp13_passport_registry/proc/issue_npc(mob/living/carbon/human/cyberpunk_npc/person, obj/item/card/id/card)
+	var/datum/cp13_passport/profile = new
+	profile.subject = WEAKREF(person)
+	profile.full_name = person.real_name
+	person.city_record = profile
+	index_record(profile)
+	if(card)
+		card.city_passport = profile
+
+/datum/cp13_rep_account
+	var/owner_key
+	var/datum/json_database/storage
+	var/rep = 0
+	var/list/awarded = list()
+	var/list/characters = list()
+
+/datum/cp13_rep_account/proc/remaining(datum/cp13_rep_account/author, now)
+	var/last_award = awarded[author.owner_key]
+	return isnull(last_award) ? 0 : max(0, last_award + 30 DAYS - now)
+
+/datum/cp13_passport
+	var/datum/cp13_rep_account/account
+	var/character_id
+	var/number
+	var/full_name
+	var/occupation
+	var/resident = FALSE
+	var/datum/weakref/subject
+	var/show_photo = FALSE
+	var/portrait
+	var/next_photo = 0
+	var/rep = 0
+	var/list/reviews = list()
+	var/list/stars = list(0, 0, 0)
+	var/list/results = list()
+	/// Round-local only. No account identifiers in the public review payload.
+	var/list/reviewed_by = list()
+
+/datum/cp13_passport/proc/load_history(list/saved)
+	number = saved["number"]
+	rep = saved["rep"] || 0
+	show_photo = !!saved["show_photo"]
+	stars = saved["stars"] || list(0, 0, 0)
+	reviews = saved["reviews"] || list()
+	results = saved["results"] || list()
+
+/datum/cp13_passport/proc/history()
+	return list("number" = number, "rep" = rep, "show_photo" = show_photo, "stars" = stars, "reviews" = reviews, "results" = results)
+
+/datum/cp13_passport/proc/save_history()
+	account?.storage?.set_key(character_id, history())
+
+/datum/cp13_passport/proc/can_rate(datum/cp13_passport/author)
+	return author?.account && (!account || author.account.owner_key != account.owner_key)
+
+/datum/cp13_passport/proc/commend(datum/cp13_passport/author, now)
+	if(!account || !can_rate(author) || account.remaining(author.account, now))
+		return FALSE
+	account.awarded = account.awarded.Copy()
+	account.awarded[author.account.owner_key] = now
+	account.rep++
+	rep++
+	account.storage?.set_key("rep", account.rep)
+	account.storage?.set_key("awarded", account.awarded)
+	save_history()
+	return TRUE
+
+/datum/cp13_passport/proc/review(datum/cp13_passport/author, rating, message)
+	if(!can_rate(author) || reviewed_by[author.number] || !isnum(rating) || !(rating in list(0, 1, 2)))
+		return FALSE
+	if(!isnull(message) && !istext(message))
+		return FALSE
+	var/comment = message ? trim(strip_html(copytext_char(message, 1, 301), 300)) : ""
+	if(comment && is_ic_filtered(comment))
+		return FALSE
+	reviewed_by[author.number] = TRUE
+	rep += rating - 1
+	reviews = reviews.Copy()
+	stars = stars.Copy()
+	add_review(author.full_name, rating, comment, world.realtime)
+	save_history()
+	return TRUE
+
+/datum/cp13_passport/proc/add_review(signature, rating, comment, timestamp)
+	stars[rating + 1]++
+	reviews += list(list("author" = signature, "date" = "[time2text(timestamp, "DD.MM.")][text2num(time2text(timestamp, "YYYY")) + STATION_YEAR_OFFSET]", "rating" = rating, "text" = comment))
+
+/datum/cp13_passport/proc/record_contract(kind, success)
+	results = results.Copy()
+	var/list/totals = results[kind]
+	totals = totals ? totals.Copy() : list(0, 0)
+	totals[success ? 1 : 2]++
+	results[kind] = totals
+	save_history()
+
+/datum/cp13_passport/proc/completed()
+	var/total = 0
+	for(var/kind in results)
+		total += results[kind][1]
+	return total
+
+/proc/cp13_contract_labels()
+	var/static/list/labels = list(
+		CYBERPUNK_CONTRACT_DELIVERY = "Доставка",
+		CYBERPUNK_CONTRACT_MINING = "Добыча",
+		CYBERPUNK_CONTRACT_BUILD = "Строительство",
+		CYBERPUNK_CONTRACT_REPAIR = "Ремонт",
+		CYBERPUNK_CONTRACT_GUARD = "Охрана",
+		CYBERPUNK_CONTRACT_SABOTAGE = "Саботаж",
+		CYBERPUNK_CONTRACT_ELIMINATION = "Ликвидация",
+		CYBERPUNK_CONTRACT_DUNGEON = "Вылазка",
+	)
+	return labels
+
+/// A directory search needs names and numbers only. Roll history once, on inspection.
+/datum/cp13_passport/proc/prepare()
+	if(account || occupation)
+		return
+	var/mob/living/carbon/human/cyberpunk_npc/person = subject?.resolve()
+	occupation = "Житель"
+	var/max_rep = 80
+	var/max_jobs = 15
+	if(istype(person, /mob/living/carbon/human/cyberpunk_npc/vendor/fixer))
+		occupation = "Фиксер"
+		max_rep = 350
+		max_jobs = 150
+	else if(istype(person, /mob/living/carbon/human/cyberpunk_npc/vendor))
+		occupation = person.cyberpunk_vendor_profile
+		max_rep = 125
+		max_jobs = 35
+	else if(istype(person, /mob/living/carbon/human/cyberpunk_npc/security) || (person?.cyberpunk_staff_slot?.role in list("guard", "police")))
+		occupation = person.cyberpunk_staff_slot?.role == "police" ? "Патрульный" : "Охранник"
+		max_rep = 180
+		max_jobs = 60
+	else if(person?.cyberpunk_corporation_id)
+		occupation = "Корпоративный специалист"
+		max_rep = 150
+		max_jobs = 40
+	else if(person?.cyb_street_role == "wealthy")
+		occupation = "Предприниматель"
+		max_rep = 300
+		max_jobs = 50
+	else if(person?.cyb_street_role == "beggar")
+		max_rep = 100
+		max_jobs = 30
+	else if(person?.cyb_street_role == "musician")
+		occupation = "Музыкант"
+	rep = prob(20) ? rand(-4, 4) : rand(0, max_rep)
+	show_photo = prob(55)
+	var/remaining = rand(0, max_jobs)
+	var/list/kinds = list(CYBERPUNK_CONTRACT_DELIVERY, CYBERPUNK_CONTRACT_GUARD, CYBERPUNK_CONTRACT_REPAIR, CYBERPUNK_CONTRACT_BUILD, CYBERPUNK_CONTRACT_MINING)
+	while(remaining && length(kinds))
+		var/kind = pick_n_take(kinds)
+		var/done = length(kinds) ? rand(1, remaining) : remaining
+		results[kind] = list(done, rand(0, round(done / 3)))
+		remaining -= done
+	var/age = rand(0, 4) DAYS
+	for(var/i in 1 to rand(0, 7))
+		var/rating = pick(0, 1, 2, 2)
+		var/comment = ""
+		if(prob(55))
+			switch(rating)
+				if(0)
+					comment = pick("Пропал со связи.", "Зря ждал полвечера.", "Договорились об одном, вышло другое.")
+				if(1)
+					comment = pick("Всё по договору.", "Пришлось напомнить дважды.", "В следующий раз обсудим цену заранее.")
+				if(2)
+					comment = pick("Выручил в последний момент.", "Быстро и без лишних вопросов.", "Слово держит.", "Точно в срок.")
+		var/signature = generate_random_name(pick(MALE, FEMALE), FALSE)
+		add_review(signature, rating, comment, world.realtime - age)
+		age += rand(1, 12) DAYS
+	// Newest first internally for generation only. The UI pages from the tail.
+	reverse_range(reviews)
+
+/datum/cp13_passport/proc/photo()
+	if(!show_photo)
+		return
+	if(!portrait)
+		var/mob/living/carbon/human/person = subject?.resolve()
+		if(!istype(person))
+			return
+		var/obj/item/bodypart/head/head_part = person.get_bodypart(BODY_ZONE_HEAD)
+		if(!istype(head_part) || IS_STUMP(head_part))
+			return
+		// Compose only the head zone. Equipment, held objects and profile URLs stay out of ID photos.
+		var/image/shot = image('icons/blanks/32x32.dmi', icon_state = "nothing", dir = SOUTH)
+		shot.overlays = head_part.get_limb_icon()
+		shot.overlays += head_part.get_eye_overlays()
+		shot.overlays += head_part.get_hair_overlays()
+		var/icon/face = getFlatIcon(shot, defdir = SOUTH, no_anim = TRUE)
+		face.Crop(8, 16, 25, 33)
+		portrait = icon2base64(face)
+	return portrait

@@ -21,9 +21,9 @@ export const Minesweeper = () => {
 
   return (
     <div className="StyleGuide__blockShell" style={{ display: 'inline-block' }}>
-      <div className="StyleGuide__blockTitle">Survey grid: {data.bombs} hazards</div>
+      <div className="StyleGuide__blockTitle">Угроз на поле · {data.bombs}</div>
       <div className="StyleGuide__trapezoidNote">
-        Open safe cells. Numbers show nearby hazards. Right-click a cell to mark it.
+        Открывайте безопасные клетки. Цифры показывают число угроз рядом. ПКМ ставит метку.
       </div>
       <Box className="StyleGuide__innerPanel" style={{ display: 'inline-block' }}>
         {data.mineBoard?.map((row, y) => (

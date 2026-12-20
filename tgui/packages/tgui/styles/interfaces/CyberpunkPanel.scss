@@ -2,19 +2,14 @@
 
 // CYBERPUNK BUILD - rebuild and delete before release
 .CyberpunkPanel {
-  --cy-bg: #05080d;
-  --cy-panel: #071016;
-  --cy-panel-soft: #0b171f;
-  --cy-red: #ff334a;
-  --cy-red-dark: #4a0b13;
-  --cy-cyan: #18d8ff;
-  --cy-text: #d7e7ee;
-  --cy-muted: #78909a;
-  --cy-green: #42d77d;
+  @include cyber.panel-colors;
 
   background: var(--cy-bg);
   color: var(--cy-text);
+}
 
+// Keep the legacy panel skin only inside other themes (e.g. custom PDA skins).
+:where(:root:not(.theme-cyberpunk)) .CyberpunkPanel {
   .Section {
     --section-separator-thickness: 0;
     background: var(--cy-panel);
@@ -68,7 +63,9 @@
     border: 1px solid rgba(24, 216, 255, 0.35);
     background: #020508;
   }
+}
 
+.CyberpunkPanel {
   .Collapsible {
     background: var(--cy-panel-soft);
     border: 1px solid rgba(255, 51, 74, 0.35);
@@ -668,57 +665,38 @@
     z-index: 3;
   }
 
-  .StyleGuide__dropdownControl,
-  .StyleGuide__dropdownMenu button {
-    width: 100%;
-    min-height: 1.65rem;
-    border: 1px solid rgba(20, 198, 238, 0.62);
-    border-radius: 0;
-    background:
-      linear-gradient(90deg, rgba(20, 198, 238, 0.08), transparent 70%),
-      rgba(2, 7, 11, 0.9);
-    color: var(--sg-cyan);
-    text-align: left;
-  }
-
   .StyleGuide__dropdownControl {
+    @include cyber.dropdown-field;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    width: 100%;
+    min-height: 1.65rem;
     padding: 0.2rem 0.55rem;
-    clip-path: polygon(0 0, 100% 0, calc(100% - 0.45rem) 100%, 0 100%);
+    border: 0;
     cursor: pointer;
   }
 
   .StyleGuide__dropdownMenu {
+    @include cyber.dropdown-menu;
     position: absolute;
     top: calc(100% + 0.1rem);
     right: 0;
     left: 0;
     padding: 0.25rem;
-    border: 1px solid rgba(240, 44, 66, 0.78);
-    background: rgba(10, 2, 5, 0.98);
-    box-shadow:
-      inset 0 0 0 1px rgba(240, 44, 66, 0.18),
-      0 0.35rem 1rem rgba(0, 0, 0, 0.45);
+
+    input {
+      margin-bottom: 0.25rem;
+    }
 
     button {
-      margin-bottom: 0.16rem;
-      padding: 0.25rem 0.45rem;
-      border-color: transparent;
-      color: var(--sg-red);
-      background: transparent;
-      cursor: pointer;
+      @include cyber.dropdown-entry;
+      width: 100%;
+      min-height: 1.65rem;
+      overflow-wrap: anywhere;
 
-      &:last-child {
-        margin-bottom: 0;
-      }
-
-      &:hover,
-      &.selected {
-        border-color: rgba(20, 198, 238, 0.5);
-        color: var(--sg-cyan);
-        background: rgba(20, 198, 238, 0.18);
+      &:not(:last-child) {
+        margin-bottom: 0.16rem;
       }
     }
   }
@@ -1619,56 +1597,16 @@
   }
 }
 
-body:has(.StyleGuide) {
-  .Dropdown__menu,
-  .Dropdown__dropdown,
-  .Dropdown__options,
-  .Dropdown__popper {
-    border: 1px solid rgba(240, 44, 66, 0.72) !important;
-    border-radius: 0 !important;
-    background: rgba(10, 2, 5, 0.96) !important;
-    box-shadow:
-      inset 0 0 0 1px rgba(240, 44, 66, 0.18),
-      0 0.35rem 1rem rgba(0, 0, 0, 0.45) !important;
+// A CP13 app may run inside an explicitly themed PDA.
+:where(:root:not(.theme-cyberpunk)) body:has(.StyleGuide) {
+  @include cyber.palette;
+
+  .Dropdown__menu--wrapper {
+    @include cyber.dropdown-menu;
   }
 
-  .Dropdown__menuEntry,
-  .Dropdown__option,
-  .Dropdown__item,
-  .Dropdown__menuItem,
-  .Dropdown__menu button,
-  .Dropdown__dropdown button,
-  .Dropdown__options button,
-  .Dropdown__popper button,
-  .Dropdown__menu .Button,
-  .Dropdown__dropdown .Button,
-  .Dropdown__options .Button,
-  .Dropdown__popper .Button {
-    border-radius: 0 !important;
-    color: var(--sg-red, #f02c42) !important;
-    background: transparent !important;
-
-    &:hover,
-    &.active,
-    &.selected,
-    &.Dropdown__menuEntry--highlighted,
-    &.Dropdown__option--selected,
-    &.Button--selected,
-    &[aria-selected='true'] {
-      color: var(--sg-cyan, #14c6ee) !important;
-      background: rgba(20, 198, 238, 0.18) !important;
-    }
-  }
-
-  .Dropdown__menuEntry:not(.Dropdown__menuEntry--highlighted):not(.selected),
-  .Dropdown__option:not(.Dropdown__option--selected):not(.selected),
-  .Dropdown__item:not(.selected),
-  .Dropdown__menuItem:not(.selected),
-  .Dropdown__menu button:not(:hover):not(.Button--selected):not([aria-selected='true']),
-  .Dropdown__dropdown button:not(:hover):not(.Button--selected):not([aria-selected='true']),
-  .Dropdown__options button:not(:hover):not(.Button--selected):not([aria-selected='true']),
-  .Dropdown__popper button:not(:hover):not(.Button--selected):not([aria-selected='true']) {
-    color: var(--sg-red, #f02c42) !important;
+  .Dropdown__menu--entry {
+    @include cyber.dropdown-entry;
   }
 }
 
@@ -2196,6 +2134,7 @@ body:has(.StyleGuide) {
       gap: 0.35rem;
       align-items: center;
       padding: 0.25rem 0.35rem;
+      border-bottom: 0;
       color: var(--cy-cyan);
 
       b {
@@ -2223,12 +2162,30 @@ body:has(.StyleGuide) {
     display: grid;
   }
 
-  .SkillTree__xpTrack,
+  // In the live panel the level is already shown as a number. Keep just the XP bar.
   .SkillTree__weaponTrack {
+    display: none;
+  }
+
+  .SkillTree__weaponLevel {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+
+    .Button {
+      min-width: 2.5rem;
+    }
+  }
+
+  .SkillTree:not(.compact) .SkillTree__perks {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  &.CharacterSetup .SkillTree__xpTrack {
     min-width: 0;
-    height: 0.45rem;
-    border: 1px solid var(--cy-border);
-    background: #030609;
+    height: 0.32rem;
+    border: 0;
+    background: #18323c;
 
     span {
       display: block;
@@ -2469,6 +2426,74 @@ body:has(.StyleGuide) {
 
   .CyberpunkPanel__Muted {
     color: #9eb4bf;
+  }
+}
+
+.StyleGuide.CyberRecords {
+  --cy-danger-border: rgba(240, 44, 66, 0.52);
+
+  .CyberPanel:not(:last-child) {
+    margin-bottom: 0.6rem;
+  }
+
+  .CyberPanel__header {
+    padding: 0.55rem 0.75rem;
+  }
+
+  .StyleGuide__topTabs {
+    margin: 0;
+
+    button {
+      min-width: 0;
+      flex: 1;
+      font-size: 0.82rem;
+      justify-content: center;
+    }
+  }
+
+  .CyberRecords__views {
+    flex-direction: column;
+  }
+
+  .CyberRecords__tools {
+    display: flex;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    margin-block: 0.75rem;
+  }
+
+  .StyleGuide__compactHeader {
+    align-items: center;
+    margin-bottom: 0.6rem;
+
+    h1 {
+      margin-top: 0.25rem;
+
+      i {
+        color: var(--sg-cyan);
+      }
+    }
+  }
+
+  input[type='color'] {
+    padding: 0.15rem;
+    border: 1px solid var(--cy-border);
+    background: var(--sg-black);
+    cursor: pointer;
+  }
+
+  .CyberRecords__swatch {
+    margin-left: 0.75rem;
+    border-left: 1rem solid;
+    padding-left: 0.45rem;
+  }
+
+  .CyberPanel__content {
+    overflow-wrap: anywhere;
+  }
+
+  .StyleGuide__cutButton {
+    font-size: 0.82rem;
   }
 }
 
@@ -3021,5 +3046,186 @@ body:has(.StyleGuide) {
       margin-top: 0.3rem;
       font-size: 0.75rem;
     }
+  }
+}
+
+// Keep the category menu outside clipped and scrolling product panels.
+.CyberpunkPanel.StyleGuide.CyberNet {
+  .CyberShop__filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) minmax(9rem, 0.7fr);
+    gap: 0.45rem;
+    flex: none;
+
+    > * { min-width: 0; }
+
+    .StyleGuide__dropdownControl {
+      height: 100%;
+    }
+
+    .StyleGuide__dropdownMenu {
+      max-height: 15rem;
+      overflow-y: auto;
+
+      button { overflow-wrap: anywhere; }
+    }
+  }
+
+  .CyberShop__search, .CyberShop__filters .Input {
+    width: 100%;
+    min-width: 0;
+    height: 2rem;
+    padding: 0.2rem 0.55rem;
+    flex: none;
+    border: 1px solid rgba(20, 198, 238, 0.62);
+    border-radius: 0;
+    background:
+      linear-gradient(90deg, rgba(20, 198, 238, 0.08), transparent 70%),
+      rgba(2, 7, 11, 0.86);
+    color: var(--sg-cyan);
+    font: inherit;
+
+    &:focus {
+      outline: 1px solid var(--sg-cyan);
+      outline-offset: -1px;
+    }
+  }
+
+  &.CyberVending .CyberShop__filters {
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    &:has(.StyleGuide__dropdown) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr) auto;
+    }
+  }
+}
+
+.CyberVending {
+  .StyleGuide__compactHeader > div:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .StyleGuide__compactHeader .CyberNet__row {
+    flex-shrink: 0;
+    font-size: 1.08rem;
+  }
+
+  &__services {
+    flex: 0 1 auto;
+    max-height: 30%;
+
+    .CyberPanel__header { flex-shrink: 0; }
+    .CyberPanel__content { flex: 0 1 auto; }
+    .CyberNet__hint { margin-bottom: 0.45rem; }
+    .StyleGuide__cutButton { overflow-wrap: anywhere; }
+  }
+
+  &__catalog {
+    flex: 1;
+  }
+
+  &__ad {
+    max-height: 3em;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+
+  &__products {
+    display: grid;
+    gap: 0.5rem;
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+
+    &.list {
+      grid-template-columns: minmax(0, 1fr);
+
+      .CyberVending__product {
+        flex-direction: row;
+        align-items: center;
+
+        .StyleGuide__cutButton {
+          width: auto;
+          margin: 0 0.45rem 0 0;
+        }
+      }
+
+      .CyberVending__buy {
+        display: grid;
+        grid-template-columns: 32px minmax(0, 1fr) auto auto;
+        text-align: left;
+        gap: 0.65rem;
+      }
+
+      .CyberVending__name { min-height: 0; }
+      .CyberVending__image { height: 32px; }
+    }
+  }
+
+  &__product {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--sg-panel);
+    border: 1px solid rgba(20, 198, 238, 0.38);
+
+    .StyleGuide__cutButton {
+      width: auto;
+      margin: 0 0.45rem 0.45rem;
+    }
+  }
+
+  &__buy {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.55rem;
+    border: 0;
+    background: linear-gradient(155deg, rgba(20, 198, 238, 0.08), transparent 75%);
+    color: var(--cy-text);
+    font: inherit;
+    line-height: 1.2;
+    cursor: pointer;
+
+    &:enabled:hover, &:focus-visible {
+      outline: 1px solid var(--sg-cyan);
+      outline-offset: -1px;
+      background: rgba(20, 198, 238, 0.17);
+    }
+
+    &:disabled {
+      cursor: default;
+      color: #8ca2ac;
+
+      b { color: var(--sg-red); }
+      img { opacity: 0.55; }
+    }
+
+    b {
+      color: var(--sg-cyan);
+      white-space: nowrap;
+    }
+  }
+
+  &__image {
+    display: grid;
+    place-items: center;
+    height: 64px;
+  }
+
+  &__name {
+    flex: 1;
+    min-height: 2.4em;
+    max-width: 100%;
+    font-weight: bold;
+    overflow-wrap: anywhere;
+  }
+
+  &__stock {
+    font-size: 0.83rem;
+    color: #a4bcc6;
+    white-space: nowrap;
   }
 }

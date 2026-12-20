@@ -198,6 +198,12 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	data["character_preferences"] = compile_character_preferences(user)
 
 	data["active_slot"] = default_slot
+	if(cyberpunk_uses_city_comms() && parent?.ckey)
+		var/datum/cp13_rep_account/account = cp13_registry().account_for(parent.ckey)
+		var/character_id = passport_character_id()
+		var/list/history = character_id ? account.storage.get_key(character_id) : null
+		data["account_rep"] = account.rep
+		data["character_rep"] = history?["rep"] || 0
 
 	for (var/datum/preference_middleware/preference_middleware as anything in middleware)
 		data += preference_middleware.get_ui_data(user)
@@ -240,6 +246,12 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 		return
 
 	switch (action)
+		if("view_passport")
+			if(ui.user.client != parent || !cyberpunk_uses_city_comms() || params["slot"] != default_slot)
+				return FALSE
+			var/datum/cp13_passport_view/preview/passport = new(ui.user)
+			passport.ui_interact(ui.user)
+			return TRUE
 		if ("change_slot")
 			// Save existing character
 			save_character()

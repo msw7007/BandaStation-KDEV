@@ -84,6 +84,11 @@ export function KeyComboModal(props) {
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (!binding) {
+      if (
+        event.key === KEY.Enter &&
+        (event.target as HTMLElement).closest('button')
+      )
+        return;
       if (event.key === KEY.Enter) {
         act('submit', { entry: input });
       }
@@ -119,10 +124,10 @@ export function KeyComboModal(props) {
   const windowHeight =
     130 +
     (message.length > 30 ? Math.ceil(message.length / 3) : 0) +
-    (message.length && large_buttons ? 5 : 0);
+    (large_buttons ? 12 : 0);
 
   return (
-    <Window title={title} width={240} height={windowHeight}>
+    <Window title={title} width={300} height={windowHeight}>
       {timeout && <Loader value={timeout} />}
       <Window.Content onKeyDown={handleKeyDown}>
         <Section fill>

@@ -9,13 +9,13 @@ export const DrMario = () => {
 
   return (
     <div className="StyleGuide__blockShell" style={{ display: 'inline-block' }}>
-      <div className="StyleGuide__blockTitle">Capsule alignment</div>
+      <div className="StyleGuide__blockTitle">Сортировка капсул</div>
       <div className="StyleGuide__trapezoidNote">
-        Move and rotate falling capsules. Four same-color cells in a row or column clear. Reach 20 clears.
+        Перемещайте и вращайте капсулы. Четыре клетки одного цвета в ряд или по вертикали исчезают. Соберите 20 линий.
       </div>
       <div className="StyleGuide__twoColumnLayout">
         <div className="StyleGuide__innerPanel">
-          <div className="StyleGuide__blockTitle">Next</div>
+          <div className="StyleGuide__blockTitle">Далее</div>
           <Stack mb={1}>
             {data.nextPill?.colors.map((color, index) => (
               <Stack.Item key={index}>

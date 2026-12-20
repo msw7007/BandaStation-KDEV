@@ -105,6 +105,8 @@
 	sanitized["icon_state"] = copytext_char(trim("[record["icon_state"] || ""]"), 1, 96)
 	sanitized["worn_icon_state"] = copytext_char(trim("[record["worn_icon_state"] || ""]"), 1, 96)
 	sanitized["greyscale_colors"] = copytext_char(trim("[record["greyscale_colors"] || ""]"), 1, 256)
+	if(cp13_valid_dye(record["fabric_color"]))
+		sanitized["fabric_color"] = record["fabric_color"]
 	sanitized["material_signature"] = copytext_char(trim("[record["material_signature"] || ""]"), 1, 512)
 	sanitized["created_at"] = isnum(record["created_at"]) ? record["created_at"] : world.realtime
 

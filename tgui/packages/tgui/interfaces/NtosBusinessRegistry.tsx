@@ -1,14 +1,9 @@
-import {
-  Box,
-  LabeledList,
-  Section,
-  Stack,
-  Table,
-} from 'tgui-core/components';
+import { Box, LabeledList, Stack, Table } from 'tgui-core/components';
 import { formatMoney } from 'tgui-core/format';
 
 import { useBackend } from '../backend';
 import { NtosWindow } from '../layouts';
+import { CyberPanel } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
 
 type BusinessRegistryEntry = {
   id: number;
@@ -34,31 +29,34 @@ export const NtosBusinessRegistry = () => {
 
   return (
     <NtosWindow width={760} height={560}>
-      <NtosWindow.Content scrollable className="CyberpunkPanel">
-        <Section title="City business registry">
+      <NtosWindow.Content
+        scrollable
+        className="CyberpunkPanel StyleGuide CyberRecords"
+      >
+        <CyberPanel title="Городской реестр предприятий">
           <LabeledList>
-            <LabeledList.Item label="Viewer">
-              {accountName || 'public terminal'}
+            <LabeledList.Item label="Пользователь">
+              {accountName || 'общий терминал'}
             </LabeledList.Item>
-            <LabeledList.Item label="Registered businesses">
+            <LabeledList.Item label="Зарегистрировано">
               {businesses.length}
             </LabeledList.Item>
           </LabeledList>
-        </Section>
+        </CyberPanel>
 
-        <Section title="Legal businesses">
+        <CyberPanel title="Легальные предприятия">
           {!businesses.length ? (
             <Box className="CyberpunkPanel__Muted">
-              No legal businesses are registered in the city.
+              В городе нет зарегистрированных предприятий.
             </Box>
           ) : (
             <Table>
               <Table.Row header>
                 <Table.Cell collapsing>ID</Table.Cell>
-                <Table.Cell>Name</Table.Cell>
-                <Table.Cell>Direction</Table.Cell>
-                <Table.Cell>Area</Table.Cell>
-                <Table.Cell>Status</Table.Cell>
+                <Table.Cell>Название</Table.Cell>
+                <Table.Cell>Направление</Table.Cell>
+                <Table.Cell>Район</Table.Cell>
+                <Table.Cell>Статус</Table.Cell>
               </Table.Row>
               {businesses.map((business) => (
                 <Table.Row key={business.id}>
@@ -74,15 +72,15 @@ export const NtosBusinessRegistry = () => {
                   <Table.Cell>{business.direction}</Table.Cell>
                   <Table.Cell>{business.area}</Table.Cell>
                   <Table.Cell>
-                    {business.status} / tax {business.taxRate}% / debt{' '}
-                    {formatMoney(business.taxDebt)} cr / paid{' '}
-                    {formatMoney(business.taxPaid)} cr
+                    {business.status} · налог {business.taxRate}% · долг{' '}
+                    {formatMoney(business.taxDebt)} кр. · уплачено{' '}
+                    {formatMoney(business.taxPaid)} кр.
                   </Table.Cell>
                 </Table.Row>
               ))}
             </Table>
           )}
-        </Section>
+        </CyberPanel>
       </NtosWindow.Content>
     </NtosWindow>
   );

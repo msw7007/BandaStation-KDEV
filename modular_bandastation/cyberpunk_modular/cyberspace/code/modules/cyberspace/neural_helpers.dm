@@ -433,11 +433,19 @@
 	var/datum/mind/account = subscriber.mind
 	var/datum/mind/peer = account.get_citylink_ringing_peer()
 	switch(action)
-		if("call", "locate", "invoice")
+		if("passport", "call", "locate", "invoice")
 			var/entered_key = params["key"]
 			var/mob/living/carbon/contact = find_citylink_contact(istext(entered_key) ? uppertext(trim(entered_key)) : null)
 			if(!contact || contact == subscriber)
 				to_chat(subscriber, span_warning("Ситилинк: абонент недоступен."))
+				return TRUE
+			if(action == "passport")
+				if(contact.mind.city_passport)
+					var/datum/cp13_passport_view/browser = new(subscriber)
+					browser.selected = contact.mind.city_passport
+					browser.ui_interact(subscriber)
+				else
+					to_chat(subscriber, span_warning("Абонента нет в городском реестре."))
 				return TRUE
 			if(action == "invoice")
 				subscriber.compose_holopay_invoice(contact, contact.mind.citylink_key)

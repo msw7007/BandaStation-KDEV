@@ -31,6 +31,26 @@ type ServiceOption = {
 };
 
 type NpcDialogData = {
+  delivery?: number;
+  fixer?: {
+    id?: number;
+    title?: string;
+    description?: string;
+    payment?: number;
+    destination?: string;
+    remaining?: number;
+    local?: boolean;
+    jobs: {
+      route: string;
+      title: string;
+      description: string;
+      payment: number;
+      destination: string;
+      reward: string;
+      price: number;
+    }[];
+    rewards: { id: number; reward: string; price: number }[];
+  };
   npcName: string;
   offers?: { label: string; group: string; price: number }[];
   title: string;
@@ -178,13 +198,20 @@ export const CyberpunkNpcDialog = () => {
       <Window.Content fitted className="CyberpunkPanel StyleGuide CyberNet">
         <NetworkHeader icon="comments" title={data.npcName} subtitle={data.title}>
           <b>{data.balance} кр.</b>
+          {!!data.delivery && (
+            <CutButton icon="box" onClick={() => act('deliver', { id: data.delivery })}>
+              Передать груз №{data.delivery}
+            </CutButton>
+          )}
           {!!data.canTrade && (
             <CutButton icon="basket-shopping" onClick={() => act('trade')}>
               К товарам
             </CutButton>
           )}
         </NetworkHeader>
-        {market && pickup ? (
+        {data.fixer ? (
+          <FixerDesk job={data.fixer} />
+        ) : market && pickup ? (
           <Pickup key={pickup.eta === undefined ? 'cart' : 'order'} service={pickup} close={() => setMarket(false)} />
         ) : (
         <div className={'CyberNet__workspace ' + (services.length ? 'CyberNet__node' : 'CyberNet__trace')}>
@@ -246,3 +273,91 @@ export const CyberpunkNpcDialog = () => {
     </Window>
   );
 };
+
+function FixerDesk({ job }: { job: NonNullable<NpcDialogData['fixer']> }) {
+  const { act, data } = useBackend<NpcDialogData>();
+  const [page, setPage] = useState('Работа');
+  const [selected, setSelected] = useState('tools');
+  const choice = job.jobs.find((entry) => entry.route === selected) ?? job.jobs[0];
+  return (
+    <div className="CyberNet__workspace CyberNet__trace">
+      <CyberPanel title="Фиксер" scrollable>
+        <div className="CyberNet__actions">
+          {['Работа', 'Сдать вещи', 'Для тебя'].map((tab) => (
+            <CutButton key={tab} onClick={() => setPage(tab)}
+              tone={page === tab ? 'red-dark' : undefined}>
+              {tab}{tab === 'Для тебя' && ' · ' + job.rewards.length}
+            </CutButton>
+          ))}
+        </div>
+        {page === 'Работа' && (
+          job.destination ? (
+            <div className="CyberNet__card">
+              <div className="CyberNet__pair">
+                <b>{job.title} · №{job.id}</b>
+                <span>{job.payment} кр.</span>
+              </div>
+              <p>{job.destination} · осталось {job.remaining} мин.</p>
+              <p>{job.description}</p>
+              {!!job.local && (
+                <CutButton tone="red-dark" confirmContent="Подтвердить отказ?"
+                  onClick={() => act('fixer', { command: 'refuse', id: job.id })}>
+                  Отказаться от заказа
+                </CutButton>
+              )}
+            </div>
+          ) : choice ? (
+            <>
+              <div className="CyberNet__actions" style={{ flexWrap: 'wrap' }}>
+                {job.jobs.map((item) => (
+                  <CutButton key={item.route} onClick={() => setSelected(item.route)}
+                    tone={choice === item ? 'red-dark' : undefined}>
+                    {item.title}
+                  </CutButton>
+                ))}
+              </div>
+              <div className="CyberNet__card" style={{ marginTop: '0.6rem' }}>
+                <div className="CyberNet__pair">
+                  <b>{choice.destination}</b>
+                  <span>15 мин. · {choice.payment} кр.</span>
+                </div>
+                <p>{choice.description}</p>
+                <p>После сдачи можно выкупить · {choice.reward} · {choice.price} кр.</p>
+                <CutButton icon="briefcase" onClick={() => act('fixer', { command: 'accept', route: choice.route })}>
+                  Взять заказ
+                </CutButton>
+              </div>
+            </>
+          ) : <div className="CyberNet__card">Все заказы выполнены.</div>
+        )}
+        {page === 'Сдать вещи' && (
+          <div className="CyberNet__card">
+            <p>Принимаю товары с городских прилавков. Профильные продавцы заплатят больше.
+              Редкие вещи можно выкупить здесь же.</p>
+            <CutButton icon="hand-holding-dollar" onClick={() => act('trade')}>
+              Оценить вещи в руках
+            </CutButton>
+          </div>
+        )}
+        {page === 'Для тебя' && (
+          job.rewards.length ? (
+            <>
+              <p>Отложено до конца смены. Освободи руку для покупки.</p>
+              {job.rewards.map((item) => (
+                <div className="CyberNet__card" key={item.id} style={{ marginBottom: '0.55rem' }}>
+                  <div className="CyberNet__pair">
+                    <b>{item.reward}</b>
+                    <CutButton icon="bag-shopping" disabled={data.balance < item.price}
+                      onClick={() => act('fixer', { command: 'buy', id: item.id })}>
+                      Выкупить · {item.price} кр.
+                    </CutButton>
+                  </div>
+                </div>
+              ))}
+            </>
+          ) : <div className="CyberNet__card">Сейчас для тебя ничего нет.</div>
+        )}
+      </CyberPanel>
+    </div>
+  );
+}

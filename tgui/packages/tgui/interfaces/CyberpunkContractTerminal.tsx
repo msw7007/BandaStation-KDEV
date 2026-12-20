@@ -5,7 +5,6 @@ import {
   Button,
   Input,
   LabeledList,
-  Section,
   Stack,
   Table,
 } from 'tgui-core/components';
@@ -13,6 +12,7 @@ import type { BooleanLike } from 'tgui-core/react';
 
 import { useBackend } from '../backend';
 import { Window } from '../layouts';
+import { CyberPanel } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
 
 type TerminalContract = {
   id: number;
@@ -55,32 +55,35 @@ export const CyberpunkContractTerminal = () => {
   const [recipient, setRecipient] = useState('');
 
   return (
-    <Window width={620} height={560} theme="ntos_darkmode">
-      <Window.Content scrollable className="CyberpunkPanel">
-        <Section
-          title="Contract terminal"
+    <Window width={620} height={560}>
+      <Window.Content
+        scrollable
+        className="CyberpunkPanel StyleGuide CyberRecords"
+      >
+        <CyberPanel
+          title="Терминал контрактов"
           buttons={
             !!hasRelay && (
               <Button icon="network-wired" onClick={() => act('relay')}>
-                Cyberspace relay
+                Сетевое реле
               </Button>
             )
           }
         >
           <LabeledList>
-            <LabeledList.Item label="Endpoint">
-              {terminal || 'unknown'}
+            <LabeledList.Item label="Терминал">
+              {terminal || 'неизвестен'}
             </LabeledList.Item>
-            <LabeledList.Item label="Status">
-              {online ? 'online' : 'offline'}
+            <LabeledList.Item label="Статус">
+              {online ? 'в сети' : 'отключён'}
             </LabeledList.Item>
-            <LabeledList.Item label="Held item">
-              {heldItem || 'empty hands'}
+            <LabeledList.Item label="В руке">
+              {heldItem || 'ничего'}
             </LabeledList.Item>
           </LabeledList>
-        </Section>
+        </CyberPanel>
 
-        <Section title="Cargo actions">
+        <CyberPanel title="Грузы">
           <Stack>
             <Stack.Item grow>
               <Button
@@ -89,7 +92,7 @@ export const CyberpunkContractTerminal = () => {
                 disabled={!heldItem || !online}
                 onClick={() => act('submit_held')}
               >
-                Submit held contract cargo
+                Сдать груз по контракту
               </Button>
             </Stack.Item>
           </Stack>
@@ -97,7 +100,7 @@ export const CyberpunkContractTerminal = () => {
             <Stack.Item grow>
               <Input
                 fluid
-                placeholder="Recipient character name"
+                placeholder="Имя получателя"
                 value={recipient}
                 onChange={setRecipient}
               />
@@ -108,21 +111,23 @@ export const CyberpunkContractTerminal = () => {
                 disabled={!heldItem || !recipient || !online}
                 onClick={() => act('send_mail', { recipient })}
               >
-                Send held item
+                Отправить предмет
               </Button>
             </Stack.Item>
           </Stack>
-        </Section>
+        </CyberPanel>
 
-        <Section title={`Incoming mail (${mail.length})`}>
+        <CyberPanel title={`Входящие (${mail.length})`}>
           {!mail.length ? (
-            <Box className="CyberpunkPanel__Muted">No mail for this ID.</Box>
+            <Box className="CyberpunkPanel__Muted">
+              Для этой карты нет отправлений.
+            </Box>
           ) : (
             <Table>
               <Table.Row header>
-                <Table.Cell>Item</Table.Cell>
-                <Table.Cell>Sender</Table.Cell>
-                <Table.Cell>Source</Table.Cell>
+                <Table.Cell>Предмет</Table.Cell>
+                <Table.Cell>Отправитель</Table.Cell>
+                <Table.Cell>Источник</Table.Cell>
                 <Table.Cell collapsing />
               </Table.Row>
               {mail.map((entry) => (
@@ -136,28 +141,28 @@ export const CyberpunkContractTerminal = () => {
                       disabled={!online}
                       onClick={() => act('claim_mail', { id: entry.id })}
                     >
-                      Claim
+                      Забрать
                     </Button>
                   </Table.Cell>
                 </Table.Row>
               ))}
             </Table>
           )}
-        </Section>
+        </CyberPanel>
 
-        <Section title={`Compatible contracts (${contracts.length})`}>
+        <CyberPanel title={`Подходящие контракты (${contracts.length})`}>
           {!contracts.length ? (
             <Box className="CyberpunkPanel__Muted">
-              No accepted contracts match this terminal.
+              На этом терминале нет подходящих контрактов.
             </Box>
           ) : (
             <Table>
               <Table.Row header>
                 <Table.Cell collapsing>ID</Table.Cell>
-                <Table.Cell>Title</Table.Cell>
-                <Table.Cell>Type</Table.Cell>
-                <Table.Cell>Target</Table.Cell>
-                <Table.Cell collapsing>Progress</Table.Cell>
+                <Table.Cell>Название</Table.Cell>
+                <Table.Cell>Тип</Table.Cell>
+                <Table.Cell>Цель</Table.Cell>
+                <Table.Cell collapsing>Прогресс</Table.Cell>
                 <Table.Cell collapsing />
               </Table.Row>
               {contracts.map((contract) => (
@@ -170,17 +175,21 @@ export const CyberpunkContractTerminal = () => {
                   <Table.Cell collapsing>
                     <Button
                       icon="truck"
-                      disabled={!online || !heldItem || !contract.canDispatchCourier}
-                      onClick={() => act('dispatch_ai_courier', { id: contract.id })}
+                      disabled={
+                        !online || !heldItem || !contract.canDispatchCourier
+                      }
+                      onClick={() =>
+                        act('dispatch_ai_courier', { id: contract.id })
+                      }
                     >
-                      Courier
+                      Курьер
                     </Button>
                   </Table.Cell>
                 </Table.Row>
               ))}
             </Table>
           )}
-        </Section>
+        </CyberPanel>
       </Window.Content>
     </Window>
   );

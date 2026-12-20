@@ -1,231 +1,169 @@
-import { toMerged } from 'es-toolkit';
-import { Color } from 'tgui-core/color';
-import {
-  Box,
-  Button,
-  Icon,
-  NoticeBox,
-  Section,
-  Stack,
-  StyleableSection,
-} from 'tgui-core/components';
+import { Icon, Tooltip } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
 
 import { useBackend } from '../backend';
-import {
-  DEPARTMENTS_RU,
-  JOBS_RU,
-  ReverseJobsRu,
-} from '../bandastation/ru_jobs'; // BANDASTATION EDIT
+import { DEPARTMENTS_RU, JOBS_RU, ReverseJobsRu } from '../bandastation/ru_jobs';
 import { Window } from '../layouts';
+import { NetworkHeader } from './common/CyberNetwork';
+import { CutButton } from './common/CyberpunkControls';
 import { JOB2ICON } from './common/JobToIcon';
+import { CyberPanel } from './PreferencesMenu/CharacterSetup/components/CyberPanel';
+
+import './JobSelection.scss';
 
 type Job = {
-  unavailable_reason: string | null;
-  command: BooleanLike;
-  open_slots: number;
+  custom_title?: string;
+  unavailable_reason?: string | null;
+  open_slots: number | '∞';
   used_slots: number;
   prioritized: BooleanLike;
+};
+
+type JobInfo = {
+  command: BooleanLike;
   description: string;
 };
 
-type Department = {
-  color: string;
-  jobs: Record<string, Job>;
-  open_slots: number;
-};
-
 type Data = {
-  departments_static: Record<string, Department>;
-  departments: Record<string, Department>;
-  alert_state: string;
-  shuttle_status: string;
-  disable_jobs_for_non_observers: BooleanLike;
-  priority: BooleanLike;
+  departments_static: Record<string, {
+    color: string;
+    jobs: Record<string, JobInfo>;
+  }>;
+  departments: Record<string, {
+    jobs: Record<string, Job>;
+    open_slots: number | '∞';
+  }>;
+  shuttle_status?: string;
   round_duration: string;
 };
 
-type JobEntryProps = {
-  jobName: string;
-  job: Job;
-  department: Department;
-  onClick: () => void;
+const departmentIcons: Record<string, string> = {
+  Свободные: 'users',
+  Правительство: 'landmark',
+  Бэнь: 'dna',
+  Рязнов: 'gears',
+  'Транс Трэвел': 'truck-fast',
+  Старлайт: 'star-of-life',
+  'Хо Ши': 'microchip',
+  Блэкрок: 'shield-halved',
 };
 
-function JobEntry(props: JobEntryProps) {
-  const { jobName, job, department, onClick } = props;
-
-  const jobIcon = JOB2ICON[ReverseJobsRu(jobName)] || null;
-
-  return (
-    <Button
-      fluid
-      style={{
-        // Try not to think too hard about this one.
-        backgroundColor: job.unavailable_reason
-          ? '#949494' // Grey background
-          : job.prioritized
-            ? '#16fc0f' // Bright green background
-            : Color.fromHex(department.color).darken(10).toString(),
-        color: job.unavailable_reason
-          ? '#616161' // Dark grey font
-          : Color.fromHex(department.color).darken(90).toString(),
-        fontSize: '1.1rem',
-        cursor: job.unavailable_reason ? 'initial' : 'pointer',
-      }}
-      tooltip={
-        job.unavailable_reason ||
-        (job.prioritized ? (
-          <>
-            <p style={{ marginTop: '0px' }}>
-              <b>The HoP wants more people in this job!</b>
-            </p>
-            {job.description}
-          </>
-        ) : (
-          job.description
-        ))
-      }
-      tooltipPosition="top"
-      onClick={() => {
-        !job.unavailable_reason && onClick();
-      }}
-    >
-      <Stack fill>
-        {jobIcon && (
-          <Stack.Item>
-            <Icon style={{ marginRight: '0.1em' }} name={jobIcon} />
-          </Stack.Item>
-        )}
-        <Stack.Item grow>
-          {job.command ? (
-            <b>{JOBS_RU[jobName] || jobName}</b>
-          ) : (
-            JOBS_RU[jobName] || jobName
-          )}
-        </Stack.Item>
-        <Stack.Item>
-          <span
-            style={{
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {job.used_slots} / {job.open_slots}
-          </span>
-        </Stack.Item>
-      </Stack>
-    </Button>
-  );
-}
-
-type DepartmentEntryProps = {
-  name: string;
-  department: Department;
-};
-
-function DepartmentEntry(props: DepartmentEntryProps) {
-  const { name, department } = props;
+function JobEntry(props: { name: string; job: Job; info?: JobInfo }) {
   const { act } = useBackend<Data>();
+  const { name, job, info } = props;
+  const baseName = JOBS_RU[name] || name;
+  const customTitle = job.custom_title?.trim();
+  const normalizedTitle = customTitle?.toLowerCase();
+  const label =
+    normalizedTitle &&
+    normalizedTitle !== baseName.toLowerCase() &&
+    normalizedTitle !== name.toLowerCase()
+      ? `${baseName} (${customTitle})`
+      : baseName;
+  const blocked = !!job.unavailable_reason;
+  const priority = !blocked && !!job.prioritized;
+  const jobIcon = JOB2ICON[ReverseJobsRu(name)];
+  const icon = blocked ? 'lock' : info?.command ? 'star' : jobIcon || 'user';
 
   return (
-    <Box minWidth="30%">
-      <StyleableSection
-        title={
-          <>
-            {name}
-            <span
-              style={{
-                fontSize: '1rem',
-                whiteSpace: 'nowrap',
-                position: 'absolute',
-                right: '1em',
-                color: Color.fromHex(department.color).darken(60).toString(),
-              }}
-            >
-              {`позиций доступно: ${department.open_slots}`}
-            </span>
-          </>
-        }
-        style={{
-          backgroundColor: department.color,
-          marginBottom: '1em',
-          breakInside: 'avoid-column',
-        }}
-        titleStyle={{
-          'border-bottom-color': Color.fromHex(department.color)
-            .darken(50)
-            .toString(),
-        }}
-        textStyle={{
-          color: Color.fromHex(department.color).darken(80).toString(),
+    <Tooltip
+      position="top"
+      content={job.unavailable_reason || (
+        <>
+          {priority && <b>Приоритетный набор. </b>}
+          {info?.description || label}
+        </>
+      )}
+    >
+      <button
+        type="button"
+        className={'JobSelection__job' + (priority ? ' priority' : '')}
+        aria-disabled={blocked}
+        onClick={() => {
+          if (!blocked) {
+            act('select_job', { job: name });
+          }
         }}
       >
-        <Stack vertical>
-          {Object.entries(department.jobs).map(([name, job]) => (
-            <Stack.Item key={name}>
-              <JobEntry
-                key={name}
-                jobName={name}
-                job={job}
-                department={department}
-                onClick={() => {
-                  act('select_job', { job: name });
-                }}
-              />
-            </Stack.Item>
-          ))}
-        </Stack>
-      </StyleableSection>
-    </Box>
+        <Icon name={icon} />
+        <span className="JobSelection__name">
+          {info?.command ? <b>{label}</b> : label}
+        </span>
+        {priority && <span className="JobSelection__priority">Приоритет</span>}
+        <span className="JobSelection__slots">
+          {job.used_slots} / {job.open_slots}
+        </span>
+        <Icon name="chevron-right" />
+      </button>
+    </Tooltip>
   );
 }
 
-export function JobSelection(props) {
+export function JobSelection() {
   const { act, data } = useBackend<Data>();
-  if (!data?.departments_static) {
-    return null; // Stop TGUI whitescreens with TGUI-dev!
+  if (!data?.departments_static || !data.departments) {
+    return null;
   }
 
-  const departments: Record<string, Department> = toMerged(
-    data.departments,
-    data.departments_static,
+  // The live list determines which jobs still exist. Static data supplies labels and descriptions.
+  const groups = Object.entries(data.departments).filter(
+    ([, group]) => Object.keys(group.jobs).length,
   );
-
   const { shuttle_status, round_duration } = data;
 
   return (
-    <Window width={1012} height={shuttle_status ? 690 : 666 /* Hahahahahaha */}>
-      <Window.Content>
-        <Section
-          buttons={
-            <Button
-              onClick={() => act('select_job', { job: 'Random' })}
-              tooltip="Случайно выбрать профессию. Вы можете повторно выбирать случайную профессию или отказаться от этого."
-            >
-              Случайная профессия!
-            </Button>
-          }
-          fill
-          scrollable
-          title={
-            <>
-              {shuttle_status && <NoticeBox info>{shuttle_status}</NoticeBox>}
-              <Box as="span" color="label">
-                Раунд идёт {round_duration}.
-              </Box>
-            </>
-          }
+    <Window width={960} height={shuttle_status ? 632 : 596}>
+      <Window.Content fitted className="CyberpunkPanel StyleGuide CyberNet JobSelection">
+        <NetworkHeader
+          icon="clock"
+          title={'Раунд идёт ' + round_duration}
+          subtitle="Брайт-Сити · Выбор профессии"
         >
-          <Box style={{ columns: '20em' }}>
-            {Object.entries(departments).map(([name, department]) => (
-              <DepartmentEntry
-                key={name}
-                name={DEPARTMENTS_RU[name] || name}
-                department={department}
-              />
-            ))}
-          </Box>
-        </Section>
+          <CutButton
+            icon="dice"
+            onClick={() => act('select_job', { job: 'Random' })}
+            tooltip="Предложить случайную профессию. Выбор можно повторить или отменить."
+          >
+            Случайная профессия
+          </CutButton>
+        </NetworkHeader>
+        {!!shuttle_status && (
+          <div className="JobSelection__notice" role="status">
+            <Icon name="triangle-exclamation" /> {shuttle_status}
+          </div>
+        )}
+        {!groups.length && <div className="CyberNet__hint">Нет доступных профессий.</div>}
+        <div className="JobSelection__groups">
+          {groups.map(([key, group]) => {
+            const info = data.departments_static[key];
+            const name = DEPARTMENTS_RU[key] || key;
+            return (
+              <CyberPanel
+                key={key}
+                title={
+                  <span className="JobSelection__group" style={{ color: info?.color }}>
+                    <Icon name={departmentIcons[name] || 'building'} />
+                    {name}
+                  </span>
+                }
+                buttons={
+                  <span className="JobSelection__free">
+                    Свободно <b>{group.open_slots}</b>
+                  </span>
+                }
+              >
+                {Object.entries(group.jobs).map(([jobName, job]) => (
+                  <JobEntry
+                    key={jobName}
+                    name={jobName}
+                    job={job}
+                    info={info?.jobs[jobName]}
+                  />
+                ))}
+              </CyberPanel>
+            );
+          })}
+        </div>
       </Window.Content>
     </Window>
   );

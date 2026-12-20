@@ -73,38 +73,38 @@ const ModuleStats = (props: { module: MachineModule }) => {
   const module = props.module;
   const stats: string[] = [];
   if (module.power_usage_multiplier !== 1) {
-    stats.push(`power x${module.power_usage_multiplier}`);
+    stats.push(`питание ×${module.power_usage_multiplier}`);
   }
   if (module.wear_multiplier !== 1) {
-    stats.push(`wear x${module.wear_multiplier}`);
+    stats.push(`износ ×${module.wear_multiplier}`);
   }
   if (module.tool_time_multiplier !== 1) {
-    stats.push(`work x${module.tool_time_multiplier}`);
+    stats.push(`работа ×${module.tool_time_multiplier}`);
   }
   if (module.repair_multiplier !== 1) {
-    stats.push(`repair x${module.repair_multiplier}`);
+    stats.push(`ремонт ×${module.repair_multiplier}`);
   }
   if (module.salvage_multiplier !== 1) {
-    stats.push(`salvage x${module.salvage_multiplier}`);
+    stats.push(`разбор ×${module.salvage_multiplier}`);
   }
   if (module.integrity_bonus) {
-    stats.push(`integrity +${module.integrity_bonus}`);
+    stats.push(`прочность +${module.integrity_bonus}`);
   }
   if (module.chem_speed_multiplier !== 1) {
-    stats.push(`chem speed x${module.chem_speed_multiplier}`);
+    stats.push(`скорость синтеза ×${module.chem_speed_multiplier}`);
   }
   if (module.chem_cost_multiplier !== 1) {
-    stats.push(`chem cost x${module.chem_cost_multiplier}`);
+    stats.push(`затраты на синтез ×${module.chem_cost_multiplier}`);
   }
   if (module.vending_stock_multiplier !== 1) {
-    stats.push(`vending stock x${module.vending_stock_multiplier}`);
+    stats.push(`запас автомата ×${module.vending_stock_multiplier}`);
   }
   if (module.apc_efficiency_multiplier !== 1) {
-    stats.push(`APC efficiency x${module.apc_efficiency_multiplier}`);
+    stats.push(`КПД контроллера ×${module.apc_efficiency_multiplier}`);
   }
   return (
     <div className="CyberpunkPanel__Title CyberpunkPanel__Small">
-      {stats.length ? stats.join(' | ') : 'no modifiers'}
+      {stats.length ? stats.join(' | ') : 'без модификаторов'}
     </div>
   );
 };
@@ -130,7 +130,7 @@ const WearBar = (props: { value: number; max: number }) => {
 export const CyberpunkMachineModules = () => {
   const { act, data } = useBackend<CyberpunkMachineModulesData>();
   const machine = data.machine || {
-    name: 'machine',
+    name: 'Устройство',
     type: '',
     panel_open: false,
     wear: 0,
@@ -157,25 +157,25 @@ export const CyberpunkMachineModules = () => {
   const moduleSlotsFull = machine.module_count >= machine.module_slots;
 
   return (
-    <Window title="Machine modules" width={920} height={620}>
-      <Window.Content className="CyberpunkPanel">
+    <Window title="Модули оборудования" width={920} height={620}>
+      <Window.Content className="CyberpunkPanel StyleGuide">
         <Stack fill>
-          <Stack.Item width="34%">
-            <Section title="MACHINE">
+          <Stack.Item width="34%" overflowY="auto">
+            <Section title="Устройство">
               <div className="CyberpunkPanel__Title">{machine.name}</div>
               <div className="CyberpunkPanel__Muted CyberpunkPanel__Small">
                 {machine.type}
               </div>
               <Stack mt={1}>
                 <Stack.Item grow className="CyberpunkPanel__Metric">
-                  PANEL
+                  Панель
                   <br />
                   <b style={{ color: machine.panel_open ? cy.green : cy.red }}>
-                    {machine.panel_open ? 'open' : 'closed'}
+                    {machine.panel_open ? 'открыта' : 'закрыта'}
                   </b>
                 </Stack.Item>
                 <Stack.Item grow className="CyberpunkPanel__Metric">
-                  MODULES
+                  Модули
                   <br />
                   <b style={{ color: cy.cyan }}>
                     {machine.module_count}/{machine.module_slots}
@@ -184,21 +184,21 @@ export const CyberpunkMachineModules = () => {
               </Stack>
               <Stack mt={1}>
                 <Stack.Item grow className="CyberpunkPanel__Metric">
-                  WEAR
+                  Износ
                   <br />
                   <b style={{ color: cy.cyan }}>
                     {machine.wear}/{machine.wear_limit}
                   </b>
                 </Stack.Item>
                 <Stack.Item grow className="CyberpunkPanel__Metric">
-                  POWER
+                  Питание
                   <br />
                   <b style={{ color: cy.cyan }}>x{machine.power_multiplier}</b>
                 </Stack.Item>
               </Stack>
               <Stack mt={1}>
                 <Stack.Item grow className="CyberpunkPanel__Metric">
-                  FAILURE
+                  Сбой
                   <br />
                   <b
                     style={{
@@ -206,11 +206,11 @@ export const CyberpunkMachineModules = () => {
                         machine.failure_state === 'none' ? cy.green : cy.red,
                     }}
                   >
-                    {machine.failure_state}
+                    {machine.failure_state === 'none' ? 'нет' : machine.failure_state}
                   </b>
                 </Stack.Item>
                 <Stack.Item grow className="CyberpunkPanel__Metric">
-                  WEAR RATE
+                  Темп износа
                   <br />
                   <b style={{ color: cy.cyan }}>
                     x{machine.wear_rate_multiplier}
@@ -218,15 +218,15 @@ export const CyberpunkMachineModules = () => {
                 </Stack.Item>
               </Stack>
               <div className="CyberpunkPanel__Muted">
-                Work x{machine.tool_time_multiplier} | wear x
-                {machine.wear_multiplier} | repair x{machine.repair_multiplier}{' '}
-                | salvage x{machine.salvage_multiplier}
+                Работа ×{machine.tool_time_multiplier} | износ ×
+                {machine.wear_multiplier} | ремонт ×{machine.repair_multiplier}{' '}
+                | разбор ×{machine.salvage_multiplier}
               </div>
             </Section>
-            <Section title="INSTALLED MODULES">
+            <Section title="Установлено">
               {!installed.length && (
                 <div className="CyberpunkPanel__Muted">
-                  No modules installed.
+                  Нет установленных модулей.
                 </div>
               )}
               {installed.map((module) => (
@@ -241,7 +241,7 @@ export const CyberpunkMachineModules = () => {
                         {module.description}
                       </div>
                       <div className="CyberpunkPanel__Muted CyberpunkPanel__Small">
-                        Produced by {module.manufacturer}
+                        Производитель · {module.manufacturer}
                       </div>
                       <ModuleStats module={module} />
                     </Stack.Item>
@@ -253,14 +253,14 @@ export const CyberpunkMachineModules = () => {
                           act('remove_module', { module_id: module.id })
                         }
                       >
-                        Remove
+                        Снять
                       </Button>
                     </Stack.Item>
                   </Stack>
                 </div>
               ))}
             </Section>
-            <Section title="HELD MODULE">
+            <Section title="Модуль в руке">
               {heldModule ? (
                 <Stack align="center">
                   <Stack.Item grow>
@@ -269,7 +269,7 @@ export const CyberpunkMachineModules = () => {
                       {heldModule.description}
                     </div>
                     <div className="CyberpunkPanel__Muted CyberpunkPanel__Small">
-                      Produced by {heldModule.manufacturer}
+                      Производитель · {heldModule.manufacturer}
                     </div>
                     <ModuleStats module={heldModule} />
                   </Stack.Item>
@@ -279,19 +279,19 @@ export const CyberpunkMachineModules = () => {
                       disabled={!machine.panel_open || moduleSlotsFull}
                       onClick={() => act('install_held')}
                     >
-                      Install
+                      Установить
                     </Button>
                   </Stack.Item>
                 </Stack>
               ) : (
                 <div className="CyberpunkPanel__Muted">
-                  Hold a Рязнов module produced on an engineering protolathe.
+                  Возьмите в руку модуль Рязнова с инженерного протолата.
                 </div>
               )}
             </Section>
           </Stack.Item>
           <Stack.Item width="33%">
-            <Section title="RYAZNOV MODULE CATALOG" fill>
+            <Section title="Модули Рязнова" fill>
               <div className="CyberpunkPanel__Scroll">
                 {catalog.map((module) => (
                   <div
@@ -303,7 +303,7 @@ export const CyberpunkMachineModules = () => {
                       {module.description}
                     </div>
                     <div className="CyberpunkPanel__Muted CyberpunkPanel__Small">
-                      Produced by {module.manufacturer}
+                      Производитель · {module.manufacturer}
                     </div>
                     <ModuleStats module={module} />
                   </div>
@@ -312,11 +312,11 @@ export const CyberpunkMachineModules = () => {
             </Section>
           </Stack.Item>
           <Stack.Item width="33%">
-            <Section title="COMPONENT WEAR" fill>
+            <Section title="Износ компонентов" fill>
               <div className="CyberpunkPanel__Scroll">
                 {!components.length && (
                   <div className="CyberpunkPanel__Muted">
-                    This machine has no exposed component list.
+                    Нет доступных компонентов.
                   </div>
                 )}
                 {components.map((component) => (
@@ -339,7 +339,7 @@ export const CyberpunkMachineModules = () => {
                           max={component.wear_limit}
                         />
                         <div>
-                          Wear: {component.wear}/{component.wear_limit}
+                          Износ · {component.wear}/{component.wear_limit}
                         </div>
                       </Stack.Item>
                       <Stack.Item>
@@ -355,7 +355,7 @@ export const CyberpunkMachineModules = () => {
                             })
                           }
                         >
-                          Service
+                          Обслужить
                         </Button>
                       </Stack.Item>
                     </Stack>

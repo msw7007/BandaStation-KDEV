@@ -9,22 +9,23 @@ export const Robozzle = () => {
   const { act, data } = useBackend<CorporateMinigameData>();
   const commands = ['forward', 'left', 'right'];
   const conditions = ['red', 'green', 'blue'];
+  const colors = { red: 'Красный', green: 'Зелёный', blue: 'Синий' };
   const commandLabel = {
-    forward: 'forward',
-    left: 'turn left',
-    right: 'turn right',
+    forward: 'Вперёд',
+    left: 'Влево',
+    right: 'Вправо',
   };
 
   return (
     <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start' }}>
       <div className="StyleGuide__blockShell" style={{ width: '365px' }}>
-        <div className="StyleGuide__blockTitle">Program</div>
+        <div className="StyleGuide__blockTitle">Программа</div>
         <div className="StyleGuide__trapezoidNote">
-          Add color-bound commands. Turn left and turn right rotate the robot in place. Forward moves one square. Collect all points.
+          Назначьте команды по цвету клетки. Робот поворачивается на месте и идёт вперёд на одну клетку. Соберите все точки.
         </div>
         {conditions.map((condition) => (
           <Stack key={condition} mb={0.5} align="center">
-            <Stack.Item width={5}>{condition}</Stack.Item>
+            <Stack.Item width={5}>{colors[condition]}</Stack.Item>
             {commands.map((command) => (
               <Stack.Item key={`${condition}-${command}`}>
                 <Button
@@ -39,7 +40,7 @@ export const Robozzle = () => {
         ))}
         <Stack mt={1}>
           <Stack.Item grow>
-            <Box color="label">{data.program?.join(' -> ') || 'empty'}</Box>
+            <Box color="label">{data.program?.join(' -> ') || 'Пока пусто'}</Box>
           </Stack.Item>
           <Stack.Item>
             <Button icon="trash" onClick={() => act('robo_clear')} />
@@ -50,7 +51,7 @@ export const Robozzle = () => {
         </Stack>
       </div>
       <div className="StyleGuide__blockShell" style={{ width: '280px' }}>
-        <div className="StyleGuide__blockTitle">Robot heading {data.robot?.direction}</div>
+        <div className="StyleGuide__blockTitle">Направление · {data.robot?.direction}</div>
         {[0, 1, 2, 3, 4].map((y) => (
           <Stack key={y} mb={0.25}>
             {[0, 1, 2, 3, 4].map((x) => {

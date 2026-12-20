@@ -22,15 +22,18 @@ export const ListInputWindow = () => {
     timeout,
     title,
   } = data;
-
-  // Dynamically changes the window height based on the message.
-  const windowHeight =
-    325 + Math.ceil(message.length / 3) + (large_buttons ? 5 : 0);
+  const height = Math.min(
+    540,
+    350 + Math.ceil((message?.length || 0) / 3) + (large_buttons ? 10 : 0),
+  );
 
   return (
-    <Window title={title} width={325} height={windowHeight}>
-      {timeout && <Loader value={timeout} />}
-      <Window.Content>
+    <Window title={title} width={410} height={height}>
+      {!!timeout && <Loader value={timeout} />}
+      <Window.Content
+        fitted
+        className="CyberpunkPanel StyleGuide CyberNet CyberListInput"
+      >
         <ListInputModal
           items={items}
           default_item={init_value}
