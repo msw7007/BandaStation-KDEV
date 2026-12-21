@@ -5,10 +5,6 @@
 "aab" = (
 /turf/closed/wall,
 /area/cyberpunk/city/government)
-"aac" = (
-/obj/structure/table/greyscale,
-/turf/open/floor/iron,
-/area/cyberpunk/city/government)
 "aad" = (
 /turf/open/floor/iron,
 /area/cyberpunk/city/government)
@@ -19,73 +15,1599 @@
 /obj/machinery/light/floor,
 /turf/open/floor/iron,
 /area/cyberpunk/city/government)
-"aag" = (
-/obj/machinery/door/airlock/glass{
-	name = "Посадочный шлюз"
-	},
-/turf/open/floor/iron,
-/area/cyberpunk/city/government)
-"aah" = (
-/obj/machinery/door/airlock/glass{
-	name = "Пассажирский зал"
-	},
-/turf/open/floor/iron,
-/area/cyberpunk/city/government)
-"aai" = (
-/obj/structure/chair,
-/turf/open/floor/iron,
-/area/cyberpunk/city/government)
-"aaj" = (
-/obj/machinery/door/airlock/glass{
-	name = "Каюта правительства"
-	},
-/turf/open/floor/iron,
-/area/cyberpunk/city/government)
-"aak" = (
-/obj/machinery/door/airlock/glass{
-	name = "Мостик"
-	},
-/turf/open/floor/iron,
-/area/cyberpunk/city/government)
-"aal" = (
-/obj/structure/table/greyscale,
-/turf/open/floor/iron/white/textured,
-/area/cyberpunk/city/government)
-"aam" = (
-/obj/machinery/door/airlock/glass{
-	name = "Охрана"
-	},
-/turf/open/floor/iron,
-/area/cyberpunk/city/government)
 "aan" = (
 /obj/machinery/light/floor,
 /turf/open/floor/iron/white/textured,
 /area/cyberpunk/city/government)
-"aao" = (
-/obj/machinery/door/airlock/glass{
-	name = "Медпункт"
+"aat" = (
+/turf/closed/wall/r_wall,
+/area/cyberpunk/city/government)
+"aau" = (
+/obj/machinery/computer/security{
+	name = "Обзор курса";
+	network = list("bc07_hull");
+	icon_screen = "shuttle"
+	},
+/obj/machinery/camera/directional/west{
+	network = list("bc07", "bc07_hull");
+	c_tag = "Нос"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aav" = (
+/obj/machinery/computer/station_alert,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaw" = (
+/obj/machinery/computer/security{
+	name = "Обзор площадки АВИ";
+	network = list("bc07_avi");
+	icon_screen = "shuttle"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aax" = (
+/obj/effect/spawner/structure/window/reinforced,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aay" = (
+/obj/machinery/computer/security{
+	name = "Обзор курса";
+	network = list("bc07_hull");
+	icon_screen = "shuttle"
+	},
+/obj/machinery/camera/directional/west{
+	network = list("bc07", "bc07_hull");
+	c_tag = "Носовой обзор"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaz" = (
+/obj/machinery/computer/security{
+	name = "Камеры корабля";
+	network = list("bc07");
+	icon_screen = "cameras"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaA" = (
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aaB" = (
+/obj/machinery/computer/security{
+	name = "Обзор курса";
+	network = list("bc07_hull");
+	icon_screen = "shuttle"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaC" = (
+/obj/machinery/light/floor,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aaD" = (
+/obj/machinery/modular_computer/preset/command{
+	name = "Бортовой терминал"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaE" = (
+/obj/structure/chair/office{
+	dir = 1
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaF" = (
+/obj/structure/chair/office{
+	dir = 2
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaG" = (
+/obj/machinery/modular_computer/preset/engineering{
+	name = "Контроль силовой установки"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaH" = (
+/obj/machinery/computer/records/security{
+	req_access = list();
+	req_one_access = list("government:all", "city:council", "city:police")
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaI" = (
+/obj/structure/chair/office/light{
+	dir = 8
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaJ" = (
+/obj/structure/cable,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aaK" = (
+/obj/machinery/modular_computer/preset/command{
+	name = "Пост пилота I"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaL" = (
+/obj/structure/chair/office{
+	dir = 1
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaM" = (
+/obj/structure/chair/office{
+	dir = 2
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaN" = (
+/obj/machinery/computer/monitor,
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaO" = (
+/obj/structure/chair/office/light{
+	dir = 4
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaP" = (
+/obj/machinery/modular_computer/preset/command{
+	name = "Пост пилота II"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaQ" = (
+/obj/machinery/modular_computer/preset/corporate_terminal/government,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaR" = (
+/obj/structure/table/greyscale,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaS" = (
+/obj/machinery/computer/communications{
+	name = "Бортовая связь";
+	req_access = list();
+	req_one_access = list("government:all", "city:council", "city:police")
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaT" = (
+/obj/structure/cable,
+/obj/machinery/light/floor,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aaU" = (
+/obj/machinery/modular_computer/preset/command{
+	name = "Бортовой терминал"
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaV" = (
+/obj/structure/closet{
+	name = "Шкаф"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaW" = (
+/obj/machinery/computer/telecomms/monitor{
+	network = "bc07";
+	name = "Бортовая радиосеть"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aaX" = (
+/obj/structure/cable,
+/turf/closed/wall,
+/area/cyberpunk/city/government)
+"aaY" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Мостик";
+	dir = 4;
+	req_access = list();
+	req_one_access = list("government:all", "city:council")
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aaZ" = (
+/obj/structure/closet/secure_closet/personal/cabinet,
+/turf/open/floor/wood,
+/area/cyberpunk/city/government)
+"aba" = (
+/obj/item/kirbyplants/random,
+/obj/structure/cable,
+/turf/open/floor/wood,
+/area/cyberpunk/city/government)
+"abb" = (
+/obj/machinery/camera/directional/south{
+	network = list("bc07");
+	c_tag = "Командный коридор"
 	},
 /turf/open/floor/iron,
 /area/cyberpunk/city/government)
-"aap" = (
-/obj/structure/chair,
+"abc" = (
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"abd" = (
+/obj/structure/dresser,
+/turf/open/floor/wood,
+/area/cyberpunk/city/government)
+"abe" = (
+/turf/open/floor/wood,
+/area/cyberpunk/city/government)
+"abf" = (
+/obj/machinery/light/floor,
+/turf/open/floor/wood,
+/area/cyberpunk/city/government)
+"abg" = (
+/obj/structure/cable,
+/obj/machinery/light/floor,
+/turf/open/floor/wood,
+/area/cyberpunk/city/government)
+"abh" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Каюта 01";
+	dir = 2;
+	req_access = list();
+	req_one_access = list("government:all", "city:council")
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"abi" = (
+/obj/machinery/light/floor,
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"abj" = (
+/obj/structure/chair/comfy/corp{
+	dir = 4
+	},
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"abk" = (
+/obj/item/kirbyplants/random,
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"abl" = (
+/obj/structure/bed{
+	dir = 4
+	},
+/obj/item/bedsheet/blue{
+	dir = 4
+	},
+/turf/open/floor/wood,
+/area/cyberpunk/city/government)
+"abm" = (
+/obj/structure/cable,
+/turf/open/floor/wood,
+/area/cyberpunk/city/government)
+"abn" = (
+/obj/structure/table/wood,
+/obj/item/phone,
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"abo" = (
+/obj/structure/table/wood,
+/obj/item/folder/blue,
+/obj/item/pen/fountain,
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"abp" = (
+/obj/structure/table/wood,
+/obj/item/storage/fancy/donut_box,
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"abq" = (
+/obj/structure/table/wood,
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"abr" = (
+/obj/structure/table/wood,
+/obj/item/flashlight/lamp,
+/turf/open/floor/wood,
+/area/cyberpunk/city/government)
+"abs" = (
+/obj/structure/table/wood,
+/obj/item/paper,
+/obj/item/pen,
+/turf/open/floor/wood,
+/area/cyberpunk/city/government)
+"abt" = (
+/obj/structure/chair/comfy/brown{
+	dir = 1
+	},
+/turf/open/floor/wood,
+/area/cyberpunk/city/government)
+"abu" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Переговорная";
+	dir = 2
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"abv" = (
+/obj/structure/chair/comfy/black{
+	dir = 2
+	},
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"abw" = (
+/obj/structure/table/wood,
+/obj/item/flashlight/lamp/green,
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"abx" = (
+/obj/structure/chair/comfy/black{
+	dir = 1
+	},
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"aby" = (
+/obj/structure/chair/comfy/brown{
+	dir = 2
+	},
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"abz" = (
+/obj/structure/table/wood,
+/obj/item/paper_bin,
+/obj/item/pen,
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"abA" = (
+/obj/structure/chair/comfy/brown{
+	dir = 1
+	},
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"abB" = (
+/obj/structure/table/wood,
+/obj/item/hand_labeler,
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"abC" = (
+/obj/structure/bed{
+	dir = 8
+	},
+/obj/item/bedsheet/red{
+	dir = 8
+	},
+/turf/open/floor/wood,
+/area/cyberpunk/city/government)
+"abD" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Каюта 02";
+	dir = 2;
+	req_access = list();
+	req_one_access = list("government:all", "city:council")
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"abE" = (
+/obj/machinery/vending/coffee,
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"abF" = (
+/obj/structure/reagent_dispensers/water_cooler,
+/turf/open/floor/carpet/black,
+/area/cyberpunk/city/government)
+"abG" = (
+/obj/structure/cable,
+/turf/closed/wall/r_wall,
+/area/cyberpunk/city/government)
+"abH" = (
+/obj/structure/closet/secure_closet/personal/cabinet,
+/obj/structure/cable,
+/turf/open/floor/wood,
+/area/cyberpunk/city/government)
+"abI" = (
+/obj/machinery/computer/monitor,
+/obj/structure/cable,
+/obj/machinery/camera/directional/west{
+	network = list("bc07");
+	c_tag = "Серверная"
+	},
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"abJ" = (
+/obj/machinery/telecomms/hub{
+	network = "bc07";
+	id = "bc07_hub_25";
+	autolinkers = list("bc07_relay", "bc07_rx", "bc07_bus", "bc07_srv1", "bc07_srv2", "bc07_tx")
+	},
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"abK" = (
+/obj/machinery/telecomms/bus{
+	network = "bc07";
+	id = "bc07_bus_25";
+	autolinkers = list("bc07_bus", "bc07_cpu", "bc07_srv1", "bc07_srv2")
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"abL" = (
+/obj/machinery/computer/monitor,
+/obj/structure/cable,
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"abM" = (
+/obj/structure/closet/secure_closet/personal/cabinet,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"abN" = (
+/obj/machinery/power/smes/ship,
+/obj/structure/cable,
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"abO" = (
+/obj/machinery/power/terminal{
+	dir = 1
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"abP" = (
+/obj/machinery/power/terminal{
+	dir = 2
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"abQ" = (
+/obj/structure/cable,
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"abR" = (
+/obj/structure/table/greyscale,
+/obj/machinery/cell_charger,
+/obj/item/stock_parts/power_store/cell,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"abS" = (
+/obj/machinery/camera/directional/west{
+	network = list("bc07");
+	c_tag = "Арсенал"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"abT" = (
+/obj/structure/closet/secure_closet/cyberpunk_emergency_armory,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"abU" = (
+/obj/machinery/telecomms/relay{
+	network = "bc07";
+	id = "bc07_relay_27";
+	autolinkers = list("bc07_relay")
+	},
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"abV" = (
+/obj/structure/cable,
+/obj/machinery/light/floor,
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"abW" = (
+/obj/structure/closet/emcloset,
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"abX" = (
+/obj/structure/closet/secure_closet/security{
+	req_access = list();
+	req_one_access = list("government:all", "city:council", "city:police")
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"abY" = (
+/obj/machinery/telecomms/server{
+	network = "bc07";
+	id = "bc07_server_28";
+	autolinkers = list("bc07_srv1")
+	},
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"abZ" = (
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"aca" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Энергия и связь";
+	dir = 2
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"acb" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Охрана";
+	dir = 2;
+	req_access = list();
+	req_one_access = list("government:all", "city:council", "city:police")
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"acc" = (
+/obj/structure/closet/secure_closet/tac{
+	req_access = list();
+	req_one_access = list("government:all", "city:council", "city:police")
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"acd" = (
+/obj/machinery/telecomms/server{
+	network = "bc07";
+	id = "bc07_server_29";
+	autolinkers = list("bc07_srv2")
+	},
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"ace" = (
+/obj/machinery/telecomms/broadcaster{
+	network = "bc07";
+	id = "bc07_broadcaster_30";
+	autolinkers = list("bc07_tx")
+	},
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"acf" = (
+/obj/structure/closet/secure_closet/engineering_electrical{
+	req_access = list();
+	req_one_access = list("government:all", "city:council", "city:police")
+	},
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"acg" = (
+/obj/machinery/modular_computer/preset/id{
+	name = "Проверка допуска";
+	req_access = list();
+	req_one_access = list("government:all", "city:council", "city:police")
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"ach" = (
+/obj/structure/table/greyscale,
+/obj/machinery/recharger,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aci" = (
+/obj/structure/closet/secure_closet{
+	req_access = list();
+	req_one_access = list("government:all", "city:council", "city:police")
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"acj" = (
+/obj/structure/table/greyscale,
+/obj/item/storage/toolbox/mechanical,
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"ack" = (
+/obj/structure/table/greyscale,
+/obj/machinery/cell_charger,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"acl" = (
+/obj/structure/safe,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"acm" = (
+/obj/machinery/telecomms/receiver{
+	network = "bc07";
+	id = "bc07_receiver_32";
+	autolinkers = list("bc07_rx")
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"acn" = (
+/obj/structure/closet/secure_closet/personal/cabinet,
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"aco" = (
+/obj/machinery/telecomms/processor{
+	network = "bc07";
+	id = "bc07_processor_32";
+	autolinkers = list("bc07_cpu")
+	},
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"acp" = (
+/obj/structure/closet/secure_closet/personal/cabinet,
+/obj/structure/cable,
+/turf/open/floor/iron/dark/telecomms,
+/area/cyberpunk/city/government)
+"acq" = (
+/obj/machinery/camera/directional/north{
+	network = list("bc07");
+	c_tag = "Пост охраны"
+	},
+/obj/machinery/light/floor,
+/turf/open/floor/iron,
+/area/cyberpunk/city/government)
+"acr" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Командный коридор";
+	dir = 4
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"acs" = (
+/obj/machinery/modular_computer/preset/id{
+	name = "Проверка допуска";
+	req_access = list();
+	req_one_access = list("government:all", "city:council", "city:police")
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/government)
+"act" = (
+/obj/structure/cable,
+/obj/machinery/camera/directional/west{
+	network = list("bc07");
+	c_tag = "Салон А"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/government)
+"acu" = (
+/obj/structure/chair/comfy/shuttle{
+	dir = 2
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"acv" = (
+/obj/structure/cable,
+/turf/open/floor/iron,
+/area/cyberpunk/city/government)
+"acw" = (
+/obj/structure/chair/comfy/shuttle{
+	dir = 1
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"acx" = (
+/obj/machinery/camera/directional/west{
+	network = list("bc07");
+	c_tag = "Салон Б"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/government)
+"acy" = (
+/obj/machinery/vending/coffee,
+/turf/open/floor/iron,
+/area/cyberpunk/city/government)
+"acz" = (
+/obj/structure/closet/crate,
+/turf/open/floor/iron,
+/area/cyberpunk/city/government)
+"acA" = (
+/obj/structure/cable,
+/obj/machinery/light/floor,
+/turf/open/floor/iron,
+/area/cyberpunk/city/government)
+"acB" = (
+/obj/machinery/vending/snack,
+/turf/open/floor/iron,
+/area/cyberpunk/city/government)
+"acC" = (
+/obj/structure/rack,
+/turf/open/floor/iron,
+/area/cyberpunk/city/government)
+"acD" = (
+/obj/machinery/vending/cola/blue,
+/turf/open/floor/iron,
+/area/cyberpunk/city/government)
+"acE" = (
+/obj/machinery/computer/atmos_alert{
+	name = "Состояние шлюза"
+	},
+/obj/machinery/camera/directional/north{
+	network = list("bc07", "bc07_hull");
+	c_tag = "Шлюз А"
+	},
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"acF" = (
+/obj/machinery/computer/atmos_alert,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"acG" = (
+/obj/machinery/portable_atmospherics/canister/air,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"acH" = (
+/obj/machinery/suit_storage_unit/standard_unit{
+	req_access = list();
+	req_one_access = list()
+	},
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"acI" = (
+/obj/structure/closet/emcloset,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"acJ" = (
+/obj/machinery/computer/atmos_alert{
+	name = "Состояние шлюза"
+	},
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"acK" = (
+/obj/machinery/computer/atmos_alert{
+	name = "Состояние шлюза"
+	},
+/obj/machinery/camera/directional/south{
+	network = list("bc07", "bc07_hull");
+	c_tag = "Шлюз Б"
+	},
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"acL" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Посадочный шлюз А";
+	dir = 2
+	},
+/obj/effect/mapping_helpers/airlock/cyclelink_helper_multi{
+	cycle_id = "bc_ship_board_a"
+	},
+/obj/structure/fans/tiny,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"acM" = (
+/obj/effect/turf_decal/stripes/line{
+	dir = 1
+	},
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"acN" = (
+/obj/effect/turf_decal/arrows/white{
+	dir = 2
+	},
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"acO" = (
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"acP" = (
+/obj/effect/turf_decal/stripes/line{
+	dir = 2
+	},
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"acQ" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Шлюз А — салон";
+	dir = 2
+	},
+/obj/effect/mapping_helpers/airlock/cyclelink_helper_multi{
+	cycle_id = "bc_ship_board_a"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"acR" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Шлюз Б — салон";
+	dir = 2
+	},
+/obj/effect/mapping_helpers/airlock/cyclelink_helper_multi{
+	cycle_id = "bc_ship_board_b"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"acS" = (
+/obj/effect/turf_decal/arrows/white{
+	dir = 1
+	},
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"acT" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Посадочный шлюз Б";
+	dir = 2
+	},
+/obj/effect/mapping_helpers/airlock/cyclelink_helper_multi{
+	cycle_id = "bc_ship_board_b"
+	},
+/obj/structure/fans/tiny,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"acU" = (
+/obj/structure/fans/tiny,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"acV" = (
+/obj/machinery/light/floor,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"acW" = (
+/obj/structure/closet{
+	name = "Шкаф"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/government)
+"acX" = (
+/obj/machinery/computer/monitor,
+/obj/structure/cable,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"acY" = (
+/obj/machinery/camera/directional/west{
+	network = list("bc07");
+	c_tag = "Реактор"
+	},
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"acZ" = (
+/obj/machinery/portable_atmospherics/canister/air,
+/obj/structure/window/reinforced/spawner/directional/west,
+/obj/structure/window/reinforced/spawner/directional/south,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"ada" = (
+/obj/machinery/camera/directional/east{
+	network = list("bc07");
+	c_tag = "Пассажирский зал"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/government)
+"adb" = (
+/obj/machinery/portable_atmospherics/scrubber,
+/obj/structure/window/reinforced/spawner/directional/west,
+/obj/structure/window/reinforced/spawner/directional/north,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"adc" = (
+/obj/machinery/camera/directional/west{
+	network = list("bc07");
+	c_tag = "Атмосфера"
+	},
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"add" = (
+/obj/machinery/portable_atmospherics/pump,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"ade" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Верхний коридор";
+	dir = 4
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"adf" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Нижний коридор";
+	dir = 4
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"adg" = (
+/obj/machinery/space_heater{
+	name = "Климатический блок"
+	},
+/obj/structure/cable,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"adh" = (
+/obj/machinery/power/cyberpunk_generator/nuclear_block,
+/obj/structure/cable,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"adi" = (
+/obj/structure/cable,
+/obj/machinery/camera/directional/north{
+	network = list("bc07");
+	c_tag = "Верхний коридор"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/government)
+"adj" = (
+/obj/structure/closet/emcloset,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"adk" = (
+/obj/structure/table/reinforced/rglass,
+/obj/item/storage/medkit/regular,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"adl" = (
+/obj/machinery/camera/directional/south{
+	network = list("bc07");
+	c_tag = "Нижний коридор"
+	},
+/turf/open/floor/iron,
+/area/cyberpunk/city/government)
+"adm" = (
+/obj/machinery/space_heater{
+	name = "Климатический блок"
+	},
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"adn" = (
+/obj/machinery/portable_atmospherics/scrubber,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"ado" = (
+/obj/machinery/computer/monitor{
+	name = "Питание реактора"
+	},
+/obj/structure/cable,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"adp" = (
+/obj/machinery/space_heater{
+	name = "Терморегулятор реакторной"
+	},
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"adq" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Реакторная";
+	dir = 2
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"adr" = (
+/obj/machinery/camera/directional/west{
+	network = list("bc07");
+	c_tag = "ERT — связь"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"ads" = (
+/obj/structure/table/reinforced/rglass,
+/obj/item/storage/medkit/brute,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"adt" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Жизнеобеспечение";
+	dir = 2
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"adu" = (
+/obj/machinery/power/rtg,
+/obj/structure/cable,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"adv" = (
+/obj/structure/cable,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"adw" = (
+/obj/structure/cable,
+/obj/machinery/light/floor,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"adx" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "База ERT";
+	dir = 2;
+	req_access = list();
+	req_one_access = list("government:all", "city:council", "city:police")
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"ady" = (
+/obj/machinery/modular_computer/preset/engineering{
+	name = "Контроль силовой установки"
+	},
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"adz" = (
+/obj/machinery/modular_computer/preset/engineering,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"adA" = (
+/obj/machinery/suit_storage_unit/security{
+	req_access = list();
+	req_one_access = list("government:all", "city:council", "city:police")
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"adB" = (
+/obj/machinery/computer/communications{
+	name = "Бортовая связь";
+	req_access = list();
+	req_one_access = list("government:all", "city:council", "city:police")
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"adC" = (
+/obj/structure/table/greyscale,
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"adD" = (
+/obj/structure/closet/secure_closet/security{
+	req_access = list();
+	req_one_access = list("government:all", "city:council", "city:police")
+	},
+/obj/structure/cable,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"adE" = (
+/obj/structure/closet/crate/internals,
+/obj/structure/window/reinforced/spawner/directional/west,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"adF" = (
+/obj/machinery/computer/crew{
+	name = "Монитор хирургического поста"
+	},
+/obj/structure/window/reinforced/spawner/directional/west,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"adG" = (
+/obj/machinery/smartfridge/organ,
+/obj/structure/window/reinforced/spawner/directional/west,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"adH" = (
+/obj/structure/sink,
+/obj/structure/window/reinforced/spawner/directional/west,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"adI" = (
+/obj/machinery/smartfridge,
+/obj/structure/window/reinforced/spawner/directional/west,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"adJ" = (
+/obj/structure/closet/crate/internals,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"adK" = (
+/obj/machinery/computer/order_console,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"adL" = (
+/obj/machinery/camera/directional/west{
+	network = list("bc07");
+	c_tag = "Склад"
+	},
+/turf/open/floor/iron/textured,
+/area/cyberpunk/city/government)
+"adM" = (
+/turf/open/floor/iron/textured,
+/area/cyberpunk/city/government)
+"adN" = (
+/obj/structure/table/greyscale,
+/obj/item/storage/toolbox/mechanical,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"adO" = (
+/obj/structure/rack,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"adP" = (
+/obj/machinery/power/shuttle_engine/heater{
+	dir = 4
+	},
+/obj/structure/cable,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"adQ" = (
+/obj/machinery/suit_storage_unit/security{
+	req_access = list();
+	req_one_access = list("government:all", "city:council", "city:police")
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"adR" = (
+/obj/machinery/vending/medical,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"adS" = (
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"adT" = (
+/obj/structure/closet{
+	name = "Шкаф стерильного белья"
+	},
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"adU" = (
+/obj/structure/closet{
+	name = "Грузовой шкаф"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"adV" = (
+/obj/structure/closet/crate/cargo,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"adW" = (
+/obj/machinery/power/shuttle_engine/propulsion{
+	dir = 4
+	},
+/obj/structure/cable,
+/turf/open/floor/engine,
+/area/cyberpunk/city/government)
+"adX" = (
+/obj/structure/table/reinforced/rglass,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"adY" = (
+/obj/structure/table/reinforced/rglass,
+/obj/item/stack/medical/bone_gel,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"adZ" = (
+/obj/machinery/light/floor,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"aea" = (
+/obj/machinery/light/floor,
+/turf/open/floor/iron/textured,
+/area/cyberpunk/city/government)
+"aeb" = (
+/obj/effect/turf_decal/delivery/white,
+/turf/open/floor/iron/textured,
+/area/cyberpunk/city/government)
+"aec" = (
+/obj/effect/turf_decal/delivery/white,
+/obj/machinery/light/floor,
+/turf/open/floor/iron/textured,
+/area/cyberpunk/city/government)
+"aed" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Привод I";
+	dir = 2
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aee" = (
+/obj/machinery/minimap_table{
+	name = "Тактическая карта ERT"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aef" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Привод II";
+	dir = 2
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aeg" = (
+/obj/structure/table/reinforced/rglass,
+/obj/item/stack/medical/wrap/gauze,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"aeh" = (
+/obj/machinery/iv_drip,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"aei" = (
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aej" = (
+/obj/structure/table/reinforced/rglass,
+/obj/item/surgery_tray/full,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"aek" = (
+/obj/structure/table/optable{
+	id_tag = "bc07_surgery_36"
+	},
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"ael" = (
+/obj/structure/table/optable{
+	id_tag = "bc07_surgery_39"
+	},
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"aem" = (
+/obj/structure/closet/crate/secure/cargo{
+	req_access = list();
+	req_one_access = list("government:all", "city:council", "city:police")
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aen" = (
+/obj/machinery/computer/security{
+	name = "Наблюдение ERT";
+	network = list("bc07");
+	icon_screen = "cameras"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aeo" = (
+/obj/structure/table/reinforced/rglass,
+/obj/item/defibrillator/loaded,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"aep" = (
+/obj/machinery/computer/operating,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"aeq" = (
+/obj/structure/table/reinforced/rglass,
+/obj/item/storage/medkit/surgery,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"aer" = (
+/obj/machinery/modular_computer/preset/cargochat,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aes" = (
+/obj/structure/closet/secure_closet/medical1{
+	req_access = list();
+	req_one_access = list()
+	},
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"aet" = (
+/obj/effect/turf_decal/arrows/white{
+	dir = 2
+	},
+/turf/open/floor/iron/textured,
+/area/cyberpunk/city/government)
+"aeu" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Грузовой отсек";
+	dir = 2
+	},
+/obj/effect/mapping_helpers/airlock/cyclelink_helper_multi{
+	cycle_id = "bc_ship_cargo_internal"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aev" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Приём грузов";
+	dir = 2
+	},
+/obj/effect/mapping_helpers/airlock/cyclelink_helper_multi{
+	cycle_id = "bc_ship_cargo_internal"
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aew" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Операционная";
+	dir = 4
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aex" = (
+/obj/machinery/computer/security/cyberpunk_council_emergency,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aey" = (
+/obj/machinery/camera/directional/east{
+	network = list("bc07");
+	c_tag = "ERT — снаряжение"
+	},
+/obj/machinery/light/floor,
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aez" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Медблок";
+	dir = 2
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aeA" = (
+/obj/machinery/camera/directional/west{
+	network = list("bc07");
+	c_tag = "Медблок"
+	},
 /turf/open/floor/iron/white/textured,
 /area/cyberpunk/city/government)
-"aaq" = (
-/obj/machinery/door/airlock/glass{
-	name = "Грузовой отсек"
-	},
-/turf/open/floor/iron,
+"aeB" = (
+/obj/structure/sink,
+/turf/open/floor/iron/white/textured,
 /area/cyberpunk/city/government)
-"aar" = (
-/obj/machinery/door/airlock/glass{
-	name = "Машинное отделение"
-	},
-/turf/open/floor/iron,
+"aeC" = (
+/obj/structure/table/reinforced/rglass,
+/obj/item/storage/medkit/surgery,
+/turf/open/floor/iron/white/textured,
 /area/cyberpunk/city/government)
-"aas" = (
-/obj/structure/closet/secure_closet/cyberpunk_emergency_armory,
-/turf/open/floor/iron,
+"aeD" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Верхний выход к АВИ";
+	dir = 4
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aeE" = (
+/obj/structure/window/reinforced/spawner/directional/west,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aeF" = (
+/obj/machinery/camera/directional/west{
+	network = list("bc07", "bc07_avi");
+	c_tag = "АВИ — выход ERT"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aeG" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Выход ERT к АВИ";
+	dir = 4;
+	req_access = list();
+	req_one_access = list("government:all", "city:council", "city:police")
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aeH" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Нижний выход к АВИ";
+	dir = 4
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aeI" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Предоперационная";
+	dir = 4
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aeJ" = (
+/obj/structure/window/reinforced/spawner/directional/west,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"aeK" = (
+/obj/structure/bed/medical/anchored,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"aeL" = (
+/obj/effect/turf_decal/stripes/line{
+	dir = 1
+	},
+/obj/machinery/camera/directional/north{
+	network = list("bc07", "bc07_avi");
+	c_tag = "АВИ — верхний выход"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aeM" = (
+/obj/effect/turf_decal/stripes/line{
+	dir = 2
+	},
+/obj/machinery/camera/directional/south{
+	network = list("bc07", "bc07_avi");
+	c_tag = "АВИ — нижний выход"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aeN" = (
+/obj/machinery/medical_kiosk,
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/government)
+"aeO" = (
+/obj/structure/closet/secure_closet/medical1{
+	req_access = list();
+	req_one_access = list()
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/government)
+"aeP" = (
+/obj/structure/closet/crate/engineering,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aeQ" = (
+/obj/effect/turf_decal/stripes/line{
+	dir = 1
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aeR" = (
+/obj/machinery/light/floor,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aeS" = (
+/obj/effect/turf_decal/arrows/white{
+	dir = 4
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aeT" = (
+/obj/effect/turf_decal/stripes/line{
+	dir = 2
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"aeU" = (
+/obj/machinery/computer/records/medical,
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/government)
+"aeV" = (
+/obj/structure/table/reinforced/rglass,
+/obj/item/storage/medkit/brute,
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/government)
+"aeW" = (
+/obj/structure/table/reinforced/rglass,
+/obj/item/healthanalyzer/advanced,
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/government)
+"aeX" = (
+/obj/machinery/smartfridge,
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/government)
+"aeY" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Погрузка АВИ";
+	dir = 2
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"aeZ" = (
+/obj/effect/turf_decal/arrows/white{
+	dir = 2
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"afa" = (
+/obj/effect/turf_decal/arrows/white{
+	dir = 1
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"afb" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Приёмная АВИ";
+	dir = 2
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"afc" = (
+/obj/machinery/door/airlock/multi_tile/public/glass{
+	name = "Палата";
+	dir = 2
+	},
+/turf/open/floor/iron/dark/textured,
+/area/cyberpunk/city/government)
+"afd" = (
+/obj/structure/table/reinforced/rglass,
+/obj/item/universal_scanner,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"afe" = (
+/obj/structure/closet/emcloset,
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/government)
+"aff" = (
+/obj/machinery/stasis{
+	id_tag = "bc07_stasis_66"
+	},
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"afg" = (
+/obj/machinery/portable_atmospherics/canister/air,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"afh" = (
+/obj/structure/table/greyscale,
+/obj/item/hand_labeler,
+/obj/item/universal_scanner,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"afi" = (
+/obj/machinery/vending/medical,
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/government)
+"afj" = (
+/obj/structure/table/reinforced/rglass,
+/obj/item/storage/medkit/advanced,
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/government)
+"afk" = (
+/obj/machinery/vitals_reader/directional/south{
+	id_tag = "bc07_stasis_66"
+	},
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"afl" = (
+/obj/machinery/camera/directional/east{
+	network = list("bc07", "bc07_avi");
+	c_tag = "Приём грузов"
+	},
+/turf/open/floor/iron/textured,
+/area/cyberpunk/city/government)
+"afm" = (
+/obj/effect/turf_decal/stripes/white/line{
+	dir = 1
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"afn" = (
+/obj/effect/turf_decal/stripes/white/line{
+	dir = 2
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"afo" = (
+/obj/machinery/stasis{
+	id_tag = "bc07_stasis_68"
+	},
+/obj/machinery/vitals_reader/directional/south{
+	id_tag = "bc07_stasis_68"
+	},
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"afp" = (
+/obj/vehicle/sealed/car/cyberpunk/avi{
+	name = "АВИ-01";
+	dir = 4
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"afq" = (
+/obj/vehicle/sealed/car/cyberpunk/avi{
+	name = "АВИ-02";
+	dir = 4
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"afr" = (
+/obj/structure/closet/crate/internals,
+/obj/machinery/camera/directional/east{
+	network = list("bc07", "bc07_avi");
+	c_tag = "Приёмная"
+	},
+/turf/open/floor/iron/white/textured,
+/area/cyberpunk/city/government)
+"afs" = (
+/obj/machinery/computer/records/medical,
+/turf/open/floor/iron/white,
+/area/cyberpunk/city/government)
+"aft" = (
+/obj/effect/turf_decal/stripes/line{
+	dir = 1
+	},
+/obj/machinery/camera/directional/north{
+	network = list("bc07", "bc07_avi");
+	c_tag = "АВИ — стоянка 01"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"afu" = (
+/obj/effect/turf_decal/board_number/one,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"afv" = (
+/obj/effect/turf_decal/board_number/two,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"afw" = (
+/obj/effect/turf_decal/stripes/line{
+	dir = 2
+	},
+/obj/machinery/camera/directional/south{
+	network = list("bc07", "bc07_avi");
+	c_tag = "АВИ — стоянка 02"
+	},
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"afx" = (
+/obj/machinery/power/shuttle_engine/propulsion{
+	dir = 4
+	},
+/turf/open/floor/engine/vacuum,
+/area/cyberpunk/city/government)
+"afy" = (
+/obj/structure/fans/tiny/shield,
+/turf/open/floor/iron/dark,
+/area/cyberpunk/city/government)
+"afz" = (
+/obj/structure/fans/tiny/invisible,
+/turf/open/floor/iron/dark,
 /area/cyberpunk/city/government)
 
 (1,1,1) = {"
@@ -250,18 +1772,18 @@ aaa
 aaa
 aaa
 aaa
+aat
+aat
+aat
+aat
+aat
 aaa
 aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
+aat
+aat
+aat
+aat
+aat
 aaa
 aaa
 aaa
@@ -297,20 +1819,20 @@ aaa
 aaa
 aaa
 aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
+aat
+aab
+aau
+aav
+aaw
+aax
+aax
+aax
+aax
+aaw
+aav
+aay
+aab
+aat
 aaa
 aaa
 aaa
@@ -334,42 +1856,42 @@ aaa
 aaa
 aaa
 aaa
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
+aaz
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaz
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -382,42 +1904,42 @@ aaa
 aaa
 aaa
 aaa
-aab
-aac
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aac
-aab
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
+aaB
+aaA
+aaC
+aaA
+aaA
+aaC
+aaC
+aaA
+aaA
+aaC
+aaA
+aaB
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -430,42 +1952,42 @@ aaa
 aaa
 aaa
 aaa
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
+aaD
+aaA
+aaA
+aaB
+aaE
+aaA
+aaA
+aaF
+aaG
+aaA
+aaA
+aaH
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -478,42 +2000,42 @@ aaa
 aaa
 aaa
 aaa
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
+aaI
+aaA
+aaJ
+aaK
+aaL
+aaJ
+aaJ
+aaM
+aaN
+aaA
+aaA
+aaI
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -526,42 +2048,42 @@ aaa
 aaa
 aaa
 aaa
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
+aaO
+aaA
+aaJ
+aaP
+aaE
+aaA
+aaA
+aaF
+aaQ
+aaA
+aaA
+aaO
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -574,42 +2096,42 @@ aaa
 aaa
 aaa
 aaa
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aaf
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
+aaR
+aaA
+aaJ
+aaw
+aaE
+aaA
+aaA
+aaF
+aaS
+aaA
+aaA
+aaR
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -622,42 +2144,42 @@ aaa
 aaa
 aaa
 aaa
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aag
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
+aaR
+aaA
+aaT
+aaA
+aaA
+aaC
+aaC
+aaA
+aaA
+aaC
+aaA
+aaR
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -670,42 +2192,42 @@ aaa
 aaa
 aaa
 aaa
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
+aaR
+aaA
+aaJ
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaR
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -718,42 +2240,42 @@ aaa
 aaa
 aaa
 aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aaf
-aad
-aad
-aad
-aad
-aad
-aad
+aaD
+aaU
+aaS
+aaV
+aaA
+aaA
+aaV
+aaW
+aaD
+aaD
 aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -766,42 +2288,42 @@ aaa
 aaa
 aaa
 aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aah
-aae
-aae
-aae
-aae
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
+aaX
+aab
+aab
+aaA
+aaY
+aab
+aab
+aab
+aab
+aab
+aab
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -814,42 +2336,42 @@ aaa
 aaa
 aaa
 aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
+aat
+aab
+aaZ
+aab
+aab
+aba
+aab
 aab
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+abb
 aab
-aae
-aae
-aae
-aae
+abc
+abc
+abc
+abc
+abc
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aai
-aab
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -862,42 +2384,42 @@ aaa
 aaa
 aaa
 aaa
-aab
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
+abd
+abe
+abf
+abe
+abe
+abg
+abe
+abh
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aae
-aae
-aae
-aae
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
+abi
+abc
+abj
+abc
+abi
+abk
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -910,42 +2432,42 @@ aaa
 aaa
 aaa
 aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
+abl
+abe
+abe
+abe
+abe
+abm
+abe
+aaA
+aaf
+aad
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aac
-aab
+abc
+abn
+abo
+abp
+abc
+abq
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -958,42 +2480,42 @@ aaa
 aaa
 aaa
 aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
+aab
+abr
+aab
+abs
+abt
+aaX
+aab
 aab
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+abu
+abc
+abv
+abw
+abx
+abc
+abq
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1006,42 +2528,42 @@ aaa
 aaa
 aaa
 aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
+aab
+aab
+aab
+aab
+aab
+aaX
+aab
 aab
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+aaA
+abc
+aby
+abz
+abA
+abc
+abq
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1054,42 +2576,42 @@ aaa
 aaa
 aaa
 aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
+aab
+abr
+aab
+abs
+abt
+aaX
+aab
 aab
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+abc
+abv
+abB
+abx
+abc
+abq
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1102,42 +2624,42 @@ aaa
 aaa
 aaa
 aaa
-aab
-aai
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
+abC
+abe
+abf
+abe
+abe
+abg
+abe
+abD
 aad
 aad
 aab
+abi
+abc
+abc
+abc
+abi
+abk
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1150,42 +2672,42 @@ aaa
 aaa
 aaa
 aaa
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
+abd
+abe
+abe
+abe
+abe
+abm
+abe
+aaA
+aaf
 aad
 aab
+aab
+abE
+abq
+abF
+aab
+aab
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1198,42 +2720,42 @@ aaa
 aaa
 aaa
 aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+abG
+aaX
+aaX
+abH
+aaX
+aaX
+aba
 aab
-aac
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
 aab
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
+aab
+aab
+aab
+aab
+aab
+aab
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1246,42 +2768,42 @@ aaa
 aaa
 aaa
 aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+abG
+aab
+aab
+aab
+aab
+aaX
+aaX
+aab
 aab
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aae
-aae
-aae
-aae
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
+aab
+aab
+aab
+aab
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1294,42 +2816,42 @@ aaa
 aaa
 aaa
 aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+abG
+aab
+abI
+abJ
+aaX
+abK
+abL
+aab
 aab
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aae
-aae
-aae
-aae
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aaf
-aad
-aad
-aad
-aad
-aad
-aad
 aab
+abM
+aab
+aab
+abM
+aab
+aat
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1342,42 +2864,42 @@ aaa
 aaa
 aaa
 aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+abG
+abN
+abO
+abP
+abN
+abQ
+abQ
+abL
 aab
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aae
-aae
-aae
-aae
-aaj
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+aaz
+aaE
+aaA
+aaA
+abR
+aaA
+abS
+abT
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1390,42 +2912,42 @@ aaa
 aaa
 aaa
 aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+abG
+abU
+abV
+abP
+abN
+abQ
+abV
+abW
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+aaf
 aad
 aab
+aaH
+aaE
+aaC
+aaA
+abR
+aaA
+aaC
+abX
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1438,42 +2960,42 @@ aaa
 aaa
 aaa
 aaa
-aab
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+abG
+abY
+abQ
+abQ
+abZ
+abQ
+abQ
+abZ
+aca
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+acb
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+acc
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1486,42 +3008,42 @@ aaa
 aaa
 aaa
 aaa
-aab
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+abG
+acd
+abQ
+abQ
+abZ
+abQ
+abQ
+abZ
+aaA
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+acc
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1534,42 +3056,42 @@ aaa
 aaa
 aaa
 aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+abG
+ace
+abV
+abP
+abN
+abQ
+abV
+acf
 aab
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aaf
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+acg
+aaE
+aaC
+aaA
+ach
+aaA
+aaC
+aci
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1582,42 +3104,42 @@ aaa
 aaa
 aaa
 aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+abG
+abN
+abO
+abP
+abN
+abQ
+abQ
+acj
 aab
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aak
-aae
-aae
-aae
-aae
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+aaS
+aaE
+aaA
+aaA
+ack
+aaA
+aaA
+acl
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1630,42 +3152,42 @@ aaa
 aaa
 aaa
 aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+acm
+acn
 aab
-aae
-aae
-aae
-aae
+aco
+acp
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+aab
+acq
 aad
 aab
+aab
+aab
+aab
+aab
+aab
+aab
+aab
+aab
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1678,42 +3200,42 @@ aaa
 aaa
 aaa
 aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aat
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aae
-aae
-aae
-aae
+aaX
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
+aab
+aaX
+aab
+aab
+aaA
+acr
+aab
+aab
+aab
+aab
+aab
+aab
+aab
+aab
+aab
+aat
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1726,42 +3248,42 @@ aaa
 aaa
 aaa
 aaa
-aab
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aax
+acs
+aad
+act
+aad
+acu
+aad
+acv
+acw
 aad
 aad
 aad
 aad
+acu
 aad
 aad
+acw
 aad
+acx
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aai
-aab
+acy
+aax
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1774,42 +3296,42 @@ aaa
 aaa
 aaa
 aaa
-aab
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aax
+acz
+aad
+acA
+aad
+acu
+aad
+acA
+acw
 aad
 aad
+aaf
 aad
+acu
 aad
+aaf
+acw
 aad
+aaf
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
+acB
+aax
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -1822,42 +3344,42 @@ aaa
 aaa
 aaa
 aaa
-aab
+aat
+aat
+aat
+aat
+aat
+aat
+aat
+aax
+acC
+aad
+acv
+aad
+acu
+aad
+acv
+acw
 aad
 aad
 aad
 aad
+acu
+aad
+aad
+acw
 aad
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aac
-aab
+acD
+aax
+aat
+aat
+aat
+aat
+aat
+aat
+aat
 aaa
 aaa
 aaa
@@ -1869,29 +3391,22 @@ aaa
 aaa
 aaa
 aaa
-aaa
+aat
+aab
+acE
+acF
+acG
+acH
+acI
+acJ
 aab
 aad
 aad
+acv
 aad
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
+acv
 aad
 aad
 aad
@@ -1906,7 +3421,14 @@ aad
 aad
 aad
 aab
-aaa
+acJ
+acF
+acG
+acH
+acI
+acK
+aab
+aat
 aaa
 aaa
 aaa
@@ -1918,8 +3440,21 @@ aaa
 aaa
 aaa
 aaa
-aab
-aai
+acL
+acM
+acN
+acO
+acO
+acO
+acP
+acQ
+aad
+aad
+acv
+aad
+aad
+aad
+acv
 aad
 aad
 aad
@@ -1933,27 +3468,14 @@ aad
 aad
 aad
 aad
-aad
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+acR
+acM
+acO
+acO
+acO
+acS
+acP
+acT
 aaa
 aaa
 aaa
@@ -1966,42 +3488,42 @@ aaa
 aaa
 aaa
 aaa
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aae
-aae
-aae
-aae
-aab
+acU
+acM
+acN
+acV
+acO
+acV
+acP
+aaA
+aad
+aad
+acA
 aad
 aad
 aad
+acA
 aad
 aad
 aad
+aaf
 aad
 aad
 aad
+aaf
 aad
 aad
+aaf
 aad
 aad
-aab
+aaA
+acM
+acV
+acO
+acV
+acS
+acP
+acU
 aaa
 aaa
 aaa
@@ -2013,29 +3535,22 @@ aaa
 aaa
 aaa
 aaa
-aaa
+aat
 aab
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aal
+acJ
+acF
+acG
+acH
+acI
+acJ
 aab
-aae
-aae
-aae
-aae
-aab
+aad
+aad
+acv
+aad
+aad
+aad
+acv
 aad
 aad
 aad
@@ -2050,7 +3565,14 @@ aad
 aad
 aad
 aab
-aaa
+acJ
+acF
+acG
+acH
+acI
+acJ
+aab
+aat
 aaa
 aaa
 aaa
@@ -2062,42 +3584,42 @@ aaa
 aaa
 aaa
 aaa
+aat
 aab
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
 aab
-aae
-aae
-aae
-aae
 aab
-aas
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
+aab
+aab
+aax
+acC
+aad
+acv
+aad
+acu
+aad
+acv
+acw
+aad
+aad
+aad
+aad
+acu
+aad
+aad
+acw
+aad
+aad
+aad
+acW
+aax
+aab
+aab
+aab
+aab
+aab
+aab
+aat
 aaa
 aaa
 aaa
@@ -2110,42 +3632,42 @@ aaa
 aaa
 aaa
 aaa
+aat
 aab
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
 aab
-aae
-aae
-aae
-aae
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
+aab
+aab
+aab
+acz
+aad
+acA
+aad
+acu
+aad
+acA
+acw
+aad
+aad
+aaf
+aad
+acu
+aad
+aaf
+acw
+aad
+aaf
+aad
+acC
+aab
+aab
+aab
+aab
+aab
+aab
+aab
+aat
 aaa
 aaa
 aaa
@@ -2158,42 +3680,42 @@ aaa
 aaa
 aaa
 aaa
-aab
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aab
-aae
-aae
-aae
-aae
-aab
+aat
+acX
+acY
+acO
+acO
+acO
+acO
+acO
+acZ
+aad
+acv
+aad
+acu
+aad
+acv
+acw
+aad
+ada
+aad
+aad
+acu
+aad
+aad
+acw
 aad
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+adb
+acO
+acO
+acO
+acO
+acO
+adc
+acG
+aat
 aaa
 aaa
 aaa
@@ -2206,42 +3728,42 @@ aaa
 aaa
 aaa
 aaa
+aat
+acX
+acO
+acV
+acO
+acO
+acV
+acO
+add
 aab
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
+aaJ
+ade
 aab
-aae
-aae
-aae
-aae
-aam
-aad
-aad
-aad
-aad
-aad
-aad
-aaf
-aad
-aad
-aad
-aad
-aad
-aad
 aab
+aaX
+aab
+aab
+aab
+aab
+aab
+aab
+aab
+aab
+aab
+aaA
+adf
+aab
+add
+acO
+acV
+acO
+acO
+acV
+acO
+acF
+aat
 aaa
 aaa
 aaa
@@ -2254,42 +3776,42 @@ aaa
 aaa
 aaa
 aaa
+aat
+adg
+acO
+acO
+adh
+add
+acO
+acO
+add
 aab
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+adi
 aad
 aab
+adj
+aaX
+aab
+aab
+aab
+aab
+aab
+aab
+aab
+adk
+aab
+aad
+adl
+aab
+acF
+acO
+acO
+adm
+adn
+acO
+acO
+adm
+aat
 aaa
 aaa
 aaa
@@ -2302,42 +3824,42 @@ aaa
 aaa
 aaa
 aaa
+aat
+adg
+acO
+acO
+ado
+adp
+acO
+acO
+acO
+adq
+acv
+aaf
 aab
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
+aaV
+aaJ
+adr
+acg
+aaA
+aaA
+aci
+aaA
+aaA
+ads
 aab
-aae
-aae
-aae
-aae
-aab
+aaf
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+adt
+acO
+acO
+acO
+adm
+add
+acO
+acO
+adm
+aat
 aaa
 aaa
 aaa
@@ -2350,42 +3872,42 @@ aaa
 aaa
 aaa
 aaa
-aab
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aan
-aae
-aae
-aae
-aae
-aae
-aae
-aao
-aae
-aae
-aae
-aae
-aab
+aat
+adu
+adv
+adw
+adv
+adv
+adw
+adv
+adv
+aaJ
+acv
+aad
+adx
+aaA
+aaT
+aaA
+aaA
+aaA
+aaC
+aaA
+aaA
+aaC
+aaA
+adx
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+aaA
+acO
+acO
+acV
+acO
+acO
+acV
+acO
+acF
+aat
 aaa
 aaa
 aaa
@@ -2398,43 +3920,43 @@ aaa
 aaa
 aaa
 aaa
-aab
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aab
-aae
-aae
-aae
-aae
+aat
+ady
+acO
+acO
+acO
+acO
+acO
+acO
+adz
 aab
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+aaA
+aaA
+aaJ
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
 aad
 aad
 aab
-aaa
+adz
+acO
+acO
+acO
+acO
+acO
+acO
+acG
+aab
+aat
 aaa
 aaa
 aaa
@@ -2446,44 +3968,44 @@ aaa
 aaa
 aaa
 aaa
+aat
 aab
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
 aab
-aae
-aae
-aae
-aae
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aaa
-aaa
+aab
+aab
+aab
+aaX
+aaX
+acv
+acv
+aaX
+adA
+aaJ
+aaJ
+adB
+aaJ
+aaJ
+adC
+aaJ
+aaJ
+adD
+aaX
+acv
+acv
+aaX
+aaX
+aab
+aab
+adE
+adF
+adG
+adH
+adI
+adJ
+aab
+aat
 aaa
 aaa
 aaa
@@ -2494,44 +4016,44 @@ aaa
 aaa
 aaa
 aaa
+aat
+adK
+adL
+adM
+adN
+adO
+adO
 aab
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+adP
+acX
 aad
 aad
 aab
-aaa
-aaa
+adQ
+aaA
+aaA
+aaW
+aaA
+aaA
+aaR
+aaA
+aaA
+abX
+aab
+aad
+aad
+acX
+adP
+aab
+adR
+adS
+adS
+adS
+adS
+adS
+adS
+adT
+aat
 aaa
 aaa
 aaa
@@ -2542,44 +4064,44 @@ aaa
 aaa
 aaa
 aaa
+aat
+adU
+adM
+adM
+adV
+adM
+adM
 aab
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
+adW
+ady
+aad
+aaf
 aab
-aae
-aae
-aae
-aae
+adQ
+aaA
+aaA
+adX
+aaA
+aaA
+adX
+aaA
+aaA
+abX
 aab
+aaf
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+ady
+adW
 aab
-aaa
-aaa
+adY
+adZ
+adS
+adS
+adZ
+adS
+adZ
+adY
+aat
 aaa
 aaa
 aaa
@@ -2590,44 +4112,44 @@ aaa
 aaa
 aaa
 aaa
+aat
+adU
+aea
+adM
+adV
+aeb
+aec
 aab
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
+adw
+aed
+aad
+aad
 aab
-aae
-aae
-aae
-aae
+adQ
+aaC
+aaA
+aee
+aaA
+aaC
+aee
+aaA
+aaC
+abX
 aab
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aai
+aef
+adw
 aab
-aaa
-aaa
+aeg
+adS
+aeh
+adS
+adS
+aeh
+adS
+aeg
+aat
 aaa
 aaa
 aaa
@@ -2638,44 +4160,44 @@ aaa
 aaa
 aaa
 aaa
+aat
+adO
+adM
+adM
+adV
+adM
+adM
 aab
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
+adv
+aaA
+aad
+aad
 aab
-aae
-aae
-aae
-aae
+adQ
+aaA
+aaA
+aei
+aaA
+aaA
+aei
+aaA
+aaA
+abX
 aab
+aad
+aad
+aaA
+adv
 aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aaa
-aaa
+aej
+adS
+aek
+adS
+adS
+ael
+adS
+aej
+aat
 aaa
 aaa
 aaa
@@ -2686,44 +4208,44 @@ aaa
 aaa
 aaa
 aaa
+aat
+adO
+adM
+adM
+aem
+aeb
+aeb
 aab
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aae
-aap
+adP
+ady
+aad
+aad
 aab
-aae
-aae
-aae
-aae
+adQ
+aaA
+aaA
+aen
+aaA
+aaA
+aaR
+aaA
+aaA
+abX
 aab
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aac
+ady
+adP
 aab
-aaa
-aaa
+aeo
+adS
+aep
+adS
+adS
+aep
+adS
+aeo
+aat
 aaa
 aaa
 aaa
@@ -2734,44 +4256,44 @@ aaa
 aaa
 aaa
 aaa
+aat
+adO
+adM
+adM
+aem
+adM
+adM
 aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aae
-aae
-aae
-aae
-aab
+adW
+adz
 aad
+aaf
+adx
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+aaA
+adx
+aaf
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+adz
+adW
 aab
-aaa
-aaa
+aeq
+adZ
+adS
+adS
+adZ
+adS
+adZ
+aeq
+aat
 aaa
 aaa
 aaa
@@ -2782,44 +4304,44 @@ aaa
 aaa
 aaa
 aaa
+aat
+adV
+aea
+adM
+aer
+adM
+aea
+aab
+aab
 aab
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aac
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+aaA
+aaA
+aaC
+aaA
+aaA
+aaA
+aaC
+aaA
+aaA
+aaC
+aaA
+aaA
 aad
 aad
 aab
-aaa
-aaa
+aab
+aab
+aes
+adS
+adS
+adS
+adS
+adS
+adS
+aes
+aat
 aaa
 aaa
 aaa
@@ -2830,44 +4352,44 @@ aaa
 aaa
 aaa
 aaa
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+aat
+adV
+adM
+adM
+adM
+aet
+adM
+aeu
+adM
+aev
 aad
 aad
 aab
-aae
-aae
-aae
-aae
+acc
+aaA
+aaA
+aaS
+aaA
+aaA
+aaV
+aaA
+aaA
+ack
 aab
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aaa
-aaa
+aab
+aab
+aab
+aax
+aax
+aaA
+aew
+aax
+aax
+aab
+aat
 aaa
 aaa
 aaa
@@ -2878,44 +4400,44 @@ aaa
 aaa
 aaa
 aaa
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+aat
+adV
+adM
+adM
+adM
+aet
+adM
+aaA
+adM
+aaA
 aad
 aad
 aab
-aae
-aae
-aae
-aae
+acc
+aaC
+aaA
+aex
+aaA
+aaC
+aaV
+aaA
+aey
+ach
 aab
 aad
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+aez
+aae
+aan
+aeA
+aae
+aae
+aan
+aae
+aeB
 aab
-aaa
-aaa
+aab
+aat
 aaa
 aaa
 aaa
@@ -2926,44 +4448,44 @@ aaa
 aaa
 aaa
 aaa
+aat
+adV
+adM
+adM
+adO
+adM
+adM
+aab
+aab
 aab
 aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+aaf
 aab
+aaz
+aab
+aab
+aab
+aaA
+aaA
+aab
+aab
+aab
+aaH
+aab
+aaf
+aad
+aaA
 aae
 aae
 aae
 aae
+aae
+aae
+aae
+aeC
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aaa
-aaa
+aat
 aaa
 aaa
 aaa
@@ -2974,44 +4496,44 @@ aaa
 aaa
 aaa
 aaa
+aat
+adO
+aea
+adM
+adO
+aeb
+aec
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aae
-aae
-aae
-aae
+aei
+aaA
+aeD
+aei
+aeE
+aei
+aei
+aeF
+aaA
+aeG
+aei
+aei
+aei
+aeE
+aei
+aaA
+aeH
+aeE
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aaa
-aaa
+aab
+aaA
+aeI
+aab
+aax
+aeJ
+adS
+aeK
+aat
 aaa
 aaa
 aaa
@@ -3022,44 +4544,44 @@ aaa
 aaa
 aaa
 aaa
+aat
+adO
+adM
+adM
+adV
+adM
+adM
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
+aeL
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aeM
+aab
+aab
+aeN
 aae
 aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aaa
-aaa
+aeO
+aax
+adS
+adS
+aeh
+aat
 aaa
 aaa
 aaa
@@ -3070,44 +4592,44 @@ aaa
 aaa
 aaa
 aaa
+aat
+aeP
+adM
+adM
+adV
+aeb
+aeb
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aae
-aae
-aae
-aae
-aaq
-aad
-aad
-aad
-aad
-aad
-aad
-aaf
-aad
-aad
-aad
-aad
-aad
-aad
+aeQ
+aei
+aeR
+aei
+aei
+aei
+aeR
+aei
+aeS
+aeS
+aei
+aeR
+aei
+aei
+aei
+aeR
+aei
+aeT
 aab
-aaa
-aaa
+aab
+aeU
+aan
+aae
+aeV
+aax
+adS
+adZ
+aeK
+aat
 aaa
 aaa
 aaa
@@ -3118,44 +4640,44 @@ aaa
 aaa
 aaa
 aaa
+aat
+aem
+adM
+adM
+adV
+adM
+adM
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aaf
-aad
-aad
-aad
-aad
-aad
-aad
-aar
-aae
-aae
-aae
-aae
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
+aeQ
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aeT
 aab
-aaa
-aaa
+aab
+aeW
+aae
+aae
+aeX
+aax
+adS
+adS
+aeh
+aat
 aaa
 aaa
 aaa
@@ -3166,44 +4688,44 @@ aaa
 aaa
 aaa
 aaa
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+aat
+aem
+aea
+adM
+adM
+aet
+aea
+aeY
+adM
+aeZ
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+aei
+afa
+aae
+afb
 aae
 aae
 aae
 aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aaa
-aaa
+afc
+adS
+adS
+aeK
+aat
 aaa
 aaa
 aaa
@@ -3214,44 +4736,44 @@ aaa
 aaa
 aaa
 aaa
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
+aat
+adU
+adM
+adM
+adM
+aet
+adM
+aaA
+adM
+aeZ
+aei
+aei
+aei
+aei
+aei
+aei
+adS
+adS
+adS
+adS
+aei
+aei
+aei
+aei
+aei
+aei
+afa
+aae
+aaA
 aae
 aae
 aae
 aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aaa
-aaa
+aaA
+adS
+adS
+aeh
+aat
 aaa
 aaa
 aaa
@@ -3262,44 +4784,44 @@ aaa
 aaa
 aaa
 aaa
+aat
+aer
+adM
+adM
+afd
+adM
+adM
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
+aeQ
+aei
+aeR
+aei
+aei
+aei
+adZ
+aei
+aei
+aei
+aei
+adZ
+aei
+aei
+aei
+aeR
+aei
+aeT
+aab
+aab
+afe
 aae
 aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aaa
-aaa
+aeB
+aax
+adS
+adS
+aff
+aat
 aaa
 aaa
 aaa
@@ -3310,44 +4832,44 @@ aaa
 aaa
 aaa
 aaa
+aat
+afg
+aea
+adM
+afh
+adM
+aea
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aae
-aae
-aae
-aae
+aeQ
+aei
+aei
+aei
+aei
+adS
+aei
+aei
+aei
+aei
+aei
+aei
+adS
+aei
+aei
+aei
+aei
+aeT
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aaa
-aaa
+afi
+aan
+aae
+afj
+aax
+adS
+adZ
+afk
+aat
 aaa
 aaa
 aaa
@@ -3358,44 +4880,44 @@ aaa
 aaa
 aaa
 aaa
+aat
+afg
+adM
+afl
+aer
+aaV
+aaV
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
+aeQ
+afm
+aei
+afn
+aei
+adS
+aei
+adS
+adS
+adS
+adS
+aei
+adS
+aei
+afm
+aei
+afn
+aeT
+aab
+aab
+aeW
 aae
 aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aab
-aaa
-aaa
+afi
+aax
+adS
+adS
+afo
+aat
 aaa
 aaa
 aaa
@@ -3406,44 +4928,44 @@ aaa
 aaa
 aaa
 aaa
+aat
+aat
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aae
-aae
-aae
-aae
 aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
 aab
-aaa
-aaa
+aab
+aat
+aab
+aeQ
+afm
+afp
+afn
+adS
+adS
+aei
+aei
+adS
+adS
+aei
+aei
+adS
+adS
+afm
+afq
+afn
+aeT
+aab
+aat
+aab
+afr
+aeW
+aab
+aab
+adS
+adS
+afs
+aat
 aaa
 aaa
 aaa
@@ -3454,44 +4976,44 @@ aaa
 aaa
 aaa
 aaa
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aai
-aab
-aae
-aae
-aae
-aae
-aab
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aad
-aai
-aab
 aaa
 aaa
+aat
+aat
+aat
+aat
+aat
+aaa
+aat
+aeQ
+afm
+aeR
+afn
+aei
+adS
+aeR
+adS
+adS
+adS
+adS
+aeR
+adS
+aei
+afm
+aeR
+afn
+aeT
+aat
+aaa
+aat
+aat
+aat
+aat
+aat
+aat
+aat
+aat
+aat
 aaa
 aaa
 aaa
@@ -3502,42 +5024,42 @@ aaa
 aaa
 aaa
 aaa
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
-aab
+aaa
+aaa
+aat
+aat
+aat
+aat
+aat
+aaa
+aat
+aeQ
+afm
+aei
+afn
+aei
+adS
+aei
+aei
+aei
+aei
+aei
+aei
+adS
+aei
+afm
+aei
+afn
+aeT
+aat
+aaa
+aat
+aat
+aat
+aat
+aat
+aaa
+aaa
 aaa
 aaa
 aaa
@@ -3552,38 +5074,38 @@ aaa
 aaa
 aaa
 aaa
+aat
+aat
+aat
+aat
+aat
 aaa
+aat
+aft
+afm
+afu
+afn
+aei
+aei
+adS
+aei
+aei
+aei
+aei
+adS
+aei
+aei
+afm
+afv
+afn
+afw
+aat
 aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
+aat
+aat
+aat
+aat
+aat
 aaa
 aaa
 aaa
@@ -3601,36 +5123,36 @@ aaa
 aaa
 aaa
 aaa
+aat
+aat
+aat
 aaa
 aaa
+aat
+aeQ
+aei
+aei
+aei
+aei
+aei
+aei
+adS
+adS
+adS
+adS
+aei
+aei
+aei
+aei
+aei
+aei
+aeT
+aat
 aaa
 aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
+aat
+aat
+aat
 aaa
 aaa
 aaa
@@ -3649,36 +5171,36 @@ aaa
 aaa
 aaa
 aaa
+afx
+afx
+afx
 aaa
 aaa
+aat
+afy
+afz
+afz
+afz
+afy
+afz
+afz
+afy
+afz
+afz
+afy
+afz
+afz
+afy
+afz
+afz
+afz
+afy
+aat
 aaa
 aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
-aaa
+afx
+afx
+afx
 aaa
 aaa
 aaa
@@ -3702,6 +5224,7 @@ aaa
 aaa
 aaa
 aaa
+aat
 aaa
 aaa
 aaa
@@ -3720,8 +5243,7 @@ aaa
 aaa
 aaa
 aaa
-aaa
-aaa
+aat
 aaa
 aaa
 aaa
