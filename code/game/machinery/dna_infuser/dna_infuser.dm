@@ -115,6 +115,8 @@
 
 /obj/machinery/dna_infuser/proc/start_infuse(mob/user)
 	var/mob/living/carbon/human/human_occupant = occupant
+	if(!istype(human_occupant) || QDELETED(infusing_from) || cp13_synthetic_subject(human_occupant) || cp13_synthetic_subject(infusing_from))
+		return
 	infusing = TRUE
 	visible_message(span_notice("[src] hums to life, beginning the infusion process!"))
 
@@ -140,6 +142,13 @@
 
 /obj/machinery/dna_infuser/proc/end_infuse(fail_explanation, fail_title, datum/weakref/user_ref)
 	var/mob/living/carbon/human/human_occupant = occupant
+	// Recheck both bodies after the timer, before consuming the source.
+	if(!istype(human_occupant) || QDELETED(infusing_from) || cp13_synthetic_subject(human_occupant) || cp13_synthetic_subject(infusing_from))
+		infusing = FALSE
+		infusing_into = null
+		open_machine(drop = FALSE)
+		dump_inventory_contents(list(occupant))
+		return
 	if(human_occupant.infuse_organ(infusing_into, infusing_from))
 		check_tier_progression(human_occupant)
 		to_chat(occupant, span_danger("You feel yourself becoming more... [infusing_into.infusion_desc]?"))
@@ -246,6 +255,9 @@
 
 /// Verify that the given infusion source/mob is a dead creature.
 /obj/machinery/dna_infuser/proc/is_valid_infusion(atom/movable/target, mob/user)
+	if(cp13_synthetic_subject(target))
+		balloon_alert(user, "нет биологического генома!")
+		return FALSE
 	if(infusing_from)
 		balloon_alert(user, "empty the machine first!")
 		return FALSE
@@ -615,7 +627,7 @@
 /obj/machinery/computer/biogenics/item_interaction(mob/living/user, obj/item/tool, list/modifiers)
 	if(istype(tool, /obj/item/biogenic_sample))
 		var/obj/item/biogenic_sample/cartridge = tool
-		if(sample || growth_timer || (!tool.biogenic_genome && !cartridge.tissue_species) || (machine_stat & (NOPOWER | BROKEN)))
+		if(sample || growth_timer || (!tool.biogenic_genome && !cartridge.tissue_species) || cp13_synthetic_species(cartridge.tissue_species) || (machine_stat & (NOPOWER | BROKEN)))
 			to_chat(user, span_warning("Станция недоступна, занята или картридж пуст."))
 			return ITEM_INTERACT_BLOCKING
 		if(!user.transferItemToLoc(tool, src))
@@ -678,6 +690,8 @@
 	// Another operator may have replaced the cartridge while this window was open.
 	if(!sample || params["sampleRef"] != REF(sample) || (!sample.biogenic_genome && action != "grow" && action != "eject"))
 		return FALSE
+	if(action != "eject" && cp13_synthetic_species(sample.tissue_species))
+		return FALSE
 	switch(action)
 		if("eject")
 			var/obj/item/biogenic_sample/current_sample = sample
@@ -729,6 +743,8 @@
 	return length(effects) ? jointext(effects, ", ") : "Без эффектов"
 
 /obj/machinery/computer/biogenics/proc/begin_growth(minutes_saved, tissue_type)
+	if(cp13_synthetic_species(sample?.tissue_species))
+		return
 	growth_duration = tissue_type ? 2 MINUTES : (4 - minutes_saved) MINUTES
 	ready_at = world.time + growth_duration
 	growth_timer = addtimer(CALLBACK(src, PROC_REF(finish_growth), minutes_saved, tissue_type), growth_duration, TIMER_STOPPABLE)
@@ -743,7 +759,7 @@
 		return
 	var/datum/biogenic_genome/genome = sample.biogenic_genome
 	var/datum/species/origin = sample.tissue_species
-	if(!genome && (!tissue_type || !cp13_genome_species()[origin]))
+	if(cp13_synthetic_species(origin) || (!genome && (!tissue_type || !cp13_genome_species()[origin])))
 		return
 	if(tissue_type)
 		growth_reagents.remove_reagent(/datum/reagent/medicine/c2/synthflesh, 10)
@@ -775,6 +791,8 @@
 
 /// Both freshly grown and restored tissue derive their stats from the sample.
 /obj/item/organ/proc/apply_biogenic_sample(datum/biogenic_genome/genome)
+	if(cp13_synthetic_subject(owner))
+		return
 	name = "биогенная ткань ([initial(name)])"
 	biogenic_genome = genome
 	biogenic_tissue_bonuses = biogenic_tissue_profile(genome, type)
@@ -837,10 +855,14 @@
 	return result
 
 /obj/item/organ/proc/biogenic_can_implant(mob/living/carbon/receiver)
+	if(cp13_donor_species && cp13_synthetic_species(GLOB.species_list[cp13_donor_species]))
+		return FALSE
+	if((cp13_donor_species || biogenic_genome || cyberpunk_infusion_humanoidity_cost || istype(src, /obj/item/organ/biogenic_skin)) && cp13_synthetic_species(receiver?.dna?.species))
+		return FALSE
 	if(slot == ORGAN_SLOT_SKIN)
 		if(!receiver || receiver.get_organ_slot(ORGAN_SLOT_SKIN))
 			return FALSE
-		return !istype(src, /obj/item/organ/biogenic_skin) || !receiver.biogenic_skin_used
+		return (type != /obj/item/organ/biogenic_skin && !biogenic_genome) || !receiver.biogenic_skin_used
 	if(istype(src, /obj/item/organ/cyberimp/utility/skull/subdermal_armor))
 		return !istype(receiver?.get_organ_slot(ORGAN_SLOT_SKIN), /obj/item/organ/biogenic_skin)
 	return TRUE
@@ -879,6 +901,8 @@
 	return biogenic_genome?.bonuses?[letter] || 0
 
 /mob/living/carbon/biogenic_gene_strength(letter)
+	if((biogenic_genome || biogenic_graft_bonuses) && cp13_synthetic_species(dna?.species))
+		return 0
 	return ..() + (biogenic_graft_bonuses?[letter] || 0)
 
 /mob/living/proc/biogenic_factor(letter, scale = 0.25)

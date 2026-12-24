@@ -5,7 +5,7 @@
 #define PERMANENT_TRANSFORMATION_TRAIT "permanent_transformation"
 
 /mob/living/carbon/proc/monkeyize(instant = FALSE)
-	if (transformation_timer || HAS_TRAIT(src, TRAIT_NO_TRANSFORM))
+	if(transformation_timer || HAS_TRAIT(src, TRAIT_NO_TRANSFORM) || cp13_synthetic_species(dna?.species))
 		return
 
 	if(ismonkey(src))
@@ -45,7 +45,7 @@
 //Could probably be merged with monkeyize but other transformations got their own procs, too
 
 /mob/living/carbon/proc/humanize(species = /datum/species/human, instant = FALSE)
-	if (transformation_timer || HAS_TRAIT(src, TRAIT_NO_TRANSFORM))
+	if(transformation_timer || HAS_TRAIT(src, TRAIT_NO_TRANSFORM) || cp13_synthetic_species(species) || cp13_synthetic_species(dna?.species))
 		return
 
 	if(!ismonkey(src))
@@ -200,6 +200,8 @@
 
 //human -> alien
 /mob/living/carbon/human/proc/Alienize()
+	if(cp13_synthetic_species(dna?.species))
+		return
 	if(HAS_TRAIT(src, TRAIT_NO_TRANSFORM))
 		return
 	ADD_TRAIT(src, TRAIT_NO_TRANSFORM, PERMANENT_TRANSFORMATION_TRAIT)
@@ -230,6 +232,8 @@
 	return new_xeno
 
 /mob/living/carbon/human/proc/slimeize(reproduce as num)
+	if(cp13_synthetic_species(dna?.species))
+		return
 	if(HAS_TRAIT(src, TRAIT_NO_TRANSFORM))
 		return
 	ADD_TRAIT(src, TRAIT_NO_TRANSFORM, PERMANENT_TRANSFORMATION_TRAIT)
@@ -269,6 +273,8 @@
 
 
 /mob/living/carbon/human/proc/corgize()
+	if(cp13_synthetic_species(dna?.species))
+		return
 	if(HAS_TRAIT(src, TRAIT_NO_TRANSFORM))
 		return
 	ADD_TRAIT(src, TRAIT_NO_TRANSFORM, PERMANENT_TRANSFORMATION_TRAIT)
@@ -293,6 +299,8 @@
  * Turns the source atom into a crab crab, the peak of evolutionary design.
  */
 /mob/living/carbon/human/proc/crabize()
+	if(cp13_synthetic_species(dna?.species))
+		return
 	if(HAS_TRAIT(src, TRAIT_NO_TRANSFORM))
 		return
 	ADD_TRAIT(src, TRAIT_NO_TRANSFORM, PERMANENT_TRANSFORMATION_TRAIT)
@@ -313,6 +321,8 @@
 	return new_crab
 
 /mob/living/carbon/proc/gorillize(genetics_gorilla = FALSE)
+	if(cp13_synthetic_species(dna?.species))
+		return
 	if(HAS_TRAIT(src, TRAIT_NO_TRANSFORM))
 		return
 	ADD_TRAIT(src, TRAIT_NO_TRANSFORM, PERMANENT_TRANSFORMATION_TRAIT)
@@ -340,6 +350,8 @@
 	return new_gorilla
 
 /mob/living/carbon/human/Animalize()
+	if(cp13_synthetic_species(dna?.species))
+		return
 
 	var/list/mobtypes = typesof(/mob/living/simple_animal) + typesof(/mob/living/basic)
 	var/mobpath = tgui_input_list(usr, "Which type of mob should [src] turn into?", "Choose a type", sort_list(mobtypes, GLOBAL_PROC_REF(cmp_typepaths_asc)))

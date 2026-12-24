@@ -21,8 +21,23 @@
 	if(!repeatable)
 		desc += " Эту процедуру можно провести только один раз для каждого органа."
 
+/// Expose linked sensory functions only for treatment. Extraction and
+/// transplantation must continue to use the single physical organ.
+/datum/surgery_operation/organ/repair/get_operation_target(atom/movable/operating_on, body_zone)
+	. = ..()
+	if(. || !iscarbon(operating_on) || !target_type)
+		return
+	var/mob/living/carbon/patient = operating_on
+	var/obj/item/organ/part = patient.get_organ_slot(initial(target_type.slot))
+	if(part?.cp13_parent && istype(part, target_type) && deprecise_zone(part.zone) == deprecise_zone(part.cp13_parent.zone))
+		return part
+
+/obj/item/organ/proc/cp13_surgical_limb()
+	return cp13_parent ? cp13_parent.bodypart_owner : bodypart_owner
+
 /datum/surgery_operation/organ/repair/state_check(obj/item/organ/organ)
-	if((!repeatable && HAS_TRAIT(organ, TRAIT_ORGAN_OPERATED_ON)) && !organ.organ_condition_flags)
+	var/obj/item/organ/physical = organ.cp13_parent || organ
+	if((!repeatable && HAS_TRAIT(physical, TRAIT_ORGAN_OPERATED_ON)) && !organ.organ_condition_flags)
 		return FALSE
 	var/required_damage_percent = (organ.organ_flags & ORGAN_ORGANIC) ? max(heal_to_percent, 0.5) : heal_to_percent
 	if(organ.damage < (organ.maxHealth * required_damage_percent) && !organ.organ_condition_flags)
@@ -40,10 +55,13 @@
 		. += "орган не должен был подвергаться хирургическому восстановлению ранее"
 
 /datum/surgery_operation/organ/repair/on_success(obj/item/organ/organ, mob/living/surgeon, obj/item/tool, list/operation_args)
-	organ.apply_surgical_resection(organ.maxHealth * heal_to_percent)
-	organ.organ_flags &= ~ORGAN_EMP
-	organ.clear_organ_conditions()
-	ADD_TRAIT(organ, TRAIT_ORGAN_OPERATED_ON, TRAIT_GENERIC)
+	var/obj/item/organ/physical = organ.cp13_parent || organ
+	physical.apply_surgical_resection(physical.maxHealth * heal_to_percent)
+	physical.organ_flags &= ~ORGAN_EMP
+	physical.clear_organ_conditions()
+	if(physical != organ)
+		organ.clear_organ_conditions()
+	ADD_TRAIT(physical, TRAIT_ORGAN_OPERATED_ON, TRAIT_GENERIC)
 
 /datum/surgery_operation/organ/repair/on_failure(obj/item/organ/organ, mob/living/surgeon, obj/item/tool, list/operation_args)
 	organ.apply_organ_damage(organ.maxHealth * failure_damage_percent)
@@ -323,7 +341,7 @@
 
 /datum/surgery_operation/organ/repair/coronary_bypass/on_failure(obj/item/organ/organ, mob/living/surgeon, obj/item/tool, list/operation_args)
 	. = ..()
-	organ.bodypart_owner?.adjustBleedStacks(30)
+	organ.cp13_surgical_limb()?.adjustBleedStacks(30)
 	var/blood_name = LOWER_TEXT(organ.owner?.get_bloodtype()?.get_blood_name()) || "крови"
 	display_results(
 		surgeon,
@@ -446,7 +464,7 @@
 
 /datum/surgery_operation/organ/repair/ears/state_check(obj/item/organ/ears/organ)
 	// If bones are sawed, prevent the operation (unless we're operating on a limb with no bones)
-	if(LIMB_HAS_ANY_SURGERY_STATE(organ.bodypart_owner, SURGERY_BONE_SAWED|SURGERY_BONE_DRILLED) && LIMB_HAS_BONES(organ.bodypart_owner))
+	if(LIMB_HAS_ANY_SURGERY_STATE(organ.cp13_surgical_limb(), SURGERY_BONE_SAWED|SURGERY_BONE_DRILLED) && LIMB_HAS_BONES(organ.cp13_surgical_limb()))
 		return FALSE
 	return TRUE // always available so you can intentionally fail it
 
@@ -474,7 +492,7 @@
 	display_pain(organ.owner, "Голова идет кругом, но, кажется, слух начинает возвращаться!")
 
 /datum/surgery_operation/organ/repair/ears/on_failure(obj/item/organ/ears/organ, mob/living/surgeon, obj/item/tool, list/operation_args)
-	var/obj/item/organ/brain/brain = locate() in organ.bodypart_owner
+	var/obj/item/organ/brain/brain = locate() in organ.cp13_surgical_limb()
 	if(isnull(brain))
 		display_results(
 			surgeon,
@@ -517,7 +535,7 @@
 
 /datum/surgery_operation/organ/repair/eyes/state_check(obj/item/organ/organ)
 	// If bones are sawed, prevent the operation (unless we're operating on a limb with no bones)
-	if(LIMB_HAS_ANY_SURGERY_STATE(organ.bodypart_owner, SURGERY_BONE_SAWED|SURGERY_BONE_DRILLED) && LIMB_HAS_BONES(organ.bodypart_owner))
+	if(LIMB_HAS_ANY_SURGERY_STATE(organ.cp13_surgical_limb(), SURGERY_BONE_SAWED|SURGERY_BONE_DRILLED) && LIMB_HAS_BONES(organ.cp13_surgical_limb()))
 		return FALSE
 	return TRUE // always available so you can intentionally fail it
 
@@ -548,7 +566,7 @@
 	display_pain(organ.owner, "Зрение затуманено, но кажется, теперь вы видите немного лучше!")
 
 /datum/surgery_operation/organ/repair/eyes/on_failure(obj/item/organ/organ, mob/living/surgeon, obj/item/tool, list/operation_args)
-	var/obj/item/organ/brain/brain = locate() in organ.bodypart_owner
+	var/obj/item/organ/brain/brain = locate() in organ.cp13_surgical_limb()
 	if(isnull(brain))
 		display_results(
 			surgeon,

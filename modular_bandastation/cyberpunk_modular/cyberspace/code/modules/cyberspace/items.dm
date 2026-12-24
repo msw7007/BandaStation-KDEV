@@ -747,6 +747,8 @@
 
 /datum/cyberspace_demon/proc/get_effective_cast_time(mob/living/caster)
 	var/effective_cast_time = cast_time * (caster?.cyberspace_session?.demon_multiplier(CYBER_DEMON_EFFECT_INTERACTION_SPEED) || 1)
+	if(caster?.cp13_light_brain())
+		effective_cast_time *= 0.8
 	if(caster?.cyberdemon_has_botanist())
 		effective_cast_time *= 0.75
 	var/prepare_bonus = caster?.mind?.get_character_perk_effectiveness(SKILL_FAST_CODE, 1) || 0
@@ -761,6 +763,8 @@
 	var/effective_cooldown = cooldown
 	if(effective_cooldown <= 0)
 		return 0
+	if(caster?.cp13_light_brain())
+		effective_cooldown *= 0.8
 	if(caster?.cyberdemon_has_botanist())
 		effective_cooldown *= 0.5
 	var/synergy = caster?.get_corporate_synergy_multiplier(manufacturer) || 1
@@ -771,6 +775,8 @@
 	var/effective_delay = activation_delay
 	if(caster?.cyberdemon_consume_next_instant_activation())
 		return 0
+	if(caster?.cp13_light_brain())
+		effective_delay *= 0.8
 	if(caster?.cyberdemon_has_botanist())
 		effective_delay *= 0.75
 	var/activation_bonus = caster?.mind?.get_character_perk_effectiveness(SKILL_ENHANCED_CODE, 2) || 0

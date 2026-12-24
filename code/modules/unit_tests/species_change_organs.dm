@@ -70,11 +70,11 @@
 	body.set_species(/datum/species/human)
 	TEST_ASSERT(!body.has_underwater_breathing(), "Underwater breathing should clear on species change.")
 
-	body.set_species(/datum/species/vox)
-	TEST_ASSERT_EQUAL(body.mob_size, MOB_SIZE_SMALL, "Vox should fit through service openings.")
-	TEST_ASSERT_EQUAL(length(body.dna.species.cyberpunk_granted_species_actions), 1, "The metal-eating action was not granted.")
-	body.set_species(/datum/species/human)
-	TEST_ASSERT_EQUAL(body.mob_size, initial(body.mob_size), "Vox size should clear on species change.")
+	var/mob/living/carbon/human/chassis = allocate(/mob/living/carbon/human/consistent)
+	chassis.set_species(/datum/species/vox, pref_load = TRUE)
+	TEST_ASSERT_EQUAL(chassis.mob_size, MOB_SIZE_SMALL, "Vox should fit through service openings.")
+	TEST_ASSERT_EQUAL(length(chassis.dna.species.cyberpunk_granted_species_actions), 1, "The metal-eating action was not granted.")
+	TEST_ASSERT_EQUAL(body.mob_size, initial(body.mob_size), "Vox size should not leak to humans.")
 
 	body.set_species(/datum/species/ethereal)
 	// Only player minds use survival needs. Leave room for both meals below the cap.
@@ -108,7 +108,7 @@
 /datum/unit_test/cp13_field_mutatoxins/Run()
 	TEST_ASSERT(cyberpunk_genetics_map(), "Run this scenario on the city test map.")
 	var/list/catalog = cp13_mutatoxin_catalog()
-	TEST_ASSERT_EQUAL(length(catalog), 12, "Only the twelve ordinary city forms should have field mutatoxins.")
+	TEST_ASSERT_EQUAL(length(catalog), 10, "Only ten biological city forms should have field mutatoxins.")
 	var/obj/machinery/cp13_mutatoxin_station/station = allocate(__IMPLIED_TYPE__)
 	var/mob/living/carbon/human/chemist = allocate(/mob/living/carbon/human/consistent)
 	var/obj/item/slime_extract/grey/empty = allocate(__IMPLIED_TYPE__)
@@ -117,6 +117,9 @@
 	TEST_ASSERT(!station.separate_sample(chemist, empty, "Человек"), "Spent extract produced a vial.")
 	empty.extract_uses = 1
 	TEST_ASSERT(!station.separate_sample(chemist, empty, "Таяр"), "Paid body was offered at the station.")
+	for(var/blocked_label in list("КПБ", "Воксид"))
+		TEST_ASSERT(!station.separate_sample(chemist, empty, blocked_label), "Separator offered [blocked_label].")
+		TEST_ASSERT(!QDELETED(empty) && empty.extract_uses == 1 && chemist.is_holding(empty), "Rejected [blocked_label] consumed an extract.")
 	chemist.dropItemToGround(empty, force = TRUE)
 	TEST_ASSERT(!station.separate_sample(chemist, empty, "Человек"), "Station took a dropped extract.")
 	var/list/seen = list()
@@ -145,7 +148,7 @@
 		TEST_ASSERT_EQUAL(patient.dna.species.type, species_type, "Failed transformation for [label].")
 		TEST_ASSERT(!patient.reagents.has_reagent(toxin_path), "Transformation did not consume [label].")
 	var/mob/living/carbon/human/control = allocate(/mob/living/carbon/human/consistent)
-	for(var/blocked in list(/datum/reagent/mutationtoxin/tajaran, /datum/reagent/mutationtoxin/vulpkanin, /datum/reagent/mutationtoxin/fly, /datum/reagent/mutationtoxin/shadow, /datum/reagent/mutationtoxin/classic, /datum/reagent/mutationtoxin/jelly))
+	for(var/blocked in list(/datum/reagent/mutationtoxin/tajaran, /datum/reagent/mutationtoxin/vulpkanin, /datum/reagent/mutationtoxin/fly, /datum/reagent/mutationtoxin/shadow, /datum/reagent/mutationtoxin/classic, /datum/reagent/mutationtoxin/jelly, /datum/reagent/mutationtoxin/cp13_vox, /datum/reagent/mutationtoxin/cp13_ipc))
 		control.reagents.add_reagent(blocked, 10)
 		var/datum/reagent/mutationtoxin/legacy = control.reagents.has_reagent(blocked)
 		TEST_ASSERT(legacy && !legacy.cp13_permitted(), "Blocked legacy form [blocked] passed validation.")
@@ -153,6 +156,27 @@
 		legacy.on_mob_life(control, 2, 1)
 		TEST_ASSERT_EQUAL(control.dna.species.type, /datum/species/human, "Old toxin [blocked] bypassed city species restrictions.")
 		control.reagents.del_reagent(blocked)
+	for(var/synthetic_type in list(/datum/species/ipc, /datum/species/vox))
+		var/mob/living/carbon/human/synthetic = allocate(/mob/living/carbon/human/consistent)
+		synthetic.set_species(synthetic_type, pref_load = TRUE)
+		TEST_ASSERT_EQUAL(synthetic.dna.species.type, synthetic_type, "Could not create [synthetic_type] from settings.")
+		// A temporary organic flag must not bypass the species restriction.
+		synthetic.mob_biotypes |= MOB_ORGANIC
+		for(var/label in catalog)
+			var/chemical = catalog[label]
+			synthetic.reagents.add_reagent(chemical, 10)
+			var/datum/reagent/mutationtoxin/toxin = synthetic.reagents.has_reagent(chemical)
+			TEST_ASSERT(toxin, "Could not prepare [label] test.")
+			toxin.current_cycle = 20
+			toxin.on_mob_life(synthetic, 2, 1)
+			TEST_ASSERT_EQUAL(synthetic.dna.species.type, synthetic_type, "Mutatoxin [label] transformed [synthetic_type].")
+			TEST_ASSERT(synthetic.reagents.has_reagent(chemical), "Mutatoxin [label] triggered its conversion on a synthetic.")
+			synthetic.reagents.del_reagent(chemical)
+		for(var/extract_type in list(/obj/item/slimecross/charged/black, /obj/item/slimecross/charged/green, /obj/item/slimecross/chilling/black))
+			var/obj/item/slimecross/extract = allocate(extract_type)
+			extract.reagents.add_reagent(/datum/reagent/toxin/plasma, 10)
+			extract.attack_self(synthetic)
+			TEST_ASSERT(!QDELETED(extract) && extract.reagents.has_reagent(/datum/reagent/toxin/plasma, 10), "Failed conversion consumed [extract_type].")
 
 /datum/unit_test/cp13_setup_species/Run()
 	TEST_ASSERT(cyberpunk_genetics_map(), "Run the species picker test on a CP13 map.")
@@ -181,6 +205,8 @@
 			TEST_ASSERT(!cp13_species_transform_allowed(path), "Random transformation bypass for [id].")
 			TEST_ASSERT(!(path in field) && !cp13_species_available(id, profile.progress), "Purchased species [id] leaked to a new character.")
 			TEST_ASSERT(!profile.unlock_species(id, "genome") && !profile.unlock_species(id, "paid"), "Could bypass cost for [id].")
+		else if(row["family"] == "Синтетики")
+			TEST_ASSERT(cp13_synthetic_species(path) && !(path in field) && !cp13_species_transform_allowed(path), "Synthetic [id] leaked into genome modification.")
 		else if(row["family"] == "Геннодестабильные")
 			TEST_ASSERT(!(path in field) && cp13_species_available(id, profile.progress), "Unstable form [id] must use settings only.")
 		else
@@ -210,3 +236,110 @@
 	for(var/attempt in 1 to 100)
 		var/datum/species/random_path = preference.create_random_value()
 		TEST_ASSERT(cp13_species_access(initial(random_path.id)) == "free", "Randomization bypassed the cost for [random_path].")
+
+/datum/unit_test/cp13_hybrid_organs/Run()
+	TEST_ASSERT(cyberpunk_genetics_map(), "Run this scenario on a city map.")
+	for(var/form in list(/datum/species/human/felinid, /datum/species/human/cp13_kitsune, /datum/species/lizard, /datum/species/tajaran, /datum/species/vulpkanin, /datum/species/lizard/cp13_lamia))
+		var/mob/living/carbon/human/patient = allocate(/mob/living/carbon/human/consistent)
+		patient.set_species(form)
+		var/list/anatomy = patient.dna.species.cp13_anatomy()
+		TEST_ASSERT(length(anatomy) >= 3, "[form] lacks its special organs.")
+		for(var/slot in anatomy)
+			TEST_ASSERT(patient.cp13_has(slot, anatomy[slot]), "[form] did not grow [anatomy[slot]] in [slot].")
+			var/obj/item/organ/graft = patient.get_organ_slot(slot)
+			graft.organ_flags |= ORGAN_FAILING
+			TEST_ASSERT(!patient.cp13_has(slot, anatomy[slot]), "Failed [graft] was still functional.")
+			graft.organ_flags &= ~ORGAN_FAILING
+		if(form == /datum/species/lizard/cp13_lamia)
+			TEST_ASSERT(patient.cp13_tail_ready(), "A healthy lamia cannot use its tail.")
+			var/obj/item/organ/tail_heart = patient.get_organ_slot("cp13_tail_heart")
+			tail_heart.organ_flags |= ORGAN_FAILING
+			TEST_ASSERT(!patient.cp13_tail_ready(), "The tail still works without its heart.")
+		patient.set_species(/datum/species/human)
+		TEST_ASSERT(!patient.cp13_tail_ready() && !patient.cp13_fox_hearing() && !patient.get_organ_slot("cp13_breath"), "Species effects leaked from [form] to human.")
+	for(var/element in list("Огонь", "Кислота", "Холод"))
+		var/mob/living/carbon/human/dragon = allocate(/mob/living/carbon/human/consistent)
+		dragon.set_species(/datum/species/lizard)
+		var/obj/item/organ/cp13_breath_gland/gland = dragon.get_organ_slot("cp13_breath")
+		TEST_ASSERT(gland?.attune(element) && !gland.attune(element), "The breath gland should accept exactly one choice.")
+		TEST_ASSERT_EQUAL(dragon.cp13_liver_element(), element, "The liver did not match the gland.")
+		TEST_ASSERT_EQUAL(dragon.cp13_scale_factor(element), 0.5, "The scales did not protect against [element].")
+		if(element == "Кислота")
+			TEST_ASSERT_EQUAL(dragon.get_blood_reagent(), /datum/reagent/blood/cp13_lizard_acid, "Toxic blood missing.")
+			var/obj/item/organ/liver/graft = dragon.get_organ_slot(ORGAN_SLOT_LIVER)
+			graft.Remove(dragon, special = TRUE)
+			TEST_ASSERT_NOTEQUAL(dragon.get_blood_reagent(), /datum/reagent/blood/cp13_lizard_acid, "Acid blood remained after the liver was removed.")
+			var/mob/living/carbon/human/receiver = allocate(/mob/living/carbon/human/consistent)
+			graft.Insert(receiver, special = TRUE, movement_flags = DELETE_IF_REPLACED)
+			TEST_ASSERT_EQUAL(receiver.get_blood_reagent(), /datum/reagent/blood/cp13_lizard_acid, "Acid blood did not transfer with the liver.")
+
+/datum/unit_test/cp13_hybrid_balance/Run()
+	TEST_ASSERT(cyberpunk_genetics_map(), "Run the hybrid test on a city map.")
+	var/mob/living/carbon/human/subject = allocate(/mob/living/carbon/human/consistent)
+	var/datum/action/cooldown/cp13_species/groom/groom = allocate(__IMPLIED_TYPE__)
+	for(var/wound_type in list(/datum/wound/slash/flesh/moderate, /datum/wound/pierce/bleed/moderate, /datum/wound/burn/flesh/moderate, /datum/wound/blunt/bone/severe))
+		var/datum/wound/injury = allocate(wound_type)
+		injury.limb = subject.get_bodypart(BODY_ZONE_L_ARM)
+		var/eligible = groom.can_groom(injury)
+		injury.limb = null
+		TEST_ASSERT_EQUAL(eligible, wound_type != /datum/wound/blunt/bone/severe, "Unexpected grooming access for [wound_type].")
+
+	var/obj/machinery/door/airlock/wood/domestic = allocate(__IMPLIED_TYPE__, run_loc_floor_top_right)
+	TEST_ASSERT(domestic.cp13_allows_slither(), "A regular interior door should allow slithering.")
+	domestic.welded = TRUE
+	TEST_ASSERT(!domestic.cp13_allows_slither(), "Welded door allowed slithering.")
+	domestic.welded = FALSE
+	domestic.locked = TRUE
+	TEST_ASSERT(!domestic.cp13_allows_slither(), "Bolted door allowed slithering.")
+	domestic.locked = FALSE
+	domestic.air_tight = TRUE
+	TEST_ASSERT(!domestic.cp13_allows_slither(), "Airtight door allowed slithering.")
+	domestic.air_tight = FALSE
+	domestic.security_level = 1
+	TEST_ASSERT(!domestic.cp13_allows_slither(), "Reinforced door allowed slithering.")
+	domestic.security_level = 0
+	domestic.req_access = list("city:police")
+	TEST_ASSERT(!domestic.cp13_allows_slither(), "Mapped access was bypassed.")
+	domestic.req_access = null
+	domestic.cyberpunk_requires_device_key = TRUE
+	TEST_ASSERT(!domestic.cp13_allows_slither(), "Device key was bypassed.")
+	for(var/door_type in list(/obj/machinery/door/airlock/vault, /obj/machinery/door/airlock/cyberpunk_corporate, /obj/machinery/door/airlock/security))
+		var/obj/machinery/door/airlock/restricted = allocate(door_type, get_step(run_loc_floor_top_right, WEST))
+		TEST_ASSERT(!restricted.cp13_allows_slither(), "Restricted door [door_type] allowed slithering.")
+		qdel(restricted)
+
+	var/list/elements = list(BODYPART_DAMAGE_HEAT = "Огонь", BODYPART_DAMAGE_COLD = "Холод", BODYPART_DAMAGE_ACID = "Кислота")
+	for(var/element in elements)
+		var/mob/living/carbon/human/dragon = allocate(/mob/living/carbon/human/consistent)
+		dragon.set_species(/datum/species/lizard)
+		var/obj/item/organ/cp13_breath_gland/gland = dragon.get_organ_slot("cp13_breath")
+		TEST_ASSERT(gland.attune(elements[element]), "Could not attune [element].")
+		var/obj/item/bodypart/arm = dragon.get_bodypart(BODY_ZONE_L_ARM)
+		for(var/variant in elements)
+			var/expected = variant == element ? 4 : 10
+			var/before = dragon.get_fire_loss()
+			arm.receive_damage(burn = 8, burn_type = variant, wound_bonus = CANT_WOUND)
+			TEST_ASSERT(abs(dragon.get_fire_loss() - before - expected) < 0.15, "Bad local damage for [element] against [variant].")
+			dragon.heal_overall_damage(burn = 50)
+			dragon.adjust_fire_loss(8, burn_type = variant)
+			TEST_ASSERT(abs(dragon.get_fire_loss() - expected) < 0.15, "Spread [variant] was rescaled or redistributed for [element].")
+			dragon.heal_overall_damage(burn = 50)
+		if(element != BODYPART_DAMAGE_ACID)
+			continue
+		var/obj/item/organ/liver/cp13_lizard/liver = dragon.get_organ_slot(ORGAN_SLOT_LIVER)
+		liver.acid_cloud(dragon, null, arm)
+		liver.acid_cloud(dragon, null, arm)
+		var/obj/effect/gas_cloud/acid
+		for(var/obj/effect/gas_cloud/cloud in range(1, dragon))
+			if(!istype(cloud.effect, /datum/gas_effect/cp13_acid_vapour))
+				continue
+			allocated += cloud
+			if(cloud.loc == dragon.loc)
+				acid = cloud
+		TEST_ASSERT(acid && acid.amount == 10, "Acid cloud missing or wound cooldown failed.")
+		TEST_ASSERT_EQUAL(subject.get_tox_loss(), 0, "Cloud dealt instant damage before inhalation.")
+		SSgas_effects.process_cloud(acid, 1)
+		var/first_dose = subject.get_tox_loss()
+		TEST_ASSERT(first_dose > 0 && first_dose < 4, "First inhalation should only deliver part of the dose.")
+		SSgas_effects.process_cloud(acid, 1)
+		TEST_ASSERT(subject.get_tox_loss() > first_dose && !dragon.get_tox_loss(), "Cloud did not persist or poisoned its owner.")

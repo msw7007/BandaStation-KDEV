@@ -31,7 +31,7 @@
 	return !cyberpunk_genetics_map() && ..()
 
 /// Only these transformations are available from the CP13 field separator.
-/// Labels are also printed on the bottle. Paid species and unstable forms
+/// Labels are also printed on the bottle. Paid, synthetic and unstable forms
 /// have old TG reagents, so the same allowlist is checked again at metabolism.
 /proc/cp13_mutatoxin_catalog()
 	var/static/list/catalog = list(
@@ -44,8 +44,6 @@
 		"Лизардман" = /datum/reagent/mutationtoxin/lizard,
 		"Фороноид" = /datum/reagent/mutationtoxin/cp13_phoronoid,
 		"Скреллорид" = /datum/reagent/mutationtoxin/cp13_skrell,
-		"Воксид" = /datum/reagent/mutationtoxin/cp13_vox,
-		"КПБ" = /datum/reagent/mutationtoxin/cp13_ipc,
 		"Мольперсон" = /datum/reagent/mutationtoxin/moth,
 	)
 	return catalog
@@ -89,6 +87,7 @@
 	race = /datum/species/skrell
 	color = "#75d4c9"
 
+/// Keep the paths for pre-existing vials. Neither is a valid city transformation.
 /datum/reagent/mutationtoxin/cp13_vox
 	name = "Мутатоксин воксида"
 	description = "Преобразует организм в тело воксида."

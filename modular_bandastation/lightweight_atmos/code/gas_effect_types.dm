@@ -16,6 +16,24 @@
 	if(prob(15))
 		breather.emote("cough")
 
+/// Ten units per tile decay before inhalation. In still air the four doses
+/// (8 + 6 + 4 + 2) * 0.2 give the original four toxin damage over time.
+/datum/gas_effect/cp13_acid_vapour
+	id = "cp13_acid_vapour"
+	name = "кислотный пар"
+	color = "#9dd54e"
+	density_type = GAS_DENSITY_HEAVY
+	spread_threshold = 10
+	decay_rate = 2
+	outdoor_decay_multiplier = 1.25
+	filter_tags = list(GAS_FILTER_TOXIC, GAS_FILTER_CHEMICAL)
+	alarm_flags = CLOUD_ALARM_TOXIC | CLOUD_ALARM_CHEMICAL
+
+/datum/gas_effect/cp13_acid_vapour/on_breathe(mob/living/carbon/breather, amount, seconds_per_tick)
+	if(breather.cp13_liver_element() == "Кислота" || breather.has_smoke_protection())
+		return
+	breather.adjust_tox_loss(min(amount, GAS_EFFECT_PER_TICK_MAX) * 0.2 * seconds_per_tick * breather.cp13_scale_factor(BODYPART_DAMAGE_ACID))
+
 /datum/gas_effect/co2
 	id = "co2"
 	name = "carbon dioxide cloud"
@@ -195,6 +213,8 @@
 	ignition_temperature = 450
 
 /datum/gas_effect/plasma/on_breathe(mob/living/carbon/breather, amount, seconds_per_tick)
+	if(breather.cp13_has(ORGAN_SLOT_LUNGS, /obj/item/organ/lungs/cp13_phoron))
+		return
 	var/dose = min(amount, GAS_EFFECT_PER_TICK_MAX) * 0.06 * seconds_per_tick
 	breather.adjust_tox_loss(dose)
 	if(prob(20 * seconds_per_tick))

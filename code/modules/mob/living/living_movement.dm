@@ -524,8 +524,12 @@
 	var/light_level = get_stealth_light_level()
 	var/perk_cap = get_cyberpunk_skill_perk_bonus(SKILL_STEALTH, 6)
 	var/effective_chameleon_cap = perk_cap > 0 ? max(chameleon_cap, perk_cap) : chameleon_cap
-	var/target_chameleon = clamp(round((1 - light_level) * STEALTH_CHAMELEON_MAX) + get_stealth_skill_bonus() + chameleon_bonus, 0, effective_chameleon_cap)
+	var/mob/living/carbon/body = src
+	var/optical_skin = iscarbon(body) && body.cp13_has(ORGAN_SLOT_SKIN, /obj/item/organ/biogenic_skin/cp13_rezomer)
+	var/target_chameleon = clamp(round((1 - light_level) * STEALTH_CHAMELEON_MAX) + get_stealth_skill_bonus() + chameleon_bonus + (optical_skin ? 30 : 0), 0, effective_chameleon_cap)
 	var/change_rate = (target_chameleon > chameleon ? STEALTH_CHAMELEON_FADE_RATE : STEALTH_CHAMELEON_LIGHT_RATE) + chameleon_speed_bonus + round(get_cyberpunk_skill_perk_bonus(SKILL_STEALTH, 2) * 0.1)
+	if(optical_skin && target_chameleon > chameleon)
+		change_rate += STEALTH_CHAMELEON_FADE_RATE
 	if(chameleon < target_chameleon)
 		chameleon = min(chameleon + change_rate, target_chameleon)
 	else if(chameleon > target_chameleon)
@@ -601,6 +605,9 @@
 	SEND_SIGNAL(src, COMSIG_LIVING_UPDATING_PULL_MOVESPEED)
 
 	if(pulling)
+		if(cp13_can_tow_car(pulling))
+			add_or_update_variable_movespeed_modifier(/datum/movespeed_modifier/bulky_drag, multiplicative_slowdown = 4)
+			return
 		if(isliving(pulling))
 			var/mob/living/L = pulling
 			if(!slowed_by_drag || L.body_position == STANDING_UP || L.buckled || grab_state >= GRAB_AGGRESSIVE)

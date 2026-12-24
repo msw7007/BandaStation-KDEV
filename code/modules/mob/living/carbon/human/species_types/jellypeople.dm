@@ -44,6 +44,9 @@
 
 /datum/species/jelly/on_species_gain(mob/living/carbon/new_jellyperson, datum/species/old_species, pref_load, regenerate_icons)
 	. = ..()
+	if(id == "slime" && cp13_layout())
+		new_jellyperson.AddElement(/datum/element/soft_landing)
+		return
 	if(ishuman(new_jellyperson))
 		regenerate_limbs = new
 		regenerate_limbs.Grant(new_jellyperson)
@@ -183,6 +186,7 @@
 //Slime people are able to split like slimes, retaining a single mind that can swap between bodies at will, even after death.
 
 /datum/species/jelly/slime
+	cyberpunk_species_trait = "Зрение, слух и сознание зависят от одного ядра. Поглощает мёртвые тела, выплёвывая органы. Может отращивать конечности, менять форму рук и облик. Удары живыми руками наносят кислотный урон."
 	name = "\improper Slimeperson"
 	plural_form = "Slimepeople"
 	id = SPECIES_SLIMEPERSON
@@ -207,6 +211,8 @@
 		Most things that are toxic heal them, but most things that prevent toxicity damage them!"
 
 /datum/species/jelly/slime/on_species_loss(mob/living/carbon/C)
+	if(cp13_layout())
+		return ..()
 	if(slime_split)
 		slime_split.Remove(C)
 	if(swap_body)
@@ -223,6 +229,8 @@
 
 /datum/species/jelly/slime/on_species_gain(mob/living/carbon/C, datum/species/old_species, pref_load, regenerate_icons)
 	..()
+	if(cp13_layout())
+		return
 	if(ishuman(C))
 		slime_split = new
 		slime_split.Grant(C)
@@ -836,3 +844,253 @@
 #undef JELLY_REGEN_RATE
 #undef JELLY_REGEN_RATE_EMPTY
 #undef BLOOD_VOLUME_LOSE_NUTRITION
+
+/// One physical organ per system. A transplant moves every function with it.
+/datum/species/jelly/slime/cp13_anatomy()
+	return list(
+		ORGAN_SLOT_BRAIN = /obj/item/organ/brain/cp13_sensorium,
+		ORGAN_SLOT_EYES = null, ORGAN_SLOT_EARS = null,
+		ORGAN_SLOT_HEART = /obj/item/organ/heart/cp13_slime,
+		ORGAN_SLOT_LIVER = null, ORGAN_SLOT_STOMACH = null,
+		ORGAN_SLOT_SKIN = /obj/item/organ/biogenic_skin/cp13_membrane,
+		ORGAN_SLOT_TONGUE = null, "cp13_nose" = null,
+		ORGAN_SLOT_APPENDIX = null, ORGAN_SLOT_LUNGS = null,
+	)
+
+/obj/item/organ/brain/cp13_sensorium
+	name = "сенсорное ядро слизнера"
+	desc = "Объединяет мозг, глаза и уши. Для лечения подойдёт любой из трёх способов."
+	cp13_functions = list(ORGAN_SLOT_EYES = /obj/item/organ/eyes/jelly, ORGAN_SLOT_EARS = /obj/item/organ/ears)
+
+/obj/item/organ/brain/cp13_sensorium/on_life(seconds_per_tick)
+	. = ..()
+	if(!owner || owner.stat == DEAD)
+		return
+	if(damage >= 0.25 * maxHealth)
+		owner.adjust_eye_blur_up_to(3 SECONDS, 4 SECONDS)
+	if(damage >= 0.5 * maxHealth)
+		var/obj/item/organ/ears/hearing = owner.get_organ_slot(ORGAN_SLOT_EARS)
+		if(hearing && hearing.temporary_deafness < 3 SECONDS)
+			hearing.adjust_temporary_deafness(3 SECONDS - hearing.temporary_deafness)
+	if(damage >= 0.75 * maxHealth && prob(15 * seconds_per_tick))
+		owner.Unconscious(2 SECONDS)
+	if(damage >= maxHealth && !HAS_TRAIT(owner, TRAIT_GODMODE))
+		owner.death()
+
+/obj/item/organ/heart/cp13_slime
+	name = "пищеварительное ядро слизнера"
+	desc = "Переваривает мёртвые тела, восстанавливает конечности и позволяет менять форму рук."
+	cp13_functions = list(ORGAN_SLOT_LIVER = /obj/item/organ/liver, ORGAN_SLOT_STOMACH = /obj/item/organ/stomach)
+	organ_traits = list(TRAIT_NOBLOOD)
+	actions_types = list(
+		/datum/action/item_action/organ_action/cp13_regrow,
+		/datum/action/item_action/organ_action/cp13_consume_body,
+		/datum/action/item_action/organ_action/cp13_reshape,
+	)
+	/// Original attack of each reshaped arm, restored before a transplant.
+	var/list/reshaped_arms = list()
+
+/obj/item/organ/heart/cp13_slime/get_availability(datum/species/owner_species, mob/living/owner_mob)
+	return TRUE
+
+/datum/action/item_action/organ_action/cp13_regrow
+	name = "Отрастить конечность"
+	desc = "Цена — 100 сытости за одну утраченную руку или ногу."
+
+/obj/item/organ/heart/cp13_slime/ui_action_click(mob/user, datum/action/source)
+	if(!cp13_working() || owner.stat != CONSCIOUS)
+		return FALSE
+	if(istype(source, /datum/action/item_action/organ_action/cp13_consume_body))
+		return consume_body()
+	if(istype(source, /datum/action/item_action/organ_action/cp13_reshape))
+		return choose_shape()
+	var/list/missing = owner.get_missing_limbs() & list(BODY_ZONE_L_ARM, BODY_ZONE_R_ARM, BODY_ZONE_L_LEG, BODY_ZONE_R_LEG)
+	if(!length(missing) || owner.satiety < 100)
+		to_chat(owner, span_warning("Для регенерации нужна утраченная конечность и 100 сытости."))
+		return FALSE
+	if(owner.regenerate_limb(missing[1]))
+		owner.adjust_satiation(-100)
+		return TRUE
+	return FALSE
+
+/datum/action/item_action/organ_action/cp13_consume_body
+	name = "Поглотить тело"
+	desc = "За 12 секунд переварить мёртвое органическое тело рядом. Предметы, мозг и прочие органы останутся на полу. Восстанавливает 150 сытости."
+
+/obj/item/organ/heart/cp13_slime/proc/can_consume_body(mob/living/carbon/human/body)
+	return cp13_working() && owner.stat == CONSCIOUS && !owner.incapacitated && !owner.is_mouth_covered() && !QDELETED(body) && body != owner && body.stat == DEAD && (body.mob_biotypes & MOB_ORGANIC) && !cp13_synthetic_species(body.dna?.species) && !HAS_TRAIT(body, TRAIT_GODMODE) && isturf(body.loc) && !body.buckled && owner.Adjacent(body)
+
+/obj/item/organ/heart/cp13_slime/proc/consume_body()
+	var/mob/living/carbon/eater = owner
+	var/list/candidates = list()
+	for(var/mob/living/carbon/human/body in view(1, eater))
+		if(can_consume_body(body))
+			candidates += body
+	if(!length(candidates))
+		eater.balloon_alert(eater, "нет подходящего тела")
+		return FALSE
+	var/mob/living/carbon/human/victim = tgui_input_list(eater, "Выберите тело. Оно будет уничтожено, органы и вещи останутся.", "Поглощение", candidates)
+	if(owner != eater || !can_consume_body(victim))
+		return FALSE
+	eater.visible_message(span_warning("[eater] обволакивает [victim] и начинает поглощение."))
+	if(!do_after(eater, 12 SECONDS, target = victim) || owner != eater)
+		return FALSE
+	return digest_body(victim)
+
+/obj/item/organ/heart/cp13_slime/proc/digest_body(mob/living/carbon/human/victim)
+	if(!can_consume_body(victim))
+		return FALSE
+	var/mob/living/carbon/eater = owner
+	log_combat(eater, victim, "consumed the body with a slime core")
+	eater.visible_message(span_warning("[eater] поглощает [victim] и выплёвывает органы."))
+	victim.gib(DROP_ITEMS | DROP_BRAIN | DROP_ORGANS)
+	eater.adjust_satiation(150)
+	return TRUE
+
+/datum/action/item_action/organ_action/cp13_reshape
+	name = "Изменить форму руки"
+	desc = "Преобразовать активную органическую руку в лезвие или шип за 25 сытости. Вернуть обычную форму можно бесплатно."
+
+/obj/item/organ/heart/cp13_slime/on_mob_insert(mob/living/carbon/recipient, special, movement_flags)
+	. = ..()
+	RegisterSignal(recipient, COMSIG_CARBON_REMOVE_LIMB, PROC_REF(restore_arm))
+
+/obj/item/organ/heart/cp13_slime/on_mob_remove(mob/living/carbon/recipient, special, movement_flags)
+	UnregisterSignal(recipient, COMSIG_CARBON_REMOVE_LIMB)
+	restore_arms()
+	return ..()
+
+/obj/item/organ/heart/cp13_slime/on_begin_failure()
+	. = ..()
+	restore_arms()
+
+/obj/item/organ/heart/cp13_slime/proc/restore_arms()
+	for(var/obj/item/bodypart/arm/limb as anything in reshaped_arms.Copy())
+		restore_arm(owner, limb)
+
+/obj/item/organ/heart/cp13_slime/proc/restore_arm(mob/living/carbon/recipient, obj/item/bodypart/limb)
+	SIGNAL_HANDLER
+	var/list/previous = reshaped_arms[limb]
+	if(!previous)
+		return
+	reshaped_arms -= limb
+	if(!QDELETED(limb))
+		limb.unarmed_sharpness = previous[1]
+		limb.unarmed_attack_effect = previous[2]
+
+/obj/item/organ/heart/cp13_slime/proc/choose_shape()
+	var/mob/living/carbon/wearer = owner
+	var/obj/item/bodypart/arm/limb = wearer.get_active_hand()
+	if(!istype(limb) || !IS_ORGANIC_LIMB(limb))
+		wearer.balloon_alert(wearer, "нужна живая рука")
+		return FALSE
+	var/shape = tgui_input_list(wearer, "Форма активной руки", name, list("Лезвие", "Шип", "Обычная рука"))
+	if(!shape || wearer != owner || limb != wearer.get_active_hand())
+		return FALSE
+	return reshape_arm(limb, shape)
+
+/obj/item/organ/heart/cp13_slime/proc/reshape_arm(obj/item/bodypart/arm/limb, shape)
+	if(!cp13_working() || owner.stat != CONSCIOUS || !istype(limb) || limb.owner != owner || !IS_ORGANIC_LIMB(limb))
+		return FALSE
+	if(shape == "Обычная рука")
+		restore_arm(owner, limb)
+		return TRUE
+	if(!(shape in list("Лезвие", "Шип")) || owner.satiety < 25)
+		return FALSE
+	var/sharpness = shape == "Лезвие" ? SHARP_EDGED : SHARP_POINTY
+	if(limb.unarmed_sharpness == sharpness)
+		return FALSE
+	if(!reshaped_arms[limb])
+		reshaped_arms[limb] = list(limb.unarmed_sharpness, limb.unarmed_attack_effect)
+	limb.unarmed_sharpness = sharpness
+	limb.unarmed_attack_effect = shape == "Лезвие" ? ATTACK_EFFECT_SLASH : ATTACK_EFFECT_CLAW
+	owner.adjust_satiation(-25)
+	owner.visible_message(span_notice("[owner] меняет форму руки. Теперь это [lowertext(shape)]."))
+	return TRUE
+
+/// Acid is delivered by the membrane on a landed organic punch, never by weapons or kicks.
+/mob/living/carbon/proc/cp13_slime_strike(mob/living/target, obj/item/bodypart/striker, obj/item/bodypart/hit)
+	if(QDELETED(target) || !istype(striker, /obj/item/bodypart/arm) || !IS_ORGANIC_LIMB(striker) || !cp13_has(ORGAN_SLOT_SKIN, /obj/item/organ/biogenic_skin/cp13_membrane))
+		return 0
+	var/zone = hit || BODY_ZONE_CHEST
+	return target.apply_damage(2, BURN, zone, target.run_armor_check(zone, ACID, silent = TRUE), burn_type = BODYPART_DAMAGE_ACID)
+
+/obj/item/organ/biogenic_skin/cp13_membrane
+	name = "мимикрирующая мембрана слизнера"
+	desc = "Хранит один облик даже после пересадки и наносит 2 единицы кислотного урона при ударе живой рукой. Для маскировки нужна пища."
+	organ_traits = list(TRAIT_NOBREATH)
+	cp13_functions = list(ORGAN_SLOT_TONGUE = /obj/item/organ/tongue/jelly, "cp13_nose" = /obj/item/organ/cp13_nose)
+	actions_types = list(/datum/action/item_action/organ_action/cp13_mimic)
+	var/mutable_appearance/pattern
+	var/mimicking = FALSE
+
+/datum/action/item_action/organ_action/cp13_mimic
+	name = "Сменить облик"
+	desc = "Встаньте рядом с образцом. Повторное нажатие снимает маскировку. Каждую секунду расходуется единица сытости."
+
+/obj/item/organ/biogenic_skin/cp13_membrane/ui_action_click()
+	if(mimicking)
+		stop_mimic(owner)
+		return TRUE
+	if(!cp13_working() || owner.stat != CONSCIOUS || owner.satiety <= 0)
+		return FALSE
+	var/mob/living/carbon/wearer = owner
+	var/list/forms = list()
+	if(pattern)
+		forms += "Сохранённый облик"
+	for(var/mob/living/carbon/human/model in view(1, wearer))
+		if(model != wearer && model.alpha >= 200 && !wearer.is_blind())
+			forms += model
+	if(!length(forms))
+		to_chat(wearer, span_notice("Для запоминания облика подойдите ближе."))
+		return FALSE
+	var/chosen = tgui_input_list(wearer, "Выберите облик", name, forms)
+	if(!chosen || wearer != owner || !cp13_working() || wearer.stat != CONSCIOUS || mimicking)
+		return FALSE
+	if(ishuman(chosen))
+		var/mob/living/carbon/human/model = chosen
+		if(QDELETED(model) || !wearer.Adjacent(model) || wearer.is_blind() || !(model in view(1, wearer)))
+			return FALSE
+		pattern = new(model.appearance)
+	if(!pattern)
+		return FALSE
+	var/image/mask = image(pattern, wearer)
+	mask.override = TRUE
+	wearer.add_alt_appearance(/datum/atom_hud/alternate_appearance/basic/everyone, "cp13_mimic", mask)
+	mimicking = TRUE
+	return TRUE
+
+/obj/item/organ/biogenic_skin/cp13_membrane/proc/stop_mimic(mob/living/carbon/wearer)
+	if(mimicking)
+		wearer.remove_alt_appearance("cp13_mimic")
+		mimicking = FALSE
+
+/datum/movespeed_modifier/cp13_cold_slime
+	multiplicative_slowdown = 0.45
+
+/obj/item/organ/biogenic_skin/cp13_membrane/on_mob_remove(mob/living/carbon/organ_owner, special, movement_flags)
+	organ_owner.remove_movespeed_modifier(/datum/movespeed_modifier/cp13_cold_slime)
+	stop_mimic(organ_owner)
+	return ..()
+
+/obj/item/organ/biogenic_skin/cp13_membrane/on_death(seconds_per_tick)
+	if(owner)
+		stop_mimic(owner)
+	return ..()
+
+/obj/item/organ/biogenic_skin/cp13_membrane/on_life(seconds_per_tick)
+	. = ..()
+	if(!owner)
+		return
+	if(owner.bodytemperature < T0C + 15)
+		owner.add_movespeed_modifier(/datum/movespeed_modifier/cp13_cold_slime)
+	else
+		owner.remove_movespeed_modifier(/datum/movespeed_modifier/cp13_cold_slime)
+	if(owner.bodytemperature < T0C)
+		owner.Sleeping(3 SECONDS)
+	if(!mimicking)
+		return
+	if(!cp13_working() || owner.satiety < seconds_per_tick)
+		stop_mimic(owner)
+		return
+	owner.adjust_satiation(-seconds_per_tick)

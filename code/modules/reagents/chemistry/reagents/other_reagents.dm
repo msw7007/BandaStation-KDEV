@@ -688,7 +688,7 @@
 /datum/reagent/mutationtoxin/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
 	// City species access also applies to old stock, random reagents and TG recipes.
-	if(cyberpunk_genetics_map() && !cp13_permitted())
+	if(cyberpunk_genetics_map() && (!cp13_permitted() || cp13_synthetic_subject(affected_mob)))
 		return
 	if(!ishuman(affected_mob))
 		return

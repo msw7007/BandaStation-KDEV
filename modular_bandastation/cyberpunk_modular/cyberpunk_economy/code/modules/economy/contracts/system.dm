@@ -1066,6 +1066,44 @@
 			records[graft.slot] = record
 	progress["transplants"] = records
 
+/// A passport can only displace an ordinary native organ. A graft may share
+/// its type with the native one, so also check provenance and ownership.
+/datum/cp13_passport/proc/replaceable_native_organ(mob/living/carbon/human/person, obj/item/organ/current)
+	if(!current)
+		return TRUE
+	if(current.cp13_parent || current.cp13_donor_species || current.biogenic_genome || current.cp13_asset_id || current.cyberpunk_contract_id)
+		return FALSE
+	if(current.is_implant() || !IS_ORGANIC_ORGAN(current) || (current.organ_flags & ORGAN_UNREMOVABLE))
+		return FALSE
+	return current.type == person.dna.species.get_mutant_organ_type_for_slot(current.slot)
+
+/// Make space for each function before insertion. Keep the originals until
+/// insertion succeeds so a rejected graft cannot cost the recipient an organ.
+/datum/cp13_passport/proc/restore_transplant(mob/living/carbon/human/person, obj/item/organ/graft)
+	var/obj/item/organ/current = person.get_organ_slot(graft.slot)
+	if(!replaceable_native_organ(person, current))
+		return FALSE
+	var/list/displaced = list()
+	for(var/channel in graft.cp13_functions)
+		var/obj/item/organ/secondary = person.get_organ_slot(channel)
+		if(!secondary || (current && secondary.cp13_parent == current))
+			continue
+		if(!replaceable_native_organ(person, secondary) || length(secondary.cp13_functions))
+			return FALSE
+		displaced += secondary
+	// Skin rejects even a native skin already in the same slot.
+	if(current && graft.slot == ORGAN_SLOT_SKIN)
+		displaced += current
+	for(var/obj/item/organ/native as anything in displaced)
+		native.Remove(person, special = TRUE)
+	if(!graft.Insert(person, special = TRUE, movement_flags = DELETE_IF_REPLACED))
+		for(var/obj/item/organ/native as anything in displaced)
+			native.Insert(person, special = TRUE)
+		return FALSE
+	for(var/obj/item/organ/native as anything in displaced)
+		qdel(native)
+	return TRUE
+
 /datum/cp13_passport/proc/restore_transplants(mob/living/carbon/human/person)
 	var/list/records = progress["transplants"]
 	if(grafts_restored || settled || subject?.resolve() != person || !islist(records) || !length(records) || !person.dna || (person.mob_biotypes & MOB_ROBOTIC))
@@ -1079,10 +1117,6 @@
 		var/obj/item/organ/kind = cp13_transplant_type(record, slot)
 		if(!kind || !person.get_bodypart(deprecise_zone(initial(kind.zone))))
 			continue
-		// Keep configured prostheses, implants and role-specific organs intact.
-		var/obj/item/organ/current = person.get_organ_slot(slot)
-		if(current && (current.type != person.dna.species.get_mutant_organ_type_for_slot(slot) || current.is_implant() || !IS_ORGANIC_ORGAN(current) || (current.organ_flags & ORGAN_UNREMOVABLE)))
-			continue
 		if(slot == ORGAN_SLOT_SKIN && istype(person.get_organ_slot(ORGAN_SLOT_NECK_AUG), /obj/item/organ/cyberimp/utility/skull/subdermal_armor))
 			continue
 		var/obj/item/organ/graft = new kind
@@ -1090,7 +1124,7 @@
 			graft.apply_biogenic_sample(new /datum/biogenic_genome(text2path(record["donor"]), record["alleles"]))
 		else
 			graft.cp13_donor_species = record["species"]
-		if(!graft.Insert(person, special = TRUE, movement_flags = DELETE_IF_REPLACED))
+		if(!restore_transplant(person, graft))
 			qdel(graft)
 			continue
 		graft.cp13_issued = TRUE

@@ -3,8 +3,10 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 
 import * as actions from '../../../../events/act';
 import { gameDataAtom, store } from '../../../../events/store';
+import type { Species } from '../../types';
 import { ServerPrefs, useServerPrefs } from '../../useServerPrefs';
 import { CharacterTab } from '../tabs/CharacterTab';
+import { SpeciesPickerModal } from '../tabs/DataTab';
 import { EquipmentTab } from '../tabs/EquipmentTab';
 import { CyberInput, CyberNumberInput } from './CyberInput';
 import { LoadoutSlotGrid } from './LoadoutSlotGrid';
@@ -12,6 +14,84 @@ import { RoleGearPreview } from './RoleGearPreview';
 import { SkillTree } from './SkillTree';
 
 afterEach(cleanup);
+
+it('keeps current and locked species distinct from the local preview', () => {
+  const before = store.get(gameDataAtom);
+  const act = spyOn(actions, 'sendAct');
+  const species = (family: string, name: string, icon: string): Species => ({
+    name,
+    family,
+    icon,
+    desc: `Описание ${name}`,
+    lore: [],
+    use_skintones: false,
+    sexes: false,
+    enabled_features: [],
+    perks: { positive: [], negative: [], neutral: [] },
+  });
+  try {
+    store.set(gameDataAtom, {
+      active_slot: 3,
+      cp13_species_funds: 50000,
+      cp13_species_prices: { lamia: 50000 },
+      cp13_species_locked: { felinid: 'Закрепите геном' },
+    });
+    const view = render(
+      <SpeciesPickerModal
+        currentSpeciesKey="human"
+        species={{
+          human: species('Люди', 'Человек', 'human'),
+          cp13_dwarf: species('Люди', 'Дворф', 'dwarf'),
+          lamia: species('Смешанная', 'Ламия', 'lamia'),
+          lizard: species('Смешанная', 'Унати', 'lizard'),
+          felinid: species('Закрытая', 'Фелинид', 'felinid'),
+        }}
+        previewImage="portrait"
+        previewScaleX={1}
+        previewScaleY={1}
+        onClose={mock()}
+      />,
+    );
+    const option = (name: string) =>
+      view.getByText(name, { selector: 'button' });
+    expect(option('Люди').dataset.status).toBe('current');
+    expect(option('Смешанная').dataset.status).toBe('available');
+    expect(option('Закрытая').dataset.status).toBe('locked');
+    fireEvent.click(option('Дворф'));
+    expect(option('Человек').dataset.status).toBe('current');
+    expect(option('Человек').getAttribute('aria-pressed')).toBe('false');
+    expect(option('Дворф').dataset.status).toBe('available');
+    expect(option('Дворф').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(option('Закрытая'));
+    expect(option('Фелинид').dataset.status).toBe('locked');
+    expect(view.getByText('Закрепите геном')).toBeDefined();
+    expect(view.queryByText('Применить')).toBeNull();
+    fireEvent.click(option('Смешанная'));
+    expect(option('Люди').dataset.status).toBe('current');
+    expect(option('Смешанная').dataset.status).toBe('available');
+    expect(option('Ламия').dataset.status).toBe('locked');
+    expect(option('Унати').dataset.status).toBe('available');
+    expect(view.getByText('Описание Ламия')).toBeDefined();
+    const portrait = view.getByRole('img', { name: 'Ламия' });
+    expect(portrait.classList.contains('body_lamia')).toBe(true);
+    expect(portrait.closest('.ImageButton')).toBeNull();
+    expect(act).not.toHaveBeenCalled();
+    fireEvent.click(view.getByText(/Купить за/));
+    expect(act).toHaveBeenCalledWith('buy_species', {
+      slot: 3,
+      species: 'lamia',
+    });
+    fireEvent.click(option('Унати'));
+    fireEvent.click(view.getByText('Применить'));
+    expect(act).toHaveBeenCalledWith('set_preference', {
+      preference: 'species',
+      value: 'lizard',
+    });
+  } finally {
+    act.mockRestore();
+    store.set(gameDataAtom, before);
+  }
+});
 
 it('sends the full name once when the player confirms typing', () => {
   const onChange = mock();

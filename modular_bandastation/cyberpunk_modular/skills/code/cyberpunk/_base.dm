@@ -88,14 +88,19 @@
 
 	return max(0.1, 1 + work_level * 0.1 + highest_bonus * 0.01)
 
+/mob/living/proc/cp13_machine_assembly_time()
+	var/mob/living/carbon/builder = src
+	return (istype(builder) && builder.cp13_has("cp13_bones", /obj/item/organ/cp13_bones)) ? 1.2 : 1
+
 /mob/living/proc/get_cyberpunk_structure_time_multiplier(atom/target, action = "work")
-	return 1 / get_cyberpunk_structure_work_speed_modifier(target, action)
+	var/duration = (action == "build" && istype(target, /obj/structure/frame)) ? cp13_machine_assembly_time() : 1
+	return duration / get_cyberpunk_structure_work_speed_modifier(target, action)
 
 /mob/living/proc/get_cyberpunk_crafting_time_multiplier(datum/crafting_recipe/recipe)
 	if(!recipe || !mind)
 		return 1
 	if(ispath(recipe.result, /obj/machinery))
-		return min(
+		return cp13_machine_assembly_time() * min(
 			get_cyberpunk_electrics_time_multiplier(),
 			get_cyberpunk_professional_time_multiplier(SKILL_INVENTION, get_cyberpunk_skill_perk_bonus(SKILL_INVENTION, 3)),
 			get_cyberpunk_professional_time_multiplier(SKILL_CONSTRUCTION, get_cyberpunk_skill_perk_bonus(SKILL_CONSTRUCTION, 5)),

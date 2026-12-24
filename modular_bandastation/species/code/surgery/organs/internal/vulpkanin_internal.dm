@@ -59,6 +59,11 @@
 	icon = 'icons/bandastation/mob/species/vulpkanin/organs.dmi'
 	actions_types = list(/datum/action/cooldown/sniff)
 
+/obj/item/organ/brain/vulpkanin/Initialize(mapload)
+	if(cyberpunk_genetics_map())
+		actions_types = null
+	return ..()
+
 /obj/item/organ/lungs/vulpkanin
 	name = "vulpkanin lungs"
 	icon = 'icons/bandastation/mob/species/vulpkanin/organs.dmi'

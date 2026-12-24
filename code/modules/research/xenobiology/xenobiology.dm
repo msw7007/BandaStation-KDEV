@@ -430,10 +430,12 @@ GLOBAL_LIST_INIT(slime_extract_auto_activate_reactions, init_slime_auto_activate
 	crossbreed_modification = "mutative"
 
 /obj/item/slime_extract/green/activate(mob/living/carbon/human/user, datum/species/jelly/luminescent/species, activation_type)
+	if(cp13_synthetic_subject(user))
+		return
 	switch(activation_type)
 		if(SLIME_ACTIVATE_MINOR)
 			to_chat(user, span_warning("You feel yourself reverting to human form..."))
-			if(do_after(user, 12 SECONDS, target = user))
+			if(do_after(user, 12 SECONDS, target = user) && !cp13_synthetic_subject(user))
 				to_chat(user, span_warning("You feel human again!"))
 				user.set_species(/datum/species/human)
 				return
@@ -441,7 +443,7 @@ GLOBAL_LIST_INIT(slime_extract_auto_activate_reactions, init_slime_auto_activate
 
 		if(SLIME_ACTIVATE_MAJOR)
 			to_chat(user, span_warning("You feel yourself radically changing your slime type..."))
-			if(do_after(user, 12 SECONDS, target = user))
+			if(do_after(user, 12 SECONDS, target = user) && !cp13_synthetic_subject(user))
 				to_chat(user, span_warning("You feel different!"))
 				user.set_species(pick(/datum/species/jelly/slime, /datum/species/jelly/stargazer))
 				return
@@ -476,6 +478,8 @@ GLOBAL_LIST_INIT(slime_extract_auto_activate_reactions, init_slime_auto_activate
 	crossbreed_modification = "transformative"
 
 /obj/item/slime_extract/black/activate(mob/living/carbon/human/user, datum/species/jelly/luminescent/species, activation_type)
+	if(cp13_synthetic_subject(user))
+		return
 	switch(activation_type)
 		if(SLIME_ACTIVATE_MINOR)
 			to_chat(user, span_userdanger("You feel something <i>wrong</i> inside you..."))
@@ -484,7 +488,7 @@ GLOBAL_LIST_INIT(slime_extract_auto_activate_reactions, init_slime_auto_activate
 
 		if(SLIME_ACTIVATE_MAJOR)
 			to_chat(user, span_warning("You feel your own light turning dark..."))
-			if(do_after(user, 12 SECONDS, target = user))
+			if(do_after(user, 12 SECONDS, target = user) && !cp13_synthetic_subject(user))
 				to_chat(user, span_warning("You feel a longing for darkness."))
 				user.set_species(pick(/datum/species/shadow))
 				return
@@ -519,6 +523,8 @@ GLOBAL_LIST_INIT(slime_extract_auto_activate_reactions, init_slime_auto_activate
 	crossbreed_modification = "crystalline"
 
 /obj/item/slime_extract/adamantine/activate(mob/living/carbon/human/user, datum/species/jelly/luminescent/species, activation_type)
+	if(activation_type == SLIME_ACTIVATE_MAJOR && cp13_synthetic_subject(user))
+		return
 	switch(activation_type)
 		if(SLIME_ACTIVATE_MINOR)
 			if(HAS_TRAIT(user, TRAIT_ADAMANTINE_EXTRACT_ARMOR))
@@ -532,7 +538,7 @@ GLOBAL_LIST_INIT(slime_extract_auto_activate_reactions, init_slime_auto_activate
 
 		if(SLIME_ACTIVATE_MAJOR)
 			to_chat(user, span_warning("You feel your body rapidly hardening..."))
-			if(do_after(user, 12 SECONDS, target = user))
+			if(do_after(user, 12 SECONDS, target = user) && !cp13_synthetic_subject(user))
 				to_chat(user, span_warning("You feel solid."))
 				user.set_species(/datum/species/golem)
 				return

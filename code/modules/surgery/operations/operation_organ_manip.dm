@@ -87,24 +87,30 @@
 
 	if(!zone_check(organ, limb.body_zone, operated_zone) || !organ.biogenic_can_implant(limb.owner))
 		return FALSE
+	return !!find_insertion_slot(limb, organ)
 
+/// A detached limb has no organs_slot cache. Account for the secondary
+/// functions of both the proposed graft and every physical organ in the limb.
+/datum/surgery_operation/limb/organ_manipulation/proc/find_insertion_slot(obj/item/bodypart/limb, obj/item/organ/organ)
+	if(organ.cp13_parent || !organ.cp13_slots_free(limb.owner))
+		return
+	var/list/occupied = list()
+	for(var/obj/item/organ/other in limb)
+		occupied[other.get_slot_storage_key()] = TRUE
+		for(var/channel in other.cp13_functions)
+			occupied[channel] = TRUE
+	for(var/channel in organ.cp13_functions)
+		if(occupied[channel])
+			return
 	var/list/possible_slots = organ.valid_zones ? organ.get_slots_for_zone(limb.body_zone) : list(organ.slot)
 	// Implants with a fixed zone retain their assigned position during insertion.
 	var/first_index = organ.valid_zones ? 1 : organ.slot_index
 	var/last_index = organ.valid_zones ? organ.slot_capacity : organ.slot_index
 	for(var/checked_slot in possible_slots)
 		for(var/checked_index in first_index to last_index)
-			if(limb.owner?.get_organ_slot(checked_slot, checked_index))
+			if(limb.owner?.get_organ_slot(checked_slot, checked_index) || occupied[organ_slot_storage_key(checked_slot, checked_index)])
 				continue
-			var/slot_occupied = FALSE
-			for(var/obj/item/organ/other_organ in limb)
-				if(other_organ.slot == checked_slot && other_organ.slot_index == checked_index)
-					slot_occupied = TRUE
-					break
-			if(!slot_occupied)
-				return TRUE
-
-	return FALSE
+			return list("slot" = checked_slot, "index" = checked_index)
 
 /datum/surgery_operation/limb/organ_manipulation/snowflake_check_availability(obj/item/bodypart/limb, mob/living/surgeon, obj/item/tool, operated_zone)
 	return isorgan(tool) ? is_insert_available(limb, tool, operated_zone) : is_remove_available(limb, operated_zone)
@@ -165,6 +171,11 @@
 	return TRUE
 
 /datum/surgery_operation/limb/organ_manipulation/on_preop(obj/item/bodypart/limb, mob/living/surgeon, obj/item/tool, list/operation_args)
+	if(!limb.owner)
+		var/removing = operation_args[OPERATION_ACTION] == "remove"
+		play_operation_sound(limb, surgeon, tool, removing ? remove_preop_sound : insert_preop_sound)
+		limb.balloon_alert(surgeon, removing ? "извлечение органа..." : "установка органа...")
+		return
 	switch(operation_args[OPERATION_ACTION])
 		if("remove")
 			var/obj/item/organ = operation_args[OPERATION_REMOVED_ORGAN]
@@ -194,12 +205,19 @@
 			play_operation_sound(limb, surgeon, tool, remove_success_sound)
 			on_success_remove_organ(limb, surgeon, operation_args[OPERATION_REMOVED_ORGAN], tool)
 		if("insert")
+			if(!on_success_insert_organ(limb, surgeon, tool))
+				return
 			play_operation_sound(limb, surgeon, tool, insert_success_sound)
-			on_success_insert_organ(limb, surgeon, tool)
 	if(HAS_MIND_TRAIT(surgeon, TRAIT_MORBID))
 		surgeon.add_mood_event("morbid_abominable_surgery_success", /datum/mood_event/morbid_abominable_surgery_success)
 
 /datum/surgery_operation/limb/organ_manipulation/proc/on_success_remove_organ(obj/item/bodypart/limb, mob/living/surgeon, obj/item/organ/organ, obj/item/tool)
+	if(!limb.owner)
+		organ.bodypart_remove(limb)
+		organ.forceMove(limb.drop_location())
+		organ.on_surgical_removal(surgeon, limb, tool)
+		limb.balloon_alert(surgeon, "орган извлечён")
+		return
 	display_results(
 		surgeon,
 		limb.owner,
@@ -209,21 +227,28 @@
 	)
 	display_pain(limb.owner, "Ваша [limb.ru_plaintext_zone[PREPOSITIONAL]] пульсирует от боли, вы больше не чувствуете свой [organ.declent_ru(ACCUSATIVE)]!")
 	log_combat(surgeon, limb.owner, "surgically removed [organ.declent_ru(ACCUSATIVE)] from")
-	if (limb.owner)
-		organ.Remove(limb.owner)
-	else
-		organ.bodypart_remove(limb)
-	organ.forceMove(limb.owner ? limb.owner.drop_location() : limb.drop_location())
+	organ.Remove(limb.owner)
+	organ.forceMove(limb.owner.drop_location())
 	organ.on_surgical_removal(surgeon, limb, tool)
 
 /datum/surgery_operation/limb/organ_manipulation/proc/on_success_insert_organ(obj/item/bodypart/limb, mob/living/surgeon, obj/item/organ/organ)
-	surgeon.temporarilyRemoveItemFromInventory(organ, TRUE)
+	var/list/position = find_insertion_slot(limb, organ)
+	if(!position || !organ.biogenic_can_implant(limb.owner) || !surgeon.temporarilyRemoveItemFromInventory(organ, TRUE))
+		limb.balloon_alert(surgeon, "невозможно установить орган")
+		return FALSE
 	organ.pre_surgical_insertion(surgeon, limb.owner, limb.body_zone)
-	if (limb.owner)
-		organ.Insert(limb.owner)
-	else
-		organ.bodypart_insert(limb)
+	// swap_zone normally queries the owner's slot cache, which does not exist
+	// on a detached limb. Carry over the exact position we just validated.
+	organ.slot = position["slot"]
+	organ.slot_index = position["index"]
+	if(!(limb.owner ? organ.Insert(limb.owner) : organ.bodypart_insert(limb)))
+		surgeon.put_in_hands(organ)
+		limb.balloon_alert(surgeon, "орган не прижился")
+		return FALSE
 	organ.on_surgical_insertion(surgeon, limb, organ)
+	if(!limb.owner)
+		limb.balloon_alert(surgeon, "орган установлен")
+		return TRUE
 	display_results(
 		surgeon,
 		limb.owner,
@@ -232,6 +257,7 @@
 		span_notice("[surgeon] успешно вставляет что-то в [limb.ru_plaintext_zone[ACCUSATIVE]] у [limb.owner.declent_ru(GENITIVE)]."),
 	)
 	display_pain(limb.owner, "Ваша [limb.ru_plaintext_zone[PREPOSITIONAL]] пульсирует от боли, пока орган начинает приживаться!")
+	return TRUE
 
 /datum/surgery_operation/limb/organ_manipulation/internal
 	name = "Манипуляции с органами"

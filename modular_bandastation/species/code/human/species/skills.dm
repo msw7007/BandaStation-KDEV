@@ -71,6 +71,17 @@
 			SEND_SIGNAL(smoker, "testsig")
 
 /datum/action/cooldown/sniff/Activate(atom/target)
+	var/mob/living/carbon/tracker = owner
+	if(cyberpunk_genetics_map())
+		if(!istype(tracker) || !tracker.cp13_has("cp13_nose", /obj/item/organ/cp13_nose/vulpkanin))
+			return FALSE
+		var/obj/item/organ/cp13_olfactory/bulb = tracker.get_organ_slot("cp13_olfactory")
+		var/has_memory = istype(bulb) && bulb.cp13_working()
+		sniffed_species_ue = has_memory ? bulb.known_blood : list()
+		sniffed_species_ui = has_memory ? bulb.known_prints : list()
+		if(ishuman(target) && !has_memory)
+			owner.balloon_alert(owner, "нет обонятельной памяти")
+			return FALSE
 	var/list/fingerprints = GET_ATOM_SHIFF_FINGERPRINTS(target)
 	var/list/blood = GET_ATOM_SHIFF_BLOOD_DNA(target)
 
@@ -80,6 +91,8 @@
 		sniffed_species_ui[md5(H.dna.unique_identity)] = H.real_name
 	if(ishuman(target))
 		if(do_after(owner, cast_time, target = target))
+			if(cyberpunk_genetics_map() && (owner != tracker || !tracker.cp13_has("cp13_nose", /obj/item/organ/cp13_nose/vulpkanin) || !tracker.cp13_has("cp13_olfactory", /obj/item/organ/cp13_olfactory)))
+				return FALSE
 			var/mob/living/carbon/human/H = target
 			sniffed_species_ue[H.dna.unique_enzymes] = H.name
 			sniffed_species_ui[md5(H.dna.unique_identity)] = H.name
@@ -161,20 +174,26 @@
 
 /datum/action/cooldown/cp13_metal_meal
 	parent_type = /datum/action/cooldown/cp13_species
-	name = "Съесть металл"
+	name = "Переработать деталь"
 	button_icon_state = "bci_magnetism"
-	desc = "Выберите лист металла, железную руду, прутья или металлическую деталь."
+	desc = "Микрофабрика переработает запчасть или чип навыка, восстанавливая конечность или повреждения корпуса."
 	click_to_activate = TRUE
 
 /datum/action/cooldown/cp13_metal_meal/Activate(atom/target)
 	var/mob/living/carbon/human/vox = owner
 	var/obj/item/metal = target
-	if(!can_use_material(metal, vox) || !(istype(metal, /obj/item/stack/sheet/iron) || istype(metal, /obj/item/stack/sheet/mineral/titanium) || istype(metal, /obj/item/stack/rods) || istype(metal, /obj/item/stack/ore/iron) || istype(metal, /obj/item/stock_parts)))
+	if(!can_use_material(metal, vox) || !(istype(metal, /obj/item/skillchip) || istype(metal, /obj/item/stock_parts)))
 		return FALSE
-	if(!do_after(vox, 3 SECONDS, target = metal) || owner != vox || !can_use_material(metal, vox) || !consume_material(metal, vox))
+	var/obj/item/organ/stomach/cybernetic/cp13_vox/factory = vox.get_organ_slot(ORGAN_SLOT_STOMACH)
+	if(!istype(factory) || !factory.cp13_working() || !do_after(vox, 3 SECONDS, target = metal))
 		return FALSE
-	vox.adjust_satiation(35)
-	vox.adjust_nutrition(20)
+	if(owner != vox || QDELETED(factory) || factory.owner != vox || !factory.cp13_working() || !can_use_material(metal, vox) || !consume_material(metal, vox))
+		return FALSE
+	var/list/missing = vox.get_missing_limbs() & list(BODY_ZONE_L_ARM, BODY_ZONE_R_ARM, BODY_ZONE_L_LEG, BODY_ZONE_R_LEG)
+	if(length(missing))
+		vox.regenerate_limb(pick(missing))
+	else
+		vox.heal_bodypart_damage(15, 15)
 	StartCooldown()
 	return TRUE
 
@@ -235,16 +254,19 @@
 	desc = "Быстро проплыть до трёх клеток в направлении взгляда."
 	cooldown_time = 8 SECONDS
 
+/datum/action/cooldown/cp13_swim_lunge/proc/can_swim(mob/living/carbon/swimmer, turf/tile)
+	return isturf(tile) && (is_water_turf(tile) || (istype(swimmer) && swimmer.cp13_has(ORGAN_SLOT_LUNGS, /obj/item/organ/lungs/cp13_phoron) && cp13_phoron_cloud(tile)))
+
 /datum/action/cooldown/cp13_swim_lunge/Activate(atom/target)
 	var/mob/living/axian = owner
-	if(!is_water_turf(axian.loc) || axian.buckled || axian.incapacitated || HAS_TRAIT(axian, TRAIT_IMMOBILIZED))
+	if(!can_swim(axian, axian.loc) || axian.buckled || axian.incapacitated || HAS_TRAIT(axian, TRAIT_IMMOBILIZED))
 		return FALSE
 	var/direction = axian.dir
 	var/turf/destination = get_step(axian, direction)
-	if(!is_water_turf(destination) || !axian.spend_stamina(8, "swim"))
+	if(!can_swim(axian, destination) || !axian.spend_stamina(8, "swim"))
 		return FALSE
 	for(var/i in 1 to 3)
-		if(!is_water_turf(destination) || !axian.Move(destination, direction))
+		if(!can_swim(axian, destination) || !axian.Move(destination, direction))
 			break
 		destination = get_step(axian, direction)
 	StartCooldown()
@@ -396,56 +418,445 @@
 	StartCooldown()
 	return TRUE
 
-/datum/movespeed_modifier/cp13_network_fed
-	multiplicative_slowdown = -0.25
+/datum/species/cp13_dwarf/cp13_anatomy()
+	return list(
+		ORGAN_SLOT_LIVER = /obj/item/organ/liver/cp13_dwarf,
+		ORGAN_SLOT_HEART = /obj/item/organ/heart/cp13_dwarf,
+		ORGAN_SLOT_EARS = /obj/item/organ/ears/cp13_dwarf,
+		"cp13_bones" = /obj/item/organ/cp13_bones,
+	)
 
-/datum/species/ethereal/proc/cyberpunk_network_life(mob/living/carbon/human/elf, seconds_per_tick)
-	SIGNAL_HANDLER
-	cyberpunk_network_reserve = max(0, cyberpunk_network_reserve - seconds_per_tick / 6)
-	cyberpunk_refresh_network_traits(elf)
+/// The liver carries the blood chemistry, never the previous owner's blood type.
+/obj/item/organ/liver/cp13_dwarf
+	name = "бродильная печень"
+	desc = "Вырабатывает пивную кровь. Алкоголь питает владельца, но повреждённая печень превращает его в яд."
+	parent_type = /obj/item/organ/liver/cp13_blood
+	blood_id = "Пиво"
 
-/datum/species/ethereal/proc/cyberpunk_refresh_network_traits(mob/living/carbon/human/elf)
-	var/charged = cyberpunk_network_reserve > 0
-	if(charged == HAS_TRAIT_FROM(elf, TRAIT_LUMINESCENT_EYES, "elf_network"))
-		return
-	if(charged)
-		ADD_TRAIT(elf, TRAIT_LUMINESCENT_EYES, "elf_network")
-		elf.add_movespeed_modifier(/datum/movespeed_modifier/cp13_network_fed)
-	else
-		REMOVE_TRAIT(elf, TRAIT_LUMINESCENT_EYES, "elf_network")
-		elf.remove_movespeed_modifier(/datum/movespeed_modifier/cp13_network_fed)
-	elf.update_body_parts()
+/obj/item/organ/liver/cp13_blood
+	var/datum/blood_type/previous_blood
+	var/blood_id
 
-/datum/action/cooldown/cp13_network_feed
-	parent_type = /datum/action/cooldown/cp13_species
-	name = "Питаться от сети"
-	button_icon_state = "bci_network"
-	desc = "Подключиться к работающему компьютеру или серверу КиберСети."
-	click_to_activate = TRUE
-	cooldown_time = 20 SECONDS
+/obj/item/organ/liver/cp13_blood/on_mob_insert(mob/living/carbon/recipient, special, movement_flags)
+	. = ..()
+	if(!recipient.get_bloodtype()?.is_species_universal)
+		previous_blood = recipient.get_bloodtype()
+		recipient.set_blood_type(blood_id)
 
-/datum/action/cooldown/cp13_network_feed/Activate(atom/target)
-	var/mob/living/carbon/human/elf = owner
-	var/datum/species/ethereal/species = elf.dna.species
-	var/obj/machinery/device = target
-	if(!istype(species) || !is_network_feeder(elf, device))
-		to_chat(elf, span_notice("Нужен работающий компьютер или сервер с узлом КиберСети рядом."))
+/obj/item/organ/liver/cp13_blood/on_mob_remove(mob/living/carbon/recipient, special, movement_flags)
+	if(recipient?.get_bloodtype() == get_blood_type(blood_id))
+		recipient.set_blood_type(previous_blood || random_human_blood_type())
+	previous_blood = null
+	return ..()
+
+/obj/item/organ/liver/cp13_dwarf/on_life(seconds_per_tick)
+	if(owner.reagents?.has_reagent(/datum/reagent/consumable/ethanol, check_subtypes = TRUE))
+		if(!cp13_working() || damage >= low_threshold)
+			owner.adjust_tox_loss(0.5 * seconds_per_tick)
+		else
+			owner.adjust_satiation(seconds_per_tick)
+	return ..()
+
+/obj/item/organ/heart/cp13_dwarf
+	name = "тяговое сердце дворфа"
+	desc = "Позволяет тащить незакреплённый автомобиль с потерей 80% скорости."
+
+/obj/item/organ/cp13_bones
+	name = "плотный костяк дворфа"
+	desc = "Снижает физический урон на 15%, усиливает удары на 15%, замедляет движение и увеличивает время сборки механизмов на 20%."
+	slot = "cp13_bones"
+	zone = BODY_ZONE_CHEST
+	icon_state = "appendix"
+	organ_flags = ORGAN_ORGANIC
+
+/datum/movespeed_modifier/cp13_bones
+	multiplicative_slowdown = 0.3
+
+/obj/item/organ/cp13_bones/on_mob_insert(mob/living/carbon/recipient, special, movement_flags)
+	. = ..()
+	recipient.add_movespeed_modifier(/datum/movespeed_modifier/cp13_bones)
+
+/obj/item/organ/cp13_bones/on_mob_remove(mob/living/carbon/recipient, special, movement_flags)
+	recipient?.remove_movespeed_modifier(/datum/movespeed_modifier/cp13_bones)
+	return ..()
+
+/obj/item/organ/ears/cp13_dwarf
+	name = "резонансные уши дворфа"
+	desc = "Если в пределах пяти клеток вместе с вами соберутся хотя бы четыре живых дворфа, сила удара и защита удваиваются."
+
+/// Only check for a group on a hit, never on a global life tick.
+/mob/living/carbon/proc/cp13_dwarf_group()
+	if(!cp13_has(ORGAN_SLOT_EARS, /obj/item/organ/ears/cp13_dwarf) || HAS_TRAIT(src, TRAIT_DEAF))
 		return FALSE
-	if(!do_after(elf, 4 SECONDS, device) || owner != elf || !is_network_feeder(elf, device))
-		return FALSE
-	species.cyberpunk_network_reserve = min(100, species.cyberpunk_network_reserve + 35)
-	elf.adjust_satiation(50, network_feed = TRUE)
-	species.cyberpunk_refresh_network_traits(elf)
-	StartCooldown()
-	return TRUE
-
-/datum/action/cooldown/cp13_network_feed/proc/is_network_feeder(mob/living/user, obj/machinery/device)
-	if(QDELETED(device) || !user.Adjacent(device) || !istype(device) || !device.is_operational)
-		return FALSE
-	if(!istype(device, /obj/machinery/computer) && !istype(device, /obj/machinery/rnd/server) && !istype(device, /obj/machinery/telecomms/server) && !istype(device, /obj/machinery/cyberpunk_bank_server) && !istype(device, /obj/machinery/cyberspace_terminal) && !istype(device, /obj/machinery/modular_computer/preset/corporate_terminal))
-		return FALSE
-	var/datum/cyberspace_layer/layer = SScyberspace?.get_layer()
-	for(var/datum/cyberspace_node/node as anything in layer?.nodes)
-		if(node.has_object(device))
+	var/count = 0
+	for(var/mob/living/carbon/human/nearby in range(5, src))
+		if(nearby.stat != DEAD && is_species(nearby, /datum/species/cp13_dwarf) && ++count >= 4)
 			return TRUE
 	return FALSE
+
+/mob/living/carbon/proc/cp13_dwarf_strike()
+	var/multiplier = cp13_has("cp13_bones", /obj/item/organ/cp13_bones) ? 1.15 : 1
+	return cp13_dwarf_group() ? multiplier * 2 : multiplier
+
+/mob/living/carbon/proc/cp13_dwarf_defense()
+	var/multiplier = cp13_has("cp13_bones", /obj/item/organ/cp13_bones) ? 0.85 : 1
+	return cp13_dwarf_group() ? multiplier * 0.5 : multiplier
+
+/// Moving a car requires a working heart throughout the pull, without granting
+/// permanent push force against doors, walls, other creatures or machinery.
+/atom/movable/proc/cp13_can_tow_car(atom/movable/cargo)
+	if(!istype(cargo, /obj/vehicle/sealed/car) || cargo.move_resist > MOVE_FORCE_VERY_STRONG || !iscarbon(src))
+		return FALSE
+	var/mob/living/carbon/puller = src
+	return puller.cp13_has(ORGAN_SLOT_HEART, /obj/item/organ/heart/cp13_dwarf)
+
+/obj/vehicle/sealed/car/can_be_pulled(atom/movable/user, force)
+	if(ismovable(user) && user.cp13_can_tow_car(src))
+		force = max(force, move_resist * MOVE_FORCE_PULL_RATIO)
+	return ..(user, force)
+
+/datum/species/ethereal/cp13_anatomy()
+	return list(
+		ORGAN_SLOT_HEART = /obj/item/organ/heart/cp13_light,
+		ORGAN_SLOT_STOMACH = null,
+		ORGAN_SLOT_LIVER = /obj/item/organ/liver/cp13_elf,
+		ORGAN_SLOT_BRAIN = /obj/item/organ/brain/cp13_light,
+		ORGAN_SLOT_EYES = /obj/item/organ/eyes/cp13_light,
+		ORGAN_SLOT_EARS = /obj/item/organ/ears/cp13_elf,
+	)
+
+/datum/species/ethereal/cp13_twilight/cp13_anatomy()
+	return list(
+		ORGAN_SLOT_HEART = /obj/item/organ/heart/ethereal/cp13_twilight,
+		ORGAN_SLOT_STOMACH = /obj/item/organ/stomach/ethereal/cp13_twilight,
+		ORGAN_SLOT_LIVER = /obj/item/organ/liver/cp13_elf,
+		ORGAN_SLOT_SKIN = /obj/item/organ/biogenic_skin/cp13_twilight,
+		ORGAN_SLOT_EARS = /obj/item/organ/ears/cp13_elf/twilight,
+	)
+
+/obj/item/organ/liver/cp13_elf
+	parent_type = /obj/item/organ/liver/cp13_blood
+	name = "электролитическая печень"
+	desc = "Заменяет кровь владельца жидким электричеством."
+	blood_id = BLOOD_TYPE_ETHEREAL
+
+/obj/item/organ/brain/cp13_light
+	name = "параллельный мозг"
+	desc = "На 20% сокращает подготовку, активацию и перезарядку демонов."
+
+/mob/living/proc/cp13_light_brain()
+	var/mob/living/carbon/body = src
+	return iscarbon(body) && body.cp13_has(ORGAN_SLOT_BRAIN, /obj/item/organ/brain/cp13_light)
+
+/mob/living/proc/cp13_network_link()
+	var/mob/living/carbon/body = src
+	return has_neural_implant() || (iscarbon(body) && body.has_living_brain() && body.cp13_has(ORGAN_SLOT_HEART, /obj/item/organ/heart/cp13_light))
+
+/obj/item/organ/heart/cp13_light
+	name = "сетевое сердце"
+	desc = "Позволяет войти в Сеть без нейроинтерфейса и получать питание при активной проекции."
+	cp13_functions = list(ORGAN_SLOT_STOMACH = /obj/item/organ/stomach/cp13_light)
+	actions_types = list(/datum/action/item_action/organ_action/cp13_connect)
+
+/datum/action/item_action/organ_action/cp13_connect
+	name = "Войти в Сеть"
+	desc = "Проекция без нейроинтерфейса. Во время подключения сердце восстанавливает сытость."
+
+/obj/item/organ/heart/cp13_light/ui_action_click()
+	if(cp13_working() && owner.stat == CONSCIOUS && owner.cp13_network_link())
+		return owner.start_cyberspace_session()
+	return FALSE
+
+/obj/item/organ/stomach/cp13_light
+	name = "сетевой метаболизм"
+	organ_traits = list(TRAIT_NOHUNGER, "elf_network_diet")
+
+/obj/item/organ/heart/cp13_light/on_life(seconds_per_tick)
+	. = ..()
+	if(owner?.is_projected_into_cyberspace() && cp13_working())
+		owner.adjust_satiation(2 * seconds_per_tick, network_feed = TRUE)
+
+/obj/item/organ/ears/cp13_elf
+	name = "заострённые уши светлого эльфириала"
+	desc = "Улавливают направление до ближайшего сетевого узла на этаже."
+	visual = TRUE
+	dna_block = /datum/dna_block/feature/accessory/ears
+	bodypart_overlay = /datum/bodypart_overlay/mutant/cat_ears/cp13_elf
+	sprite_accessory_override = /datum/sprite_accessory/ears/cat/miqo
+	actions_types = list(/datum/action/item_action/organ_action/cp13_locate, /datum/action/item_action/organ_action/cp13_ear_shape)
+	COOLDOWN_DECLARE(listen_again)
+
+/obj/item/organ/ears/cp13_elf/twilight
+	name = "заострённые уши сумрачного эльфириала"
+	desc = "Слышат ближайший источник энергии в радиусе 10 клеток."
+	sprite_accessory_override = /datum/sprite_accessory/ears/cat/lynx
+
+/// Elongated side fins. The accessory preference selects the profile, but
+/// these ears have their own directional silhouette and cache key.
+/datum/bodypart_overlay/mutant/cat_ears/cp13_elf
+	layers = EXTERNAL_FRONT
+
+/datum/bodypart_overlay/mutant/cat_ears/cp13_elf/icon_render_key(obj/item/bodypart/limb)
+	. = ..()
+	. += "cp13_elf"
+
+/datum/bodypart_overlay/mutant/cat_ears/cp13_elf/get_image(image_layer, obj/item/bodypart/limb)
+	var/static/list/profiles = list()
+	var/style = get_base_icon_state()
+	if(!profiles[style])
+		var/icon/ear_icon = icon('icons/blanks/32x32.dmi', "nothing")
+		for(var/facing in GLOB.cardinals)
+			var/icon/frame = icon('icons/blanks/32x32.dmi', "nothing", SOUTH)
+			for(var/side in list(-1, 1))
+				if((facing == EAST && side == 1) || (facing == WEST && side == -1))
+					continue
+				var/start = (side == 1 ? 21 : 12)
+				if(facing == EAST || facing == WEST)
+					start -= side * 3
+				for(var/step in 0 to 5)
+					var/column = start + side * step
+					var/top = 25 + round(step * (style == "big" ? 0.5 : 0.8))
+					var/bottom = top - round((5 - step) * (style == "big" ? 0.92 : 0.72))
+					frame.DrawBox("#664660", column, bottom, column, top)
+					if(top > bottom)
+						frame.DrawBox("#d49ab4", column, bottom + 1, column, top)
+					frame.DrawBox("#ffd8da", column, top)
+				if(style == "lynx")
+					frame.DrawBox("#815383", start + 4 * side, 29, start + 4 * side, 31)
+			ear_icon.Insert(frame, "nothing", facing)
+		profiles[style] = ear_icon
+	return mutable_appearance(profiles[style], "nothing", layer = image_layer)
+
+/datum/action/item_action/organ_action/cp13_ear_shape
+	name = "Выбрать форму ушей"
+
+/datum/action/item_action/organ_action/cp13_ear_shape/do_effect(trigger_flags)
+	var/obj/item/organ/ears/cp13_elf/ears = target
+	var/static/list/styles = list("Удлинённые" = /datum/sprite_accessory/ears/cat/miqo, "С кисточками" = /datum/sprite_accessory/ears/cat/lynx, "Крупные" = /datum/sprite_accessory/ears/cat/big)
+	var/choice = tgui_input_list(owner, "Форма ушей", name, styles)
+	if(!choice || QDELETED(ears) || !owner || ears.owner != owner)
+		return FALSE
+	ears.bodypart_overlay.set_appearance(styles[choice])
+	ears.owner.update_body_parts()
+	return TRUE
+
+/datum/action/item_action/organ_action/cp13_locate
+	name = "Прислушаться к сигналу"
+
+/obj/item/organ/ears/cp13_elf/proc/find_source()
+	var/datum/cyberspace_layer/layer = SScyberspace?.get_layer()
+	var/datum/cyberspace_node/node = layer?.get_nearest_node_matching(owner, TRUE)
+	return get_turf(node?.anchor)
+
+/obj/item/organ/ears/cp13_elf/twilight/find_source()
+	var/turf/nearest
+	for(var/obj/source in range(10, owner))
+		if(!cp13_source_charge(source))
+			continue
+		if(!nearest || get_dist(owner, source) < get_dist(owner, nearest))
+			nearest = get_turf(source)
+	return nearest
+
+/obj/item/organ/ears/cp13_elf/ui_action_click()
+	if(!cp13_working() || HAS_TRAIT(owner, TRAIT_DEAF) || !COOLDOWN_FINISHED(src, listen_again))
+		return FALSE
+	COOLDOWN_START(src, listen_again, 5 SECONDS)
+	var/turf/source = find_source()
+	if(!source || source.z != owner.z)
+		to_chat(owner, span_notice("Сигнал не обнаружен."))
+		return FALSE
+	to_chat(owner, span_notice("Источник сигнала на [get_dist(owner, source)] кл. от вас ([dir2text(get_dir(owner, source))])."))
+	return TRUE
+
+/obj/item/organ/eyes/cp13_light
+	name = "сетчатка светлого эльфириала"
+	desc = "На пять секунд отмечает видимые сетевые устройства."
+	actions_types = list(/datum/action/item_action/organ_action/cp13_trace)
+	COOLDOWN_DECLARE(trace_again)
+
+/datum/action/item_action/organ_action/cp13_trace
+	name = "Показать объекты Сети"
+
+/obj/item/organ/eyes/cp13_light/ui_action_click()
+	if(!cp13_working() || !owner.client || owner.is_blind() || !COOLDOWN_FINISHED(src, trace_again))
+		return FALSE
+	COOLDOWN_START(src, trace_again, 10 SECONDS)
+	for(var/obj/machinery/device in view(7, owner))
+		if(!device.is_operational || !is_cyberspace_network_object(device))
+			continue
+		var/image/trace = image('icons/mob/actions/actions_items.dmi', device, "bci_network", ABOVE_MOB_LAYER)
+		trace.color = "#61f6ff"
+		flick_overlay_global(trace, list(owner.client), 5 SECONDS)
+	return TRUE
+
+/obj/item/organ/biogenic_skin/cp13_twilight
+	name = "диэлектрическая кожа"
+	desc = "Изолирует ткани тела от ударов электрическим током."
+	organ_traits = list(TRAIT_SHOCKIMMUNE)
+
+/obj/item/organ/biogenic_skin/cp13_twilight/on_begin_failure()
+	. = ..()
+	if(owner)
+		REMOVE_TRAIT(owner, TRAIT_SHOCKIMMUNE, REF(src))
+
+/obj/item/organ/biogenic_skin/cp13_twilight/on_failure_recovery()
+	. = ..()
+	if(owner)
+		ADD_TRAIT(owner, TRAIT_SHOCKIMMUNE, REF(src))
+
+/obj/item/organ/stomach/ethereal/cp13_twilight
+	name = "желудок-конденсатор"
+	desc = "Заряжается от батарей и СМЕС по ПКМ, от АПЦ по ПКМ в боевом режиме. Четверть обычного заряда нужна для кристаллизации."
+	organ_traits = list(TRAIT_NOHUNGER, "elf_network_diet")
+
+/obj/item/organ/stomach/ethereal/cp13_twilight/adjust_charge(amount)
+	if(amount > 0 && !cp13_working())
+		return 0
+	. = ..()
+	if(. > 0 && owner)
+		owner.adjust_satiation(100 * . / STANDARD_ETHEREAL_CHARGE, network_feed = TRUE)
+
+/obj/machinery/power/smes/proc/cp13_available_charge()
+	return (machine_stat & BROKEN) ? 0 : total_charge()
+
+/proc/cp13_source_charge(obj/source)
+	if(istype(source, /obj/machinery/power/smes))
+		var/obj/machinery/power/smes/storage = source
+		return storage.cp13_available_charge()
+	if(istype(source, /obj/machinery/power/apc))
+		var/obj/machinery/power/apc/controller = source
+		return controller.cell?.charge() || 0
+	if(istype(source, /obj/item/stock_parts/power_store))
+		var/obj/item/stock_parts/power_store/cell = source
+		return cell.charge()
+	return 0
+
+/obj/machinery/power/smes/attack_hand_secondary(mob/user, list/modifiers)
+	var/mob/living/carbon/person = user
+	if(!iscarbon(person) || !person.cp13_has(ORGAN_SLOT_STOMACH, /obj/item/organ/stomach/ethereal/cp13_twilight))
+		return ..()
+	var/obj/item/organ/stomach/ethereal/cp13_twilight/stomach = person.get_organ_slot(ORGAN_SLOT_STOMACH)
+	if(stomach.drain_time > world.time || !person.can_perform_action(src) || !person.Adjacent(src))
+		return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
+	stomach.drain_time = world.time + 3 SECONDS
+	if(do_after(person, 3 SECONDS, target = src) && !QDELETED(stomach) && stomach.owner == person && stomach.cp13_working() && person.Adjacent(src))
+		var/to_drain = min(cp13_available_charge(), ETHEREAL_CHARGE_FULL - stomach.cell.charge(), 0.25 * STANDARD_ETHEREAL_CHARGE)
+		if(to_drain > 0)
+			var/taken = adjust_charge(-to_drain)
+			stomach.adjust_charge(taken)
+			balloon_alert(user, "заряд получен")
+		else
+			balloon_alert(user, "зарядка недоступна")
+	return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
+
+/obj/item/organ/heart/ethereal/cp13_twilight
+	name = "сумрачное ядро"
+	desc = "После смерти создаёт прочный восстанавливающий кристалл, если уцелело и заряжен желудок-конденсатор."
+
+/obj/item/organ/heart/ethereal/cp13_twilight/proc/can_crystallize()
+	if(!cp13_working() || !owner.cp13_has(ORGAN_SLOT_STOMACH, /obj/item/organ/stomach/ethereal/cp13_twilight))
+		return FALSE
+	var/obj/item/organ/stomach/ethereal/cp13_twilight/stomach = owner.get_organ_slot(ORGAN_SLOT_STOMACH)
+	return stomach.cell.charge() >= 0.25 * STANDARD_ETHEREAL_CHARGE
+
+/obj/item/organ/heart/ethereal/cp13_twilight/on_stat_change(mob/living/victim, new_stat)
+	SIGNAL_HANDLER
+	if(new_stat == DEAD && !can_crystallize())
+		return
+	return ..()
+
+/obj/item/organ/heart/ethereal/cp13_twilight/crystalize(mob/living/ethereal)
+	if(!can_crystallize())
+		stop_crystalization_process(ethereal)
+		return
+	. = ..()
+	if(current_crystal)
+		var/obj/item/organ/stomach/ethereal/cp13_twilight/stomach = owner.get_organ_slot(ORGAN_SLOT_STOMACH)
+		stomach.adjust_charge(-0.25 * STANDARD_ETHEREAL_CHARGE)
+
+/obj/item/organ/heart/ethereal/cp13_twilight/on_begin_failure()
+	. = ..()
+	if(owner && crystalize_timer_id)
+		stop_crystalization_process(owner)
+	QDEL_NULL(current_crystal)
+
+/datum/species/resomi/cp13_rezomer/cp13_anatomy()
+	return list(
+		ORGAN_SLOT_HEART = /obj/item/organ/heart/cp13_rezomer,
+		ORGAN_SLOT_LIVER = null,
+		ORGAN_SLOT_STOMACH = /obj/item/organ/stomach/cp13_rezomer,
+		ORGAN_SLOT_SKIN = /obj/item/organ/biogenic_skin/cp13_rezomer,
+		"cp13_muscles" = /obj/item/organ/cp13_rezomer_muscles,
+	)
+
+/obj/item/organ/heart/cp13_rezomer
+	name = "наноматрица резомера"
+	desc = "Перекачивает и фильтрует нанокровь. Заменяет сердце и печень."
+	cp13_functions = list(ORGAN_SLOT_LIVER = /obj/item/organ/liver/cp13_rezomer)
+
+/obj/item/organ/liver/cp13_rezomer
+	parent_type = /obj/item/organ/liver/cp13_blood
+	name = "фильтр наноматрицы"
+	blood_id = "Нанокровь"
+
+/obj/item/organ/biogenic_skin/cp13_rezomer
+	name = "оптическая кожа резомера"
+	desc = "Усиливает хамелеон на 30 единиц и ускоряет маскировку даже на бегу."
+
+/obj/item/organ/stomach/cp13_rezomer
+	name = "термический желудок резомера"
+	desc = "Переваривает органическую пищу. При нагреве тела на 20 градусов ускоряет восстановление, но усиливает урон от холода на 50%."
+
+/obj/item/organ/stomach/cp13_rezomer/on_life(seconds_per_tick)
+	. = ..()
+	if(!cp13_working() || owner.stat == DEAD)
+		return
+	if(owner.on_fire || owner.bodytemperature >= owner.get_body_temp_normal() + 20)
+		owner.cp13_repair_rezomer((owner.on_fire ? 2 : 1) * seconds_per_tick)
+
+/// Only the physical organs have a repairable health pool. The filter shares the heart's one.
+/mob/living/carbon/proc/cp13_repair_rezomer(amount)
+	heal_overall_damage(brute = amount, burn = amount)
+	var/static/list/repairable = list(
+		ORGAN_SLOT_HEART = /obj/item/organ/heart/cp13_rezomer,
+		ORGAN_SLOT_STOMACH = /obj/item/organ/stomach/cp13_rezomer,
+		ORGAN_SLOT_SKIN = /obj/item/organ/biogenic_skin/cp13_rezomer,
+		"cp13_muscles" = /obj/item/organ/cp13_rezomer_muscles,
+	)
+	for(var/key in repairable)
+		var/obj/item/organ/part = get_organ_slot(key)
+		if(istype(part, repairable[key]) && part.damage > 0)
+			part.apply_organ_damage(-amount)
+
+/obj/item/organ/cp13_rezomer_muscles
+	name = "наномышцы резомера"
+	desc = "Усиливают колющие удары и позволяют заваривать повреждения тела и органов резомера сваркой вне боевого режима."
+	slot = "cp13_muscles"
+	zone = BODY_ZONE_CHEST
+	icon_state = "appendix"
+	organ_flags = ORGAN_ORGANIC
+
+/obj/item/organ/cp13_rezomer_muscles/on_mob_insert(mob/living/carbon/recipient, special, movement_flags)
+	. = ..()
+	RegisterSignal(recipient, COMSIG_ATOM_TOOL_ACT(TOOL_WELDER), PROC_REF(on_weld))
+
+/obj/item/organ/cp13_rezomer_muscles/on_mob_remove(mob/living/carbon/recipient, special, movement_flags)
+	if(recipient)
+		UnregisterSignal(recipient, COMSIG_ATOM_TOOL_ACT(TOOL_WELDER))
+	return ..()
+
+/obj/item/organ/cp13_rezomer_muscles/proc/on_weld(mob/living/carbon/patient, mob/living/user, obj/item/tool)
+	SIGNAL_HANDLER
+	if(user.combat_mode || patient != owner)
+		return NONE
+	INVOKE_ASYNC(src, PROC_REF(weld), patient, user, tool)
+	return ITEM_INTERACT_BLOCKING
+
+/obj/item/organ/cp13_rezomer_muscles/proc/weld(mob/living/carbon/patient, mob/living/user, obj/item/tool)
+	if(!tool.tool_start_check(user, amount = 1))
+		return
+	patient.balloon_alert(user, "сварка тканей...")
+	if(!tool.use_tool(patient, user, 3 SECONDS, amount = 1, volume = 50) || QDELETED(patient) || patient != owner)
+		return
+	patient.cp13_repair_rezomer(10)
+	patient.balloon_alert(user, "ткани заварены")

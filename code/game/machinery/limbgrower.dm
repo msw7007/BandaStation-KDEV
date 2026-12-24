@@ -107,6 +107,8 @@
 
 	for(var/design_id in available_nodes)
 		var/datum/design/limb_design = SSresearch.techweb_design_by_id(design_id)
+		if(!cp13_can_grow_design(limb_design))
+			continue
 		for(var/found_category in species_categories)
 			if(found_category in limb_design.category)
 				species_categories[found_category] += limb_design
@@ -215,6 +217,8 @@
 			if(!(temp_category in categories))
 				return
 			being_built = SSresearch.techweb_design_by_id(design_id)
+			if(!cp13_can_grow_design(being_built, temp_category))
+				return
 			// All the reagents we're using to make our organ.
 			var/list/consumed_reagents_list = being_built.reagents_list.Copy()
 			/// The amount of power we're going to use, based on how much reagent we use.
@@ -237,6 +241,16 @@
 			addtimer(CALLBACK(src, PROC_REF(build_item), consumed_reagents_list), production_speed * production_coefficient)
 			return TRUE
 
+/// Imported designs can carry a species independently of the selected UI tab.
+/obj/machinery/limbgrower/proc/cp13_can_grow_design(datum/design/design, category)
+	if(!design || (category && cp13_synthetic_species(GLOB.species_list[category])))
+		return FALSE
+	if(ispath(design.build_path, /obj/item/organ))
+		for(var/donor in design.category)
+			if(GLOB.species_list[donor])
+				return !cp13_synthetic_species(GLOB.species_list[donor])
+	return TRUE
+
 /*
  * The process of beginning to build a limb or organ.
  * Goes through and sanity checks that we actually have enough reagent to build our item.
@@ -247,6 +261,10 @@
  * modified_consumed_reagents_list - the list of reagents we will consume on build, modified by the production coefficient.
  */
 /obj/machinery/limbgrower/proc/build_item(list/modified_consumed_reagents_list)
+	if(!cp13_can_grow_design(being_built, selected_category))
+		busy = FALSE
+		update_appearance()
+		return
 	for(var/reagent_id in modified_consumed_reagents_list)
 		if(!reagents.has_reagent(reagent_id, modified_consumed_reagents_list[reagent_id]))
 			audible_message(span_notice("The [src] buzzes."))

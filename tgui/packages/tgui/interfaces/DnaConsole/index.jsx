@@ -272,7 +272,15 @@ const CityGenome = ({ patient }) => {
   if (!patient?.genome) {
     return <NoticeBox>Поместите пациента в сканер и закройте его.</NoticeBox>;
   }
-  const { segments, remaining, target, penalty, reason } = patient.genome;
+  const {
+    segments,
+    remaining,
+    target,
+    penalty,
+    reason,
+    graftLoad = 0,
+    grafts = [],
+  } = patient.genome;
   const active = remaining !== null && remaining !== undefined;
   const result = segments.find((part) => part.id === target);
 
@@ -298,7 +306,15 @@ const CityGenome = ({ patient }) => {
         Основа 20% · кожа 25% · сердце и лёгкие по 15% · печень и желудок
         по 10% · глаза 5%. Каждые 5% чужого генома снижают человечность на 1.
       </Box>
-      <Box mb={1}>Штраф за генетическую нестабильность −{penalty}</Box>
+      <Box mb={1}>
+        Потеря человечности от пересадок — {penalty}. Чужой геном даёт{' '}
+        {penalty - graftLoad}, органы — {graftLoad}.
+      </Box>
+      {grafts.length > 0 && (
+        <Box mb={1} color="label">
+          {grafts.map(({ name, load }) => `${name} (−${load})`).join(' · ')}
+        </Box>
+      )}
       {reason ? (
         <NoticeBox>{reason}</NoticeBox>
       ) : (

@@ -72,7 +72,7 @@
 
 	if(stat > CONSCIOUS)
 		return
-	if(!has_neural_implant())
+	if(!cp13_network_link())
 		to_chat(src, span_warning("Your body has no functional neural interface."))
 		return
 	start_cyberspace_session()

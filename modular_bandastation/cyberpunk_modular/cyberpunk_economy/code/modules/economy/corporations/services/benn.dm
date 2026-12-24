@@ -422,7 +422,7 @@
 		options["Полевой док · рассчитать стоимость"] = "crimson_doctor"
 	if(company.has_edict("crimson_formal"))
 		options["Установить формальприн · однократный"] = "crimson_formal"
-	if(company.has_edict("crimson_genome"))
+	if(company.has_edict("crimson_genome") && !cp13_genemod_block_reason(patient))
 		options["Геном · готовая доза в руке"] = "crimson_genome"
 	if(company.has_edict("crimson_regen"))
 		options["Регенерация конечности · [sub ? 400 : 500] кр."] = "crimson_regen"
@@ -485,6 +485,10 @@
 				return FALSE
 			to_chat(user, span_notice("Формальприн установлен."))
 		if("crimson_genome")
+			var/block_reason = cp13_genemod_block_reason(patient)
+			if(block_reason)
+				to_chat(user, span_warning(block_reason))
+				return FALSE
 			var/obj/item/dnainjector/dose = user.get_active_held_item()
 			if(!istype(dose) || dose.used || !dose.cy_crimson_prepared || !patient.can_mutate() || patient.buckled || !isturf(patient.loc))
 				to_chat(user, span_warning("Держите в руке неиспользованную дозу из городского секвенсора."))

@@ -44,6 +44,9 @@
 		return TRUE
 	if(internal || external)
 		return TRUE
+	if(HAS_TRAIT(src, TRAIT_PLASMA_LOVER_METABOLISM) && cp13_has(ORGAN_SLOT_LUNGS, /obj/item/organ/lungs/cp13_phoron) && cp13_phoron_cloud(get_turf(src)))
+		clear_alert(ALERT_NOT_ENOUGH_OXYGEN)
+		return TRUE
 	var/area/A = get_area(src)
 	if(!A)
 		return TRUE

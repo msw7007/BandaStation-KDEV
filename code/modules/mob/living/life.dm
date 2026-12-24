@@ -153,6 +153,8 @@
 			recovery += get_cyberpunk_stamina_energy_reserve_recovery()
 		if(world.time < cy_crimson_vigor_until)
 			recovery *= 3
+		if(cp13_dry_gills())
+			recovery *= 0.5
 		adjust_stamina(recovery, FALSE)
 
 /mob/living/proc/recover_energy_pool(seconds_per_tick)
@@ -169,7 +171,7 @@
 	energy_regen_accumulator += seconds_per_tick
 	while(energy_regen_accumulator >= recovery_interval)
 		energy_regen_accumulator -= recovery_interval
-		adjust_energy_pool(recovery)
+		adjust_energy_pool(cp13_dry_gills() ? recovery * 0.25 : recovery)
 
 /mob/living/proc/recover_tireness(seconds_per_tick)
 	if(!uses_cyberpunk_survival_needs() || tireness >= MAX_SATIETY || (!IsSleeping() && !IsUnconscious()))
@@ -192,6 +194,9 @@
 		adjust_tireness(recovery)
 
 /mob/living/proc/process_mood_state(seconds_per_tick)
+	if(cp13_emotionless_chassis())
+		mood = 0
+		return
 	sync_mood_from_moodlets()
 	if(mood < 0 && reagents?.has_reagent(/datum/reagent/medicine/cannabidol, needs_metabolizing = TRUE))
 		mood *= 0.7
@@ -224,8 +229,32 @@
 		chromity_overheat = overheat_floor
 
 	var/effective_chromity = get_effective_chromity()
+	if(cp13_liver_element() == "Огонь")
+		effective_chromity += 15
 	if(chromity_overheat > effective_chromity)
 		apply_chromity_overheat_damage(chromity_overheat - effective_chromity)
+	if(cp13_emotionless_chassis())
+		cp13_process_chassis_heat(seconds_per_tick, effective_chromity)
+
+/// The chassis has no emotional crisis. Sustained chrome overload takes
+/// its place, independently of how often the social simulation runs.
+/mob/living/carbon/human/var/cp13_overload_seconds = 0
+
+/mob/living/proc/cp13_emotionless_chassis()
+	return is_species(src, /datum/species/ipc) && cyberpunk_genetics_map()
+
+/mob/living/proc/cp13_process_chassis_heat(seconds_per_tick, limit)
+	var/mob/living/carbon/human/chassis = src
+	if(!istype(chassis))
+		return
+	if(chromity_overheat <= limit * CYBERPSYCHOSIS_OVERHEAT_RATIO)
+		chassis.cp13_overload_seconds = 0
+		return
+	if(!chassis.cp13_overload_seconds)
+		to_chat(chassis, span_userdanger("Перегрузка корпуса! Снизьте перегрев до предела хрома в течение 30 секунд, иначе корпус распадётся."))
+	chassis.cp13_overload_seconds += seconds_per_tick
+	if(chassis.cp13_overload_seconds >= 30 && trigger_cyberpsychosis())
+		chassis.cp13_overload_seconds = 0
 
 /mob/living/proc/get_chromity_overheat_floor()
 	var/floor_value = 0
@@ -299,6 +328,8 @@
 /mob/living/proc/adjust_chromity_overheat(amount, respect_floor = TRUE)
 	if(amount > 0)
 		amount *= get_city_chrome_heat_factor()
+		if(cp13_liver_element() == "Холод")
+			amount *= 0.75
 		if(cyberspace_session?.demon_modifiers[CYBER_DEMON_EFFECT_OVERHEAT_DELTA])
 			amount *= cyberspace_session.demon_multiplier(CYBER_DEMON_EFFECT_OVERHEAT_DELTA)
 	var/old_value = chromity_overheat
@@ -343,11 +374,15 @@
 	return mood <= CYBERPSYCHOSIS_MIN_MOOD && chromity_overheat > get_effective_chromity() * CYBERPSYCHOSIS_OVERHEAT_RATIO
 
 /mob/living/proc/trigger_cyberpsychosis(from_hysteria = FALSE)
-	if(world.time < last_cyberpsychosis_time + CYBERPSYCHOSIS_COOLDOWN)
+	if((last_cyberpsychosis_time || !cp13_emotionless_chassis()) && world.time < last_cyberpsychosis_time + CYBERPSYCHOSIS_COOLDOWN)
 		return FALSE
 	last_cyberpsychosis_time = world.time
 	last_control_loss = world.time
 	time_at_min_mood = 0
+	if(ishuman(src))
+		var/mob/living/carbon/human/patient = src
+		if(patient.cp13_ipc_breakdown())
+			return TRUE
 	if(from_hysteria)
 		adjust_organ_loss(ORGAN_SLOT_BRAIN, 50)
 	visible_message(span_warning("[src] spasms under chrome overload!"), span_userdanger("Your neural interface burns with static. You lose your grip on reality."))
@@ -539,6 +574,9 @@
 	return retuned
 
 /mob/living/proc/sync_mood_from_moodlets()
+	if(cp13_emotionless_chassis())
+		mood = 0
+		return mood
 	if(!QDELETED(mob_mood))
 		mood = clamp(mob_mood.mood, -30, 20)
 	return mood
@@ -995,9 +1033,13 @@
 	return TRUE
 
 /mob/living/proc/get_cyberpunk_status_attribute_modifier(attribute_id)
-	if(!length(cyberpunk_status_effects))
-		return 0
 	var/total = 0
+	if(HAS_TRAIT(src, TRAIT_PLASMA_LOVER_METABOLISM))
+		var/obj/item/organ/lungs/cp13_phoron/gills = get_organ_slot(ORGAN_SLOT_LUNGS)
+		if(istype(gills))
+			total += gills.air_penalty()
+	if(!length(cyberpunk_status_effects))
+		return total
 	for(var/effect_id in cyberpunk_status_effects)
 		var/datum/cyberpunk_status_effect/effect = cyberpunk_status_effects[effect_id]
 		total += effect?.get_attribute_modifier(attribute_id) || 0
@@ -1124,6 +1166,14 @@
 		move_slowdown -= 0.1
 	move_slowdown -= get_cyberpunk_acrobatics_move_bonus()
 	move_slowdown -= get_cyberpunk_heavy_weapon_move_bonus()
+	if(iscarbon(src))
+		var/mob/living/carbon/hybrid = src
+		if(hybrid.cp13_has("cp13_flexors", /obj/item/organ/cp13_flexors) && hybrid.usable_hands > 0)
+			action_slowdown -= 0.15
+		if(cp13_using_tail && !hybrid.cp13_tail_ready())
+			stop_pulling()
+		if(move_intent == MOVE_INTENT_RUN && hybrid.cp13_tail_ready())
+			move_slowdown -= 0.2
 	if(stealth_mode)
 		move_slowdown -= get_cyberpunk_skill_perk_bonus(SKILL_STEALTH, 4) * 0.01
 	if(move_intent == MOVE_INTENT_RUN)
@@ -1222,6 +1272,9 @@
 	return tireness - old_value
 
 /mob/living/proc/adjust_mood(amount, share_cohort = TRUE)
+	if(cp13_emotionless_chassis())
+		mood = 0
+		return 0
 	var/old_value = mood
 	mood = clamp(mood + amount, -30, 20)
 	apply_body_state_effects()

@@ -100,11 +100,40 @@
 		/datum/language/nekomimetic,
 	)
 
+/obj/item/organ/tongue/var/cp13_voice_species
+
+/// A graft carries its donor's articulation, never the donor's languages.
+/// Only change one syllable. Keep commands, emotes and quoted markup intact.
+/obj/item/organ/tongue/proc/cp13_accent(message)
+	if(!cp13_voice_species || !cp13_working() || !length(message) || findtextEx(message, "<") || findtextEx(message, "*") || copytext_char(message, 1, 2) == "/")
+		return message
+	var/static/list/sounds = list(
+		"cp13_dwarf" = "рр", "ethereal" = "ии", "cp13_twilight" = "ээ",
+		"felinid" = "мр", "cp13_kitsune" = "хх", "lizard" = "сс",
+		"tajaran" = "рр", "vulpkanin" = "рр", "cp13_lamia" = "ссс",
+		"cp13_phoronoid" = "шш", "skrell" = "уу", "vox" = "кк",
+		"moth" = "фф", "fly" = "ззз", "cp13_kidran" = "жж",
+		"cp13_arachnoid" = "щщ", "cp13_rezomer" = "ии", "slime" = "оо", "shadow" = "шш",
+	)
+	if(cp13_voice_species == "ipc" && damage >= low_threshold)
+		var/space = findtextEx(message, " ")
+		if(space)
+			return "[copytext(message, 1, space)] … [copytext(message, space + 1)]"
+	var/sound_text = sounds[cp13_voice_species]
+	if(!sound_text)
+		return message
+	var/first = findtextEx_char(message, copytext_char(sound_text, 1, 2))
+	if(!first)
+		return message
+	return "[copytext_char(message, 1, first)][sound_text][copytext_char(message, first + 1)]"
+
 /obj/item/organ/tongue/proc/handle_speech(datum/source, list/speech_args)
 	SIGNAL_HANDLER
 
-	if(should_modify_speech(source, speech_args))
+	if(modifies_speech && should_modify_speech(source, speech_args))
 		modify_speech(source, speech_args)
+	if(cp13_voice_species && !HAS_TRAIT(source, TRAIT_SIGN_LANG))
+		speech_args[SPEECH_MESSAGE] = cp13_accent(speech_args[SPEECH_MESSAGE])
 
 /obj/item/organ/tongue/proc/should_modify_speech(datum/source, list/speech_args)
 	if(speech_args[SPEECH_LANGUAGE] in languages_native) // Speaking a native language?
@@ -136,7 +165,9 @@
 /obj/item/organ/tongue/on_mob_insert(mob/living/carbon/receiver, special, movement_flags)
 	. = ..()
 
-	if(modifies_speech)
+	if(receiver.dna?.species?.cp13_layout())
+		cp13_voice_species = cp13_donor_species || cp13_parent?.cp13_donor_species || receiver.dna.species.id
+	if(modifies_speech || cp13_voice_species)
 		RegisterSignal(receiver, COMSIG_MOB_SAY, PROC_REF(handle_speech))
 	receiver.voice_filter = voice_filter
 	/* This could be slightly simpler, by making the removal of the

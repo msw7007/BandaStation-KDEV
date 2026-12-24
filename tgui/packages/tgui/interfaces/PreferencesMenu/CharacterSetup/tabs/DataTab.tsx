@@ -360,7 +360,7 @@ function renderAppearanceControl(
   );
 }
 
-function SpeciesPickerModal(props: {
+export function SpeciesPickerModal(props: {
   currentSpeciesKey: string;
   species: Record<string, Species>;
   previewImage?: string;
@@ -393,6 +393,19 @@ function SpeciesPickerModal(props: {
   const funds = data.cp13_species_funds ?? 0;
   const insufficientFunds = price > 0 && funds < price;
 
+  // The preview can move independently of the character's applied species.
+  function statusFor(keys: string[]) {
+    if (keys.includes(props.currentSpeciesKey)) {
+      return 'current';
+    }
+    const allLocked = keys.every(
+      (key) =>
+        data.cp13_species_locked?.[key] ||
+        (data.cp13_species_prices?.[key] ?? 0) > 0,
+    );
+    return allLocked ? 'locked' : 'available';
+  }
+
   function applySpecies() {
     if (isCurrent || locked || insufficientFunds) {
       return;
@@ -422,6 +435,7 @@ function SpeciesPickerModal(props: {
                 key={family}
                 type="button"
                 aria-pressed={family === activeFamily}
+                data-status={statusFor(members)}
                 className="CharacterSetup__speciesOption"
                 onClick={() => {
                   if (family !== activeFamily) {
@@ -448,6 +462,7 @@ function SpeciesPickerModal(props: {
                   key={key}
                   type="button"
                   aria-pressed={key === speciesKey}
+                  data-status={statusFor([key])}
                   className="CharacterSetup__speciesOption"
                   onClick={() => setSpeciesKey(key)}
                 >
@@ -476,12 +491,12 @@ function SpeciesPickerModal(props: {
                 scaleY={props.previewScaleY}
               />
             ) : (
-              <ImageButton
-                asset={['species64x64', `body_${species.icon}`]}
-                assetSize={64}
-                imageSize={192}
+              <span
+                role="img"
+                aria-label={species.name}
+                className={`species64x64 body_${species.icon}`}
                 style={{
-                  transform: `scale(${species.sprite_width ?? 1}, ${species.sprite_height ?? 1})`,
+                  transform: `scale(${3 * (species.sprite_width ?? 1)}, ${3 * (species.sprite_height ?? 1)})`,
                 }}
               />
             )}

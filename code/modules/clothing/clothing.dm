@@ -104,7 +104,9 @@
 		qdel(src)
 
 /obj/item/clothing/attack(mob/living/target, mob/living/user, list/modifiers, list/attack_modifiers)
-	if(user.combat_mode || !ismoth(target) || ispickedupmob(src))
+	var/mob/living/carbon/eater = target
+	var/eats_cloth = cyberpunk_genetics_map() ? (istype(eater) && eater.cp13_has(ORGAN_SLOT_STOMACH, /obj/item/organ/stomach/cp13_textile)) : ismoth(target)
+	if(user.combat_mode || !eats_cloth || ispickedupmob(src))
 		return ..()
 	if((clothing_flags & INEDIBLE_CLOTHING) || (resistance_flags & INDESTRUCTIBLE))
 		return ..()

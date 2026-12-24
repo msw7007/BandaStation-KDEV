@@ -49,10 +49,15 @@
 			span_notice("Вы группируетесь и приземляетесь без травм."),
 		)
 		return . | ZIMPACT_NO_MESSAGE
+	var/mob/living/carbon/falling_carbon = src
+	var/has_balance = istype(falling_carbon) && cyberpunk_genetics_map() && (\
+		falling_carbon.cp13_has(ORGAN_SLOT_EARS, /obj/item/organ/ears/cat/cp13_feline) || \
+		falling_carbon.cp13_has(ORGAN_SLOT_EARS, /obj/item/organ/ears/tajaran) || \
+		falling_carbon.cp13_has(ORGAN_SLOT_EXTERNAL_TAIL, /obj/item/organ/tail/vulpkanin/cp13_kitsune))
 	if(levels <= 1 && can_help_themselves)
 		var/obj/item/organ/wings/gliders = get_organ_by_type(/obj/item/organ/wings)
 		if(HAS_TRAIT(src, TRAIT_FREERUNNING) || gliders?.can_soften_fall()) // the power of parkour or wings allows falling short distances unscathed
-			var/graceful_landing = HAS_TRAIT(src, TRAIT_CATLIKE_GRACE)
+			var/graceful_landing = has_balance || HAS_TRAIT(src, TRAIT_CATLIKE_GRACE)
 
 			if(graceful_landing)
 				add_movespeed_modifier(/datum/movespeed_modifier/landed_on_feet)
@@ -71,7 +76,7 @@
 	// Smaller mobs with catlike grace can ignore damage (EG: cats)
 	var/small_surface_area = mob_size <= MOB_SIZE_SMALL
 	var/skip_knockdown = FALSE
-	if(HAS_TRAIT(src, TRAIT_CATLIKE_GRACE) && (small_surface_area || usable_legs >= 2) && body_position == STANDING_UP && can_help_themselves)
+	if((has_balance || HAS_TRAIT(src, TRAIT_CATLIKE_GRACE)) && (small_surface_area || usable_legs >= 2) && body_position == STANDING_UP && can_help_themselves)
 		. |= ZIMPACT_NO_MESSAGE|ZIMPACT_NO_SPIN
 		skip_knockdown = TRUE
 		if(small_surface_area)
@@ -82,7 +87,7 @@
 			new /obj/effect/temp_visual/mook_dust/small(impacted_turf)
 			return .
 
-		incoming_damage *= 1.66
+		incoming_damage *= has_balance ? 0.5 : 1.66
 		add_movespeed_modifier(/datum/movespeed_modifier/landed_on_feet)
 		addtimer(CALLBACK(src, TYPE_PROC_REF(/mob, remove_movespeed_modifier), /datum/movespeed_modifier/landed_on_feet), levels * 2 SECONDS)
 		visible_message(
@@ -587,11 +592,11 @@
 		balloon_alert(src, "recovering")
 		return FALSE
 	visible_message(span_notice("[capitalize(declent_ru(NOMINATIVE))] reaches for [target.declent_ru(ACCUSATIVE)]."), span_notice("You reach for [target.declent_ru(ACCUSATIVE)]."))
-	if(!do_after(src, 0.5 SECONDS, target))
+	if(!cp13_using_tail && !do_after(src, 0.5 SECONDS, target))
 		return FALSE
 	if(!Adjacent(target) || QDELETED(target) || stat > SOFT_CRIT)
 		return FALSE
-	if(!get_cyberpunk_free_grab_hand())
+	if(!cp13_using_tail && !get_cyberpunk_free_grab_hand())
 		to_chat(src, span_warning("Нужна свободная рука для захвата."))
 		return FALSE
 	spend_stamina(get_cyberpunk_grab_stamina_cost(), "attack", TRUE)
@@ -636,6 +641,8 @@
 	if(!istype(grabbed))
 		clear_cyberpunk_grab_hold_items()
 		return FALSE
+	if(cp13_using_tail)
+		return TRUE
 	if(!cyberpunk_grab_hold_item || QDELETED(cyberpunk_grab_hold_item))
 		cyberpunk_grab_hold_item = equip_cyberpunk_grab_hold_item(grabbed)
 	if(!cyberpunk_grab_hold_item)
@@ -671,7 +678,7 @@
 		return FALSE
 	if(isliving(AM))
 		var/mob/living/living_target = AM
-		if(!get_cyberpunk_free_grab_hand())
+		if(!cp13_using_tail && !get_cyberpunk_free_grab_hand())
 			to_chat(src, span_warning("Нужна свободная рука для захвата."))
 			return FALSE
 		if(combat_mode && living_target.combat_mode && world.time < living_target.cyberpunk_grab_protected_until)
@@ -847,6 +854,7 @@
 	return TRUE
 
 /mob/living/stop_pulling()
+	cp13_using_tail = FALSE
 	if(ismob(pulling))
 		reset_pull_offsets(pulling)
 	var/mob/living/target = pulling
@@ -5316,6 +5324,8 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 
 /// Updates the grab state of the mob and updates movespeed
 /mob/living/setGrabState(newstate)
+	if(cp13_using_tail && newstate > GRAB_AGGRESSIVE)
+		return
 	if(newstate == GRAB_KILL && grab_state != GRAB_KILL)
 		var/mob/living/target = pulling
 		if(!istype(target) || target.stat == DEAD || stat != CONSCIOUS || HAS_TRAIT(src, TRAIT_INCAPACITATED))

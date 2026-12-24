@@ -14,6 +14,9 @@ Chilling extracts:
 	create_reagents(10, INJECTABLE | DRAWABLE)
 
 /obj/item/slimecross/chilling/attack_self(mob/user)
+	if(istype(src, /obj/item/slimecross/chilling/black) && cp13_synthetic_subject(user))
+		balloon_alert(user, "нет биологического генома!")
+		return
 	if(!reagents.has_reagent(/datum/reagent/toxin/plasma, 10))
 		to_chat(user, span_warning("This extract needs to be full of plasma to activate!"))
 		return
@@ -302,6 +305,8 @@ Chilling extracts:
 	effect_desc = "Transforms the user into a golem."
 
 /obj/item/slimecross/chilling/black/do_effect(mob/user)
+	if(cp13_synthetic_subject(user))
+		return
 	if(ishuman(user))
 		user.visible_message(span_notice("[src] crystallizes along [user]'s skin, turning into solid stone!"))
 		var/mob/living/carbon/human/H = user

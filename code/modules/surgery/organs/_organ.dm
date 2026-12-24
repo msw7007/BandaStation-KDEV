@@ -208,6 +208,8 @@ INITIALIZE_IMMEDIATE(/obj/item/organ)
 
 /obj/item/organ/proc/on_life(seconds_per_tick) //repair organ damage if the organ is not failing
 	SHOULD_CALL_PARENT(TRUE)
+	if(cp13_parent)
+		return
 	handle_organ_pain(seconds_per_tick)
 
 	if(organ_flags & ORGAN_FAILING)
@@ -608,6 +610,18 @@ INITIALIZE_IMMEDIATE(/obj/item/organ)
 		return FALSE
 	if(required_organ_flag && !(organ_flags & required_organ_flag))
 		return FALSE
+	if(cp13_parent)
+		var/delta = cp13_parent.cp13_shared_delta(slot, damage_amount)
+		if(!delta)
+			return FALSE
+		cp13_parent.cp13_forwarding = TRUE
+		. = cp13_parent.apply_organ_damage(delta, maximum)
+		cp13_parent.cp13_forwarding = FALSE
+		return
+	if(length(cp13_parts) && !cp13_forwarding)
+		damage_amount = cp13_shared_delta(slot, damage_amount)
+		if(!damage_amount)
+			return FALSE
 	var/old_damage = damage
 	damage = clamp(damage + damage_amount, 0, maximum)
 	if(damage > old_damage)
@@ -618,6 +632,8 @@ INITIALIZE_IMMEDIATE(/obj/item/organ)
 	. = (prev_damage - damage) // return net damage
 	var/message = check_damage_thresholds()
 	prev_damage = damage
+	if(length(cp13_parts))
+		cp13_sync_damage()
 
 	if(message && owner && owner.stat <= SOFT_CRIT)
 		to_chat(owner, message)

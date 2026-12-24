@@ -44,6 +44,8 @@
 /obj/item/organ/proc/Remove(mob/living/carbon/organ_owner, special = FALSE, movement_flags)
 	SHOULD_CALL_PARENT(TRUE)
 
+	if(cp13_parent)
+		return FALSE
 	mob_remove(organ_owner, special, movement_flags)
 	bodypart_remove(limb_owner = organ_owner, movement_flags = movement_flags)
 
@@ -75,6 +77,8 @@
 
 	var/storage_key = get_slot_storage_key()
 	var/obj/item/organ/replaced = receiver.organs_slot[storage_key]
+	if(replaced?.cp13_parent || (length(cp13_functions) && !cp13_slots_free(receiver, replaced)))
+		return FALSE
 	if(replaced)
 		replaced.Remove(receiver, special = TRUE)
 		if(movement_flags & DELETE_IF_REPLACED)
@@ -95,7 +99,9 @@
 	owner = receiver
 
 	on_mob_insert(receiver, special, movement_flags)
-	if(istype(src, /obj/item/organ/biogenic_skin))
+	if(length(cp13_functions))
+		cp13_install_parts(receiver)
+	if(type == /obj/item/organ/biogenic_skin || (slot == ORGAN_SLOT_SKIN && biogenic_genome))
 		receiver.biogenic_skin_used = TRUE
 		var/obj/item/organ/armor = receiver.get_organ_slot(ORGAN_SLOT_NECK_AUG)
 		if(istype(armor, /obj/item/organ/cyberimp/utility/skull/subdermal_armor))
@@ -190,7 +196,9 @@
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	if(organ_owner)
-		if(!special && !cp13_donor_species && !biogenic_genome && IS_ORGANIC_ORGAN(src) && ishuman(organ_owner))
+		if(length(cp13_parts))
+			cp13_release_parts()
+		if(!special && !cp13_donor_species && !biogenic_genome && IS_ORGANIC_ORGAN(src) && ishuman(organ_owner) && !cp13_synthetic_species(organ_owner.dna?.species))
 			cp13_donor_species = organ_owner.dna?.species?.id
 		var/storage_key = get_slot_storage_key()
 		if(organ_owner.organs_slot[storage_key] == src)

@@ -15,6 +15,9 @@ Charged extracts:
 	create_reagents(10, INJECTABLE | DRAWABLE)
 
 /obj/item/slimecross/charged/attack_self(mob/user)
+	if((istype(src, /obj/item/slimecross/charged/green) || istype(src, /obj/item/slimecross/charged/black)) && cp13_synthetic_subject(user))
+		balloon_alert(user, "нет биологического генома!")
+		return
 	if(!reagents.has_reagent(/datum/reagent/toxin/plasma, 10))
 		to_chat(user, span_warning("This extract needs to be full of plasma to activate!"))
 		return
@@ -166,7 +169,7 @@ Charged extracts:
 
 /obj/item/slimecross/charged/green/do_effect(mob/user)
 	var/mob/living/carbon/human/human_user = user
-	if(!istype(human_user))
+	if(!istype(human_user) || cp13_synthetic_subject(human_user))
 		to_chat(user, span_warning("You must be a humanoid to use this!"))
 		return
 	var/list/choice_list = list()
@@ -176,7 +179,7 @@ Charged extracts:
 	if(isnull(racechoice))
 		to_chat(user, span_notice("You decide not to become a slime for now."))
 		return
-	if(!user.can_perform_action(src))
+	if(!user.can_perform_action(src) || cp13_synthetic_subject(human_user))
 		return
 	human_user.set_species(choice_list[racechoice], icon_update=1)
 	human_user.visible_message(span_warning("[human_user] suddenly shifts form as [src] dissolves into [human_user.p_their()] skin!"))
@@ -236,7 +239,7 @@ Charged extracts:
 
 /obj/item/slimecross/charged/black/do_effect(mob/user)
 	var/mob/living/carbon/human/experiment_subject = user
-	if(!istype(experiment_subject))
+	if(!istype(experiment_subject) || cp13_synthetic_subject(experiment_subject))
 		balloon_alert(experiment_subject, "incompatible biology!")
 		return
 	var/list/allowed_species = list()

@@ -138,7 +138,7 @@
 	return max(0.3 SECONDS, base_time / speed)
 
 /mob/living/carbon/human/proc/cp13_quick_theft_chance()
-	return clamp(get_attribute_value(ATTRIBUTE_DEXTERITY) * 8, 0, 100)
+	return clamp(get_attribute_value(ATTRIBUTE_DEXTERITY) * 8 + cp13_vox_reflex_bonus(), 0, 100)
 
 /// One short-lived attempt owns a single target, zone and (for theft) item.
 /datum/cp13_sleight
@@ -456,6 +456,7 @@
 	var/perception = observer.get_attribute_value(ATTRIBUTE_PERCEPTION) + (observer.combat_mode ? 5 : 0)
 	var/chance = base_notice + 3 * (perception - 3 * thief.get_character_skill_level(SKILL_THEFT))
 	chance -= thief.get_cyberpunk_skill_perk_bonus(SKILL_THEFT, 2)
+	chance -= thief.cp13_vox_reflex_bonus()
 	if(observer == victim)
 		// in_code_fov treats every adjacent tile as visible. Use facing for near contact.
 		var/bearing = get_dir(victim, thief)

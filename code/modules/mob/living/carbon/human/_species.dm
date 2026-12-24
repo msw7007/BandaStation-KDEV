@@ -253,6 +253,9 @@ GLOBAL_LIST_EMPTY(features_by_species)
  * Gets the default mutant organ for the species based on the provided slot.
  */
 /datum/species/proc/get_mutant_organ_type_for_slot(slot)
+	var/list/layout = cp13_layout()
+	if(slot in layout)
+		return layout[slot]
 	switch(slot)
 		if(ORGAN_SLOT_BRAIN)
 			return mutantbrain
@@ -295,8 +298,24 @@ GLOBAL_LIST_EMPTY(features_by_species)
  * * replace_missing - Whether or not to replace missing organs
  */
 /datum/species/proc/regenerate_organs(mob/living/carbon/organ_holder, datum/species/old_species, replace_current = TRUE, list/excluded_zones, visual_only = FALSE, replace_missing = TRUE)
+	var/list/layout = cp13_layout()
+	// Release secondary functions before replacing organs. The order of
+	// get_all_slots() must not decide whether e.g. a new pair of eyes survives.
+	if(!visual_only && (layout || old_species?.cp13_layout()))
+		for(var/obj/item/organ/old as anything in organ_holder.organs.Copy())
+			if((old.zone in excluded_zones) || (old.organ_flags & ORGAN_UNREMOVABLE))
+				continue
+			if(!replace_current && old.type != old_species?.get_mutant_organ_type_for_slot(old.slot))
+				continue
+			if(length(old.cp13_parts) && get_mutant_organ_type_for_slot(old.slot) != old.type)
+				old.cp13_release_parts()
+			if((old.slot in layout) && isnull(layout[old.slot]))
+				old.Remove(organ_holder, special = TRUE)
+				qdel(old)
 	for(var/slot in get_all_slots())
 		var/obj/item/organ/existing_organ = organ_holder.get_organ_slot(slot)
+		if(existing_organ?.cp13_parent)
+			continue
 		var/obj/item/organ/new_organ = get_mutant_organ_type_for_slot(slot)
 		var/old_organ_type = old_species?.get_mutant_organ_type_for_slot(slot)
 
@@ -321,7 +340,9 @@ GLOBAL_LIST_EMPTY(features_by_species)
 
 		var/used_neworgan = FALSE
 		new_organ = SSwardrobe.provide_type(new_organ)
-		var/should_have = new_organ.get_availability(src, organ_holder) && should_visual_organ_apply_to(new_organ, organ_holder)
+		// The city layout explicitly provides replacements even on bodies
+		// without a vanilla equivalent (e.g. the android's power cell).
+		var/should_have = (slot in layout) || (new_organ.get_availability(src, organ_holder) && should_visual_organ_apply_to(new_organ, organ_holder))
 
 		// Check for an existing organ, and if there is one check to see if we should remove it
 		var/health_pct = 1
@@ -337,13 +358,18 @@ GLOBAL_LIST_EMPTY(features_by_species)
 				existing_organ.Remove(organ_holder, special = TRUE)
 
 			QDEL_NULL(existing_organ)
-		if(isnull(existing_organ) && should_have && !(new_organ.zone in excluded_zones) && organ_holder.get_bodypart(deprecise_zone(new_organ.zone)) && (replace_missing || remove_existing))
-			used_neworgan = TRUE
+		var/new_slot = old_species && !old_organ_type && (layout || old_species.cp13_layout())
+		if(isnull(existing_organ) && should_have && !(new_organ.zone in excluded_zones) && organ_holder.get_bodypart(deprecise_zone(new_organ.zone)) && (replace_missing || remove_existing || new_slot))
 			new_organ.set_organ_damage(new_organ.maxHealth * (1 - health_pct))
 			new_organ.Insert(organ_holder, special = TRUE, movement_flags = DELETE_IF_REPLACED)
+			used_neworgan = new_organ.owner == organ_holder
 
 		if(!used_neworgan)
 			QDEL_NULL(new_organ)
+	if(layout)
+		var/obj/item/organ/tongue/voice = organ_holder.get_organ_slot(ORGAN_SLOT_TONGUE)
+		if(voice && !voice.cp13_donor_species && !voice.cp13_parent?.cp13_donor_species)
+			voice.cp13_voice_species = id
 
 /datum/species/proc/worn_items_fit_body_check(mob/living/carbon/wearer)
 	for(var/obj/item/equipped_item in wearer.get_equipped_items(INCLUDE_POCKETS))
@@ -850,6 +876,9 @@ GLOBAL_LIST_EMPTY(features_by_species)
 	// The actual damage roll. May still be augmented by further factors.
 	var/damage = rand(lower_unarmed_damage, upper_unarmed_damage)
 	damage *= user.get_cyberpunk_unarmed_damage_multiplier()
+	damage *= user.cp13_dwarf_strike()
+	if(user.cp13_has(ORGAN_SLOT_SKIN, /obj/item/organ/biogenic_skin/cp13_tracheae/carapace))
+		damage *= 1.15
 	if(combat_intent == "slash")
 		damage *= 1.05
 	else if(combat_intent == "stab")
@@ -873,6 +902,15 @@ GLOBAL_LIST_EMPTY(features_by_species)
 		limb_accuracy += 8
 	// Limb sharpness determines the type of wounds this unarmed strike could possibly roll. By default, most limbs are blunt and have no sharpness.
 	var/limb_sharpness = attacking_bodypart.unarmed_sharpness
+	if(istype(attacking_bodypart, /obj/item/bodypart/arm))
+		if(user.cp13_has("cp13_muscles", /obj/item/organ/cp13_rezomer_muscles) || user.cp13_has(ORGAN_SLOT_TONGUE, /obj/item/organ/tongue/cp13_chelicerae))
+			limb_sharpness = SHARP_POINTY
+		var/obj/item/organ/cp13_blade/blade = user.get_organ_slot(attacking_bodypart.body_zone == BODY_ZONE_L_ARM ? "cp13_blade_left" : "cp13_blade_right")
+		if(istype(blade) && blade.extended && blade.cp13_working())
+			limb_sharpness = SHARP_EDGED
+			damage += 3
+	if(istype(attacking_bodypart, /obj/item/bodypart/arm) && user.cp13_has("cp13_claws", /obj/item/organ/cp13_claws))
+		limb_sharpness |= SHARP_EDGED
 
 	if(grappled)
 		var/pummel_bonus = attacking_bodypart.unarmed_pummeling_bonus
@@ -982,6 +1020,8 @@ GLOBAL_LIST_EMPTY(features_by_species)
 
 	var/attack_direction = get_dir(user, target)
 	var/attack_type = attacking_bodypart.attack_type
+	if(user.cp13_has(ORGAN_SLOT_HEART, /obj/item/organ/heart/ethereal/cp13_twilight))
+		attack_type = BURN
 	var/kicking = (atk_effect == ATTACK_EFFECT_KICK) || is_cyberpunk_kick
 	var/final_armor_block = armor_block
 	var/strike_damage = damage * (biting ? 1 : user.biogenic_factor("S", -0.25))
@@ -998,6 +1038,7 @@ GLOBAL_LIST_EMPTY(features_by_species)
 			target.force_say()
 		log_combat(user, target, "punched")
 	if(damage_done > 0 && !kicking && !biting)
+		user.cp13_slime_strike(target, attacking_bodypart, affecting)
 		user.apply_cyberpunk_precise_unarmed_pain(target, affecting, damage_done)
 	if(damage_done > 0)
 		if(damage_done > 0 && attack_type != STAMINA)
@@ -1321,7 +1362,7 @@ GLOBAL_LIST_EMPTY(features_by_species)
 			INVOKE_ASYNC(humi, TYPE_PROC_REF(/mob, emote), "scream")
 
 		// Apply the damage to all body parts
-		humi.apply_damage(burn_damage, BURN, spread_damage = TRUE, wound_clothing = FALSE)
+		humi.apply_damage(burn_damage, BURN, spread_damage = TRUE, wound_clothing = FALSE, burn_type = BODYPART_DAMAGE_HEAT)
 
 	// For cold damage, we cap at the threshold if you're dead
 	if(humi.get_fire_loss() >= abs(HEALTH_THRESHOLD_DEAD) && humi.stat == DEAD)
@@ -2072,6 +2113,10 @@ GLOBAL_LIST_EMPTY(features_by_species)
 		final_bodypart_overrides[BODY_ZONE_L_LEG] = /obj/item/bodypart/leg/left/digitigrade
 
 	for(var/obj/item/bodypart/old_part as anything in target.get_bodyparts())
+		// Secondary arms belong to the shoulder graft. Its own removal hook
+		// drops held items without creating stumps over the ordinary arms.
+		if(old_part.held_index > 2 && target.get_organ_slot("cp13_shoulders"))
+			continue
 		if((old_part.change_exempt_flags & BP_BLOCK_CHANGE_SPECIES) || (old_part.bodypart_flags & BODYPART_IMPLANTED))
 			continue
 

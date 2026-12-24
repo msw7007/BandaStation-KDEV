@@ -31,3 +31,17 @@
 
 /obj/item/reagent_containers/blood/cp13_dwarf_beer
 	blood_type = "Пиво"
+
+/datum/blood_type/cp13_nano
+	name = "Нанокровь"
+	color = "#56b8c4"
+	reagent_type = /datum/reagent/blood/cp13_nano
+	compatible_types = list(/datum/blood_type/cp13_nano)
+
+/datum/reagent/blood/cp13_nano
+	name = "Нанокровь"
+	description = "Подвижная взвесь нанитов из сердечной матрицы резомера."
+	color = "#56b8c4"
+
+/obj/item/reagent_containers/blood/cp13_nano
+	blood_type = "Нанокровь"

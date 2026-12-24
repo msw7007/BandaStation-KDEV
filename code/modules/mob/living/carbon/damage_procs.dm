@@ -58,6 +58,8 @@
 )
 
 	// Add relevant DR modifiers into blocked value to pass to parent
+	if(burn_type == BODYPART_DAMAGE_COLD && damagetype == BURN && damage > 0 && cp13_has(ORGAN_SLOT_STOMACH, /obj/item/organ/stomach/cp13_rezomer))
+		damage *= 1.5
 	blocked += physiology?.damage_resistance
 	blocked += dna?.species?.damage_modifier
 	return ..()
@@ -77,8 +79,16 @@
 			final_mod *= physiology.brute_mod
 			if(dna?.species)
 				final_mod *= dna.species.cyberpunk_brute_multiplier
+			final_mod *= cp13_dwarf_defense()
+			if(cp13_has(ORGAN_SLOT_SKIN, /obj/item/organ/biogenic_skin/cp13_tracheae/carapace))
+				final_mod *= 0.85
+			if(cp13_shadow_protected())
+				final_mod *= 0.8
 		if(BURN)
 			final_mod *= physiology.burn_mod
+			// Shadow limbs already multiply burns by 1.5 in receive_damage.
+			if(cp13_has(ORGAN_SLOT_SKIN, /obj/item/organ/biogenic_skin/cp13_tracheae/carapace))
+				final_mod *= 1.5
 		if(TOX)
 			final_mod *= physiology.tox_mod
 		if(OXY)
@@ -256,7 +266,16 @@
 		remaining -= part.reduce_infection(remaining, maximum_reduction, maximum_treatable)
 	return amount - remaining
 
+// Missing breaths and most poisons adjust losses directly. Apply the organ
+// bonuses only here so damage through apply_damage is not reduced twice.
+/mob/living/carbon/human/adjust_oxy_loss(amount, updating_health = TRUE, forced, required_biotype, required_respiration_type)
+	if(amount > 0 && cp13_has(ORGAN_SLOT_SKIN, /obj/item/organ/biogenic_skin/cp13_tracheae/winged))
+		amount *= 0.7
+	return ..()
+
 /mob/living/carbon/human/adjust_tox_loss(amount, updating_health = TRUE, forced = FALSE, required_biotype = ALL)
+	if(amount > 0 && cp13_has(ORGAN_SLOT_LIVER, /obj/item/organ/liver/cp13_crop))
+		amount *= 0.7
 	. = ..()
 	if(. >= 0) // 0 = no damage, + values = healed damage
 		return .
@@ -453,6 +472,10 @@
 	burn = abs(burn)
 	brute_type ||= BODYPART_DAMAGE_BLUNT
 	burn_type ||= BODYPART_DAMAGE_HEAT
+	// Scale before distribution. Otherwise the loop would reassign resisted
+	// damage to the next limb and cancel most of the protection.
+	if(burn > 0 && !forced)
+		burn *= cp13_elemental_multiplier(burn_type)
 
 	var/list/obj/item/bodypart/parts = get_damageable_bodyparts(required_bodytype)
 	var/update = NONE
@@ -466,7 +489,7 @@
 		. += picked.get_damage()
 
 		// disabling wounds from these for now cuz your entire body snapping cause your heart stopped would suck
-		update |= picked.receive_damage(brute_per_part, burn_per_part, blocked = FALSE, updating_health = FALSE, forced = forced, required_bodytype = required_bodytype, wound_bonus = CANT_WOUND, brute_type = brute_type, burn_type = burn_type)
+		update |= picked.receive_damage(brute_per_part, burn_per_part, blocked = FALSE, updating_health = FALSE, forced = forced, required_bodytype = required_bodytype, wound_bonus = CANT_WOUND, brute_type = brute_type, burn_type = burn_type, cp13_element_scaled = TRUE)
 
 		. -= picked.get_damage() // return the net amount of damage healed
 

@@ -358,7 +358,7 @@
 			continue
 
 		var/obj/item/circuitboard/installed_board = circuit
-		var/duration = 3 SECONDS * user.get_cyberpunk_professional_time_multiplier(SKILL_INVENTION)
+		var/duration = 3 SECONDS * user.get_cyberpunk_professional_time_multiplier(SKILL_INVENTION) * user.cp13_machine_assembly_time()
 		if(!do_after(user, duration, target = src) || QDELETED(src) || QDELETED(tool) || !user.is_holding(tool))
 			return FALSE
 		if(circuit != installed_board || !req_components?[stock_part_base] || !user.can_perform_action(src))
@@ -417,7 +417,7 @@
 					return ITEM_INTERACT_BLOCKING
 
 				balloon_alert(user, "adding cables...")
-				if(!tool.use_tool(src, user, 2 SECONDS, volume = 50, amount = 5) || state != FRAME_STATE_EMPTY)
+				if(!tool.use_tool(src, user, 2 SECONDS * user.cp13_machine_assembly_time(), volume = 50, amount = 5) || state != FRAME_STATE_EMPTY)
 					return ITEM_INTERACT_BLOCKING
 
 				state = FRAME_STATE_WIRED
@@ -464,7 +464,7 @@
 			return FALSE
 
 	var/obj/item/circuitboard/machine/installed_board = circuit
-	if(!tool.use_tool(src, user, 4 SECONDS) || QDELETED(src) || circuit != installed_board || locate(circuit.build_path) in loc)
+	if(!tool.use_tool(src, user, 4 SECONDS * user.cp13_machine_assembly_time()) || QDELETED(src) || circuit != installed_board || locate(circuit.build_path) in loc)
 		return FALSE
 	if(!circuit.completion_requirements(src, user))
 		return FALSE

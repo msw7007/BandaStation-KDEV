@@ -129,7 +129,7 @@
 		if(proj.is_hostile_projectile())
 			apply_projectile_effects(proj, def_zone, blocked)
 		return .
-	if(proj.is_hostile_projectile() && can_cyberpunk_dodge_attack(proj, PROJECTILE_ATTACK) && prob(get_cyberpunk_skill_perk_bonus(SKILL_EVASION, 1)) && !prob(proj.cyberpunk_defense_break))
+	if(proj.is_hostile_projectile() && can_cyberpunk_dodge_attack(proj, PROJECTILE_ATTACK) && prob(get_cyberpunk_skill_perk_bonus(SKILL_EVASION, 1) + cp13_vox_reflex_bonus()) && !prob(proj.cyberpunk_defense_break))
 		cyberpunk_dodge_until = 0
 		visible_message(span_warning("[capitalize(declent_ru(NOMINATIVE))] dodges [proj.declent_ru(ACCUSATIVE)]!"), span_notice("You dodge [proj.declent_ru(ACCUSATIVE)]."))
 		reward_character_check_experience(SKILL_EVASION, max(1, proj.damage), FALSE, 1)
@@ -998,7 +998,7 @@
 			return FAILED_BLOCK
 	// Shots use the perk-gated dodge in bullet_act. Thrown items still use this check.
 	if(attack_type != PROJECTILE_ATTACK && can_cyberpunk_dodge_attack(hit_by, attack_type))
-		var/dodge_chance = clamp(round((20 + get_cyberpunk_skill_perk_bonus(SKILL_EVASION, 1)) * get_cyberpunk_inspiration_guard_multiplier()), 5, 95)
+		var/dodge_chance = clamp(round((20 + get_cyberpunk_skill_perk_bonus(SKILL_EVASION, 1)) * get_cyberpunk_inspiration_guard_multiplier()) + cp13_vox_reflex_bonus(), 5, 95)
 		if(prob(dodge_chance))
 			cyberpunk_dodge_until = 0
 			visible_message(span_warning("[capitalize(declent_ru(NOMINATIVE))] dodges [attack_text]!"), span_notice("You dodge [attack_text]."))

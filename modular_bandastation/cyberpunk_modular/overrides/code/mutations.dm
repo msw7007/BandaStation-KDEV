@@ -589,6 +589,8 @@
 	var/list/city_genetics_attribute_timers
 
 /mob/living/proc/apply_city_genetic_attribute(attribute_id, value)
+	if(cp13_genemod_block_reason(src))
+		return FALSE
 	LAZYINITLIST(city_genetics_attributes)
 	LAZYINITLIST(city_genetics_attribute_timers)
 	var/timer = city_genetics_attribute_timers[attribute_id]

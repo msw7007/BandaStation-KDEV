@@ -1510,14 +1510,23 @@
 	idle_power_usage = initial(idle_power_usage)
 	active_power_usage = initial(active_power_usage)
 	if(!component_parts || !component_parts.len)
+		cp13_update_vox_timer(FALSE)
 		return
 	var/parts_energy_rating = 0
+	var/has_unstable = FALSE
 
 	for(var/datum/stock_part/part in component_parts)
 		parts_energy_rating += part.energy_rating()
+		if(part.cp13_unstable)
+			has_unstable = TRUE
 
 	for(var/obj/item/stock_parts/part in component_parts)
 		parts_energy_rating += part.energy_rating
+		var/datum/stock_part/stock = GLOB.stock_part_datums_per_object[part.type]
+		if(stock?.cp13_unstable)
+			has_unstable = TRUE
+	if(has_unstable || cp13_vox_part_timer)
+		cp13_update_vox_timer(has_unstable)
 
 	idle_power_usage = initial(idle_power_usage) * (1 + parts_energy_rating)
 	active_power_usage = initial(active_power_usage) * (1 + parts_energy_rating)
@@ -2407,6 +2416,7 @@
 	if(!component_parts)
 		return
 	var/list/old_components = component_parts
+	cp13_update_vox_timer(FALSE)
 	circuit = null
 	component_parts = null
 	cyberpunk_component_wear = null

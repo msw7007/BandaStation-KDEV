@@ -268,7 +268,7 @@
 		return FALSE
 	if(mode == CYBERSPACE_MODE_ENGRAM && !engram_mind_ref?.resolve())
 		return FALSE
-	if(mode != CYBERSPACE_MODE_ENGRAM && !body.has_neural_implant())
+	if(mode != CYBERSPACE_MODE_ENGRAM && !body.cp13_network_link())
 		to_chat(body, span_warning("Your body has no functional neural interface."))
 		return FALSE
 	var/atom/movable/entry_source = body.engram_link?.host || get_engram_anchor() || body
@@ -331,7 +331,7 @@
 /datum/cyberspace_session/proc/check_avatar_link()
 	if(!active || QDELETED(src) || !body || !avatar)
 		return
-	if(body.stat == DEAD || !body.has_neural_implant())
+	if(body.stat == DEAD || !body.cp13_network_link())
 		if(mode != CYBERSPACE_MODE_ENGRAM)
 			force_return_body_to_origin()
 			end_session(FALSE)

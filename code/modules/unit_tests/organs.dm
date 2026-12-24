@@ -19,7 +19,7 @@
 	var/mob/living/carbon/human/lab_rat = allocate(/mob/living/carbon/human/consistent)
 	var/obj/item/organ/test_organ = allocate(organ_type)
 	if(istype(test_organ, /obj/item/organ/stomach/cybernetic/ipc_culinary) || istype(test_organ, /obj/item/organ/cyberimp/chest/ipc_upgrade))
-		lab_rat.set_species(/datum/species/ipc)
+		lab_rat.set_species(/datum/species/ipc, pref_load = TRUE)
 
 	// Inappropriate mob (Dog) which will hopefully reject organ.
 	var/mob/living/basic/pet/dog/lab_dog = allocate(/mob/living/basic/pet/dog/corgi)
@@ -326,3 +326,80 @@
 	TEST_ASSERT_EQUAL(bather.chromity_overheat, starting_heat - 1, "An ice bath should subtract one point per cooling interval.")
 	bath.unbuckle_mob(bather)
 	TEST_ASSERT_NULL(bath.cooling_timers?[bather], "Leaving the bath must cancel cooling.")
+
+/datum/unit_test/cp13_chassis_balance/Run()
+	if(!cyberpunk_genetics_map())
+		return
+	var/turf/start = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/vox = allocate(/mob/living/carbon/human/consistent, start)
+	TEST_ASSERT_EQUAL(vox.cp13_vox_reflex_bonus(), 0, "An ordinary human received hive reflexes.")
+	vox.set_species(/datum/species/vox, pref_load = TRUE)
+	TEST_ASSERT_EQUAL(vox.cp13_vox_reflex_bonus(), 5, "Vox reflexes missing.")
+	TEST_ASSERT_EQUAL(vox.cp13_quick_theft_chance(), min(100, vox.get_attribute_value(ATTRIBUTE_DEXTERITY) * 8 + 5), "Quick theft lost the hive bonus.")
+	TEST_ASSERT(!vox.can_cyberpunk_dodge_attack(null, PROJECTILE_ATTACK), "Reflexes bypassed the active dodge and perk requirements.")
+	var/obj/item/organ/brain/processor = vox.get_organ_slot(ORGAN_SLOT_BRAIN)
+	processor.organ_flags |= ORGAN_FAILING
+	TEST_ASSERT_EQUAL(vox.cp13_vox_reflex_bonus(), 0, "Failed hive processor still grants reflexes.")
+	processor.organ_flags &= ~ORGAN_FAILING
+
+	var/count = 0
+	for(var/path in GLOB.stock_part_datums)
+		var/datum/stock_part/part = GLOB.stock_part_datums[path]
+		if(!part.cp13_unstable)
+			continue
+		count++
+		var/obj/item/stock_parts/physical = part.physical_object_reference
+		TEST_ASSERT_EQUAL(part.tier, 2, "Installed [path] is not T2.")
+		TEST_ASSERT_EQUAL(physical.get_part_rating(), 2, "Uninstalled [path] is not T2.")
+		TEST_ASSERT_EQUAL(GLOB.stock_part_datums_per_object[physical.type], part, "Frame conversion lost the unstable variant of [path].")
+	TEST_ASSERT_EQUAL(count, 5, "Unexpected unstable part catalogue.")
+
+	var/obj/machinery/recharger/charger = allocate(__IMPLIED_TYPE__, start)
+	var/obj/item/storage/part_replacer/rped = allocate(__IMPLIED_TYPE__, start)
+	charger.panel_open = TRUE
+	allocate(/obj/item/stock_parts/capacitor/adv/cp13_vox, rped)
+	TEST_ASSERT(charger.exchange_parts(vox, rped), "Cannot install unstable capacitor by RPED.")
+	TEST_ASSERT_EQUAL(charger.recharge_coeff, 2 * charger.get_cyberpunk_machine_charge_rate_multiplier(), "Machine lost the tier upgrade.")
+	var/first_timer = charger.cp13_vox_part_timer
+	TEST_ASSERT(first_timer, "Installed capacitor did not start a failure timer.")
+	charger.RefreshParts()
+	TEST_ASSERT_EQUAL(charger.cp13_vox_part_timer, first_timer, "Refreshing a machine reset its risk timer.")
+	allocate(/obj/item/stock_parts/capacitor/super, rped)
+	TEST_ASSERT(charger.exchange_parts(vox, rped), "Cannot replace an unstable part.")
+	TEST_ASSERT(!charger.cp13_vox_part_timer, "Replacing the last unstable part kept its timer.")
+	TEST_ASSERT(locate(/obj/item/stock_parts/capacitor/adv/cp13_vox) in rped, "RPED laundered an unstable part.")
+	var/obj/machinery/recharger/other = allocate(__IMPLIED_TYPE__, run_loc_floor_top_right)
+	other.panel_open = TRUE
+	TEST_ASSERT(other.exchange_parts(vox, rped) && other.cp13_vox_part_timer, "Reinstalling a used capacitor lost its risk.")
+	other.deconstruct(TRUE)
+	TEST_ASSERT(locate(/obj/item/stock_parts/capacitor/adv/cp13_vox) in run_loc_floor_top_right, "Disassembly returned a stable component.")
+
+	var/mob/living/carbon/human/ipc = allocate(/mob/living/carbon/human/consistent, start)
+	ipc.set_species(/datum/species/ipc, pref_load = TRUE)
+	var/obj/item/organ/core = ipc.get_organ_slot(ORGAN_SLOT_BRAIN)
+	var/obj/item/organ/battery = ipc.get_organ_slot(ORGAN_SLOT_HEART)
+	var/obj/item/organ/cyberimp/brain/neural_interface/chip = allocate(__IMPLIED_TYPE__)
+	chip.Insert(ipc, special = TRUE, movement_flags = DELETE_IF_REPLACED)
+	TEST_ASSERT_EQUAL(chip.owner, ipc, "Failed to install the IPC neural interface.")
+	ipc.last_cyberpsychosis_time = world.time - CYBERPSYCHOSIS_COOLDOWN
+	ipc.mood = -30
+	ipc.process_mood_state(1)
+	TEST_ASSERT_EQUAL(ipc.mood, 0, "IPC retained emotional penalties.")
+	var/limit = ipc.get_effective_chromity()
+	ipc.chromity_overheat = limit + 1
+	ipc.cp13_process_chassis_heat(29, limit)
+	TEST_ASSERT_EQUAL(ipc.cp13_overload_seconds, 29, "IPC failed before the warning window elapsed.")
+	ipc.chromity_overheat = limit
+	ipc.cp13_process_chassis_heat(1, limit)
+	TEST_ASSERT_EQUAL(ipc.cp13_overload_seconds, 0, "Cooling did not reset the warning.")
+	ipc.chromity_overheat = limit + 1
+	ipc.cp13_process_chassis_heat(29, limit)
+	TEST_ASSERT(!length(ipc.get_missing_limbs()) && chip.owner == ipc, "IPC broke down before 30 continuous seconds.")
+	ipc.cp13_process_chassis_heat(1, limit)
+	TEST_ASSERT(!ipc.cyberpsychosis_active && !ipc.has_cyberpunk_status_effect("cyberpsychosis"), "IPC started a normal takeover.")
+	TEST_ASSERT_EQUAL(length(ipc.get_missing_limbs()), 4, "IPC failed to eject its four limbs.")
+	TEST_ASSERT(!QDELETED(chip) && !chip.owner && get_turf(chip), "Interface was not ejected as a recoverable item.")
+	TEST_ASSERT(core && battery && core.owner == ipc && battery.owner == ipc && ipc.stat != DEAD, "Breakdown destroyed the recoverable chassis.")
+	var/datum/species/ipc/chassis = ipc.dna.species
+	TEST_ASSERT(chassis.cyberpunk_ipc_shutdown && !chassis.cyberpunk_ipc_charge, "Breakdown did not power down the chassis.")
+	TEST_ASSERT(!vox.cp13_ipc_breakdown(), "The IPC failure applied to a Vox.")

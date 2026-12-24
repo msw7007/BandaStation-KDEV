@@ -127,6 +127,11 @@
 	var/bodypart_coefficient = GET_BODYPART_COEFFICIENT(bodyparts)
 
 	if (light_amount >= SHADOW_SPECIES_LIGHT_THRESHOLD)
+		// City shadows lose their passive defence and regeneration in light.
+		// Keep the classic damage for other maps and nightmares.
+		var/mob/living/carbon/shadow = owner
+		if(istype(shadow) && shadow.dna?.species?.type == /datum/species/shadow && cyberpunk_genetics_map())
+			return
 		owner.take_overall_damage(brute = 1 * bodypart_coefficient, burn = 1 * bodypart_coefficient, required_bodytype = BODYTYPE_SHADOW)
 		return
 

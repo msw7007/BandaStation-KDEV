@@ -300,11 +300,18 @@
 
 	// Recompose message for AI hrefs, language incomprehension.
 	var/can_identify_speaker = citylink_speech || can_identify_speech_source(speaker, message_range, radio_freq)
+	var/fox_direction = FALSE
+	if(speaker != src && !radio_freq && !network_speech && !physical_speech_through_link && !citylink_speech && !speaker_is_signing && !HAS_TRAIT(src, TRAIT_DEAF) && speech_hearing_state == SPEECH_HEARING_CLEAR && speaker.z == z)
+		fox_direction = cp13_fox_hearing()
+		if(cp13_known_voice(speaker, can_identify_speaker))
+			can_identify_speaker = TRUE
 	message = compose_message(speaker, message_language, raw_message, radio_freq, radio_freq_name, radio_freq_color, spans, message_mods, can_identify_speaker)
 	if(citylink_speech)
 		var/search_direction = citylink_projection.get_search_direction(src)
 		if(search_direction)
 			message = "[search_direction] [message]"
+	else if(fox_direction)
+		message = "[get_speech_direction_marker(speaker)] [get_planar_hearing_distance(speaker)] кл. [message]"
 	else if(!can_identify_speaker)
 		message = "[get_speech_direction_marker(speaker)] [message]"
 	var/show_message_success = show_message(message, network_speech ? null : MSG_AUDIBLE, deaf_message, deaf_type, avoid_highlight)
@@ -346,6 +353,8 @@
 		return (HAS_TRAIT(src, TRAIT_GOOD_HEARING) || listening_intently) ? SPEECH_HEARING_CLEAR : SPEECH_HEARING_MUFFLED
 	var/can_see_source = can_see_speech_source(speaker, message_range)
 	if(can_see_source && !is_whisper && hearing_distance <= message_range)
+		return SPEECH_HEARING_CLEAR
+	if(!is_whisper && message_range > 1 && hearing_distance <= message_range + 9 && cp13_fox_hearing() && (speaker in hearers(message_range + 9, src)))
 		return SPEECH_HEARING_CLEAR
 	var/wall_hearing = HAS_TRAIT(src, TRAIT_XRAY_HEARING)
 	if(is_whisper)
@@ -485,6 +494,8 @@
 				listening.Remove(listening_movable)
 
 		for(var/mob/living/other_z_listener as anything in GLOB.alive_mob_list)
+			if(other_z_listener.z == source.z && other_z_listener.client && !is_speaker_whispering && message_range != INFINITY && message_range > 1 && get_dist(other_z_listener, source) <= message_range + 9 && other_z_listener.cp13_fox_hearing())
+				listening |= other_z_listener
 			if(other_z_listener.z == source.z || !other_z_listener.client)
 				continue
 			if(other_z_listener.get_speech_hearing_state(source, message_range, is_speaker_whispering, null) != SPEECH_HEARING_NONE)

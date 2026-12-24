@@ -118,6 +118,7 @@ const DnaScannerContent = (props) => {
   const { data, act } = useBackend();
   const {
     subjectName,
+    subjectBlockReason,
     isScannerConnected,
     isViableSubject,
     subjectHealth,
@@ -132,7 +133,11 @@ const DnaScannerContent = (props) => {
     return <Box color="bad">Сканер ДНК не подключён.</Box>;
   }
   if (!isViableSubject) {
-    return <Box color="average">Поместите пациента в сканер и закройте его.</Box>;
+    return (
+      <Box color="average">
+        {subjectBlockReason || 'Поместите пациента в сканер и закройте его.'}
+      </Box>
+    );
   }
   return (
     <LabeledList>

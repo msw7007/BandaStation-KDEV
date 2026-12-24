@@ -754,7 +754,7 @@
 	var/list/organ_data = list()
 	for(var/obj/item/organ/organ as anything in organs)
 		organ_data += list(list(
-			"name" = capitalize(organ.name),
+			"name" = organ.cp13_scan_name(),
 			"integrity" = organ.maxHealth ? round(max(0, ((organ.maxHealth - organ.damage) / organ.maxHealth) * 100), 0.1) : 0,
 			"efficiency" = round(organ.get_efficiency() * 100, 0.1),
 			"damage" = round(organ.damage, 0.1),
@@ -946,7 +946,7 @@
  * attack_direction - The direction the bodypart is attacked from, used to send blood flying in the opposite direction.
  * damage_source - The source of damage, typically a weapon.
  */
-/obj/item/bodypart/receive_damage(brute = 0, burn = 0, blocked = 0, updating_health = TRUE, forced = FALSE, required_bodytype = null, wound_bonus = 0, exposed_wound_bonus = 0, sharpness = NONE, attack_direction = null, damage_source, wound_clothing = TRUE, brute_type = null, burn_type = null, precise_zone = null)
+/obj/item/bodypart/receive_damage(brute = 0, burn = 0, blocked = 0, updating_health = TRUE, forced = FALSE, required_bodytype = null, wound_bonus = 0, exposed_wound_bonus = 0, sharpness = NONE, attack_direction = null, damage_source, wound_clothing = TRUE, brute_type = null, burn_type = null, precise_zone = null, cp13_element_scaled = FALSE)
 
 	var/hit_percent = forced ? 1 : (100-blocked)/100
 	if((!brute && !burn) || hit_percent <= 0)
@@ -964,6 +964,8 @@
 	if(owner)
 		brute *= owner.biogenic_factor("C")
 		burn *= owner.biogenic_factor("V")
+		if(burn > 0 && !forced && !cp13_element_scaled)
+			burn *= owner.cp13_elemental_multiplier(burn_type || BODYPART_DAMAGE_HEAT)
 	brute = round(max(brute * dmg_multi * brute_modifier, 0), DAMAGE_PRECISION)
 	burn = round(max(burn * dmg_multi * burn_modifier, 0), DAMAGE_PRECISION)
 

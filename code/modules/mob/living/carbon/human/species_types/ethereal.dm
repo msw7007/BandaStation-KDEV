@@ -7,14 +7,12 @@
 	mutantlungs = /obj/item/organ/lungs/ethereal
 	smoker_lungs = /obj/item/organ/lungs/ethereal/ethereal_smoker
 	mutantstomach = /obj/item/organ/stomach
-	cyberpunk_species_family = "Кристаллические"
-	cyberpunk_species_trait = "Питается от узлов КиберСети. С запасом сетевой энергии быстрее двигается, а глаза светятся."
-	cyberpunk_species_actions = list(/datum/action/cooldown/cp13_network_feed)
-	var/cyberpunk_network_reserve = 35
+	cyberpunk_species_family = "Эльфириалы"
+	cyberpunk_species_trait = "Сетевое сердце заменяет желудок, мозг ускоряет демонов, глаза видят устройства, а уши улавливают узлы."
+	cyberpunk_chromity_bonus = -8
+	cyberpunk_genetic_stress = 1.25
 	mutanttongue = /obj/item/organ/tongue/ethereal
 	mutantheart = /obj/item/organ/heart/ethereal
-	exotic_bloodtype = BLOOD_TYPE_ETHEREAL
-	siemens_coeff = 0.5 //They thrive on energy
 	payday_modifier = 1.0
 	inherent_traits = list(
 		TRAIT_MUTANT_COLORS,
@@ -65,9 +63,6 @@
 	if(type == /datum/species/ethereal)
 		current_color = default_color || "#8ba4ad"
 		fixed_mut_color = current_color
-		ADD_TRAIT(new_ethereal, "elf_network_diet", SPECIES_TRAIT)
-		RegisterSignal(new_ethereal, COMSIG_LIVING_LIFE, PROC_REF(cyberpunk_network_life))
-		cyberpunk_refresh_network_traits(new_ethereal)
 		return
 	RegisterSignal(new_ethereal, COMSIG_ATOM_EMAG_ACT, PROC_REF(on_emag_act))
 	RegisterSignal(new_ethereal, COMSIG_ATOM_EMP_ACT, PROC_REF(on_emp_act))
@@ -86,11 +81,6 @@
 			limb.update_limb(is_creating = TRUE)
 
 /datum/species/ethereal/on_species_loss(mob/living/carbon/human/former_ethereal, datum/species/new_species, pref_load)
-	if(type == /datum/species/ethereal)
-		UnregisterSignal(former_ethereal, COMSIG_LIVING_LIFE)
-		REMOVE_TRAIT(former_ethereal, "elf_network_diet", SPECIES_TRAIT)
-		cyberpunk_network_reserve = 0
-		cyberpunk_refresh_network_traits(former_ethereal)
 	UnregisterSignal(former_ethereal, list(
 		COMSIG_ATOM_EMAG_ACT,
 		COMSIG_ATOM_EMP_ACT,

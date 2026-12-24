@@ -92,8 +92,29 @@
 	var/mob/living/carbon/human/city_genome_patient
 	var/city_genome_operator
 
+/// Synthetic bodies still carry DNA for their appearance. Scanner upgrades
+/// must not turn this cosmetic record into a modifiable biological genome.
+/proc/cp13_genemod_block_reason(mob/living/carbon/patient)
+	if(istype(patient) && cp13_synthetic_species(patient.dna?.species))
+		return "Синтетическое тело. Геномодификация и облучение недоступны."
+
+/obj/machinery/computer/dna_console/proc/cancel_synthetic_exposure()
+	stop_city_genome()
+	delayed_action = null
+	genetic_damage_pulse_index = 0
+	genetic_damage_pulse_timer = 0
+	genetic_damage_pulse_type = null
+	is_pulsing = FALSE
+	time_to_pulse = 0
+	is_viable_occupant = FALSE
+	if(datum_flags & DF_ISPROCESSING)
+		end_processing()
+
 /obj/machinery/computer/dna_console/process()
 	. = ..()
+	if(cp13_genemod_block_reason(connected_scanner?.occupant))
+		cancel_synthetic_exposure()
+		return
 	if(city_genome_end)
 		process_city_genome()
 		return
@@ -387,8 +408,10 @@
 			else
 				data["stdDevAcc"] = "<38 %"
 
-	data["isViableSubject"] = is_viable_occupant
-	if(is_viable_occupant)
+	var/block_reason = cp13_genemod_block_reason(connected_scanner?.occupant)
+	data["subjectBlockReason"] = block_reason
+	data["isViableSubject"] = is_viable_occupant && !block_reason
+	if(data["isViableSubject"])
 		data["subjectName"] = scanner_occupant.name
 		if(scanner_occupant.transformation_timer)
 			data["subjectStatus"] = STATUS_TRANSFORMING
@@ -772,12 +795,19 @@
 			// GUARD CHECK - Only search occupant for this specific ref, since you
 			//  can only CRISPR existing mutations in a target
 			var/datum/mutation/target_mutation = get_mut_by_ref(bref, search_flags)
+			var/mob/living/carbon/initial_patient = scanner_occupant
 
 			// Prompt for modifier string
 			var/new_sequence_input = tgui_input_text(usr, "Enter a replacement sequence", "Inherent Gene Replacement", max_length = 32, encode = FALSE)
 			// Drop out if the string is the wrong length
 			if(length(new_sequence_input) != 32)
 				return
+			// The scanner can be opened and another body inserted during the prompt.
+			if(cyberpunk_genetics_map())
+				if(QDELETED(src) || QDELETED(target_mutation) || !can_modify_occupant() || scanner_occupant != initial_patient)
+					return
+				if(connected_scanner.state_open || crispr_charges < 1 || !(target_mutation in scanner_occupant.dna.mutations))
+					return
 
 			//Generate the original and new gene sequences from the CRISPR string
 			//vars to hold the 2 sequences
@@ -1485,6 +1515,8 @@
 		//  "uf" - Unique Features, changes mutant bodyparts and mutcolors
 		//  "mixed" - Combination of ue, ui, and uf
 		if("makeup_delay")
+			if(cp13_genemod_block_reason(connected_scanner?.occupant))
+				return FALSE
 			// Convert the index to a number and clamp within the array range, then
 			//  copy the data from the disk to that buffer
 			var/buffer_index = text2num(params["index"])
@@ -1750,6 +1782,8 @@
  * * buffer_slot - Index of the enzyme buffer to apply
  */
 /obj/machinery/computer/dna_console/apply_genetic_makeup(type, buffer_slot)
+	if(cp13_genemod_block_reason(scanner_occupant) || cp13_genemod_block_reason(connected_scanner?.occupant))
+		return FALSE
 	// Note - This proc is only called from code that has already performed the
 	//  necessary occupant guard checks. If you call this code yourself, please
 	//  apply can_modify_occupant() or equivalent checks first.
@@ -1844,6 +1878,8 @@
 		return FALSE
 
 	scanner_occupant = connected_scanner.occupant
+	if(cp13_genemod_block_reason(scanner_occupant))
+		return FALSE
 
 		// Check validity of occupent for DNA Modification
 		// DNA Modification:
@@ -1899,6 +1935,9 @@
 		scanner_occupant = connected_scanner.occupant
 	else
 		scanner_occupant = null
+	if(cp13_genemod_block_reason(scanner_occupant))
+		cancel_synthetic_exposure()
+		return
 
 	// If we have a delayed action - In this case the only delayed action is
 	//  applying a genetic makeup buffer the next time the DNA Scanner is closed -
@@ -2735,7 +2774,7 @@
 	if(!scanner_operational() || connected_scanner.state_open)
 		return null
 	var/mob/living/carbon/patient = connected_scanner.occupant
-	if(!istype(patient) || patient.stat == DEAD || HAS_TRAIT(patient, TRAIT_GENELESS))
+	if(!istype(patient) || patient.stat == DEAD || HAS_TRAIT(patient, TRAIT_GENELESS) || cp13_genemod_block_reason(patient))
 		return null
 	return patient.dna
 
@@ -2870,11 +2909,21 @@
 	return leader
 
 /obj/machinery/computer/dna_console/proc/city_genome_data(mob/living/carbon/human/patient)
+	var/block_reason = cp13_genemod_block_reason(patient)
+	if(block_reason)
+		return list("segments" = list(), "reason" = block_reason, "penalty" = 0)
 	var/list/mix = patient.dna.cp13_genome_mix()
 	var/list/labels = cp13_genome_species()
 	var/list/segments = list()
 	var/leader = city_genome_leader(mix)
 	var/native_id = patient.dna.species.id
+	var/list/grafts = list()
+	var/graft_load = 0
+	for(var/obj/item/organ/graft as anything in patient.organs)
+		var/load = graft.cp13_graft_load(native_id)
+		if(load)
+			graft_load += load
+			grafts += list(list("slot" = graft.get_slot_storage_key(), "name" = graft.name, "load" = load))
 	for(var/id in mix)
 		var/datum/species/origin = GLOB.species_prototypes[GLOB.species_list[id]]
 		segments += list(list("id" = id, "name" = labels[origin?.type] || origin?.name || id, "share" = mix[id]))
@@ -2883,13 +2932,15 @@
 		reason = "Доли лидеров равны. Нужна ещё одна пересадка."
 	else if(leader == native_id)
 		reason = "Преобладает собственный геном. Для смены вида нужна пересадка."
-	else if(!labels[GLOB.species_list[leader]] || !labels[patient.dna.species.type] || !city_species_change_allowed(patient))
+	else if(cp13_synthetic_species(GLOB.species_list[leader]) || !labels[GLOB.species_list[leader]] || !labels[patient.dna.species.type] || !city_species_change_allowed(patient))
 		reason = "Смена вида недоступна для этого генома."
 	return list(
 		"segments" = segments,
 		"reason" = reason,
 		"target" = reason ? null : leader,
-		"penalty" = (100 - mix[native_id]) / 5,
+		"penalty" = (100 - mix[native_id]) / 5 + graft_load,
+		"graftLoad" = graft_load,
+		"grafts" = grafts,
 		"remaining" = city_genome_end ? CEILING(max(0, city_genome_end - world.time) / (1 SECONDS), 1) : null,
 	)
 
@@ -2903,7 +2954,7 @@
 	var/list/mix = subject.cp13_genome_mix()
 	var/leader = city_genome_leader(mix)
 	var/list/labels = cp13_genome_species()
-	if(!leader || leader == subject.species.id || leader != params["target"] || !labels[GLOB.species_list[leader]] || !labels[subject.species.type])
+	if(!leader || leader == subject.species.id || leader != params["target"] || cp13_synthetic_species(GLOB.species_list[leader]) || !labels[GLOB.species_list[leader]] || !labels[subject.species.type])
 		return FALSE
 	city_genome_end = world.time + 30 SECONDS
 	city_genome_snapshot = mix
@@ -2961,10 +3012,13 @@
 		if(city_genome_snapshot[id] != mix[id])
 			stop_city_genome()
 			return
+	var/species_type = GLOB.species_list[city_genome_leader(mix)]
+	if(!species_type || cp13_synthetic_species(species_type))
+		stop_city_genome()
+		return
 	patient.get_bodypart(BODY_ZONE_CHEST)?.add_bodypart_pain(2)
 	if(world.time < city_genome_end)
 		return
-	var/species_type = GLOB.species_list[city_genome_leader(mix)]
 	var/operator_name = city_genome_operator
 	stop_city_genome(completed = TRUE)
 

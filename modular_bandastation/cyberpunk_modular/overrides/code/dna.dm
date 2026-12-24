@@ -44,18 +44,26 @@
 
 	return ..()
 
+/// Synthetic shells have cosmetic DNA for rendering and character setup only.
+/proc/cp13_synthetic_species(datum/species/form)
+	return (ispath(form, /datum/species/ipc) || ispath(form, /datum/species/vox) || istype(form, /datum/species/ipc) || istype(form, /datum/species/vox)) && cyberpunk_genetics_map()
+
 /// Only gameplay transformations use this gate. Character setup and spawning a body have their own rules.
 /proc/cp13_species_transform_allowed(datum/species/species_type)
-	return !cyberpunk_genetics_map() || (species_type && cp13_species_access(initial(species_type.id)) != "paid")
+	return !cyberpunk_genetics_map() || (species_type && !cp13_synthetic_species(species_type) && cp13_species_access(initial(species_type.id)) != "paid")
 
 /// Reject foreign paid forms before changing the recipient's name, appearance or genes.
 /datum/dna/proc/cp13_can_copy_species_to(datum/dna/recipient)
+	if(recipient.holder && !istype(recipient.holder, /mob/living/carbon/human/dummy) && (cp13_synthetic_species(species) || cp13_synthetic_species(recipient.species)))
+		return FALSE
 	if(!recipient.holder || recipient.species?.type == species?.type || cp13_species_transform_allowed(species))
 		return TRUE
 	return istype(recipient.holder, /mob/living/carbon/human/dummy) || recipient.holder == cp13_original_body?.resolve()
 
 ///Copies the variables of a dna datum onto another.
 /datum/dna/copy_dna(datum/dna/new_dna, transfer_flags = COPY_DNA_SE|COPY_DNA_SPECIES)
+	if(!(transfer_flags & COPY_DNA_SPECIES) && new_dna.holder && !istype(new_dna.holder, /mob/living/carbon/human/dummy) && (cp13_synthetic_species(species) || cp13_synthetic_species(new_dna.species)))
+		return FALSE
 	if(transfer_flags & COPY_DNA_SPECIES)
 		if(!cp13_can_copy_species_to(new_dna))
 			return FALSE
@@ -97,6 +105,8 @@
 
 ///Adds a mutation to the dna if possible. See defines/dna.dm for all sources.
 /datum/dna/add_mutation(mutation_to_add, list/sources)
+	if(cp13_synthetic_species(species))
+		return
 	if(!islist(sources))
 		if(!sources)
 			CRASH("add_mutation() called without set source(s)")
@@ -309,6 +319,8 @@
 	adjust_humanoidity_stabilized_bonus(-10 * seconds_per_tick)
 
 /datum/dna/proc/adjust_humanoidity_genetic_penalty(amount, alert = TRUE)
+	if(cp13_synthetic_species(species))
+		return humanoidity
 	humanoidity_genetic_penalty = max(0, humanoidity_genetic_penalty + amount)
 	return update_humanoidity(alert)
 
@@ -323,9 +335,35 @@
 			labels[species_type] = label
 	return labels
 
+/obj/item/organ/proc/cp13_foreign_graft(native_id)
+	if(!cp13_donor_species || cp13_donor_species == native_id || cp13_parent || !IS_ORGANIC_ORGAN(src) || is_implant())
+		return FALSE
+	var/donor = GLOB.species_list[cp13_donor_species]
+	return donor && !cp13_synthetic_species(donor) && !cp13_synthetic_species(GLOB.species_list[native_id])
+
+/// Charge each physical graft once, irrespective of the number of functions
+/// it supplies. These points never alter the sequencer's donor percentages.
+/obj/item/organ/proc/cp13_graft_load(native_id)
+	if(!cp13_foreign_graft(native_id))
+		return 0
+	if(length(cp13_functions) && (slot == ORGAN_SLOT_BRAIN || slot == ORGAN_SLOT_HEART))
+		return 15
+	switch(slot)
+		if(ORGAN_SLOT_EARS, ORGAN_SLOT_EYES, ORGAN_SLOT_TONGUE, ORGAN_SLOT_VOICE, "cp13_nose", "cp13_olfactory")
+			return 2
+		if(ORGAN_SLOT_EXTERNAL_TAIL, "cp13_claws", "cp13_throat", "cp13_molt", "cp13_silk", "cp13_breath", "cp13_spinner", "cp13_bladder", "cp13_blade_left", "cp13_blade_right", "cp13_hive")
+			return 4
+		if(ORGAN_SLOT_SPINE, ORGAN_SLOT_EXTERNAL_WINGS, "cp13_muscles", "cp13_bones", "cp13_shoulders", "cp13_flexors")
+			return 6
+		if(ORGAN_SLOT_HEART, ORGAN_SLOT_LIVER, ORGAN_SLOT_STOMACH, ORGAN_SLOT_LUNGS, ORGAN_SLOT_BRAIN, "cp13_tail_heart")
+			return 8
+		if(ORGAN_SLOT_SKIN)
+			return 10
+	return 0
+
 /// The unassigned 20% is always the host. Missing organs and chrome supply no donor DNA.
 /obj/item/organ/proc/cp13_foreign_share(native_id)
-	if(!cp13_donor_species || cp13_donor_species == native_id || !GLOB.species_list[cp13_donor_species] || !IS_ORGANIC_ORGAN(src) || is_implant())
+	if(!cp13_foreign_graft(native_id))
 		return 0
 	var/static/list/weights = list(
 		ORGAN_SLOT_SKIN = 25,
@@ -335,10 +373,15 @@
 		ORGAN_SLOT_STOMACH = 10,
 		ORGAN_SLOT_EYES = 5,
 	)
-	return weights[slot] || 0
+	var/share = weights[slot] || 0
+	for(var/key in cp13_functions)
+		share += weights[key] || 0
+	return share
 
 /datum/dna/proc/cp13_genome_mix()
 	var/list/mix = list()
+	if(cp13_synthetic_species(species))
+		return mix
 	mix[species.id] = 100
 	var/mob/living/carbon/patient = holder
 	for(var/obj/item/organ/graft as anything in patient.organs)
@@ -365,8 +408,10 @@
 		for(var/obj/item/organ/organ as anything in patient.organs)
 			infusion_penalty += organ.cyberpunk_infusion_humanoidity_cost
 			if(organ.cp13_donor_species && species && cyberpunk_genetics_map())
-				infusion_penalty += organ.cp13_foreign_share(species.id) / 5
+				infusion_penalty += organ.cp13_foreign_share(species.id) / 5 + organ.cp13_graft_load(species.id)
 	var/genetic_stress = species ? species.cyberpunk_genetic_stress : 1
+	if(istype(patient) && patient.cp13_has(ORGAN_SLOT_LIVER, /obj/item/organ/liver/cp13_crop))
+		genetic_stress *= 1.25
 	humanoidity = clamp(HUMANOIDITY_DEFAULT - (humanoidity_genetic_penalty + mutation_penalty) * genetic_stress - infusion_penalty, 0, HUMANOIDITY_DEFAULT)
 	if(holder && alert && humanoidity < old_humanoidity)
 		to_chat(holder, span_warning("Your body feels less human."))
@@ -446,6 +491,9 @@
 	if(!has_dna())
 		return
 
+	// Spawning a chosen chassis and rendering a preview are not conversions.
+	if(!pref_load && dna.species?.properly_gained && !istype(src, /mob/living/carbon/human/dummy) && (cp13_synthetic_species(dna.species) || cp13_synthetic_species(mrace)))
+		return FALSE
 	var/datum/species/new_race
 	if(ispath(mrace))
 		new_race = new mrace
@@ -456,6 +504,21 @@
 	else
 		CRASH("set_species called with an invalid mrace [mrace]")
 
+	// A foreign graft is kept during organ regeneration. Reject incompatible
+	// layouts before losing the original brain to a failed compound insertion.
+	if(!pref_load && dna.species?.properly_gained && !istype(src, /mob/living/carbon/human/dummy) && new_race.type != dna.species.type)
+		var/list/layout = new_race.cp13_layout()
+		for(var/key in layout)
+			if(!isnull(layout[key]))
+				continue
+			var/obj/item/organ/occupied = get_organ_slot(key)
+			if(!occupied || occupied.cp13_parent || (occupied.type == dna.species.get_mutant_organ_type_for_slot(key) && !(occupied.organ_flags & ORGAN_UNREMOVABLE)))
+				continue
+			to_chat(src, span_warning("Смена вида невозможна. Сначала извлеките несовместимый орган — [occupied]."))
+			if(ispath(mrace))
+				qdel(new_race)
+			return FALSE
+
 	death_sound = new_race.death_sound
 
 	var/datum/species/old_species = dna.species
@@ -465,6 +528,11 @@
 		old_species.on_species_loss(src, new_race, pref_load)
 
 	dna.species.on_species_gain(src, old_species, pref_load, icon_update, replace_missing)
+	if(cp13_synthetic_species(new_race))
+		add_traits(list(TRAIT_GENELESS, TRAIT_RADIMMUNE, TRAIT_NO_DNA_COPY, TRAIT_NO_DNA_SCRAMBLE), "cp13_chassis")
+		dna.humanoidity_genetic_penalty = 0
+	else if(cp13_synthetic_species(old_species))
+		remove_traits(list(TRAIT_GENELESS, TRAIT_RADIMMUNE, TRAIT_NO_DNA_COPY, TRAIT_NO_DNA_SCRAMBLE), "cp13_chassis")
 	if(old_species.cyberpunk_genetic_stress != new_race.cyberpunk_genetic_stress || (old_species.id != new_race.id && !pref_load && cyberpunk_genetics_map()))
 		dna.update_humanoidity(alert = FALSE)
 	log_mob_tag("TAG: [tag] SPECIES: [key_name(src)] \[[mrace]\]")
@@ -491,13 +559,15 @@
 	return FALSE
 
 /mob/living/carbon/can_mutate()
-	if(!(mob_biotypes & MOB_ORGANIC))
+	if(!(mob_biotypes & MOB_ORGANIC) || cp13_synthetic_species(dna?.species))
 		return FALSE
 	if(has_dna() && !HAS_TRAIT(src, TRAIT_GENELESS) && !HAS_TRAIT(src, TRAIT_BADDNA))
 		return TRUE
 
 /// Sets the DNA of the mob to the given DNA.
 /mob/living/carbon/human/hardset_dna(unique_identity, list/mutation_index, list/default_mutation_genes, newreal_name, newblood_type, datum/species/mrace, newfeatures, list/mutations, force_transfer_mutations)
+	if(!istype(src, /mob/living/carbon/human/dummy) && (cp13_synthetic_species(dna?.species) || cp13_synthetic_species(mrace)))
+		return FALSE
 	if(newfeatures)
 		dna.features = newfeatures
 		dna.generate_unique_features()
@@ -608,6 +678,8 @@
 	return (mutation_index[mutation] == GET_SEQUENCE(mutation))
 
 /datum/dna/set_se(on=TRUE, datum/mutation/HM)
+	if(cp13_synthetic_species(species))
+		return FALSE
 	if(!HM || !(HM.type in mutation_index) || (LAZYLEN(mutation_index) < DNA_MUTATION_BLOCKS))
 		return
 	. = TRUE
@@ -620,6 +692,8 @@
 
 
 /datum/dna/activate_mutation(mutation) //note that this returns a boolean and not a new mob
+	if(cp13_synthetic_species(species))
+		return FALSE
 	if(!mutation)
 		return FALSE
 	var/mutation_type = mutation
@@ -652,7 +726,7 @@
 
 ///Returns a random mutation typepath based on the given arguments. By default, all available mutations in the dna sequence but the monkey one.
 /mob/living/carbon/get_random_mutation_path(quality = POSITIVE|NEGATIVE|MINOR_NEGATIVE, scrambled = TRUE, sequence = TRUE, list/excluded_mutations = list(/datum/mutation/race))
-	if(!has_dna())
+	if(!has_dna() || cp13_synthetic_species(dna.species))
 		return null
 	var/list/mutations = list()
 	if(quality & POSITIVE)
@@ -681,6 +755,8 @@
 		mutation.scrambled = FALSE	//set to FALSE to allow easy_random_mutate obtained genes to be saved in DNA consoles
 
 /mob/living/carbon/random_mutate_unique_identity()
+	if(cp13_synthetic_species(dna?.species))
+		return
 	if(!has_dna())
 		CRASH("[src] does not have DNA")
 	var/mutblock_path = pick(GLOB.dna_identity_blocks)
@@ -689,6 +765,8 @@
 	updateappearance(mutations_overlay_update = TRUE)
 
 /mob/living/carbon/random_mutate_unique_features()
+	if(cp13_synthetic_species(dna?.species))
+		return
 	if(!has_dna())
 		CRASH("[src] does not have DNA")
 	var/mutblock_path = pick(GLOB.dna_feature_blocks)

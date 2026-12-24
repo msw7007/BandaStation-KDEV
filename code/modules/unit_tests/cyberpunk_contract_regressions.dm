@@ -8153,3 +8153,148 @@
 	TEST_ASSERT(!(locate(/obj/structure/closet/body_bag/cp13_morgue) in pad), "Empty service bag left on intake.")
 	person.forceMove(run_loc_floor_bottom_left)
 	qdel(dungeon)
+
+/datum/unit_test/cp13_exotic_organs/Run()
+	if(!cyberpunk_genetics_map())
+		return
+	var/mob/living/carbon/human/body = allocate(/mob/living/carbon/human/consistent)
+	body.set_species(/datum/species/skrell)
+	TEST_ASSERT(body.cp13_has("cp13_throat", /obj/item/organ/cp13_throat), "Skrell throat pocket is missing.")
+	TEST_ASSERT(body.cp13_has(ORGAN_SLOT_SKIN, /obj/item/organ/biogenic_skin/cp13_mucous), "Skrell skin is missing.")
+	var/obj/item/organ/cp13_bladder/bladder = body.get_organ_slot("cp13_bladder")
+	TEST_ASSERT(istype(bladder) && body.cp13_dry_gills(), "Dry gills must slow recovery on land.")
+	bladder.moisture = 5
+	TEST_ASSERT(!body.cp13_dry_gills(), "Stored moisture must protect gills on land.")
+	body.set_species(/datum/species/cp13_axian/phoronoid)
+	TEST_ASSERT(!body.get_organ_slot("cp13_throat") && !body.cp13_dry_gills(), "Skrell traits leaked into a phoronoid.")
+	TEST_ASSERT(istype(body.get_bloodtype(), /datum/blood_type/cp13_phoron), "Phoronoid liver did not change the blood.")
+	var/obj/item/organ/stomach/gut = body.get_organ_slot(ORGAN_SLOT_STOMACH)
+	TEST_ASSERT(gut?.cp13_parent == body.get_organ_slot(ORGAN_SLOT_LIVER) && !(gut in body.organs), "Phoronoid must have one physical digestive organ.")
+	var/datum/gas_effect/plasma/gas = new
+	var/toxins = body.get_tox_loss()
+	gas.on_breathe(body, 10, 1)
+	qdel(gas)
+	TEST_ASSERT_EQUAL(body.get_tox_loss(), toxins, "Phoronoid gills failed to filter a plasma cloud.")
+	var/mob/living/carbon/human/vox = allocate(/mob/living/carbon/human/consistent)
+	vox.set_species(/datum/species/vox, pref_load = TRUE)
+	var/obj/item/organ/ears/hearing = vox.get_organ_slot(ORGAN_SLOT_EARS)
+	TEST_ASSERT(istype(hearing?.cp13_parent, /obj/item/organ/brain/cybernetic/cp13_vox), "Vox hearing must depend on the hive brain.")
+	var/obj/item/organ/liver/filter = vox.get_organ_slot(ORGAN_SLOT_LIVER)
+	TEST_ASSERT(istype(filter?.cp13_parent, /obj/item/organ/stomach/cybernetic/cp13_vox), "Vox liver must be a microfactory function.")
+	var/mob/living/carbon/human/ipc = allocate(/mob/living/carbon/human/consistent)
+	ipc.set_species(/datum/species/ipc, pref_load = TRUE)
+	TEST_ASSERT(!ipc.get_organ_slot(ORGAN_SLOT_STOMACH), "IPC must not keep a stomach.")
+	TEST_ASSERT(ipc.cp13_has(ORGAN_SLOT_HEART, /obj/item/organ/heart/cp13_ipc_battery), "IPC battery is missing.")
+	var/obj/item/organ/tongue/speaker = ipc.get_organ_slot(ORGAN_SLOT_TONGUE)
+	TEST_ASSERT(istype(speaker?.cp13_parent, /obj/item/organ/ears/cybernetic/cp13_ipc), "IPC speech must depend on its acoustic module.")
+	body.set_species(/datum/species/moth)
+	TEST_ASSERT_EQUAL(length(body.held_items), 4, "Moth shoulders did not add two hands.")
+	TEST_ASSERT(body.cp13_has("cp13_silk", /obj/item/organ/cp13_silk), "Moth silk gland is missing.")
+	var/obj/item/organ/nose = body.get_organ_slot("cp13_nose")
+	TEST_ASSERT(istype(nose?.cp13_parent, /obj/item/organ/ears/cp13_antennae), "Moth antennae must provide smell.")
+	body.set_species(/datum/species/human)
+	TEST_ASSERT_EQUAL(length(body.held_items), 2, "Extra hand slots leaked into a human.")
+	TEST_ASSERT(body.get_bodypart(BODY_ZONE_L_ARM) && body.get_bodypart(BODY_ZONE_R_ARM), "Shoulder removal damaged ordinary arms.")
+	TEST_ASSERT(!body.get_organ_slot("cp13_silk") && !body.get_organ_slot("cp13_shoulders"), "Moth organs leaked into a human.")
+
+/datum/unit_test/cp13_compound_transplants/Run()
+	if(!cyberpunk_genetics_map())
+		return
+	var/mob/living/carbon/human/patient = allocate(/mob/living/carbon/human/consistent)
+	patient.set_species(/datum/species/skrell)
+	var/datum/cp13_passport/passport = allocate(__IMPLIED_TYPE__)
+	passport.subject = WEAKREF(patient)
+	passport.progress["transplants"] = list(
+		ORGAN_SLOT_LIVER = list("type" = "/obj/item/organ/liver/cp13_phoron", "species" = "cp13_phoronoid"),
+		ORGAN_SLOT_EARS = list("type" = "/obj/item/organ/ears/cp13_antennae", "species" = "moth"),
+		ORGAN_SLOT_SKIN = list("type" = "/obj/item/organ/biogenic_skin/cp13_twilight", "species" = "cp13_twilight"),
+	)
+	passport.restore_transplants(patient)
+	var/obj/item/organ/gut = patient.get_organ_slot(ORGAN_SLOT_STOMACH)
+	var/obj/item/organ/nose = patient.get_organ_slot("cp13_nose")
+	TEST_ASSERT(istype(gut?.cp13_parent, /obj/item/organ/liver/cp13_phoron), "The native stomach blocked the saved dual liver.")
+	TEST_ASSERT(istype(nose?.cp13_parent, /obj/item/organ/ears/cp13_antennae), "The native nose blocked the saved antennae.")
+	TEST_ASSERT(patient.cp13_has(ORGAN_SLOT_SKIN, /obj/item/organ/biogenic_skin/cp13_twilight), "The skrell skin blocked a saved native skin.")
+	TEST_ASSERT(!(gut in patient.organs) && !(nose in patient.organs), "Functional slots became physical grafts.")
+	passport.save_transplants(patient)
+	TEST_ASSERT_EQUAL(length(passport.progress["transplants"]), 3, "Saving a compound organ duplicated or lost a graft.")
+
+	var/mob/living/carbon/human/other = allocate(/mob/living/carbon/human/consistent)
+	var/obj/item/organ/liver/original = other.get_organ_slot(ORGAN_SLOT_LIVER)
+	var/obj/item/organ/stomach/cybernetic/protected = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(protected.Insert(other, special = TRUE, movement_flags = DELETE_IF_REPLACED), "Missing prosthesis for conflict test.")
+	var/obj/item/organ/liver/cp13_phoron/compound = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(!passport.restore_transplant(other, compound), "A secondary slot displaced a prosthesis.")
+	TEST_ASSERT(other.get_organ_slot(ORGAN_SLOT_STOMACH) == protected && other.get_organ_slot(ORGAN_SLOT_LIVER) == original, "Failed restore disturbed the host's organs.")
+
+	var/datum/surgery_operation/limb/organ_manipulation/surgery = allocate(__IMPLIED_TYPE__)
+	var/obj/item/bodypart/chest/detached = allocate(__IMPLIED_TYPE__)
+	var/obj/item/organ/stomach/ordinary = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(compound.bodypart_insert(detached), "Failed to prepare a detached chest.")
+	TEST_ASSERT(!surgery.is_insert_available(detached, ordinary, BODY_ZONE_CHEST), "Surgery allowed a second stomach in a detached chest.")
+	compound.bodypart_remove(detached)
+	TEST_ASSERT(ordinary.bodypart_insert(detached), "Failed to install a stomach in a detached chest.")
+	TEST_ASSERT(!surgery.is_insert_available(detached, compound, BODY_ZONE_CHEST), "Surgery allowed a dual liver over a physical stomach.")
+	ordinary.slot_capacity = 2
+	ordinary.slot_index = 2
+	TEST_ASSERT(surgery.is_insert_available(detached, compound, BODY_ZONE_CHEST), "An unrelated slot index blocked a compound graft.")
+
+/datum/unit_test/cp13_synthetic_console/Run()
+	if(!cyberpunk_genetics_map())
+		return
+	var/turf/start = run_loc_floor_bottom_left
+	var/obj/machinery/computer/dna_console/benn/console = allocate(__IMPLIED_TYPE__, start)
+	var/obj/machinery/dna_scannernew/scanner = allocate(__IMPLIED_TYPE__, get_step(start, NORTH))
+	console.machine_stat &= ~NOPOWER
+	console.is_operational = TRUE
+	scanner.machine_stat &= ~NOPOWER
+	scanner.is_operational = TRUE
+	console.set_connected_scanner(scanner)
+	// A tier-three scanner normally bypasses the standard DNA trait checks.
+	scanner.scan_level = 3
+	console.can_use_scanner = TRUE
+	var/mob/living/carbon/human/operator = allocate(/mob/living/carbon/human/consistent, start)
+	var/obj/item/dnainjector/timed/hulk/dose = allocate(__IMPLIED_TYPE__)
+	dose.cy_crimson_prepared = TRUE
+	var/obj/item/dnainjector/activator/activator = allocate(__IMPLIED_TYPE__)
+	activator.add_mutations = list(/datum/mutation/hulk)
+	activator.force_mutate = TRUE
+	var/list/buffer = list("name" = "Synthetic overwrite", "UE" = operator.dna.unique_enzymes, "blood_type" = operator.dna.blood_type)
+	for(var/form in list(/datum/species/ipc, /datum/species/vox))
+		var/mob/living/carbon/human/patient = allocate(/mob/living/carbon/human/consistent, start)
+		patient.set_species(form, pref_load = TRUE)
+		TEST_ASSERT_EQUAL(patient.dna.species.type, form, "Failed to prepare a synthetic patient.")
+		var/previous_name = patient.real_name
+		var/previous_identity = patient.dna.unique_identity
+		console.delayed_action = list("type" = "ue", "buffer_slot" = buffer)
+		patient.forceMove(scanner)
+		scanner.occupant = patient
+		scanner.state_open = FALSE
+		console.on_scanner_close()
+		TEST_ASSERT_NULL(console.delayed_action, "A queued transfer was left armed for a later occupant.")
+		TEST_ASSERT(!console.can_modify_occupant() && !console.get_city_scanned_dna(), "The upgraded console accepted [form].")
+		TEST_ASSERT(!console.apply_genetic_makeup("ue", buffer), "Direct enzyme transfer bypassed the synthetic lock.")
+		TEST_ASSERT(!console.apply_city_appearance(patient.dna, "hairColor", "#FFFF00"), "The appearance editor accepted [form].")
+		TEST_ASSERT(!console.start_city_genome(operator, list("patient" = REF(patient), "sourceSpecies" = patient.dna.species.id, "target" = SPECIES_HUMAN)), "The sequencer accepted [form].")
+		TEST_ASSERT(!dose.inject(patient, operator) && !activator.inject(patient, operator), "A Crimson dose or forced activator modified [form].")
+		patient.apply_city_genetic_attribute(ATTRIBUTE_STRENGTH, 2)
+		TEST_ASSERT(!LAZYACCESS(patient.city_genetics_attributes, ATTRIBUTE_STRENGTH), "A synthetic received a genetic attribute boost.")
+		// Simulate a stale client and a pulse queued before the occupant changed.
+		console.is_viable_occupant = TRUE
+		var/list/data = console.ui_data(operator)
+		TEST_ASSERT(!data["isViableSubject"] && data["subjectBlockReason"] && !data["subjectEnzymes"], "Missing lock reason or leaked genetic data for [form].")
+		console.genetic_damage_pulse_index = 1
+		console.genetic_damage_pulse_type = "ui"
+		console.genetic_damage_pulse_timer = world.time + 1 SECONDS
+		console.process()
+		TEST_ASSERT(!console.genetic_damage_pulse_index && !console.genetic_damage_pulse_timer, "An active pulse kept running on [form].")
+		TEST_ASSERT_EQUAL(patient.dna.unique_identity, previous_identity, "Irradiation modified [form].")
+		TEST_ASSERT_EQUAL(patient.real_name, previous_name, "A synthetic's name was overwritten.")
+		scanner.open_machine()
+
+	operator.forceMove(scanner)
+	scanner.occupant = operator
+	scanner.state_open = FALSE
+	console.on_scanner_close()
+	TEST_ASSERT(console.can_modify_occupant() && console.get_city_scanned_dna() == operator.dna, "Console remained locked for the next organic patient.")
+	scanner.open_machine()

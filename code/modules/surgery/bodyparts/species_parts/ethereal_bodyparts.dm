@@ -36,13 +36,6 @@
 	icon_greyscale = 'icons/mob/human/species/ethereal/bodyparts.dmi'
 	limb_id = SPECIES_ETHEREAL
 	dmg_overlay_type = null
-	attack_type = BURN //burn bish
-	unarmed_attack_verbs = list("burn", "sear")
-	unarmed_attack_verbs_continuous = list("burns", "sears")
-	grappled_attack_verb = "scorch"
-	grappled_attack_verb_continuous = "scorches"
-	unarmed_attack_sound = 'sound/items/weapons/etherealhit.ogg'
-	unarmed_miss_sound = 'sound/items/weapons/etherealmiss.ogg'
 	brute_modifier = 1.25 //ethereal are weak to brute damage
 
 /obj/item/bodypart/arm/left/ethereal/update_limb(dropping_limb, is_creating)
@@ -56,13 +49,6 @@
 	icon_greyscale = 'icons/mob/human/species/ethereal/bodyparts.dmi'
 	limb_id = SPECIES_ETHEREAL
 	dmg_overlay_type = null
-	attack_type = BURN // bish buzz
-	unarmed_attack_verbs = list("burn", "sear")
-	unarmed_attack_verbs_continuous = list("burns", "sears")
-	grappled_attack_verb = "scorch"
-	grappled_attack_verb_continuous = "scorches"
-	unarmed_attack_sound = 'sound/items/weapons/etherealhit.ogg'
-	unarmed_miss_sound = 'sound/items/weapons/etherealmiss.ogg'
 	brute_modifier = 1.25 //ethereal are weak to brute damage
 
 /obj/item/bodypart/arm/right/ethereal/update_limb(dropping_limb, is_creating)

@@ -1,3 +1,31 @@
+/datum/species/vulpkanin/cp13_anatomy()
+	return list(
+		ORGAN_SLOT_STOMACH = /obj/item/organ/stomach/cp13_carnivore/vulpkanin,
+		"cp13_nose" = /obj/item/organ/cp13_nose/vulpkanin,
+		"cp13_olfactory" = /obj/item/organ/cp13_olfactory,
+		"cp13_claws" = /obj/item/organ/cp13_claws,
+	)
+
+/obj/item/organ/cp13_claws
+	name = "когти вульперы"
+	desc = "Удары пустой рукой наносят резаные раны."
+	slot = "cp13_claws"
+	zone = BODY_ZONE_CHEST
+	icon_state = "appendix"
+
+/obj/item/organ/cp13_nose/vulpkanin
+	name = "нос вульперы"
+	desc = "Различает запахи крови и касаний. Для узнавания следов нужна обонятельная луковица."
+	actions_types = list(/datum/action/cooldown/sniff)
+
+/obj/item/organ/cp13_olfactory
+	name = "обонятельная луковица"
+	slot = "cp13_olfactory"
+	zone = BODY_ZONE_HEAD
+	icon_state = "appendix"
+	var/list/known_blood = list()
+	var/list/known_prints = list()
+
 /datum/species/vulpkanin
 	name = "\improper Вульпканин"
 	plural_form = "Вульпкане"

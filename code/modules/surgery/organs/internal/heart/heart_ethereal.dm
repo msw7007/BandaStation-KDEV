@@ -184,6 +184,8 @@
 		stack_trace("Our crystal has no related heart")
 		return INITIALIZE_HINT_QDEL
 	src.ethereal_heart = ethereal_heart
+	if(istype(ethereal_heart, /obj/item/organ/heart/ethereal/cp13_twilight))
+		modify_max_integrity(200)
 	ethereal_heart.owner.visible_message(span_notice("The crystals fully encase [ethereal_heart.owner]!"))
 	to_chat(ethereal_heart.owner, span_notice("You are encased in a huge crystal!"))
 	playsound(get_turf(src), 'sound/mobs/humanoids/ethereal/ethereal_crystalization.ogg', 50)

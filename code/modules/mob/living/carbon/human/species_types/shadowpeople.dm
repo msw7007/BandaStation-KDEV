@@ -1,4 +1,5 @@
 /datum/species/shadow
+	cyberpunk_species_trait = "Теневое ядро объединяет мозг, сердце и печень. Порог передозировки лекарств выше на 25%. В темноте восстанавливает силы и ткани, оболочка гасит 20% физического урона. На свету защита и восстановление пропадают. Ожоги сильнее на 50%."
 	// Humans cursed to stay in the darkness, lest their life forces drain. They regain health in shadow and die in light.
 	name = "Shadow"
 	plural_form = "Shadowpeople"
@@ -132,3 +133,55 @@
 		span_danger("Something wails in pain! It sounds like a terrifying monster! Good thing you can't see it, or you'd probably be freaking out right now."))
 
 	return FLASH_OVERRIDDEN
+
+/datum/species/shadow/cp13_anatomy()
+	return list(
+		ORGAN_SLOT_BRAIN = /obj/item/organ/brain/shadow/cp13_core,
+		ORGAN_SLOT_HEART = null, ORGAN_SLOT_LIVER = null,
+		ORGAN_SLOT_SKIN = /obj/item/organ/biogenic_skin/cp13_shadow,
+		ORGAN_SLOT_LUNGS = null, ORGAN_SLOT_STOMACH = null,
+		ORGAN_SLOT_EYES = /obj/item/organ/eyes/shadow/cp13_senses,
+		ORGAN_SLOT_EARS = null, ORGAN_SLOT_APPENDIX = null,
+	)
+
+/obj/item/organ/brain/shadow/cp13_core
+	name = "теневое ядро"
+	desc = "Хранит сознание, обеспечивает циркуляцию и фильтрацию. Повышает порог передозировки лекарств на 25%. Вне тела распадается на свету."
+	cp13_functions = list(ORGAN_SLOT_HEART = /obj/item/organ/heart, ORGAN_SLOT_LIVER = /obj/item/organ/liver)
+	organ_traits = list(TRAIT_NOBLOOD)
+
+/obj/item/organ/brain/shadow/cp13_core/process(seconds_per_tick)
+	. = ..()
+	if(owner || !isturf(loc))
+		return
+	var/turf/floor = loc
+	if(floor.get_lumcount() >= SHADOW_SPECIES_LIGHT_THRESHOLD)
+		apply_organ_damage(2 * seconds_per_tick)
+
+/obj/item/organ/brain/shadow/cp13_core/on_life(seconds_per_tick)
+	. = ..()
+	if(!owner || owner.stat == DEAD)
+		return
+	if(damage > maxHealth * 0.5)
+		owner.adjust_energy_pool(-2 * seconds_per_tick)
+		return
+	var/turf/floor = get_turf(owner)
+	if(floor && floor.get_lumcount() < SHADOW_SPECIES_LIGHT_THRESHOLD)
+		owner.adjust_energy_pool(seconds_per_tick)
+
+/obj/item/organ/biogenic_skin/cp13_shadow
+	name = "теневая оболочка"
+	desc = "Обеспечивает питание и дыхание. В темноте поглощает 20% физического урона."
+	cp13_functions = list(ORGAN_SLOT_STOMACH = /obj/item/organ/stomach, ORGAN_SLOT_LUNGS = /obj/item/organ/lungs)
+	organ_traits = list(TRAIT_NOBREATH)
+
+/mob/living/carbon/proc/cp13_shadow_protected()
+	if(!cp13_has(ORGAN_SLOT_SKIN, /obj/item/organ/biogenic_skin/cp13_shadow))
+		return FALSE
+	var/turf/location = get_turf(src)
+	return location && location.get_lumcount() < SHADOW_SPECIES_LIGHT_THRESHOLD
+
+/obj/item/organ/eyes/shadow/cp13_senses
+	name = "теневые сенсоры"
+	desc = "Улавливают одновременно свет и колебания воздуха."
+	cp13_functions = list(ORGAN_SLOT_EARS = /obj/item/organ/ears)

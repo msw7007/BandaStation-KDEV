@@ -335,7 +335,7 @@
 	TEST_ASSERT(!operation.is_insert_available(patient.get_bodypart(BODY_ZONE_HEAD), air_reserve, BODY_ZONE_PRECISE_NECK), "Nasal filters must occupy the same neck slot as air reserves")
 
 	var/mob/living/carbon/human/ipc = allocate(/mob/living/carbon/human/consistent)
-	ipc.set_species(/datum/species/ipc)
+	ipc.set_species(/datum/species/ipc, pref_load = TRUE)
 	var/obj/item/organ/cyberimp/chest/ipc_upgrade/repair/repair_module = allocate(/obj/item/organ/cyberimp/chest/ipc_upgrade/repair)
 	TEST_ASSERT(repair_module.Insert(ipc), "A compatible IPC must accept the repair module")
 	TEST_ASSERT_EQUAL(ipc.get_organ_slot(ORGAN_SLOT_SPINE), repair_module, "The repair module must occupy the spine")

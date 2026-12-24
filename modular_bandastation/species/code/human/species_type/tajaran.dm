@@ -1,3 +1,80 @@
+/datum/species/tajaran/cp13_anatomy()
+	return list(
+		ORGAN_SLOT_EYES = /obj/item/organ/eyes/tajaran,
+		ORGAN_SLOT_EARS = /obj/item/organ/ears/tajaran,
+		ORGAN_SLOT_STOMACH = /obj/item/organ/stomach/cp13_carnivore/tajaran,
+		"cp13_flexors" = /obj/item/organ/cp13_flexors,
+	)
+
+/obj/item/organ/cp13_flexors
+	name = "сгибатели кистей таяра"
+	desc = "Ускоряют действия руками на 15%."
+	slot = "cp13_flexors"
+	zone = BODY_ZONE_CHEST
+	icon_state = "appendix"
+
+/obj/item/organ/stomach/cp13_carnivore
+	name = "желудок хищника"
+	desc = "Мясо помогает восстановиться. Сахар и салаты вызывают отравление."
+
+/obj/item/organ/stomach/cp13_carnivore/tajaran
+	hunger_modifier = 1.1
+
+/obj/item/organ/stomach/cp13_carnivore/vulpkanin
+	hunger_modifier = 1.3
+
+/obj/item/organ/stomach/cp13_carnivore/on_mob_insert(mob/living/carbon/eater)
+	. = ..()
+	RegisterSignal(eater, COMSIG_LIVING_EAT_FOOD, PROC_REF(digest_bite))
+
+/obj/item/organ/stomach/cp13_carnivore/on_mob_remove(mob/living/carbon/eater)
+	UnregisterSignal(eater, COMSIG_LIVING_EAT_FOOD)
+	return ..()
+
+/obj/item/organ/stomach/cp13_carnivore/proc/digest_bite(mob/living/carbon/eater, obj/item/food/bite)
+	SIGNAL_HANDLER
+	if(!istype(bite) || !cp13_working())
+		return
+	if((bite.foodtypes & SUGAR) || istype(bite, /obj/item/food/salad))
+		eater.adjust_tox_loss(3)
+	else if(bite.foodtypes & MEAT)
+		eater.heal_overall_damage(brute = 1, burn = 1, required_bodytype = BODYTYPE_ORGANIC)
+
+/obj/item/organ/eyes/tajaran
+	var/cp13_adaptation_time = 0
+
+/obj/item/organ/eyes/tajaran/on_mob_insert(mob/living/carbon/eye_owner)
+	. = ..()
+	if(cyberpunk_genetics_map())
+		RegisterSignal(eye_owner, COMSIG_LIVING_LIFE, PROC_REF(adapt_eyes))
+
+/obj/item/organ/eyes/tajaran/on_mob_remove(mob/living/carbon/eye_owner)
+	UnregisterSignal(eye_owner, COMSIG_LIVING_LIFE)
+	cp13_adaptation_time = 0
+	REMOVE_TRAIT(eye_owner, TRAIT_MINOR_NIGHT_VISION, REF(src))
+	. = ..()
+	eye_owner.update_sight()
+
+/obj/item/organ/eyes/tajaran/proc/adapt_eyes(mob/living/carbon/eye_owner, seconds_per_tick)
+	SIGNAL_HANDLER
+	var/turf/location = get_turf(eye_owner)
+	if(!location)
+		return
+	var/light = location.get_lumcount()
+	if(!cp13_working() || light >= 0.55)
+		cp13_adaptation_time = 0
+	else if(light <= 0.25)
+		cp13_adaptation_time = min(15, cp13_adaptation_time + seconds_per_tick)
+	if(cp13_adaptation_time >= 15)
+		if(HAS_TRAIT_FROM(eye_owner, TRAIT_MINOR_NIGHT_VISION, REF(src)))
+			return
+		ADD_TRAIT(eye_owner, TRAIT_MINOR_NIGHT_VISION, REF(src))
+	else
+		if(!HAS_TRAIT_FROM(eye_owner, TRAIT_MINOR_NIGHT_VISION, REF(src)))
+			return
+		REMOVE_TRAIT(eye_owner, TRAIT_MINOR_NIGHT_VISION, REF(src))
+	eye_owner.update_sight()
+
 /datum/species/tajaran
 	name = "\improper Таяран"
 	plural_form = "Таяры"

@@ -19,7 +19,13 @@ import { GeneticMakeupInfo } from './GeneticMakeupInfo';
 const GeneticMakeupBufferInfo = (props) => {
   const { index, makeup } = props;
   const { act, data } = useBackend();
-  const { isViableSubject, hasDisk, diskReadOnly, isInjectorReady } = data;
+  const {
+    isViableSubject,
+    subjectBlockReason,
+    hasDisk,
+    diskReadOnly,
+    isInjectorReady,
+  } = data;
   // Type of the action for applying makeup
   const ACTION_MAKEUP_APPLY = isViableSubject ? 'makeup_apply' : 'makeup_delay';
   if (!makeup) {
@@ -47,6 +53,8 @@ const GeneticMakeupBufferInfo = (props) => {
           />
           <Button
             icon="exchange-alt"
+            disabled={!!subjectBlockReason}
+            tooltip={subjectBlockReason}
             onClick={() =>
               act(ACTION_MAKEUP_APPLY, {
                 index,
@@ -72,6 +80,8 @@ const GeneticMakeupBufferInfo = (props) => {
           />
           <Button
             icon="exchange-alt"
+            disabled={!!subjectBlockReason}
+            tooltip={subjectBlockReason}
             onClick={() =>
               act(ACTION_MAKEUP_APPLY, {
                 index,
@@ -97,6 +107,8 @@ const GeneticMakeupBufferInfo = (props) => {
           />
           <Button
             icon="exchange-alt"
+            disabled={!!subjectBlockReason}
+            tooltip={subjectBlockReason}
             onClick={() =>
               act(ACTION_MAKEUP_APPLY, {
                 index,
@@ -122,6 +134,8 @@ const GeneticMakeupBufferInfo = (props) => {
           />
           <Button
             icon="exchange-alt"
+            disabled={!!subjectBlockReason}
+            tooltip={subjectBlockReason}
             onClick={() =>
               act(ACTION_MAKEUP_APPLY, {
                 index,
@@ -393,7 +407,12 @@ export const DnaConsoleEnzymes = (props) => {
           </Stack>
         </Stack.Item>
         <Stack.Item grow={1} basis={0}>
-          <PulseBoard subjectBlock={subjectBlock} type={type} name={name} layout={layout} />
+          <PulseBoard
+            subjectBlock={subjectBlock}
+            type={type}
+            name={name}
+            layout={layout}
+          />
         </Stack.Item>
       </Stack>
       {showBuffers && <GeneticMakeupBuffers />}

@@ -122,7 +122,9 @@
 	if(reagents_metabolized)
 		reagents_metabolized[reagent.type] = metabolization_ratio
 	if(can_overdose && !HAS_TRAIT(owner, TRAIT_OVERDOSEIMMUNE))
-		if(reagent.overdose_threshold && reagent.volume >= reagent.overdose_threshold && !reagent.overdosed)
+		// Keep the tolerance local to the patient, including critical overdoses.
+		var/tolerance = (istype(reagent, /datum/reagent/medicine) && iscarbon(owner) && owner.cp13_has(ORGAN_SLOT_BRAIN, /obj/item/organ/brain/shadow/cp13_core)) ? 1.25 : 1
+		if(reagent.overdose_threshold && reagent.volume >= reagent.overdose_threshold * tolerance && !reagent.overdosed)
 			var/obj/item/organ/liver/cybernetic/overdose_buffer/buffer = owner.get_organ_slot(ORGAN_SLOT_LIVER)
 			if(!istype(buffer) || !buffer.delays_overdose(reagent, seconds_per_tick))
 				reagent.overdosed = TRUE
@@ -139,13 +141,13 @@
 			need_mob_update += reagent.overdose_process(owner, seconds_per_tick, metabolization_ratio)
 // BANDASTATION EDIT START: NEW CHEMS
 		if(reagent.overdose_crit_threshold)
-			if(reagent.volume >= reagent.overdose_crit_threshold)
+			if(reagent.volume >= reagent.overdose_crit_threshold * tolerance)
 				if(!reagent.overdosed_crit)
 					reagent.overdosed_crit = TRUE
 					need_mob_update += reagent.on_overdose_crit_start(owner, metabolization_ratio)
 					owner.log_message("has started critical overdosing on [reagent.name] at [reagent.volume] units.", LOG_GAME)
 				need_mob_update += reagent.overdose_crit_process(owner, seconds_per_tick, metabolization_ratio)
-			if(reagent.volume < reagent.overdose_crit_threshold && reagent.overdosed_crit && reagent.overdose_crit_threshold)
+			if(reagent.volume < reagent.overdose_crit_threshold * tolerance && reagent.overdosed_crit && reagent.overdose_crit_threshold)
 				reagent.overdosed_crit = FALSE
 // BANDASTATION EDIT END: NEW CHEMS
 	reagent.current_cycle++

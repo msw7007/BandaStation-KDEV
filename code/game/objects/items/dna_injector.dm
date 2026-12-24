@@ -99,7 +99,7 @@
 		. += span_notice("Инъектор меняет стабильность через нагрузку мутаций. Стабильность восстанавливается после снятия соответствующей мутации.")
 
 /obj/item/dnainjector/proc/inject(mob/living/carbon/target, mob/user)
-	if(!target.can_mutate())
+	if(cp13_genemod_block_reason(target) || !target.can_mutate())
 		return FALSE
 	if(target.stat == DEAD) //prevents dead people from having their DNA changed
 		to_chat(user, span_notice("You can't modify [target]'s DNA while [target.p_theyre()] dead."))
@@ -129,6 +129,10 @@
 		return
 	if(used)
 		to_chat(user, span_warning("This injector is used up!"))
+		return
+	var/block_reason = cp13_genemod_block_reason(target)
+	if(block_reason)
+		to_chat(user, span_warning(block_reason))
 		return
 	if(ishuman(target))
 		var/mob/living/carbon/human/humantarget = target
@@ -178,7 +182,7 @@
 	var/crispr_charge = FALSE // Look for viruses, look at symptoms, if research and Dormant DNA Activator or Viral Evolutionary Acceleration, set to true
 
 /obj/item/dnainjector/activator/inject(mob/living/carbon/target, mob/user)
-	if(!target.can_mutate())
+	if(cp13_genemod_block_reason(target) || !target.can_mutate())
 		return FALSE
 	for(var/mutation in add_mutations)
 		var/datum/mutation/added_mutation = mutation

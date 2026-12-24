@@ -32,13 +32,136 @@
 		if(human_who_gained_species.dna.features[FEATURE_EARS] == SPRITE_ACCESSORY_NONE)
 			human_who_gained_species.dna.features[FEATURE_EARS] = get_consistent_feature_entry(SSaccessories.feature_list[FEATURE_EARS])
 
+	if(cyberpunk_genetics_map() && human_who_gained_species.dna.features[FEATURE_EARS] == SPRITE_ACCESSORY_NONE)
+		human_who_gained_species.dna.features[FEATURE_EARS] = /datum/sprite_accessory/ears/cat::name
 	// Swapping out feline ears for normal ol' human ears if they have invisible cat ears.
 	if(human_who_gained_species.dna.features[FEATURE_EARS] == SPRITE_ACCESSORY_NONE)
 		mutantears = /obj/item/organ/ears
-	return ..()
+	. = ..()
+	if(cyberpunk_genetics_map())
+		REMOVE_TRAIT(human_who_gained_species, TRAIT_CATLIKE_GRACE, SPECIES_TRAIT)
 
 /datum/species/human/felinid/get_hiss_sound(mob/living/carbon/human/felinid)
 	return 'sound/mobs/humanoids/felinid/felinid_hiss.ogg'
+
+/datum/species/human/felinid/cp13_anatomy()
+	return list(
+		ORGAN_SLOT_TONGUE = /obj/item/organ/tongue/cat/cp13_feline,
+		ORGAN_SLOT_VOICE = /obj/item/organ/vocal_cords/cp13_feline,
+		ORGAN_SLOT_EARS = /obj/item/organ/ears/cat/cp13_feline,
+	)
+
+/obj/item/organ/ears/cat/cp13_feline
+	name = "уши фелинида"
+	desc = "Вестибулярный аппарат помогает удержать равновесие при падении."
+
+/obj/item/organ/tongue/cat/cp13_feline
+	name = "шершавый язык фелинида"
+	actions_types = list(/datum/action/cooldown/cp13_species/groom)
+
+/datum/action/cooldown/cp13_species/groom
+	name = "Вылизать рану"
+	desc = "За пять секунд ускоряет заживление пореза, прокола или ожога мягких тканей. Не восстанавливает очки здоровья."
+	button_icon_state = "scan"
+
+/datum/action/cooldown/cp13_species/groom/proc/can_groom(datum/wound/injury)
+	if(QDELETED(injury) || !injury.limb || !IS_ORGANIC_LIMB(injury.limb))
+		return FALSE
+	return istype(injury, /datum/wound/slash/flesh) || istype(injury, /datum/wound/pierce/bleed) || istype(injury, /datum/wound/burn/flesh)
+
+/datum/action/cooldown/cp13_species/groom/Activate(atom/target)
+	var/mob/living/carbon/human/cat = owner
+	if(!istype(cat) || cat.is_mouth_covered() || !cat.cp13_has(ORGAN_SLOT_TONGUE, /obj/item/organ/tongue/cat/cp13_feline))
+		return FALSE
+	var/datum/wound/selected
+	for(var/datum/wound/injury as anything in cat.all_wounds)
+		if(!can_groom(injury))
+			continue
+		selected = injury
+		if(injury.limb.body_zone == cat.zone_selected)
+			break
+	if(!selected)
+		cat.balloon_alert(cat, "нет ран мягких тканей")
+		return FALSE
+	if(!do_after(cat, 5 SECONDS, target = cat) || owner != cat || !can_groom(selected) || selected.victim != cat || cat.is_mouth_covered() || !cat.cp13_has(ORGAN_SLOT_TONGUE, /obj/item/organ/tongue/cat/cp13_feline))
+		return FALSE
+	selected.on_xadone(12)
+	StartCooldown()
+	return TRUE
+
+/obj/item/organ/vocal_cords/cp13_feline
+	name = "голосовые связки фелинида"
+	actions_types = list(/datum/action/cooldown/cp13_species/purr)
+
+/datum/action/cooldown/cp13_species/purr
+	name = "Мурчать"
+	desc = "Улучшает настроение слушателей в трёх клетках. На полулюдей и антропоморфов не действует."
+	button_icon_state = "voice_of_god"
+	cooldown_time = 1 MINUTES
+
+/mob/living/carbon/human/var/cp13_last_purr_until = 0
+
+/datum/action/cooldown/cp13_species/purr/Activate(atom/target)
+	var/mob/living/carbon/human/cat = owner
+	if(!istype(cat) || !cat.can_speak() || !cat.cp13_has(ORGAN_SLOT_VOICE, /obj/item/organ/vocal_cords/cp13_feline))
+		return FALSE
+	cat.audible_message(span_notice("[cat] тихо мурлычет."))
+	for(var/mob/living/carbon/human/listener in hearers(3, cat))
+		if(listener == cat || listener.stat != CONSCIOUS || HAS_TRAIT(listener, TRAIT_DEAF) || listener.cp13_last_purr_until > world.time)
+			continue
+		var/list/entry = cp13_species_catalog()[listener.dna?.species?.id]
+		if(entry && (entry[1] == "Полулюди" || entry[1] == "Антропоморфы"))
+			continue
+		listener.cp13_last_purr_until = world.time + 1 MINUTES
+		listener.adjust_mood(1, share_cohort = FALSE)
+	StartCooldown()
+	return TRUE
+
+/datum/species/human/cp13_kitsune/on_species_gain(mob/living/carbon/human/recipient, datum/species/old_species, pref_load, regenerate_icons = TRUE, replace_missing = TRUE)
+	if(cyberpunk_genetics_map())
+		if(recipient.dna.features[FEATURE_EARS] == SPRITE_ACCESSORY_NONE)
+			recipient.dna.features[FEATURE_EARS] = /datum/sprite_accessory/ears/fox::name
+		if(recipient.dna.features[FEATURE_VULPKANIN_TAIL] == SPRITE_ACCESSORY_NONE)
+			recipient.dna.features[FEATURE_VULPKANIN_TAIL] = /datum/sprite_accessory/tails/vulpkanin/fluffy::name
+	return ..()
+
+/datum/species/human/cp13_kitsune/cp13_anatomy()
+	return list(
+		ORGAN_SLOT_EARS = /obj/item/organ/ears/fox/cp13_kitsune,
+		ORGAN_SLOT_BRAIN = /obj/item/organ/brain/cp13_kitsune,
+		ORGAN_SLOT_EXTERNAL_TAIL = /obj/item/organ/tail/vulpkanin/cp13_kitsune,
+	)
+
+/obj/item/organ/ears/fox/cp13_kitsune
+	name = "уши кицунэ"
+	desc = "Различают обычную речь на девять клеток дальше и указывают направление и расстояние."
+
+/obj/item/organ/tail/vulpkanin/cp13_kitsune
+	name = "хвост кицунэ"
+	desc = "Удерживает равновесие при падении."
+
+/obj/item/organ/brain/cp13_kitsune
+	name = "мозг кицунэ"
+	/// Remember only voices actually heard while their owner was visible.
+	var/list/familiar_voices = list()
+
+/mob/living/proc/cp13_fox_hearing()
+	var/mob/living/carbon/listener = src
+	return istype(listener) && listener.cp13_has(ORGAN_SLOT_EARS, /obj/item/organ/ears/fox/cp13_kitsune)
+
+/mob/living/proc/cp13_known_voice(mob/living/carbon/human/speaker, visible)
+	var/mob/living/carbon/listener = src
+	if(!istype(listener) || !istype(speaker) || !listener.cp13_has(ORGAN_SLOT_BRAIN, /obj/item/organ/brain/cp13_kitsune) || HAS_TRAIT(speaker, TRAIT_UNKNOWN_VOICE) || speaker.is_incognito())
+		return FALSE
+	var/obj/item/organ/brain/cp13_kitsune/brain = get_organ_slot(ORGAN_SLOT_BRAIN)
+	var/voice = speaker.get_voice()
+	if(!voice)
+		return FALSE
+	if(visible && !(voice in brain.familiar_voices))
+		if(length(brain.familiar_voices) >= 40)
+			brain.familiar_voices.Cut(1, 2)
+		brain.familiar_voices += voice
+	return voice in brain.familiar_voices
 
 /proc/mass_purrbation()
 	for(var/mob in GLOB.human_list)

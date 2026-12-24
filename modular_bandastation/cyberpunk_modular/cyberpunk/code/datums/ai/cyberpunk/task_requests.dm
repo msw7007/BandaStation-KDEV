@@ -4422,7 +4422,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 
 /mob/living/carbon/human/cyberpunk_npc/corporate_guard/ryaznov_robot/Initialize(mapload, assigned_corporation, datum/cyberpunk_city_staff_slot/assigned_slot)
 	. = ..()
-	set_species(/datum/species/ipc)
+	set_species(/datum/species/ipc, pref_load = TRUE)
 	real_name = "Рязнов ОР-[assigned_slot?.number || 0]"
 	name = real_name
 

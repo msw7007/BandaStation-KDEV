@@ -633,7 +633,9 @@
 	var/blood_transport = get_blood_oxygen_transport_ratio()
 	var/heart_efficiency = get_organ_efficiency(ORGAN_SLOT_HEART)
 	var/lung_efficiency = get_organ_efficiency(ORGAN_SLOT_LUNGS)
-	if(should_lower_blood_pressure(blood_transport))
+	if(cp13_has(ORGAN_SLOT_LIVER, /obj/item/organ/liver/cp13_crop))
+		blood_pressure = 0.9
+	else if(should_lower_blood_pressure(blood_transport))
 		blood_pressure = max(0.9, blood_pressure - 0.01 * seconds_per_tick)
 	else
 		blood_pressure = initial(blood_pressure)

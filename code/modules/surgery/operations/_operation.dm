@@ -1290,7 +1290,7 @@ GLOBAL_DATUM_INIT(operations, /datum/operation_holder, new)
 		limb = operating_on
 	else if(isorgan(operating_on))
 		var/obj/item/organ/organ = operating_on
-		limb = organ.bodypart_owner
+		limb = organ.cp13_surgical_limb()
 	else
 		var/mob/living/patient = get_patient(operating_on)
 		if(iscarbon(patient))
@@ -1341,7 +1341,7 @@ GLOBAL_DATUM_INIT(operations, /datum/operation_holder, new)
 	if(isorgan(operating_on))
 		var/obj/item/organ/organ = operating_on
 		organ.apply_organ_damage(damage_amount)
-		organ.bodypart_owner?.receive_damage(brute = damage_amount, wound_bonus = CANT_WOUND, sharpness = SHARP_EDGED, damage_source = tool, brute_type = BODYPART_DAMAGE_SLASH)
+		organ.cp13_surgical_limb()?.receive_damage(brute = damage_amount, wound_bonus = CANT_WOUND, sharpness = SHARP_EDGED, damage_source = tool, brute_type = BODYPART_DAMAGE_SLASH)
 		return
 	var/mob/living/patient = get_patient(operating_on)
 	if(patient)
@@ -1553,16 +1553,16 @@ GLOBAL_DATUM_INIT(operations, /datum/operation_holder, new)
 		return FALSE
 	if(required_organ_flag && !(organ.organ_flags & required_organ_flag))
 		return FALSE
-	if(!HAS_TRAIT(organ.bodypart_owner, TRAIT_READY_TO_OPERATE))
+	if(!HAS_TRAIT(organ.cp13_surgical_limb(), TRAIT_READY_TO_OPERATE))
 		return FALSE
 
 	return ..()
 
 /datum/surgery_operation/organ/has_surgery_state(obj/item/organ/organ, state)
-	return LIMB_HAS_SURGERY_STATE(organ.bodypart_owner, state)
+	return LIMB_HAS_SURGERY_STATE(organ.cp13_surgical_limb(), state)
 
 /datum/surgery_operation/organ/has_any_surgery_state(obj/item/organ/organ, state)
-	return LIMB_HAS_ANY_SURGERY_STATE(organ.bodypart_owner, state)
+	return LIMB_HAS_ANY_SURGERY_STATE(organ.cp13_surgical_limb(), state)
 
 /// The specimen is distinct from the operation target for organ insertion and removal.
 /datum/surgery_operation/proc/get_surgery_field_organ(operating_on, tool, list/operation_args)
