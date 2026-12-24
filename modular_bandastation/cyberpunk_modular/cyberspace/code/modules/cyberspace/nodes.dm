@@ -379,6 +379,9 @@
 	var/damage_bonus = user?.mind?.get_character_perk_effectiveness(SKILL_HACKING, 2) || 0
 	if(damage_bonus > 0)
 		damage += round(damage * (damage_bonus / 100))
+	var/datum/cyberpunk_corporation/company = cy_benn()
+	if(company?.has_edict("benn_analysis") && company.is_subscribed(user))
+		damage++
 	return max(1, damage)
 
 /datum/cyberspace_node/proc/get_cyber_attack_time(mob/living/user)
@@ -395,6 +398,8 @@
 /datum/cyberspace_node/proc/get_stealth_alarm_chance(mob/living/user)
 	var/alarm_chance = CYBERSPACE_STEALTH_ALARM_CHANCE - ((user?.get_cyber_hacking_skill() || 0) * CYBERSPACE_HACKING_ALARM_REDUCTION_PER_LEVEL)
 	alarm_chance -= round(user?.mind?.get_character_perk_effectiveness(SKILL_HACKING, 1) || 0)
+	if(cy_benn()?.has_edict("benn_analysis"))
+		alarm_chance -= 10
 	return clamp(alarm_chance, 0, 100)
 
 /datum/cyberspace_node/proc/roll_connection_alarm(mob/living/user, atom/visual_anchor, stealth = TRUE, atom/physical_target)

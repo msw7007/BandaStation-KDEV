@@ -122,6 +122,9 @@
 		if(corporation.apply_technology_key(key, "[user?.real_name || device.name] disk upload"))
 			to_chat(user, span_notice("[device] принимает ключ технологии «[key.technology_name]»."))
 			return TRUE
+		if(corporation.stolen_technology_progress[corporation.get_foreign_progress_key(key.source_corporation_id, key.technology_id)] >= 100 && !corporation.cp13_experiment_complete(key.technology_id))
+			to_chat(user, span_notice("Ключ скопирован. Завершите эксперимент в разделе чужих технологий."))
+			return TRUE
 		break
 	to_chat(user, span_warning("[device] отклоняет выбранный ключ."))
 	return FALSE
@@ -169,11 +172,18 @@
 		return FALSE
 	if(stolen_technologies[technology_id])
 		return TRUE
+	// Keys, reverse engineering and theft must all respect the same T4 prerequisite.
+	if(reorganized && technology["tier"] == 4 && !has_technology(technology["prereq"]))
+		add_history("Для импорта «[technology["name"]]» требуется Т3 «[SSresearch.techweb_node_by_id(technology["prereq"]).display_name]».")
+		return FALSE
 	var/progress_key = get_foreign_progress_key(source_corporation_id, technology_id)
 	progress = max(0, round(progress))
 	stolen_technology_progress[progress_key] = min(100, (stolen_technology_progress[progress_key] || 0) + progress)
 	add_history("[source]: [source_corporation.name] [technology["name"]] progress [stolen_technology_progress[progress_key]]%")
 	if(stolen_technology_progress[progress_key] >= 100)
+		if(!cp13_experiment_complete(technology_id))
+			add_history("Копирование «[technology["name"]]» завершено. Для запуска требуется эксперимент.")
+			return FALSE
 		stolen_technologies[technology_id] = source_corporation_id
 		last_technology_acquired_at = world.time
 		clear_foreign_technology_progress(technology_id)
@@ -200,7 +210,7 @@
 	technology_id = resolve_cyberpunk_corporate_technology_id(technology_id)
 	var/progress_key = get_foreign_progress_key(source_corporation_id, technology_id)
 	var/existing_progress = stolen_technology_progress[progress_key]
-	if(!existing_progress || has_technology(technology_id))
+	if(!existing_progress || existing_progress >= 100 || has_technology(technology_id))
 		return FALSE
 	var/datum/cyberpunk_corporation/source_corporation = SScyberpunk_corporations.get_cyberpunk_corporation(source_corporation_id)
 	if(!source_corporation?.owns_technology(technology_id))
@@ -235,13 +245,15 @@
 		var/technology_id = length(key_parts) >= 2 ? key_parts[2] : progress_key
 		var/datum/cyberpunk_corporation/source_corporation = SScyberpunk_corporations.get_cyberpunk_corporation(source_id)
 		var/list/technology = source_corporation?.get_technology(technology_id)
-		progress_records += list(list(
+		var/list/record = list(
 			"id" = technology_id,
 			"name" = technology?["name"] || technology_id,
 			"source" = source_id || "foreign",
 			"sourceName" = source_corporation?.name || source_id || "foreign",
 			"progress" = stolen_technology_progress[progress_key],
-		))
+		)
+		record += cp13_experiment_ui(technology_id)
+		progress_records += list(record)
 	return progress_records
 
 /datum/cyberpunk_corporation/proc/steal_technology_from(datum/cyberpunk_corporation/victim, amount = 10, source = "technology theft")
@@ -254,10 +266,35 @@
 			return add_foreign_technology_progress(victim.id, technology_id, amount, source)
 	return FALSE
 
-/datum/controller/subsystem/cyberpunk_corporations/proc/record_cyberpunk_reverse_engineering(target_corporation_id, atom/movable/source_item, source = "reverse engineering")
+/// Only the item actually fed to the analyzer can award duplicate research.
+#define CP13_REPEAT_ANALYSIS_POINTS 50
+/datum/cyberpunk_corporation/proc/cy_duplicate_research(obj/item/sample)
+	if(!reorganized || !istype(sample) || QDELETED(sample))
+		return 0
+	var/manufacturer = SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(get_cyberspace_manufacturer(sample))
+	if(!manufacturer || manufacturer == id)
+		return 0
+	var/datum/cyberpunk_corporation/provider = SScyberpunk_corporations.get_cyberpunk_corporation(manufacturer)
+	if(!provider?.reorganized)
+		return 0
+	for(var/datum/design/design as anything in SSresearch.item_to_design[sample.type])
+		var/key = design.get_cyberpunk_required_technology_id()
+		if(design.get_cyberpunk_design_source(key, manufacturer) == manufacturer && provider.owns_technology(key) && has_technology(key))
+			return CP13_REPEAT_ANALYSIS_POINTS
+	return 0
+#undef CP13_REPEAT_ANALYSIS_POINTS
+
+/datum/controller/subsystem/cyberpunk_corporations/proc/record_cyberpunk_reverse_engineering(target_corporation_id, atom/movable/source_item, source = "reverse engineering", consumed_sample = FALSE)
 	var/datum/cyberpunk_corporation/target_corporation = get_cyberpunk_corporation(target_corporation_id)
 	if(!target_corporation || !source_item)
 		return FALSE
+	if(consumed_sample)
+		target_corporation.cp13_analyze_experiment(source_item)
+		var/points = target_corporation.cy_duplicate_research(source_item)
+		if(points)
+			target_corporation.research_points += points
+			target_corporation.add_history("Повторный анализ [source_item.name] · +[points] очков исследования")
+			return TRUE
 	var/source_corporation_id = cyberpunk_corporation_id_from_manufacturer(get_cyberspace_manufacturer(source_item))
 	if(!source_corporation_id || source_corporation_id == target_corporation.id)
 		return FALSE
@@ -581,4 +618,153 @@
 			return upload_corporate_technology_key(user, params["key_code"])
 		if("eject_disk")
 			return eject_corporate_data_disk(user)
+	return FALSE
+
+/// The surgery printer and the mine create these records. Names and text cannot certify copies.
+/obj/item/paper/cp13_postmortem
+	var/certified = FALSE
+
+/obj/item/reagent_containers/cup/bottle/starlight_sample
+	var/cp13_vent_reagent
+
+/datum/cp13_research_tree/proc/sample_name(recipe)
+	switch(recipe)
+		if("vent_sample")
+			return "проба из вскрытого химического вента шахты Старлайта (не менее 10 ед. исходного вещества)"
+		if("autopsy_report")
+			return "оригинал отчёта после операции «Аутопсия» сканером вскрытия"
+	var/datum/design/design = SSresearch.techweb_designs[recipe]
+	var/hint = design?.name || recipe
+	switch(recipe)
+		if("c38_hotshot_mag")
+			return "[hint] (разрядить магазин)"
+		if("bluespacebeaker")
+			return "[hint] (пустая)"
+		if("cyberpunk_coolant_rod")
+			return "[hint] (вынуть из работавшего ядерного блока, прочность ниже 100%)"
+		if("healthanalyzer_advanced")
+			return "[hint] (сначала завершить сканирование здоровья)"
+		if("cp13_benn_engram_chip")
+			return "[hint] (только без сознания)"
+	return hint
+
+/// A company keeps the results. Only the test specifications are shared between companies.
+/datum/cyberpunk_corporation
+	var/list/cp13_lab_results = list()
+
+/datum/cyberpunk_corporation/proc/cp13_experiment_complete(key)
+	if(!reorganized)
+		return TRUE
+	var/datum/cp13_research_tree/tree = cp13_research_tree()
+	return length(cp13_lab_results[key]) == length(tree.samples[key])
+
+/datum/cyberpunk_corporation/proc/cp13_experiment_ui(key)
+	var/datum/cp13_research_tree/tree = cp13_research_tree()
+	if(!reorganized || !tree.experiments[key])
+		return list()
+	var/list/done = cp13_lab_results[key]
+	var/list/required = tree.samples[key]
+	var/list/pending = list()
+	for(var/recipe in required)
+		if(recipe in done)
+			continue
+		pending += tree.sample_name(recipe)
+	return list(
+		"experiment" = tree.experiments[key],
+		"experiment_done" = !length(pending),
+		"experiment_progress" = length(done),
+		"experiment_required" = length(required),
+		"experiment_hint" = length(pending) ? "Осталось сдать [pending.Join(", ")]." : "Все образцы исследованы.",
+	)
+
+/datum/cyberpunk_corporation/proc/cp13_can_test(key)
+	var/datum/cp13_research_tree/tree = cp13_research_tree()
+	if(!reorganized || !istext(key) || !tree.samples[key] || has_technology(key) || cp13_experiment_complete(key))
+		return FALSE
+	if(tree.available_to(id, key) && has_technology(tree.parent[key]))
+		return TRUE
+	// An off-profile lab may assay a reverse-engineered sample after copying has started.
+	for(var/source_id in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids())
+		if(stolen_technology_progress[get_foreign_progress_key(source_id, key)] > 0)
+			return TRUE
+	return FALSE
+
+/datum/cyberpunk_corporation/proc/cp13_match_sample(key, obj/item/sample)
+	if(!istype(sample) || QDELETED(sample) || !cp13_can_test(key))
+		return
+	if(sample.cp13_issued || sample.cp13_asset_id || sample.cyberpunk_contract_id || (sample.item_flags & (ABSTRACT|DROPDEL)) || (sample.flags_1 & (HOLOGRAM_1|ADMIN_SPAWNED_1)))
+		return
+	var/datum/cp13_research_tree/tree = cp13_research_tree()
+	for(var/recipe in tree.samples[key])
+		if(recipe in cp13_lab_results[key])
+			continue
+		if(recipe == "autopsy_report")
+			var/obj/item/paper/cp13_postmortem/report = sample
+			if(istype(report) && report.certified)
+				return recipe
+			continue
+		if(recipe == "vent_sample")
+			var/obj/item/reagent_containers/cup/bottle/starlight_sample/vial = sample
+			if(istype(vial) && vial.cp13_vent_reagent && vial.reagents?.has_reagent(vial.cp13_vent_reagent, 10))
+				return recipe
+			continue
+		var/datum/design/design = SSresearch.techweb_designs[recipe]
+		if(design?.build_path != sample.type)
+			continue
+		if(istype(sample, /obj/item/cyberpunk_power_part/coolant_rod))
+			var/obj/item/cyberpunk_power_part/coolant_rod/rod = sample
+			if(rod.rod_integrity >= 100 || rod.rod_integrity <= 0)
+				return
+		if(istype(sample, /obj/item/healthanalyzer))
+			var/obj/item/healthanalyzer/scanner = sample
+			if(!scanner.last_scan_text)
+				return
+		if(istype(sample, /obj/item/cyberspace_engram_chip))
+			var/obj/item/cyberspace_engram_chip/chip = sample
+			if(chip.bound_body_ref || chip.bound_mind_ref || chip.resident || chip.visitor || chip.passenger || chip.guest || chip.host)
+				return
+		if(istype(sample, /obj/item/ammo_box/magazine))
+			var/obj/item/ammo_box/magazine/magazine = sample
+			if(magazine.ammo_count())
+				return
+		if((recipe == "bluespacebeaker" && sample.reagents?.total_volume) || (sample.atom_storage && length(sample.contents)))
+			return
+		for(var/mob/occupant in sample.get_all_contents())
+			return
+		return recipe
+
+/// Called only after taking a held sample or during actual destruction of the analyzer's top-level item.
+/datum/cyberpunk_corporation/proc/cp13_record_sample(key, recipe)
+	var/datum/cp13_research_tree/tree = cp13_research_tree()
+	LAZYADD(cp13_lab_results[key], recipe)
+	add_history("[tree.experiments[key]] · [tree.sample_name(recipe)] · [length(cp13_lab_results[key])]/[length(tree.samples[key])]")
+	if(cp13_experiment_complete(key))
+		// Shared nodes have an empty profile list. Any company can have supplied the key.
+		for(var/source_id in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids())
+			if(stolen_technology_progress[get_foreign_progress_key(source_id, key)] >= 100)
+				if(add_foreign_technology_progress(source_id, key, 0, "Эксперимент завершён"))
+					break
+
+/datum/cyberpunk_corporation/proc/cp13_submit_experiment(key, mob/living/user)
+	if(!istype(user) || user.incapacitated || !cp13_can_test(key))
+		return FALSE
+	var/obj/item/sample = user.get_active_held_item()
+	var/recipe = cp13_match_sample(key, sample)
+	if(!recipe || !user.temporarilyRemoveItemFromInventory(sample))
+		to_chat(user, span_warning("Этот образец не подходит. Проверьте модель, содержимое и условия эксперимента."))
+		return FALSE
+	qdel(sample)
+	cp13_record_sample(key, recipe)
+	to_chat(user, span_notice("Образец разобран. Результат сохранён в лаборатории [name]."))
+	return TRUE
+
+/datum/cyberpunk_corporation/proc/cp13_analyze_experiment(obj/item/sample)
+	if(!reorganized || !istype(sample))
+		return FALSE
+	var/datum/cp13_research_tree/tree = cp13_research_tree()
+	for(var/key in tree.samples)
+		var/recipe = cp13_match_sample(key, sample)
+		if(recipe)
+			cp13_record_sample(key, recipe)
+			return TRUE
 	return FALSE

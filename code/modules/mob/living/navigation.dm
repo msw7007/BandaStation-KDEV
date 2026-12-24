@@ -14,6 +14,13 @@
 
 	if(incapacitated)
 		return
+	var/obj/vehicle/sealed/car/cyberpunk/standard_car/city/starlight_taxi/taxi = loc
+	if(istype(taxi) && taxi.city_driver)
+		taxi.cy_taxi_navigate(src)
+		return
+	if(GLOB.cyberpunk_world_map?.ready && istype(get_area(src), /area/cyberpunk/world_map))
+		GLOB.cyberpunk_world_map.ui_interact(src)
+		return
 	if(length(client.navigation_images))
 		addtimer(CALLBACK(src, PROC_REF(cut_navigation)), world.tick_lag)
 		balloon_alert(src, "навигация убрана")

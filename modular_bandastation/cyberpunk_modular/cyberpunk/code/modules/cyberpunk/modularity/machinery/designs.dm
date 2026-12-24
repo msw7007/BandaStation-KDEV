@@ -237,13 +237,13 @@
 	build_path = /obj/item/cyberpunk_machine_module/research_link
 
 /datum/design/cyberpunk_machine_module/supplier_medical
-	name = "Чип поставщика · Полевая медицина"
+	name = "Чип поставщика · Кримсон Тим"
 	id = "cyberpunk_supplier_medical"
 	cyberpunk_required_technology_id = "cyberpunk_basic_tools"
 	build_path = /obj/item/cyberpunk_machine_module/corporate_vending_bus/field_medical
 
 /datum/design/cyberpunk_machine_module/supplier_trans_travel
-	name = "Чип поставщика · Trans Travel"
+	name = "Чип поставщика · Старлайт"
 	id = "cyberpunk_supplier_trans_travel"
 	cyberpunk_required_technology_id = "cyberpunk_basic_tools"
 	build_path = /obj/item/cyberpunk_machine_module/corporate_vending_bus/trans_travel

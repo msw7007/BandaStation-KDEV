@@ -430,9 +430,15 @@
 		effective_armour_penetration += 25
 	effective_armour_penetration += LAZYACCESS(modifiers, "cyberpunk_manufacturer_armor_penetration") || 0
 
+	// Blunt and cutting components share one melee roll and one implant charge.
+	var/list/forced_damage_profile = LAZYACCESS(modifiers, "cyberpunk_damage_profile")
+	var/list/cyberpunk_damage_entries = forced_damage_profile || attacking_item.get_cyberpunk_damage_entries()
+	var/blunt_weight = cyberpunk_damage_entries[BODYPART_DAMAGE_BLUNT] || 0
+	var/melee_weight = blunt_weight + (cyberpunk_damage_entries[BODYPART_DAMAGE_SLASH] || 0)
 	var/armor_block = min(run_armor_check(
 			def_zone = targeting,
 			attack_flag = MELEE,
+			blunt_fraction = melee_weight ? blunt_weight / melee_weight : 0,
 			absorb_text = span_notice("Ваша броня защитила вашу [targeting_human_readable]!"),
 			soften_text = span_warning("Ваша броня смягчила удар, нанесенный в вашу [targeting_human_readable]!"),
 			armour_penetration = effective_armour_penetration,
@@ -479,8 +485,6 @@
 	var/damage_done = 0
 	var/target_was_alive = stat != DEAD
 	//CYBERPUNK BUILD - rebuild and delete before release
-	var/list/forced_damage_profile = LAZYACCESS(modifiers, "cyberpunk_damage_profile")
-	var/list/cyberpunk_damage_entries = forced_damage_profile || attacking_item.get_cyberpunk_damage_entries()
 	if(length(forced_damage_profile) || length(attacking_item.cyberpunk_damage_profile) || length(cyberpunk_damage_entries) > 1 || LAZYACCESS(cyberpunk_damage_entries, BODYPART_DAMAGE_HEAT) || LAZYACCESS(cyberpunk_damage_entries, BODYPART_DAMAGE_COLD) || LAZYACCESS(cyberpunk_damage_entries, BODYPART_DAMAGE_ACID))
 		var/total_weight = 0
 		for(var/damage_key in cyberpunk_damage_entries)

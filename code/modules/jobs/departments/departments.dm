@@ -71,7 +71,7 @@
 /datum/job_department/cyberpunk_menu/benn
 	department_name = "Бэнь"
 	display_order = 3
-	ui_color = "#e65a53"
+	ui_color = "#c084fc"
 	department_head = /datum/job/cyberpunk/corporate/benn_representative
 
 /datum/job_department/cyberpunk_menu/ryaznov
@@ -83,7 +83,7 @@
 /datum/job_department/cyberpunk_menu/starlight
 	department_name = "Старлайт"
 	display_order = 5
-	ui_color = "#72ba7a"
+	ui_color = "#ff5c64"
 	department_head = /datum/job/cyberpunk/corporate/starlight_representative
 
 /datum/job_department/cyberpunk_menu/trans_travel
@@ -93,7 +93,7 @@
 	department_head = /datum/job/cyberpunk/corporate/starlight_representative
 
 /datum/job_department/cyberpunk_menu/field_medical
-	department_name = "Старлайт"
+	department_name = "Кримсон Тим"
 	display_order = 6
 	ui_color = "#72ba7a"
 	department_head = /datum/job/cyberpunk/corporate/field_medical_representative

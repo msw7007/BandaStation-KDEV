@@ -258,6 +258,17 @@
 	var/built_typepath = being_built.build_path
 	if(ispath(built_typepath, /obj/item/bodypart))
 		build_limb(create_buildpath())
+	else if(ispath(built_typepath, /obj/item/organ))
+		var/obj/item/organ/graft = new built_typepath(loc)
+		// Use the actual design, never the tab supplied by the client. Cat
+		// organs are listed in the human tab on the felinid design disk.
+		if(built_typepath in list(/obj/item/organ/ears/cat, /obj/item/organ/tongue/cat, /obj/item/organ/tail/cat))
+			graft.cp13_donor_species = SPECIES_FELINE
+		else
+			for(var/category in being_built.category)
+				if(GLOB.species_list[category])
+					graft.cp13_donor_species = category
+					break
 	else
 		//Just build whatever it is
 		new built_typepath(loc)

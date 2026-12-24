@@ -63,7 +63,7 @@
 
 /obj/item/gun/ballistic/rifle/cyberpunk/Initialize(mapload)
 	. = ..()
-	setup_cyberpunk_weapon("ballistic", list("core" = 1, "barrel" = 1, "action" = 1, "receiver" = 1, "trigger" = 1, "sight" = 1, "underbarrel" = 1), list("core" = 1, "barrel" = 1, "action" = 1, "receiver" = 1, "trigger" = 1), FALSE, cyberpunk_weapon_material)
+	setup_cp13_ballistics()
 
 /obj/item/gun/ballistic/rifle/cyberpunk/polymer
 	name = "polymer modular rifle frame"
@@ -83,6 +83,7 @@
 
 /obj/item/gun/ballistic/rifle/cyberpunk/marksman
 	name = "Marksman modular rifle"
+	cyberpunk_manufacturer = "kowalski"
 	cyberpunk_initial_module_types = list(
 		/datum/cyberpunk_item_module/firearm_core,
 		/datum/cyberpunk_item_module/rifle_barrel,
@@ -92,13 +93,9 @@
 		/datum/cyberpunk_item_module/reflex_sight,
 	)
 
-/obj/item/gun/ballistic/rifle/cyberpunk/marksman/Initialize(mapload)
-	. = ..()
-	cyberpunk_weapon_assembled = TRUE
-	recalculate_cyberpunk_weapon_stats()
-
 /obj/item/gun/ballistic/rifle/cyberpunk/patrol
 	name = "Patrol modular rifle"
+	cyberpunk_manufacturer = "benn"
 	cyberpunk_initial_module_types = list(
 		/datum/cyberpunk_item_module/firearm_core,
 		/datum/cyberpunk_item_module/rifle_barrel,
@@ -107,11 +104,6 @@
 		/datum/cyberpunk_item_module/speed_trigger,
 		/datum/cyberpunk_item_module/tactical_light,
 	)
-
-/obj/item/gun/ballistic/rifle/cyberpunk/patrol/Initialize(mapload)
-	. = ..()
-	cyberpunk_weapon_assembled = TRUE
-	recalculate_cyberpunk_weapon_stats()
 
 /obj/item/gun/ballistic/rifle/boltaction/cyberpunk
 	name = "modular sniper frame"
@@ -130,10 +122,11 @@
 
 /obj/item/gun/ballistic/rifle/boltaction/cyberpunk/Initialize(mapload)
 	. = ..()
-	setup_cyberpunk_weapon("ballistic", list("core" = 1, "barrel" = 1, "action" = 1, "receiver" = 1, "trigger" = 1, "sight" = 1, "underbarrel" = 1), list("core" = 1, "barrel" = 1, "action" = 1, "receiver" = 1, "trigger" = 1), FALSE, cyberpunk_weapon_material)
+	setup_cp13_ballistics()
 
 /obj/item/gun/ballistic/rifle/boltaction/cyberpunk/longwatch
 	name = "Longwatch modular sniper"
+	cyberpunk_manufacturer = "blackrock_investigate"
 	cyberpunk_initial_module_types = list(
 		/datum/cyberpunk_item_module/firearm_core,
 		/datum/cyberpunk_item_module/sniper_barrel/t2,
@@ -143,10 +136,18 @@
 		/datum/cyberpunk_item_module/reflex_sight/t2,
 	)
 
-/obj/item/gun/ballistic/rifle/boltaction/cyberpunk/longwatch/Initialize(mapload)
-	. = ..()
-	cyberpunk_weapon_assembled = TRUE
-	recalculate_cyberpunk_weapon_stats()
+/obj/item/gun/ballistic/rifle/boltaction/cyberpunk/longwatch/asystole
+	name = "Винтовка Asystole"
+	desc = "Модульная винтовка под магазин .223 с ручным затвором. СКМ открывает настройки SMART."
+	cyberpunk_manufacturer = "ho_shi"
+	cyberpunk_initial_module_types = list(
+		/datum/cyberpunk_item_module/firearm_core/smart,
+		/datum/cyberpunk_item_module/sniper_barrel/smart,
+		/datum/cyberpunk_item_module/sniper_chamber/smart,
+		/datum/cyberpunk_item_module/precision_receiver/smart,
+		/datum/cyberpunk_item_module/speed_trigger/smart,
+		/datum/cyberpunk_item_module/reflex_sight/smart,
+	)
 
 ///////////////////////
 // BOLT ACTION RIFLE //

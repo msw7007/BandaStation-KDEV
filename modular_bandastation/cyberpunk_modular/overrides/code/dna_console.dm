@@ -86,9 +86,17 @@
 
 	/// Maximum total humanoidity load of all combined mutations allowed on an advanced injector
 	var/max_injector_humanoidity_load = 50
+	/// Only populated during an explicitly requested genomic irradiation.
+	var/city_genome_end
+	var/list/city_genome_snapshot
+	var/mob/living/carbon/human/city_genome_patient
+	var/city_genome_operator
 
 /obj/machinery/computer/dna_console/process()
 	. = ..()
+	if(city_genome_end)
+		process_city_genome()
+		return
 
 	// This is for pulsing the UI element with genetic damage as part of genetic makeup
 	// If genetic_damage_pulse_index > 0 then it means we're attempting a pulse
@@ -209,8 +217,8 @@
 	is_scramble_ready = (scramble_ready < world.time)
 	time_to_scramble = round((scramble_ready - world.time)/10)
 
-	is_joker_ready = (joker_ready < world.time)
-	time_to_joker = round((joker_ready - world.time)/10)
+	is_joker_ready = (joker_ready < world.time) || !!cy_crimson_hints()
+	time_to_joker = is_joker_ready ? 0 : round((joker_ready - world.time)/10)
 
 	is_injector_ready = (injector_ready < world.time)
 	time_to_injector = round((injector_ready - world.time)/10)
@@ -240,12 +248,7 @@
 	if(isliving(user))
 		var/mob/living/living_user = user
 		speed_bonus = max(speed_bonus, living_user.get_cyberpunk_skill_perk_bonus(SKILL_ANALYSIS, 1))
-	var/multiplier = cyberpunk_property_edict_multiplier(src, CYBERPUNK_CORP_BENN, "benn_gene_combo", 0.75)
-	var/area/location = get_area(src)
-	var/owner = cyberpunk_corporate_area_id(src) || location?.cyberpunk_world_owner
-	if(owner == CYBERPUNK_CORP_MEDICAL)
-		var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation(owner)
-		multiplier *= 1 - (company?.get_minor_edict_bonus("genetics") || 0)
+	var/multiplier = cy_genome_multiplier()
 	return multiplier / max(0.1, 1 + speed_bonus * 0.01)
 
 /obj/machinery/computer/dna_console/proc/get_analysis_decode_bonus(mob/user)
@@ -296,34 +299,6 @@
 		.["cityAppearanceCodeLayout"] = list(
 			"ui" = appearance_code_layout(GLOB.dna_identity_blocks),
 		)
-		var/list/codes = city_species_codes()
-		var/list/options = list()
-		for(var/code in codes)
-			var/list/species = codes[code]
-			options += list(list("code" = code, "name" = species["name"]))
-		.["citySpeciesCodes"] = options
-
-/// Stable codes on the sequencer. Keep them independent of preference and type ordering.
-/obj/machinery/computer/dna_console/proc/city_species_codes()
-	var/static/list/codes = list(
-		"01" = list("type" = /datum/species/human, "name" = "Человек"),
-		"02" = list("type" = /datum/species/monkey, "name" = "Обезьяна"),
-		"03" = list("type" = /datum/species/human/felinid, "name" = "Фелинид"),
-		"04" = list("type" = /datum/species/lizard, "name" = "Унатх"),
-		"05" = list("type" = /datum/species/moth, "name" = "Мотылёк"),
-		"06" = list("type" = /datum/species/ethereal, "name" = "Эфириал"),
-		"07" = list("type" = /datum/species/vulpkanin, "name" = "Вульпканин"),
-		"08" = list("type" = /datum/species/tajaran, "name" = "Таяран"),
-		"09" = list("type" = /datum/species/skrell, "name" = "Скрелл"),
-		"0A" = list("type" = /datum/species/cp13_dwarf, "name" = "Дварф"),
-		"0B" = list("type" = /datum/species/vox, "name" = "Вокс-кобольд"),
-		"0C" = list("type" = /datum/species/resomi, "name" = "Резоми"),
-		"0D" = list("type" = /datum/species/cp13_axian, "name" = "Аксиан"),
-		"0E" = list("type" = /datum/species/cp13_goblin, "name" = "Гоблин"),
-		"0F" = list("type" = /datum/species/cp13_orc, "name" = "Орк"),
-	)
-	return codes
-
 /// Describe the encoded fields using the same offsets as DNA decoding and pulses.
 /obj/machinery/computer/dna_console/proc/appearance_code_layout(list/blocks)
 	. = list()
@@ -504,8 +479,14 @@
 		if("city_appearance")
 			edit_city_appearance(usr, params)
 			return
-		if("city_species_code")
-			return apply_city_species_code(usr, params)
+		if("city_genome_start", "city_genome_stop")
+			if(!cyberpunk_genetics_map() || ui_status(usr, ui_state(usr)) < UI_INTERACTIVE)
+				return FALSE
+			if(action == "city_genome_stop")
+				if(city_genome_patient && REF(city_genome_patient) == params["patient"])
+					stop_city_genome()
+				return
+			return start_city_genome(usr, params)
 		if("city_archive", "city_dose", "city_suppress", "city_write", "city_attribute", "city_analyze", "city_control")
 			run_city_genetics(action, params, usr)
 			return
@@ -656,11 +637,12 @@
 					scanner_occupant.dna.default_mutation_genes[path] = copytext(defaultseq, 1, genepos) + "X" + copytext(defaultseq, genepos + 1)
 				// Either try to apply a joker if selected in the interface, or iterate the next gene.
 				if(NEXT_GENE)
-					if((tgui_view_state["jokerActive"]) && (joker_ready < world.time))
+					if(tgui_view_state["jokerActive"] && (joker_ready < world.time || cy_use_crimson_hint()))
 						var/truegenes = GET_SEQUENCE(path)
 						newgene = truegenes[genepos]
 						var/joker_cooldown = JOKER_TIMEOUT - (JOKER_UPGRADE * (connected_scanner.precision_coeff-1))
-						joker_ready = world.time + (joker_cooldown * get_analysis_speed_multiplier(usr))
+						if(joker_ready < world.time)
+							joker_ready = world.time + (joker_cooldown * get_analysis_speed_multiplier(usr))
 						tgui_view_state["jokerActive"] = FALSE
 					else
 						var/current_letter = gene_letters.Find(sequence[genepos])
@@ -1533,7 +1515,7 @@
 		if("makeup_pulse")
 			// GUARD CHECK - Can we genetically modify the occupant? Includes scanner
 			//  operational guard checks.
-			if(!can_modify_occupant())
+			if(city_genome_end || !can_modify_occupant())
 				return
 
 			// Set the appropriate timer, string, and index to pulse. This is then managed
@@ -1937,6 +1919,7 @@
 	* scanner occupant var.
  */
 /obj/machinery/computer/dna_console/on_scanner_open()
+	stop_city_genome()
 	// If we had a genetic damage pulse action ongoing, we want to stop this.
 	// Imagine it being like a microwave stopping when you open the door.
 	genetic_damage_pulse_index = 0
@@ -2249,6 +2232,9 @@
 	if(stored_research && !(path in stored_research.discovered_mutations))
 		var/datum/mutation/HM = GET_INITIALIZED_MUTATION(path)
 		stored_research.discovered_mutations += path
+		if(cyberpunk_reorganized_corporations())
+			var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_MEDICAL)
+			company?.cy_crimson_discover(scanner_occupant, path)
 		say("Successfully discovered [HM.name].")
 		return TRUE
 
@@ -2405,6 +2391,8 @@
 	diskette = null
 
 /obj/machinery/computer/dna_console/set_connected_scanner(new_scanner)
+	if(connected_scanner != new_scanner)
+		stop_city_genome()
 	if(connected_scanner)
 		UnregisterSignal(connected_scanner, COMSIG_QDELETING)
 		if(connected_scanner.linked_console == src)
@@ -2567,7 +2555,9 @@
 
 /obj/machinery/computer/dna_console/proc/can_use_benn_genetics(mob/user)
 	var/mob/living/operator = user
-	return istype(src, /obj/machinery/computer/dna_console/benn) && istype(operator) && operator.has_cyberpunk_crypto_access(cyberpunk_corporation_access_id(CYBERPUNK_CORP_BENN, "specialist"))
+	if(!istype(src, /obj/machinery/computer/dna_console/benn) || !istype(operator))
+		return FALSE
+	return operator.has_cyberpunk_crypto_access(cyberpunk_corporation_access_id(CYBERPUNK_CORP_BENN, "specialist")) || (cyberpunk_reorganized_corporations() && operator.has_cyberpunk_crypto_access(cyberpunk_corporation_access_id(CYBERPUNK_CORP_MEDICAL, "specialist")))
 
 /obj/machinery/computer/dna_console/proc/can_write_city_mutation(mutation_type, mob/user)
 	if(!cyberpunk_genetics_map())
@@ -2735,6 +2725,7 @@
 			if(!archive || !can_print_city_mutation(mutation_type, user) || world.time < injector_ready)
 				return
 			var/obj/item/dnainjector/dose = new(drop_location())
+			dose.cy_crimson_prepared = TRUE
 			dose.name = "генетическая доза ([archive.name])"
 			dose.add_mutations = list(archive.make_copy())
 			to_chat(user, span_notice("Консоль выдала [dose] у секвенсора."))
@@ -2841,15 +2832,6 @@
 		city_appearance_preview_key = preview_key
 	var/list/scales = city_appearance_scales(patient)
 	var/list/scale_preferences = city_appearance_scale_preferences()
-	var/species_name = subject.species.name
-	var/species_code
-	var/list/codes = city_species_codes()
-	for(var/code in codes)
-		var/list/species = codes[code]
-		if(subject.species.type == species["type"])
-			species_code = code
-			species_name = species["name"]
-			break
 	for(var/field in scales)
 		var/datum/preference/numeric/setting = GLOB.preference_entries[scale_preferences[field]]
 		scales[field] = list("value" = scales[field], "min" = setting.minimum, "max" = setting.maximum, "step" = setting.step)
@@ -2869,31 +2851,122 @@
 		"leftEye" = patient.eye_color_left,
 		"rightEye" = patient.eye_color_right,
 		"speciesId" = subject.species.id,
-		"speciesName" = species_name,
-		"speciesCode" = species_code,
-		"canChangeSpecies" = city_species_change_allowed(patient),
+		"genome" = city_genome_data(patient),
 	)
 
 /obj/machinery/computer/dna_console/proc/city_species_change_allowed(mob/living/carbon/human/patient)
 	return ishuman(patient) && patient.can_mutate() && !patient.transformation_timer && !HAS_TRAIT(patient, TRAIT_NO_TRANSFORM) && !genetic_damage_pulse_index
 
-/obj/machinery/computer/dna_console/proc/apply_city_species_code(mob/user, list/params)
-	if(!cyberpunk_genetics_map() || (machine_stat & (BROKEN | NOPOWER)) || !can_modify_occupant() || ui_status(user, ui_state(user)) < UI_INTERACTIVE)
-		return FALSE
+/// Only an unambiguous plurality can change the patient's species.
+/obj/machinery/computer/dna_console/proc/city_genome_leader(list/mix)
+	var/best = 0
+	var/leader
+	for(var/id in mix)
+		if(mix[id] > best)
+			leader = id
+			best = mix[id]
+		else if(mix[id] == best)
+			leader = null
+	return leader
 
+/obj/machinery/computer/dna_console/proc/city_genome_data(mob/living/carbon/human/patient)
+	var/list/mix = patient.dna.cp13_genome_mix()
+	var/list/labels = cp13_genome_species()
+	var/list/segments = list()
+	var/leader = city_genome_leader(mix)
+	var/native_id = patient.dna.species.id
+	for(var/id in mix)
+		var/datum/species/origin = GLOB.species_prototypes[GLOB.species_list[id]]
+		segments += list(list("id" = id, "name" = labels[origin?.type] || origin?.name || id, "share" = mix[id]))
+	var/reason
+	if(!leader)
+		reason = "Доли лидеров равны. Нужна ещё одна пересадка."
+	else if(leader == native_id)
+		reason = "Преобладает собственный геном. Для смены вида нужна пересадка."
+	else if(!labels[GLOB.species_list[leader]] || !labels[patient.dna.species.type] || !city_species_change_allowed(patient))
+		reason = "Смена вида недоступна для этого генома."
+	return list(
+		"segments" = segments,
+		"reason" = reason,
+		"target" = reason ? null : leader,
+		"penalty" = (100 - mix[native_id]) / 5,
+		"remaining" = city_genome_end ? CEILING(max(0, city_genome_end - world.time) / (1 SECONDS), 1) : null,
+	)
+
+/obj/machinery/computer/dna_console/proc/start_city_genome(mob/user, list/params)
+	if(city_genome_end || !is_operational || !can_modify_occupant() || connected_scanner.linked_console != src)
+		return FALSE
 	var/datum/dna/subject = get_city_scanned_dna()
 	var/mob/living/carbon/human/patient = subject?.holder
-	if(!city_species_change_allowed(patient) || REF(patient) != params["patient"] || subject.species.id != params["sourceSpecies"])
+	if(!city_species_change_allowed(patient) || patient.loc != connected_scanner || REF(patient) != params["patient"] || subject.species.id != params["sourceSpecies"])
 		return FALSE
+	var/list/mix = subject.cp13_genome_mix()
+	var/leader = city_genome_leader(mix)
+	var/list/labels = cp13_genome_species()
+	if(!leader || leader == subject.species.id || leader != params["target"] || !labels[GLOB.species_list[leader]] || !labels[subject.species.type])
+		return FALSE
+	city_genome_end = world.time + 30 SECONDS
+	city_genome_snapshot = mix
+	city_genome_patient = patient
+	city_genome_operator = key_name(user)
+	RegisterSignals(patient, list(COMSIG_MOVABLE_MOVED, COMSIG_CARBON_GAIN_ORGAN, COMSIG_CARBON_LOSE_ORGAN, COMSIG_LIVING_DEATH, COMSIG_QDELETING), PROC_REF(interrupt_city_genome))
+	begin_processing()
+	to_chat(patient, span_warning("Секвенсор начал облучение. От него ломит всё тело. Открытие камеры прервёт процедуру."))
+	return TRUE
 
-	var/code = params["code"]
-	if(!istext(code) || length(code) != 2)
-		return FALSE
-	var/list/codes = city_species_codes()
-	var/list/target = codes[uppertext(code)]
-	var/species_type = target?["type"]
-	if(!species_type || subject.species.type == species_type)
-		return FALSE
+/obj/machinery/computer/dna_console/proc/interrupt_city_genome(datum/source)
+	SIGNAL_HANDLER
+	stop_city_genome()
+
+/obj/machinery/computer/dna_console/proc/stop_city_genome(completed = FALSE)
+	if(!city_genome_end)
+		return
+	if(city_genome_patient)
+		UnregisterSignal(city_genome_patient, list(COMSIG_MOVABLE_MOVED, COMSIG_CARBON_GAIN_ORGAN, COMSIG_CARBON_LOSE_ORGAN, COMSIG_LIVING_DEATH, COMSIG_QDELETING))
+		if(!completed)
+			to_chat(city_genome_patient, span_warning("Облучение прервано."))
+	city_genome_end = null
+	city_genome_snapshot = null
+	city_genome_patient = null
+	city_genome_operator = null
+	end_processing()
+
+/obj/machinery/computer/dna_console/on_set_is_operational(old_value)
+	. = ..()
+	if(!is_operational)
+		stop_city_genome()
+
+/obj/machinery/dna_scannernew/on_set_is_operational(old_value)
+	. = ..()
+	if(!is_operational)
+		linked_console?.stop_city_genome()
+
+/obj/machinery/computer/dna_console/Destroy()
+	stop_city_genome()
+	return ..()
+
+/obj/machinery/computer/dna_console/proc/process_city_genome()
+	if(!city_genome_end)
+		return
+	var/mob/living/carbon/human/patient = city_genome_patient
+	var/datum/dna/subject = get_city_scanned_dna()
+	if(!is_operational || !subject || subject.holder != patient || patient.loc != connected_scanner || connected_scanner.linked_console != src || !city_species_change_allowed(patient))
+		stop_city_genome()
+		return
+	var/list/mix = subject.cp13_genome_mix()
+	if(subject.species.id != city_genome_snapshot[1] || length(mix) != length(city_genome_snapshot))
+		stop_city_genome()
+		return
+	for(var/id in mix)
+		if(city_genome_snapshot[id] != mix[id])
+			stop_city_genome()
+			return
+	patient.get_bodypart(BODY_ZONE_CHEST)?.add_bodypart_pain(2)
+	if(world.time < city_genome_end)
+		return
+	var/species_type = GLOB.species_list[city_genome_leader(mix)]
+	var/operator_name = city_genome_operator
+	stop_city_genome(completed = TRUE)
 
 	// Newly available visual organs need a valid phenotype before the species hooks run.
 	var/datum/species/prototype = GLOB.species_prototypes[species_type]
@@ -2902,23 +2975,14 @@
 		if(isnull(subject.features[feature]))
 			subject.features[feature] = new_features[feature]
 
-	var/original_species = subject.species.type
-	var/original_name = patient.real_name
-	if(ismonkey(patient))
-		var/datum/mutation/race/monkified = subject.get_mutation(/datum/mutation/race)
-		if(monkified)
-			monkified.original_name ||= original_name
 	patient.set_species(species_type)
-	if(ismonkey(patient))
-		var/datum/mutation/race/monkified = subject.get_mutation(/datum/mutation/race)
-		if(monkified)
-			monkified.original_species = original_species
-			monkified.original_name = original_name
+	if(subject.species.type != species_type)
+		return FALSE
 	subject.unique_features = subject.generate_unique_features()
 	connected_scanner.use_energy(connected_scanner.active_power_usage)
-	var/target_name = target["name"]
-	to_chat(patient, span_notice("Секвенсор изменил ваш вид. Новый вид — [target_name]."))
-	log_game("[key_name(user)] changed [key_name(patient)]'s species to [species_type] using a DNA console.")
+	patient.cp13_unlock_genome()
+	to_chat(patient, span_notice("Секвенсор изменил ваш вид. Новый вид — [cp13_genome_species()[species_type]]."))
+	log_game("[operator_name] changed [key_name(patient)]'s species to [species_type] using a DNA console.")
 	return TRUE
 
 /obj/machinery/computer/dna_console/proc/edit_city_appearance(mob/user, list/params)

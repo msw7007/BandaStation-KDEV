@@ -35,9 +35,12 @@ SUBSYSTEM_DEF(minor_mapping)
 
 /// Spawns some critters on exposed wires, usually but not always mice
 /datum/controller/subsystem/minor_mapping/proc/trigger_migration(to_spawn=10)
+	if(to_spawn <= 0)
+		return
 	var/list/exposed_wires = find_exposed_wires()
 	var/turf/open/proposed_turf
 	while((to_spawn > 0) && exposed_wires.len)
+		CHECK_TICK
 		proposed_turf = pick_n_take(exposed_wires)
 		if (!valid_mouse_turf(proposed_turf))
 			continue
@@ -61,6 +64,8 @@ SUBSYSTEM_DEF(minor_mapping)
 	return turf_gasmix.has_gas(/datum/gas/oxygen, 5) && turf_temperature < NPC_DEFAULT_MAX_TEMP && turf_temperature > NPC_DEFAULT_MIN_TEMP
 
 /datum/controller/subsystem/minor_mapping/proc/place_satchels(satchel_amount)
+	if(satchel_amount <= 0)
+		return
 	var/list/turfs = find_satchel_suitable_turfs()
 	///List of areas where satchels should not be placed.
 	var/list/blacklisted_area_types = list(
@@ -70,6 +75,7 @@ SUBSYSTEM_DEF(minor_mapping)
 		)
 
 	while(turfs.len && satchel_amount > 0)
+		CHECK_TICK
 		var/turf/turf = pick_n_take(turfs)
 		if(is_type_in_list(get_area(turf), blacklisted_area_types))
 			continue
@@ -78,40 +84,40 @@ SUBSYSTEM_DEF(minor_mapping)
 		SEND_SIGNAL(flat_satchel, COMSIG_OBJ_HIDE, turf.underfloor_accessibility)
 		satchel_amount--
 
+/// The cable index is populated by atom initialization, before Minor Mapping runs.
 /proc/find_exposed_wires()
 	var/list/exposed_wires = list()
-
-	var/list/all_turfs
-	for(var/z in SSmapping.levels_by_trait(ZTRAIT_STATION))
-		all_turfs += Z_TURFS(z)
-	for(var/turf/open/floor/plating/T in all_turfs)
-		if(T.is_blocked_turf())
+	for(var/obj/structure/cable/wire as anything in GLOB.cable_list)
+		CHECK_TICK
+		var/turf/open/floor/plating/tile = wire?.loc
+		if(!istype(tile) || !is_station_level(tile.z) || istype(wire, /obj/structure/cable/multilayer/multiz))
 			continue
-		//dont include multiz cables in the list because repairing them sucks
-		var/cable = locate(/obj/structure/cable) in T
-		if(cable && !istype(cable, /obj/structure/cable/multilayer/multiz))
-			exposed_wires += T
+		// Check only the first cable, as in the turf scan. Stacked cables must not give a tile extra rolls.
+		if((locate(/obj/structure/cable) in tile) != wire || tile.is_blocked_turf())
+			continue
+		exposed_wires += tile
 
-	return shuffle(exposed_wires)
+	// Callers already sample without replacement using pick_n_take().
+	return exposed_wires
 
 /proc/find_satchel_suitable_turfs()
 	var/list/suitable = list()
+	for(var/turf/tile as anything in GLOB.station_turfs)
+		CHECK_TICK
+		if(isfloorturf(tile) && tile.underfloor_accessibility == UNDERFLOOR_HIDDEN)
+			suitable += tile
 
-	for(var/z in SSmapping.levels_by_trait(ZTRAIT_STATION))
-		for(var/turf/detected_turf as anything in Z_TURFS(z))
-			if(isfloorturf(detected_turf) && detected_turf.underfloor_accessibility == UNDERFLOOR_HIDDEN)
-				suitable += detected_turf
-
-	return shuffle(suitable)
+	return suitable
 
 /// This behaves nearly the same as spawning underfloot satchels, but instead spawns weakpoints.
 /datum/controller/subsystem/minor_mapping/proc/place_weakpoints(weakpoint_amount)
-	if(weakpoint_amount == 0)
+	if(weakpoint_amount <= 0)
 		return
 	var/list/turfs = find_satchel_suitable_turfs()
 	///List of areas where weakpoints should not be placed.
 	var/list/blacklisted_area_types = get_blacklist_areas() + /area/station/maintenance
 	while(turfs.len && weakpoint_amount > 0)
+		CHECK_TICK
 		var/turf/turf = pick_n_take(turfs)
 		if(is_type_in_list(get_area(turf), blacklisted_area_types))
 			continue

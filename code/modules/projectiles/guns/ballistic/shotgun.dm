@@ -52,10 +52,11 @@
 
 /obj/item/gun/ballistic/shotgun/cyberpunk/Initialize(mapload)
 	. = ..()
-	setup_cyberpunk_weapon("ballistic", list("core" = 1, "barrel" = 1, "action" = 1, "receiver" = 1, "trigger" = 1, "sight" = 1, "underbarrel" = 1), list("core" = 1, "barrel" = 1, "action" = 1, "receiver" = 1, "trigger" = 1), FALSE, cyberpunk_weapon_material)
+	setup_cp13_ballistics()
 
 /obj/item/gun/ballistic/shotgun/cyberpunk/room_clearer
 	name = "Room-Clearer modular shotgun"
+	cyberpunk_manufacturer = "ryaznov"
 	cyberpunk_initial_module_types = list(
 		/datum/cyberpunk_item_module/firearm_core,
 		/datum/cyberpunk_item_module/shotgun_barrel,
@@ -65,10 +66,19 @@
 		/datum/cyberpunk_item_module/tactical_light,
 	)
 
-/obj/item/gun/ballistic/shotgun/cyberpunk/room_clearer/Initialize(mapload)
-	. = ..()
-	cyberpunk_weapon_assembled = TRUE
-	recalculate_cyberpunk_weapon_stats()
+/obj/item/gun/ballistic/shotgun/cyberpunk/room_clearer/embolus
+	name = "Дробовик Embolus"
+	desc = "Помповый дробовик с трубчатым магазином. Для наведения используйте пулевые патроны. СКМ открывает настройки SMART."
+	cyberpunk_manufacturer = "sun_yon"
+	accepted_magazine_type = /obj/item/ammo_box/magazine/internal/shot/tube/slug
+	cyberpunk_initial_module_types = list(
+		/datum/cyberpunk_item_module/firearm_core/smart,
+		/datum/cyberpunk_item_module/shotgun_barrel/smart,
+		/datum/cyberpunk_item_module/shotgun_tube/smart,
+		/datum/cyberpunk_item_module/precision_receiver/smart,
+		/datum/cyberpunk_item_module/speed_trigger/smart,
+		/datum/cyberpunk_item_module/reflex_sight/smart,
+	)
 
 // RIOT SHOTGUN //
 

@@ -675,6 +675,12 @@
 	)
 	departmental_flags = DEPARTMENT_BITFLAG_SCIENCE | DEPARTMENT_BITFLAG_SERVICE
 
+/datum/design/board/processor/New()
+	if(cyberpunk_genetics_map())
+		name = "Плата пищевого процессора"
+		desc = "Плата для переработки продуктов. Для слизней требуется отдельная плата с загородной фермы."
+	return ..()
+
 /datum/design/board/soda_dispenser
 	name = "Portable Soda Dispenser Board"
 	desc = "The circuit board for a portable soda dispenser."

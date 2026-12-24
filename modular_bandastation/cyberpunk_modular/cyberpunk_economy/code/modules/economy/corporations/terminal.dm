@@ -278,10 +278,10 @@
 			if(action == "call_mining_flight")
 				var/obj/machinery/workstation = computer?.loc
 				return workstation?.call_cyberpunk_mining_flight(employee)
-			if(!(action in list("buy_level_upgrade", "choose_edict", "subscribe", "request_service", "toggle_service_auto", "complete_service_request", "cancel_service_request", "outsource_service_request", "use_service_chip", "supply_toggle", "supply_auto_toggle", "supply_order", "clear_cargo_tracking")))
+			if(!(action in list("project_place", "project_use", "project_beacon", "buy_level_upgrade", "choose_edict", "subscription_price", "cashback_toggle", "security_services", "subscribe", "request_service", "toggle_service_auto", "complete_service_request", "cancel_service_request", "outsource_service_request", "use_service_chip", "supply_toggle", "supply_auto_toggle", "supply_order", "clear_cargo_tracking")))
 				return FALSE
 		if("technology")
-			if(!(action in list("unlock_technology", "convert_data", "exchange_research", "invest_foreign_tech")))
+			if(!(action in list("unlock_technology", "submit_experiment", "convert_data", "exchange_research", "invest_foreign_tech")))
 				return FALSE
 		if("contracts")
 			if(action == "picker_search")
@@ -400,9 +400,7 @@
 		/datum/computer_file/program/corporate_suite/contracts,
 	)
 	if(cyberpunk_reorganized_corporations())
-		var/company_game = cyberpunk_corporate_minigame_program(company)
-		if(company_game)
-			apps += list(company_game, /datum/computer_file/program/corporate_research)
+		apps += cp13_research_programs(company)
 		return apps
 	switch(company)
 		if(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)
@@ -415,23 +413,35 @@
 			apps += /datum/computer_file/program/corporate_research
 	return apps
 
-/proc/cyberpunk_corporate_minigame_program(company)
+/// Both the modular software store and standalone terminals use this roster.
+/proc/cp13_research_programs(company)
 	switch(company)
 		if(CYBERPUNK_CORP_BENN)
-			return /datum/computer_file/program/corporate_research/benn_triple_town
+			return list(/datum/computer_file/program/corporate_research/benn_triple_town, /datum/computer_file/program/corporate_research/benn_finance, /datum/computer_file/program/corporate_research)
 		if(CYBERPUNK_CORP_RYAZNOV)
-			return /datum/computer_file/program/corporate_research/ryaznov_pipe_mania
-		if(CYBERPUNK_CORP_MEDICAL)
-			return /datum/computer_file/program/corporate_research/benn_dr_mario
+			return list(/datum/computer_file/program/corporate_research/ryaznov_pipe_mania, /datum/computer_file/program/corporate_research/ryaznov_robozzle, /datum/computer_file/program/corporate_research)
 		if(CYBERPUNK_CORP_STARLIGHT)
-			return /datum/computer_file/program/corporate_research/starlight_papers
-		if(CYBERPUNK_CORP_HO_SHI)
-			return /datum/computer_file/program/corporate_research/ryaznov_robozzle
-		if(CYBERPUNK_CORP_BLACKROCK)
-			return /datum/computer_file/program/corporate_research/starlight_minesweeper
+			return list(/datum/computer_file/program/corporate_research/starlight_papers, /datum/computer_file/program/corporate_research/starlight_minesweeper, /datum/computer_file/program/corporate_research)
+		if(CYBERPUNK_CORP_MEDICAL)
+			return list(/datum/computer_file/program/corporate_research/medical_sync, /datum/computer_file/program/corporate_research/benn_dr_mario, /datum/computer_file/program/corporate_research)
+	return list()
+
+/// Derive the direction index from the apps. Unknown / joint directions use general processing.
+/proc/cp13_study_by_direction(direction)
+	var/static/list/by_direction
+	if(!by_direction)
+		by_direction = list()
+		for(var/datum/computer_file/program/corporate_research/program as anything in subtypesof(/datum/computer_file/program/corporate_research))
+			if(!initial(program.primary_direction))
+				continue
+			by_direction[initial(program.primary_direction)] = program
+			by_direction[initial(program.secondary_direction)] = program
+	return by_direction[direction] || /datum/computer_file/program/corporate_research
 
 /datum/cyberpunk_corporation
 	var/datum/weakref/workstation_ref
+	/// Shared by installations, keyed by employee mind and game, never by device or difficulty.
+	var/list/study_cooldowns = list()
 
 /datum/cyberpunk_corporation/proc/get_corporate_workstation()
 	return workstation_ref?.resolve()
@@ -440,7 +450,7 @@
 	filename = "corp_research"
 	filedesc = "Обработка исследований"
 	downloader_category = PROGRAM_CATEGORY_SCIENCE
-	extended_desc = "Restricted corporate research application."
+	extended_desc = "Находите ошибки в отчётах. Каждое попадание приносит одно очко исследования."
 	program_flags = NONE
 	can_run_on_flags = PROGRAM_ALL
 	program_open_overlay = "generic"
@@ -450,9 +460,10 @@
 	var/corporation_id = CYBERPUNK_CORP_BENN
 	var/data_type
 	var/game_id = "research"
-	var/collection_cooldown = 5 MINUTES
-	var/next_collection_at = 0
-	var/minigame_reward = 50
+	var/primary_direction
+	var/secondary_direction
+	/// Short tasks award 20/30/40, longer tasks 36/54/72.
+	var/base_reward = 1
 	var/datum/cyberpunk_corporate_minigame/session
 
 /datum/computer_file/program/corporate_research/New()
@@ -509,37 +520,13 @@
 	return ..()
 
 /datum/computer_file/program/corporate_research/proc/can_use_minigame(mob/living/user)
-	if(!istype(user) || !computer || !computer.Adjacent(user))
+	if(!istype(user) || QDELETED(computer) || !computer.Adjacent(user))
 		return FALSE
 	return can_run(user, FALSE)
 
-/datum/computer_file/program/corporate_research/proc/complete_corporate_minigame(mob/living/user, completed_game_id)
-	if(completed_game_id != "research" && world.time < next_collection_at)
-		return FALSE
-	if(!can_use_minigame(user))
-		return FALSE
-	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
-	if(!corporation)
-		return FALSE
-	var/collected_data_type = data_type || corporation.get_primary_data_type()
-	var/reward = get_cyberpunk_corporate_minigame_reward(completed_game_id, minigame_reward)
-	if(!SScyberpunk_corporations.record_cyberpunk_corporate_activity(corporation.id, collected_data_type, reward, 0, "[completed_game_id] completed by [user.real_name || user.name]"))
-		return FALSE
-	next_collection_at = world.time + collection_cooldown
-	to_chat(user, span_notice("[filedesc] uploads [reward] [collected_data_type] data to [corporation.name]."))
-	return TRUE
-
-/datum/computer_file/program/corporate_research/proc/record_corporate_research_correction(mob/living/user)
-	if(!can_use_minigame(user))
-		return FALSE
-	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
-	if(!corporation)
-		return FALSE
-	var/collected_data_type = data_type || corporation.get_primary_data_type()
-	return SScyberpunk_corporations.record_cyberpunk_corporate_activity(corporation.id, collected_data_type, 1, 0, "Research correction by [user.real_name || user.name]")
-
 /datum/computer_file/program/corporate_research/ui_data(mob/user)
 	if(!session || session.owner != user)
+		QDEL_NULL(session)
 		session = new(src, user, game_id)
 	return session.ui_data(user)
 
@@ -548,8 +535,32 @@
 	if(.)
 		return
 	if(!session || session.owner != ui.user)
-		session = new(src, ui.user, game_id)
+		return FALSE
 	return session.ui_act(action, params, ui, state)
+
+/datum/computer_file/program/corporate_research/benn_finance
+	filename = "benn_finance"
+	filedesc = "Финансовый след"
+	downloader_category = PROGRAM_CATEGORY_GAMES
+	program_icon = "money-bill-transfer"
+	corporation_id = CYBERPUNK_CORP_BENN
+	game_id = "finance"
+	primary_direction = "Защита информации"
+	secondary_direction = "Разведка и маскировка"
+	base_reward = 36
+	extended_desc = "Проследите переводы и найдите конечного получателя."
+
+/datum/computer_file/program/corporate_research/medical_sync
+	filename = "medical_sync"
+	filedesc = "Синхронизация"
+	downloader_category = PROGRAM_CATEGORY_GAMES
+	program_icon = "heart-pulse"
+	corporation_id = CYBERPUNK_CORP_MEDICAL
+	game_id = "sync"
+	primary_direction = "Генетика"
+	secondary_direction = "Биотехнологии"
+	base_reward = 20
+	extended_desc = "Настройте сигналы по эталону и удержите совпадение."
 
 /datum/computer_file/program/corporate_research/benn_dr_mario
 	filename = "benn_dr_mario"
@@ -558,6 +569,10 @@
 	corporation_id = CYBERPUNK_CORP_BENN
 	data_type = "bio"
 	game_id = "dr_mario"
+	primary_direction = "Медицина"
+	secondary_direction = "Фармацевтика"
+	base_reward = 36
+	extended_desc = "Собирайте одноцветные линии из капсул."
 
 /datum/computer_file/program/corporate_research/benn_triple_town
 	filename = "benn_triple_town"
@@ -566,6 +581,10 @@
 	corporation_id = CYBERPUNK_CORP_BENN
 	data_type = "bio"
 	game_id = "triple_town"
+	primary_direction = "Сеть"
+	secondary_direction = "Нейротехнологии"
+	base_reward = 20
+	extended_desc = "Объединяйте группы одинаковых объектов."
 
 /datum/computer_file/program/corporate_research/benn_research
 	filename = "benn_research"
@@ -581,6 +600,10 @@
 	corporation_id = CYBERPUNK_CORP_RYAZNOV
 	data_type = "engineering"
 	game_id = "pipe_mania"
+	primary_direction = "Энергетика"
+	secondary_direction = "Вооружение"
+	base_reward = 20
+	extended_desc = "Замкните линию питания поворотом секций."
 
 /datum/computer_file/program/corporate_research/ryaznov_robozzle
 	filename = "ryaznov_robozzle"
@@ -589,6 +612,10 @@
 	corporation_id = CYBERPUNK_CORP_RYAZNOV
 	data_type = "engineering"
 	game_id = "robozzle"
+	primary_direction = "Робототехника"
+	secondary_direction = "Защитные системы"
+	base_reward = 36
+	extended_desc = "Составьте программу для сбора всех звёзд."
 
 /datum/computer_file/program/corporate_research/ryaznov_research
 	filename = "ryaznov_research"
@@ -604,6 +631,10 @@
 	corporation_id = CYBERPUNK_CORP_STARLIGHT
 	data_type = "market"
 	game_id = "minesweeper"
+	primary_direction = "Материаловедение"
+	secondary_direction = "Прикладная физика"
+	base_reward = 36
+	extended_desc = "Откройте безопасные участки поля."
 
 /datum/computer_file/program/corporate_research/starlight_papers
 	filename = "starlight_papers"
@@ -612,6 +643,10 @@
 	corporation_id = CYBERPUNK_CORP_STARLIGHT
 	data_type = "market"
 	game_id = "papers_please"
+	primary_direction = "Логистика и добыча"
+	secondary_direction = "Машиностроение"
+	base_reward = 20
+	extended_desc = "Проверьте заявки на поставку и условия сделки."
 
 /datum/computer_file/program/corporate_research/starlight_research
 	filename = "starlight_research"
@@ -669,8 +704,14 @@
 	corp_manufacturer = "Ryaznov"
 	circuit = /obj/item/circuitboard/computer/corporate_data_terminal/ryaznov
 
+/obj/machinery/modular_computer/preset/corporate_terminal/research/field_medical
+	name = "Терминал исследований Кримсон Тим"
+	corporation_id = CYBERPUNK_CORP_MEDICAL
+	corp_manufacturer = CYBERPUNK_CORP_MEDICAL
+	circuit = /obj/item/circuitboard/computer/corporate_data_terminal/field_medical
+
 /obj/machinery/modular_computer/preset/corporate_terminal/research/starlight
-	name = "корпоративный компьютер исследований Транс Трэвел"
+	name = "корпоративный компьютер исследований Старлайт"
 	corporation_id = CYBERPUNK_CORP_STARLIGHT
 	corp_manufacturer = "Starlight"
 	circuit = /obj/item/circuitboard/computer/corporate_data_terminal/starlight
@@ -683,7 +724,7 @@
 	starting_programs = list(/datum/computer_file/program/corporate_market)
 
 /obj/machinery/modular_computer/preset/corporate_terminal/external_market/starlight
-	name = "терминал внешних заказов Транс Трэвел"
+	name = "терминал внешних заказов Старлайт"
 	corporation_id = CYBERPUNK_CORP_STARLIGHT
 	corp_manufacturer = "Starlight"
 
@@ -962,7 +1003,7 @@
 	if(!pack)
 		return FALSE
 	for(var/product in pack.contains)
-		if(ispath(product, /obj/item) && cp13_market_tier(product) >= 3)
+		if(ispath(product) && !cp13_market_can_supply(product))
 			return FALSE
 	return !(pack.order_flags & (ORDER_INVISIBLE | ORDER_EMAG_ONLY | ORDER_CONTRABAND | ORDER_POD_ONLY | ORDER_ADMIN_SPAWNED)) && (!(pack.order_flags & ORDER_SPECIAL) || (pack.order_flags & ORDER_SPECIAL_ENABLED)) && (!pack.access_view || (pack.access_view in access))
 
@@ -973,7 +1014,8 @@
 		var/datum/supply_pack/pack = SSshuttle.supply_packs[text2path(copytext(item_key, 7))]
 		return cyberpunk_external_trade_pack_available(pack, user.get_access()) ? pack : null
 	var/list/catalog = cyberpunk_business_import_catalog()
-	return catalog[item_key]
+	var/product = catalog[item_key]
+	return cp13_market_can_supply(product) ? product : null
 
 /proc/cyberpunk_external_trade_product_name(product)
 	var/datum/supply_pack/pack = product
@@ -1017,8 +1059,10 @@
 					catalog["cargo:[pack.id]"] = pack
 			for(var/key in catalog)
 				var/product = catalog[key]
-				var/label = cyberpunk_external_trade_product_name(product)
 				var/datum/supply_pack/pack = product
+				if(!istype(pack) && !cp13_market_can_supply(product))
+					continue
+				var/label = cyberpunk_external_trade_product_name(product)
 				var/detail = istype(pack) ? "Набор · [pack.group]" : "Внешний рынок · [cyberpunk_external_trade_category(product)]"
 				if(!cyberpunk_picker_matches(query, label, detail))
 					continue
@@ -1124,7 +1168,7 @@
 		"personal" = personal,
 		"hasDropSpace" = !!landing,
 		"landing" = landing && cyberpunk_external_delivery_location(landing),
-		"deliveryMinutes" = external_import_delay(corporation) / (1 MINUTES),
+		"deliveryMinutes" = external_import_delay(corporation, user) / (1 MINUTES),
 		"orders" = orders,
 	)
 
@@ -1368,10 +1412,9 @@
 /proc/cyberpunk_external_import_landing_clear(turf/open/floor/landing)
 	return !landing.is_blocked_turf(exclude_mobs = TRUE) && cyberpunk_external_import_cruise_turf(landing) && cyberpunk_external_import_crate_turf(landing, exclude_mobs = TRUE)
 
-/obj/machinery/proc/external_import_delay(datum/cyberpunk_corporation/corporation)
-	if(corporation?.id == CYBERPUNK_CORP_STARLIGHT && corporation.has_edict("starlight_trade_subscription"))
-		return 1 MINUTES
-	return 3 MINUTES
+/obj/machinery/proc/external_import_delay(datum/cyberpunk_corporation/corporation, mob/living/customer)
+	var/datum/cyberpunk_corporation/provider = corporation?.id == CYBERPUNK_CORP_STARLIGHT ? corporation : SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_STARLIGHT)
+	return customer && provider?.is_subscribed(customer) ? 1 MINUTES : 3 MINUTES
 
 /obj/machinery/proc/order_external_import(datum/cyberpunk_corporation/corporation, item_key, quantity, expected_price, mob/living/customer)
 	if(!istext(item_key) || !isnum(quantity) || quantity < 1 || quantity > 100 || quantity != round(quantity))
@@ -1401,7 +1444,7 @@
 	courier.import_quantity = quantity
 	courier.import_payment = cost
 	courier.avi_dropoff_turf = landing
-	courier.import_due_at = world.time + external_import_delay(corporation)
+	courier.import_due_at = world.time + external_import_delay(corporation, customer)
 	courier.import_abort_at = courier.import_due_at + 1 MINUTES
 	var/datum/cyberpunk_external_import_order/order = new
 	order.id = ++corporation.next_external_import_id
@@ -1491,7 +1534,7 @@
 /obj/effect/landmark/cyberpunk_import_pad/starlight/Initialize(mapload)
 	. = ..()
 	if(cyberpunk_reorganized_corporations())
-		name = "Посадочная площадка Транс Трэвел"
+		name = "Посадочная площадка Старлайт"
 
 /obj/effect/landmark/cyberpunk_import_pad/ryaznov
 	name = "Посадочная площадка Рязнов"
@@ -1499,7 +1542,7 @@
 	corporation_id = CYBERPUNK_CORP_RYAZNOV
 
 /obj/effect/landmark/cyberpunk_import_pad/field_medical
-	name = "Посадочная площадка Старлайт"
+	name = "Посадочная площадка Кримсон Тим"
 	corporation_id = CYBERPUNK_CORP_MEDICAL
 
 /obj/effect/landmark/cyberpunk_import_pad/ho_shi
@@ -1889,9 +1932,6 @@
 	var/corporation_id = "benn"
 	var/data_type
 	var/data_amount = 5
-	var/collection_cooldown = 5 MINUTES
-	var/next_collection_at = 0
-	var/minigame_reward = 50
 
 /obj/machinery/computer/corporate_data_terminal/Initialize(mapload)
 	. = ..()
@@ -1901,25 +1941,31 @@
 
 /obj/machinery/computer/corporate_data_terminal/attack_hand(mob/user, list/modifiers)
 	var/mob/living/living_user = user
-	if(!istype(living_user) || !allowed(living_user))
-		to_chat(user, span_warning("[src] rejects your specialist cryptokey handshake."))
+	if(!can_use_minigame(living_user))
+		to_chat(user, span_warning("Для работы с терминалом нужен допуск исследователя."))
 		return TRUE
 	var/list/games = get_corporate_minigames()
-	var/choice = tgui_input_list(user, "Choose a research task.", name, games)
-	if(!choice || !living_user.Adjacent(src))
+	var/choice = tgui_input_list(user, "Выберите исследование", name, games)
+	if(!choice || !can_use_minigame(living_user))
 		return TRUE
-	var/game_id = games[choice]
-	if(game_id != "research" && world.time < next_collection_at)
-		to_chat(user, span_warning("[src] is still compiling data."))
-		return TRUE
-	var/datum/cyberpunk_corporate_minigame/session = new(src, living_user, game_id)
+	var/datum/cyberpunk_corporate_minigame/session = new(src, living_user, games[choice])
 	session.ui_interact(living_user)
 	return TRUE
 
+/obj/machinery/computer/corporate_data_terminal/proc/can_use_minigame(mob/living/user)
+	if(!isliving(user) || !user.Adjacent(src) || !is_operational)
+		return FALSE
+	if(!cyberpunk_reorganized_corporations())
+		return allowed(user)
+	var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
+	return company?.has_employee_access(user, CYBERPUNK_CORP_TECHNICAL | CYBERPUNK_CORP_MANAGEMENT)
+
 /obj/machinery/computer/corporate_data_terminal/proc/get_corporate_minigames()
 	if(cyberpunk_reorganized_corporations())
-		var/datum/computer_file/program/corporate_research/program = cyberpunk_corporate_minigame_program(corporation_id)
-		return program ? list(initial(program.filedesc) = initial(program.game_id), "Обработка исследований" = "research") : list()
+		var/list/games = list()
+		for(var/datum/computer_file/program/corporate_research/program as anything in cp13_research_programs(corporation_id))
+			games[initial(program.filedesc)] = initial(program.game_id)
+		return games
 	switch(corporation_id)
 		if(CYBERPUNK_CORP_BENN)
 			return list("Dr. Mario" = "dr_mario", "Triple Town" = "triple_town", "Research" = "research")
@@ -1928,41 +1974,6 @@
 		if(CYBERPUNK_CORP_STARLIGHT)
 			return list("Minesweeper" = "minesweeper", "Papers, Please" = "papers_please", "Research" = "research")
 	return list()
-
-/obj/machinery/computer/corporate_data_terminal/proc/complete_corporate_minigame(mob/living/user, game_id)
-	if(!user?.Adjacent(src) || world.time < next_collection_at)
-		return FALSE
-	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
-	if(!corporation)
-		return FALSE
-	var/collected_data_type = data_type || corporation.get_primary_data_type()
-	var/reward = get_cyberpunk_corporate_minigame_reward(game_id, minigame_reward)
-	if(!SScyberpunk_corporations.record_cyberpunk_corporate_activity(corporation.id, collected_data_type, reward, 0, "[game_id] completed by [user.real_name || user.name]"))
-		return FALSE
-	next_collection_at = world.time + collection_cooldown
-	to_chat(user, span_notice("[src] uploads [reward] [collected_data_type] data to [corporation.name]."))
-	return TRUE
-
-/proc/get_cyberpunk_corporate_minigame_reward(game_id, default_reward = 50)
-	switch(game_id)
-		if("triple_town")
-			return 10
-		if("pipe_mania")
-			return 5
-		if("minesweeper")
-			return 10
-		if("papers_please")
-			return 5
-	return default_reward
-
-/obj/machinery/computer/corporate_data_terminal/proc/record_corporate_research_correction(mob/living/user)
-	if(!user?.Adjacent(src))
-		return FALSE
-	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
-	if(!corporation)
-		return FALSE
-	var/collected_data_type = data_type || corporation.get_primary_data_type()
-	return SScyberpunk_corporations.record_cyberpunk_corporate_activity(corporation.id, collected_data_type, 1, 0, "Research correction by [user.real_name || user.name]")
 
 /obj/machinery
 
@@ -1977,6 +1988,11 @@
 
 /obj/machinery/computer/rdconsole/get_cyberpunk_staff_research_company()
 	return SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(get_cyberspace_manufacturer(src))
+
+/datum/cyberpunk_corporation/proc/get_staff_research_data_type(terminal_type)
+	if(reorganized && id == CYBERPUNK_CORP_BENN)
+		return "network"
+	return terminal_type || get_primary_data_type()
 
 /obj/machinery/proc/record_ai_theory_tick(mob/living/worker)
 	var/nearby = worker?.ai_controller?.phantom_body ? worker.ai_controller.cyberpunk_city_adjacent(src) : worker?.Adjacent(src)
@@ -2004,7 +2020,7 @@
 	if(!corporation)
 		return FALSE
 	var/obj/machinery/computer/corporate_data_terminal/data_terminal = src
-	var/collected_data_type = (istype(data_terminal) ? data_terminal.data_type : null) || corporation.get_primary_data_type()
+	var/collected_data_type = corporation.get_staff_research_data_type(istype(data_terminal) ? data_terminal.data_type : null)
 	if(!SScyberpunk_corporations.record_cyberpunk_corporate_activity(corporation.id, collected_data_type, 1, 0, "AI theory work by [worker.real_name || worker.name]"))
 		return FALSE
 	var/datum/techweb/cyberpunk_corporate/web = get_cyberpunk_corporate_research_web(src, corporation.id)
@@ -2016,10 +2032,14 @@
 
 // Per-player game sessions keep board state out of terminals and the shared economy subsystem.
 /datum/cyberpunk_corporate_minigame
-	var/terminal
+	var/datum/terminal
 	var/mob/living/owner
 	var/game_id
+	var/difficulty = 2
+	var/datum/computer_file/program/corporate_research/task_type
+	var/datum/cyberpunk_corporation/company
 	var/completed = FALSE
+	var/awarded = 0
 	var/result = ""
 	var/progress = 0
 	var/errors = 0
@@ -2055,14 +2075,29 @@
 	terminal = new_terminal
 	owner = new_owner
 	game_id = new_game_id
+	var/datum/computer_file/program/corporate_research/program = terminal
+	var/obj/machinery/computer/corporate_data_terminal/station = terminal
+	var/company_id
+	if(istype(program))
+		company_id = program.corporation_id
+	else if(istype(station))
+		company_id = station.corporation_id
+	if(company_id)
+		company = SScyberpunk_corporations.get_cyberpunk_corporation(company_id)
+		for(var/datum/computer_file/program/corporate_research/task as anything in cyberpunk_corporate_app_types(company_id))
+			if(ispath(task, /datum/computer_file/program/corporate_research) && initial(task.game_id) == game_id)
+				task_type = task
+				break
 	initialize_game()
 
 /datum/cyberpunk_corporate_minigame/proc/terminal_available(mob/living/user)
-	if(istype(terminal, /datum/computer_file/program/corporate_research))
-		var/datum/computer_file/program/corporate_research/research_program = terminal
-		return research_program.can_use_minigame(user)
-	var/atom/terminal_atom = terminal
-	return terminal_atom && !QDELETED(terminal_atom) && user.Adjacent(terminal_atom)
+	if(!task_type || QDELETED(company) || QDELETED(terminal) || QDELETED(user))
+		return FALSE
+	var/datum/computer_file/program/corporate_research/program = terminal
+	if(istype(program))
+		return program.session == src && program.game_id == game_id && program.corporation_id == company.id && program.can_use_minigame(user)
+	var/obj/machinery/computer/corporate_data_terminal/station = terminal
+	return istype(station) && station.corporation_id == company.id && station.can_use_minigame(user)
 
 /datum/cyberpunk_corporate_minigame/proc/can_view(mob/living/user)
 	return user == owner && terminal_available(user)
@@ -2076,7 +2111,7 @@
 /datum/cyberpunk_corporate_minigame/ui_status(mob/user, datum/ui_state/state)
 	if(!can_view(user))
 		return UI_CLOSE
-	return completed ? UI_UPDATE : UI_INTERACTIVE
+	return UI_INTERACTIVE
 
 /datum/cyberpunk_corporate_minigame/ui_interact(mob/user, datum/tgui/ui)
 	if(!can_use(user))
@@ -2087,30 +2122,46 @@
 		ui.open()
 
 /datum/cyberpunk_corporate_minigame/proc/get_game_name()
-	switch(game_id)
-		if("dr_mario") return "Dr. Mario"
-		if("triple_town") return "Triple Town"
-		if("pipe_mania") return "Pipe Mania"
-		if("robozzle") return "RoboZZle"
-		if("minesweeper") return "Сапёр"
-		if("papers_please") return "Papers, Please"
-		if("research") return "Обработка исследований"
-	return "Corporate research task"
+	return task_type ? initial(task_type.filedesc) : "Исследования"
+
+/datum/cyberpunk_corporate_minigame/proc/reward_for(level)
+	if(!task_type || !(level in list(1, 2, 3)))
+		return 0
+	if(game_id == "research")
+		return 1
+	return round(initial(task_type.base_reward) * (level + 1) / 2)
+
+/datum/cyberpunk_corporate_minigame/proc/cooldown_key()
+	return "[company.get_employee_key(owner) || REF(owner)]/[game_id]"
+
+/datum/cyberpunk_corporate_minigame/proc/cooldown_left()
+	if(!company || !owner || game_id == "research")
+		return 0
+	return max(0, (company.study_cooldowns[cooldown_key()] || 0) - world.time)
+
+/// One activity, one RP credit. Both profile directions receive the normal discount.
+/datum/cyberpunk_corporate_minigame/proc/upload_research()
+	if(!can_view(owner) || cooldown_left())
+		return 0
+	var/task_name = get_game_name()
+	var/data_type = company.reorganized ? "исследование · [task_name]" : company.get_primary_data_type()
+	var/reward = reward_for(difficulty)
+	if(!reward || !SScyberpunk_corporations.record_cyberpunk_corporate_activity(company.id, data_type, reward, 0, "[task_name] — [owner.real_name || owner.name]"))
+		return 0
+	if(game_id != "research")
+		company.study_cooldowns[cooldown_key()] = world.time + 5 MINUTES
+	return reward
 
 /datum/cyberpunk_corporate_minigame/proc/initialize_game()
 	switch(game_id)
 		if("dr_mario")
 			initialize_dr_mario()
 		if("triple_town")
-			triple_board = list(
-				list(1, 1, 0, 0, 0, 0),
-				list(1, 0, 0, -1, 0, 0),
-				list(0, 0, 2, 0, 0, 0),
-				list(0, 0, 2, 0, -2, 0),
-				list(0, 0, 0, 0, 0, 0),
-				list(-1, 0, 0, 0, 0, 0),
-			)
-			triple_next_level = 1
+			initialize_triple_town()
+		if("finance")
+			initialize_finance()
+		if("sync")
+			initialize_sync()
 		if("pipe_mania")
 			initialize_pipe_board()
 		if("robozzle")
@@ -2123,12 +2174,23 @@
 			research_next_at = world.time
 
 /datum/cyberpunk_corporate_minigame/proc/initialize_pipe_board()
+	var/side = difficulty + 2
 	var/list/patterns = list(
 		list(list(0, 0), list(1, 0), list(2, 0), list(3, 0), list(3, 1), list(2, 1), list(1, 1), list(0, 1), list(0, 2), list(0, 3)),
 		list(list(0, 0), list(0, 1), list(1, 1), list(2, 1), list(2, 2), list(1, 2), list(1, 3), list(0, 3)),
 		list(list(0, 0), list(1, 0), list(1, 1), list(2, 1), list(3, 1), list(3, 2), list(2, 2), list(2, 3), list(1, 3), list(0, 3)),
 		list(list(0, 0), list(0, 1), list(0, 2), list(1, 2), list(2, 2), list(3, 2), list(3, 3), list(2, 3), list(1, 3), list(0, 3)),
 	)
+	if(difficulty == 1)
+		patterns = list(
+			list(list(0, 0), list(1, 0), list(1, 1), list(1, 2), list(0, 2)),
+			list(list(0, 0), list(1, 0), list(2, 0), list(2, 1), list(2, 2), list(1, 2), list(0, 2)),
+		)
+	else if(difficulty == 3)
+		patterns = list(
+			list(list(0, 0), list(1, 0), list(2, 0), list(2, 1), list(1, 1), list(1, 2), list(2, 2), list(3, 2), list(4, 2), list(4, 3), list(3, 3), list(3, 4), list(2, 4), list(1, 4), list(0, 4)),
+			list(list(0, 0), list(1, 0), list(1, 1), list(2, 1), list(3, 1), list(3, 0), list(4, 0), list(4, 1), list(4, 2), list(3, 2), list(2, 2), list(2, 3), list(1, 3), list(1, 4), list(0, 4)),
+		)
 	var/list/path = pick(patterns)
 	var/list/solution = list()
 	for(var/i in 1 to length(path))
@@ -2140,70 +2202,87 @@
 			directions += pipe_direction_to(point, path[i + 1])
 		solution["[point[1]],[point[2]]"] = pipe_part_for_directions(directions)
 	pipe_board = list()
-	for(var/y in 0 to 3)
+	for(var/y in 0 to side - 1)
 		var/list/row = list()
-		for(var/x in 0 to 3)
+		for(var/x in 0 to side - 1)
 			var/list/part = solution["[x],[y]"]
 			if(!part)
 				part = list(pick("straight", "corner"), rand(0, 3))
 			row += list(list("type" = part[1], "rotation" = rand(0, 3), "solution" = part[2]))
 		pipe_board += list(row)
+	// Either type of pipe in these orientations closes the two routes out of the inlet.
+	if(pipe_connected())
+		pipe_board[1][2]["rotation"] = 0
+		pipe_board[2][1]["rotation"] = 1
 
 /datum/cyberpunk_corporate_minigame/proc/finish_game(success)
 	if(completed)
 		return
 	completed = TRUE
-	if(success && call(terminal, "complete_corporate_minigame")(owner, game_id))
-		result = "Research task complete. Data uploaded."
-	else if(success)
-		result = "The terminal was unavailable before the data upload."
+	if(!success)
+		result = "Задание провалено. Данные не отправлены."
+		return
+	awarded = upload_research()
+	if(awarded)
+		result = "[company.name] получает [awarded] ОИ. Данные переданы по обоим направлениям."
+	else if(cooldown_left())
+		result = "Задание выполнено. До следующей награды ещё [DisplayTimeText(cooldown_left())]."
 	else
-		result = "Research task failed. No data was uploaded."
+		result = "Не удалось передать данные. Проверьте подключение и допуск."
 
 /datum/cyberpunk_corporate_minigame/ui_data(mob/user)
 	var/list/data = list(
 		"game" = game_id,
 		"title" = get_game_name(),
-		"progress" = progress,
-		"errors" = errors,
-		"completed" = completed,
-		"result" = result,
+		"difficulty" = difficulty,
 	)
+	if(game_id != "research" && task_type)
+		data["rewards"] = list(reward_for(1), reward_for(2), reward_for(3))
+		if(company.reorganized)
+			data["directions"] = list(initial(task_type.primary_direction), initial(task_type.secondary_direction))
 	switch(game_id)
 		if("dr_mario")
 			data["drBoard"] = get_dr_mario_board()
 			data["currentPill"] = dr_current_pill
 			data["nextPill"] = dr_next_pill
-			data["goal"] = 20
 		if("triple_town")
 			data["tripleBoard"] = triple_board
 			data["nextLevel"] = triple_next_level
-			data["goal"] = 5
 		if("pipe_mania")
 			data["pipeBoard"] = get_pipe_board()
 			data["flowStarted"] = pipe_flow_started
-			data["goal"] = 1
 		if("robozzle")
 			advance_robo_animation()
 			data["program"] = robo_program
 			data["robot"] = list("x" = robo_x, "y" = robo_y, "direction" = robo_direction)
 			data["stars"] = robo_stars
 			data["tiles"] = robo_tiles
-			data["goal"] = 6
 		if("minesweeper")
 			data["mineBoard"] = get_mine_board()
 			data["bombs"] = length(mine_bombs)
-			data["goal"] = 20
 		if("papers_please")
 			var/list/current = papers_index <= length(papers_cases) ? papers_cases[papers_index] : null
 			if(current)
 				data["paper"] = list("product" = current["product"], "price" = current["price"], "budget" = current["budget"], "demand" = current["demand"], "profile" = current["profile"])
-			data["goal"] = length(papers_cases)
+		if("finance")
+			data["finance"] = finance_data()
+			data["goal"] = length(finance_rounds) + 1
+		if("sync")
+			data["sync"] = sync_data()
+			data["goal"] = length(sync_channels)
 		if("research")
 			update_research_target()
 			data["activeCell"] = research_active_cell
 			data["activeUntil"] = max(0, research_active_until - world.time)
 			data["goal"] = "-"
+	if(isnull(data["goal"]))
+		data["goal"] = legacy_goal()
+	data["progress"] = progress
+	data["errors"] = errors
+	data["completed"] = completed
+	data["awarded"] = awarded
+	data["result"] = result
+	data["cooldown"] = CEILING(cooldown_left() / 10, 1)
 	return data
 
 /datum/cyberpunk_corporate_minigame/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
@@ -2211,13 +2290,27 @@
 	if(.)
 		return
 	var/mob/living/user = ui.user
+	if(!can_view(user))
+		return FALSE
+	if(action == "PC_exit" && istype(terminal, /obj/machinery/computer/corporate_data_terminal))
+		ui.close()
+		return TRUE
+	if(action == "set_difficulty")
+		return change_difficulty(params["difficulty"])
 	if(action == "restart_game")
-		if(!can_view(user))
-			return FALSE
 		restart_game()
 		return TRUE
-	if(!can_use(user))
+	if(completed)
 		return FALSE
+	if(game_id == "finance")
+		return finance_act(action, params)
+	if(game_id == "sync")
+		return sync_act(action, params)
+	if(action in list("mine_open", "mine_flag", "triple_place", "pipe_rotate"))
+		var/x = params["x"]
+		var/y = params["y"]
+		if(!IS_FINITE(x) || !IS_FINITE(y) || !ISINTEGER(x) || !ISINTEGER(y))
+			return FALSE
 	switch(action)
 		if("dr_move")
 			return dr_move(params["direction"])
@@ -2228,32 +2321,40 @@
 		if("dr_hard_drop")
 			return dr_hard_drop()
 		if("triple_place")
-			return triple_place(text2num(params["x"]), text2num(params["y"]))
+			return triple_place(params["x"], params["y"])
 		if("pipe_rotate")
-			return pipe_rotate(text2num(params["x"]), text2num(params["y"]))
+			return pipe_rotate(params["x"], params["y"])
 		if("pipe_flow")
 			return pipe_start_flow()
 		if("robo_add")
 			return robo_add(params["command"], params["condition"])
 		if("robo_clear")
-			if(length(robo_animation_steps))
+			if(game_id != "robozzle" || length(robo_animation_steps))
 				return FALSE
 			robo_program.Cut()
 			return TRUE
 		if("robo_run")
 			return robo_run()
 		if("mine_open")
-			return mine_open_cell(text2num(params["x"]), text2num(params["y"]))
+			return mine_open_cell(params["x"], params["y"])
 		if("mine_flag")
-			return mine_flag_cell(text2num(params["x"]), text2num(params["y"]))
+			return mine_flag_cell(params["x"], params["y"])
 		if("paper_decide")
 			return papers_decide(params["decision"])
 		if("research_click")
-			return research_click(text2num(params["cell"]))
+			return research_click(params["cell"])
 	return FALSE
+
+/datum/cyberpunk_corporate_minigame/proc/change_difficulty(level)
+	if(game_id == "research" || !(level in list(1, 2, 3)) || level == difficulty)
+		return FALSE
+	difficulty = level
+	restart_game()
+	return TRUE
 
 /datum/cyberpunk_corporate_minigame/proc/restart_game()
 	completed = FALSE
+	awarded = 0
 	result = ""
 	progress = 0
 	errors = 0
@@ -2285,6 +2386,225 @@
 	research_next_at = 0
 	initialize_game()
 
+/datum/cyberpunk_corporate_minigame
+	/// Number of accounts receiving tracked funds at each hop, before the final payout.
+	var/list/finance_rounds
+	var/list/finance_funds
+	var/list/finance_payments
+	var/list/finance_trail
+	var/finance_mismatch = FALSE
+
+/datum/cyberpunk_corporate_minigame/proc/initialize_finance()
+	switch(difficulty)
+		if(1)
+			finance_rounds = list(1, 1)
+		if(3)
+			finance_rounds = list(2, 3, 2, 1)
+		else
+			finance_rounds = list(2, 2, 1)
+	finance_funds = list()
+	finance_funds["A-[rand(100, 999)]"] = rand(80, 160) * 10
+	finance_trail = list()
+	finance_prepare_round()
+
+/datum/cyberpunk_corporate_minigame/proc/finance_prepare_round()
+	finance_mismatch = FALSE
+	finance_payments = list()
+	var/final_payout = progress == length(finance_rounds)
+	var/width = final_payout ? 1 : finance_rounds[progress + 1]
+	var/list/targets = list()
+	var/prefix = ascii2text(66 + progress)
+	for(var/i in 1 to 7)
+		targets += "[prefix]-[i][rand(10, 99)]"
+	shuffle_inplace(targets)
+
+	// Each layer adds or removes at most one account. Shuffle which branch splits or merges.
+	var/list/senders = shuffle(finance_funds)
+	var/target_index = 1
+	for(var/sender in senders)
+		var/balance = finance_funds[sender]
+		var/list/amounts = list(balance)
+		var/list/reachable = list(0, balance)
+		if(width > length(senders) && target_index == 1)
+			var/part = round(balance * rand(32, 48) / 100)
+			amounts = list(part, balance - part)
+			reachable += amounts
+		var/list/unused = targets.Copy()
+		for(var/amount in amounts)
+			var/recipient = targets[min(width, target_index)]
+			target_index++
+			unused -= recipient
+			finance_add_payment(sender, recipient, amount)
+
+		// A new decoy may never complete an existing subset to exactly the tracked balance.
+		// There are at most four payments per sender, so this set stays small.
+		for(var/i in 1 to 2)
+			var/decoy = rand(round(balance / 5), balance - 1)
+			while(((balance - decoy) in reachable) || (decoy in amounts))
+				decoy++
+			for(var/subtotal in reachable.Copy())
+				if(subtotal + decoy < balance)
+					reachable |= (subtotal + decoy)
+			amounts += decoy
+			finance_add_payment(sender, pick_n_take(unused), decoy)
+
+		// Unrelated senders can transfer the correct amount, even in the final payout.
+		if(length(senders) == 1)
+			for(var/i in 1 to difficulty)
+				var/other = "[ascii2text(65 + progress)]-[rand(100, 999)]"
+				if(other == sender)
+					other = "[ascii2text(65 + progress)]-0[i]0"
+				finance_add_payment(other, pick_n_take(unused), balance)
+	shuffle_inplace(finance_payments)
+
+/datum/cyberpunk_corporate_minigame/proc/finance_add_payment(sender, recipient, amount)
+	finance_payments += list(list("sender" = sender, "recipient" = recipient, "amount" = amount, "marked" = FALSE))
+
+/datum/cyberpunk_corporate_minigame/proc/finance_data()
+	return list(
+		"funds" = finance_funds,
+		"payments" = finance_payments,
+		"trail" = finance_trail,
+		"payout" = progress == length(finance_rounds),
+		"mismatch" = finance_mismatch,
+	)
+
+/datum/cyberpunk_corporate_minigame/proc/finance_act(action, list/params)
+	if(game_id != "finance" || completed || !islist(params) || !IS_FINITE(params["round"]) || params["round"] != progress)
+		return FALSE
+	if(action == "finance_toggle")
+		var/index = params["index"]
+		if(!IS_FINITE(index) || index < 1 || index > length(finance_payments) || index != round(index))
+			return FALSE
+		var/list/selected = finance_payments[index]
+		var/mark = !selected["marked"]
+		if(progress == length(finance_rounds))
+			for(var/list/payment as anything in finance_payments)
+				payment["marked"] = FALSE
+		selected["marked"] = mark
+		finance_mismatch = FALSE
+		return TRUE
+	if(action != "finance_confirm")
+		return FALSE
+
+	var/list/remaining = finance_funds.Copy()
+	var/list/received = list()
+	for(var/list/payment as anything in finance_payments)
+		if(!payment["marked"])
+			continue
+		remaining[payment["sender"]] -= payment["amount"]
+		received[payment["recipient"]] += payment["amount"]
+	if(!length(received))
+		return FALSE
+	for(var/sender in remaining)
+		if(remaining[sender] != 0)
+			finance_mismatch = TRUE
+			errors++
+			if(errors >= 3)
+				finish_game(FALSE)
+			return TRUE
+	finance_trail += jointext(finance_funds, " + ")
+	finance_funds = received
+	progress++
+	if(progress > length(finance_rounds))
+		finish_game(TRUE)
+	else
+		finance_prepare_round()
+	return TRUE
+
+/datum/cyberpunk_corporate_minigame
+	var/list/sync_channels
+	var/sync_hold_started
+	var/sync_hold_duration
+
+/datum/cyberpunk_corporate_minigame/proc/initialize_sync()
+	sync_channels = list()
+	sync_hold_started = null
+	sync_hold_duration = (difficulty + 2) SECONDS
+	for(var/index in 1 to (difficulty + 1))
+		var/list/target = list("frequency" = rand(2, 6), "amplitude" = rand(2, 6), "phase" = rand(0, 7))
+		var/list/settings = target.Copy()
+		// Start with two controls out of tune on easy, all three otherwise.
+		var/unchanged = difficulty == 1 ? pick("frequency", "amplitude", "phase") : null
+		for(var/knob in settings)
+			if(knob == unchanged)
+				continue
+			if(knob == "phase")
+				settings[knob] = (target[knob] + rand(1, 7)) % 8
+			else
+				settings[knob] = 2 + ((target[knob] - 2 + rand(1, 4)) % 5)
+		sync_channels += list(list(
+			"target" = target,
+			"settings" = settings,
+			"reference" = sync_trace(index, target),
+			"signal" = sync_trace(index, settings),
+			"matched" = FALSE,
+		))
+
+/// One seamless sweep. Only the sampled heights of the reference leave the server.
+/datum/cyberpunk_corporate_minigame/proc/sync_trace(index, list/settings)
+	var/list/samples = list()
+	for(var/point in 0 to 119)
+		var/angle = point * 3 * settings["frequency"] + 45 * settings["phase"]
+		var/height = sin(angle)
+		switch(index)
+			if(1)
+				height += 0.3 * sin(2 * angle) - 0.2 * cos(3 * angle)
+			if(2)
+				height -= 0.15 * cos(2 * angle)
+			if(3)
+				height += 0.35 * sin(3 * angle)
+			if(4)
+				height -= 0.3 * sin(2 * angle) + 0.15 * cos(4 * angle)
+		samples += round(4 * settings["amplitude"] * height, 1)
+	return samples
+
+/datum/cyberpunk_corporate_minigame/proc/sync_act(action, list/params)
+	if(game_id != "sync" || completed || action != "sync_tune" || !islist(params))
+		return FALSE
+	var/index = params["channel"]
+	var/knob = params["knob"]
+	var/delta = params["delta"]
+	if(!IS_FINITE(index) || !ISINTEGER(index) || index < 1 || index > length(sync_channels))
+		return FALSE
+	if(!(knob in list("frequency", "amplitude", "phase")) || !(delta in list(-1, 1)))
+		return FALSE
+	var/list/channel = sync_channels[index]
+	var/list/settings = channel["settings"]
+	var/value = settings[knob] + delta
+	if(knob == "phase")
+		value = (value + 8) % 8
+	else if(value < 2 || value > 6)
+		return FALSE
+	if(channel["matched"])
+		progress--
+	settings[knob] = value
+	channel["signal"] = sync_trace(index, settings)
+	var/list/target = channel["target"]
+	channel["matched"] = settings["frequency"] == target["frequency"] && settings["amplitude"] == target["amplitude"] && settings["phase"] == target["phase"]
+	if(channel["matched"])
+		progress++
+	if(progress == length(sync_channels))
+		sync_hold_started = world.time
+	else if(!isnull(sync_hold_started))
+		errors++
+		sync_hold_started = null
+	return TRUE
+
+/datum/cyberpunk_corporate_minigame/proc/sync_data()
+	var/held = isnull(sync_hold_started) ? 0 : min(sync_hold_duration, world.time - sync_hold_started)
+	if(!completed && held >= sync_hold_duration && progress == length(sync_channels))
+		finish_game(TRUE)
+	var/list/channels = list()
+	for(var/list/channel as anything in sync_channels)
+		channels += list(list(
+			"settings" = channel["settings"],
+			"signal" = channel["signal"],
+			"reference" = channel["reference"],
+			"matched" = channel["matched"],
+		))
+	return list("channels" = channels, "held" = held, "duration" = sync_hold_duration)
+
 /datum/cyberpunk_corporate_minigame/proc/initialize_dr_mario()
 	dr_board = list()
 	for(var/y in 1 to 12)
@@ -2292,7 +2612,7 @@
 		for(var/x in 1 to 8)
 			row += list(null)
 		dr_board += list(row)
-	for(var/i in 1 to 12)
+	for(var/i in 1 to 4 * (difficulty + 1))
 		var/x = rand(1, 8)
 		var/y = rand(6, 12)
 		while(dr_board[y][x])
@@ -2301,6 +2621,21 @@
 		dr_board[y][x] = dr_cell(pick("red", "blue", "yellow"), "virus")
 	dr_next_pill = make_dr_pill()
 	spawn_dr_pill()
+
+/datum/cyberpunk_corporate_minigame/proc/legacy_goal()
+	switch(game_id)
+		if("dr_mario")
+			return 10 * difficulty
+		if("triple_town")
+			return 2 * difficulty + 1
+		if("pipe_mania")
+			return 1
+		if("robozzle")
+			return 2 * difficulty + 2
+		if("minesweeper")
+			return (difficulty + 3) ** 2 - length(mine_bombs)
+		if("papers_please")
+			return length(papers_cases)
 
 /datum/cyberpunk_corporate_minigame/proc/dr_cell(color, kind)
 	return list("color" = color, "kind" = kind)
@@ -2396,7 +2731,7 @@
 		dr_board[cell["y"]][cell["x"]] = dr_cell(cell["color"], "pill")
 	dr_current_pill = null
 	resolve_dr_mario_board()
-	if(progress >= 20)
+	if(progress >= legacy_goal())
 		finish_game(TRUE)
 		return
 	spawn_dr_pill()
@@ -2468,6 +2803,23 @@
 			board[y][x] = dr_cell(active["color"], "active")
 	return board
 
+/datum/cyberpunk_corporate_minigame/proc/initialize_triple_town()
+	triple_board = list(
+		list(1, 1, 0, 0, 0, 0),
+		list(0, 0, 0, -1, 0, 0),
+		list(0, 0, 2, 0, 0, 0),
+		list(0, 0, 2, 0, 0, 0),
+		list(0, 0, 0, 0, 0, 0),
+		list(0, 0, 0, 0, 0, 0),
+	)
+	if(difficulty >= 2)
+		triple_board[4][5] = -2
+		triple_board[6][1] = -1
+	if(difficulty == 3)
+		triple_board[1][5] = -1
+		triple_board[5][2] = -2
+	triple_next_level = 1
+
 /datum/cyberpunk_corporate_minigame/proc/triple_place(x, y)
 	if(game_id != "triple_town" || x < 0 || x > 5 || y < 0 || y > 5 || triple_board[y + 1][x + 1])
 		return FALSE
@@ -2482,7 +2834,7 @@
 			triple_board[y + 1][x + 1] = level + 1
 			triple_merges++
 			progress = triple_merges
-			if(triple_merges >= 5)
+			if(triple_merges >= legacy_goal())
 				finish_game(TRUE)
 	if(!triple_has_empty_cells())
 		finish_game(FALSE)
@@ -2515,7 +2867,8 @@
 	return found
 
 /datum/cyberpunk_corporate_minigame/proc/pipe_rotate(x, y)
-	if(game_id != "pipe_mania" || pipe_flow_started || x < 0 || x > 3 || y < 0 || y > 3)
+	var/side = length(pipe_board)
+	if(game_id != "pipe_mania" || pipe_flow_started || x < 0 || x >= side || y < 0 || y >= side)
 		return FALSE
 	var/list/part = pipe_board[y + 1][x + 1]
 	part["rotation"] = (part["rotation"] + 1) % 4
@@ -2542,6 +2895,7 @@
 	return list("west", "north")
 
 /datum/cyberpunk_corporate_minigame/proc/pipe_connected()
+	var/side = length(pipe_board)
 	var/list/seen = list()
 	var/list/queue = list("0,0")
 	while(length(queue))
@@ -2558,12 +2912,12 @@
 			var/list/delta = pipe_delta(direction)
 			var/next_x = x + delta[1]
 			var/next_y = y + delta[2]
-			if(next_x < 0 || next_x > 3 || next_y < 0 || next_y > 3)
+			if(next_x < 0 || next_x >= side || next_y < 0 || next_y >= side)
 				continue
 			var/list/next_part = pipe_board[next_y + 1][next_x + 1]
 			if(pipe_opposite(direction) in pipe_connections(next_part["type"], next_part["rotation"]))
 				queue += "[next_x],[next_y]"
-	return !!seen["0,3"]
+	return !!seen["0,[side - 1]"]
 
 /datum/cyberpunk_corporate_minigame/proc/get_pipe_board()
 	var/list/board = list()
@@ -2615,15 +2969,17 @@
 	return list("straight", 0)
 
 /datum/cyberpunk_corporate_minigame/proc/initialize_robozzle()
+	// Each prefix can be collected in one program, with at most four turns.
 	var/list/star_patterns = list(
-		list("0,3", "0,2", "1,2", "2,2", "2,1", "2,0"),
-		list("1,4", "1,3", "2,3", "3,3", "3,2", "4,2"),
-		list("0,3", "1,3", "1,2", "2,2", "3,2", "3,1"),
-		list("2,4", "2,3", "2,2", "1,2", "1,1", "0,1"),
+		list("0,3", "0,2", "1,2", "2,2", "2,1", "2,0", "3,0", "4,0"),
+		list("0,3", "1,3", "2,3", "2,2", "2,1", "2,0", "3,0", "4,0"),
+		list("0,3", "0,2", "0,1", "1,1", "2,1", "2,2", "2,3", "3,3"),
+		list("0,3", "1,3", "2,3", "3,3", "3,2", "2,2", "2,1", "2,0"),
 	)
+	var/list/path = pick(star_patterns)
 	robo_stars = list()
-	for(var/key in pick(star_patterns))
-		robo_stars[key] = TRUE
+	for(var/i in 1 to legacy_goal())
+		robo_stars[path[i]] = TRUE
 	var/list/colors = list("red", "blue", "green")
 	robo_tiles = list()
 	for(var/y in 0 to 4)
@@ -2636,7 +2992,7 @@
 	robo_direction = "north"
 
 /datum/cyberpunk_corporate_minigame/proc/robo_add(command, condition)
-	if(game_id != "robozzle" || length(robo_animation_steps) || !(command in list("forward", "left", "right")) || !(condition in list("red", "green", "blue")) || length(robo_program) >= 10)
+	if(game_id != "robozzle" || length(robo_animation_steps) || !(command in list("forward", "left", "right")) || !(condition in list("red", "green", "blue")) || length(robo_program) >= 12)
 		return FALSE
 	robo_program += "[condition]:[command]"
 	return TRUE
@@ -2708,25 +3064,30 @@
 		return
 	robo_animation_next_at = world.time + 3
 
-/datum/cyberpunk_corporate_minigame/proc/initialize_minesweeper()
+/datum/cyberpunk_corporate_minigame/proc/initialize_minesweeper(exclude)
+	var/side = difficulty + 3
+	var/list/available = list()
+	for(var/y in 0 to side - 1)
+		for(var/x in 0 to side - 1)
+			var/key = "[x],[y]"
+			if(key != exclude)
+				available += key
 	mine_bombs = list()
-	while(length(mine_bombs) < 5)
-		mine_bombs["[rand(0, 4)],[rand(0, 4)]"] = TRUE
+	for(var/i in 1 to 3 * difficulty - 1)
+		mine_bombs[pick_n_take(available)] = TRUE
 
 /datum/cyberpunk_corporate_minigame/proc/initialize_papers()
 	var/list/pool = list(
-		list("product" = "med-kit batch", "price" = 40, "budget" = 60, "demand" = 80, "profile" = "stable", "expected" = "approve"),
-		list("product" = "neural stimulant", "price" = 75, "budget" = 60, "demand" = 85, "profile" = "stable", "expected" = "adjust"),
-		list("product" = "unknown alloy", "price" = 35, "budget" = 70, "demand" = 20, "profile" = "unstable", "expected" = "reject"),
-		list("product" = "organ transport", "price" = 55, "budget" = 55, "demand" = 75, "profile" = "stable", "expected" = "approve"),
-		list("product" = "blank contract", "price" = 15, "budget" = 80, "demand" = 5, "profile" = "unstable", "expected" = "reject"),
-		list("product" = "drone chassis", "price" = 90, "budget" = 70, "demand" = 90, "profile" = "stable", "expected" = "adjust"),
+		list("product" = "Партия аптечек", "price" = 40, "budget" = 60, "demand" = 80, "profile" = "Стабильный", "expected" = "approve"),
+		list("product" = "Нейростимулятор", "price" = 75, "budget" = 60, "demand" = 85, "profile" = "Стабильный", "expected" = "adjust"),
+		list("product" = "Неизвестный сплав", "price" = 35, "budget" = 70, "demand" = 20, "profile" = "Стабильный", "expected" = "reject"),
+		list("product" = "Перевозка органов", "price" = 55, "budget" = 55, "demand" = 75, "profile" = "Стабильный", "expected" = "approve"),
+		list("product" = "Пустой контракт", "price" = 15, "budget" = 80, "demand" = 85, "profile" = "Нестабильный", "expected" = "reject"),
+		list("product" = "Шасси дрона", "price" = 90, "budget" = 70, "demand" = 90, "profile" = "Стабильный", "expected" = "adjust"),
 	)
 	papers_cases = list()
-	for(var/i in 1 to 4)
-		var/list/picked = pick(pool)
-		papers_cases += list(picked)
-		pool -= picked
+	for(var/i in 1 to 2 * difficulty)
+		papers_cases += list(pick_n_take(pool))
 
 /datum/cyberpunk_corporate_minigame/proc/robo_turn(amount)
 	var/list/directions = list("north", "east", "south", "west")
@@ -2734,23 +3095,27 @@
 	return directions[((index - 1 + amount + 4) % 4) + 1]
 
 /datum/cyberpunk_corporate_minigame/proc/mine_open_cell(x, y)
-	if(game_id != "minesweeper" || x < 0 || x > 4 || y < 0 || y > 4)
+	var/side = difficulty + 3
+	if(game_id != "minesweeper" || x < 0 || x >= side || y < 0 || y >= side)
 		return FALSE
 	var/key = "[x],[y]"
 	if(mine_flags[key] || mine_open[key])
 		return FALSE
+	if(!length(mine_open) && mine_bombs[key])
+		initialize_minesweeper(key)
 	if(mine_bombs[key])
 		mine_open[key] = TRUE
 		finish_game(FALSE)
 		return TRUE
 	mine_reveal_safe(x, y)
 	progress = length(mine_open)
-	if(progress >= 20)
+	if(progress >= legacy_goal())
 		finish_game(TRUE)
 	return TRUE
 
 /datum/cyberpunk_corporate_minigame/proc/mine_flag_cell(x, y)
-	if(game_id != "minesweeper" || x < 0 || x > 4 || y < 0 || y > 4)
+	var/side = difficulty + 3
+	if(game_id != "minesweeper" || x < 0 || x >= side || y < 0 || y >= side)
 		return FALSE
 	var/key = "[x],[y]"
 	if(mine_open[key])
@@ -2762,11 +3127,12 @@
 	return TRUE
 
 /datum/cyberpunk_corporate_minigame/proc/mine_reveal_safe(start_x, start_y)
+	var/side = difficulty + 3
 	var/list/queue = list("[start_x],[start_y]")
 	while(length(queue))
 		var/key = queue[1]
 		queue.Cut(1, 2)
-		if(mine_open[key] || mine_bombs[key])
+		if(mine_open[key] || mine_bombs[key] || mine_flags[key])
 			continue
 		mine_open[key] = TRUE
 		var/list/point = splittext(key, ",")
@@ -2779,7 +3145,7 @@
 				if(offset_x || offset_y)
 					var/next_x = x + offset_x
 					var/next_y = y + offset_y
-					if(next_x >= 0 && next_x <= 4 && next_y >= 0 && next_y <= 4)
+					if(next_x >= 0 && next_x < side && next_y >= 0 && next_y < side)
 						queue += "[next_x],[next_y]"
 
 /datum/cyberpunk_corporate_minigame/proc/mine_count_neighbors(x, y)
@@ -2791,12 +3157,13 @@
 	return count
 
 /datum/cyberpunk_corporate_minigame/proc/get_mine_board()
+	var/side = difficulty + 3
 	var/list/board = list()
-	for(var/y in 0 to 4)
+	for(var/y in 0 to side - 1)
 		var/list/row = list()
-		for(var/x in 0 to 4)
+		for(var/x in 0 to side - 1)
 			var/key = "[x],[y]"
-			row += list(list("open" = !!mine_open[key], "flag" = !!mine_flags[key], "bomb" = !!mine_bombs[key] && (mine_open[key] || completed), "around" = mine_count_neighbors(x, y)))
+			row += list(list("open" = !!mine_open[key], "flag" = !!mine_flags[key], "bomb" = !!mine_bombs[key] && (mine_open[key] || completed), "around" = mine_open[key] ? mine_count_neighbors(x, y) : 0))
 		board += list(row)
 	return board
 
@@ -2827,12 +3194,12 @@
 	research_active_until = world.time + rand(12, 20)
 
 /datum/cyberpunk_corporate_minigame/proc/research_click(cell)
-	if(game_id != "research" || cell < 1 || cell > 9)
+	if(game_id != "research" || !IS_FINITE(cell) || !ISINTEGER(cell) || cell < 1 || cell > 9)
 		return FALSE
 	update_research_target()
 	if(cell != research_active_cell)
 		return TRUE
-	if(call(terminal, "record_corporate_research_correction")(owner))
+	if(upload_research())
 		progress++
 	research_active_cell = -1
 	research_active_until = 0
@@ -3051,7 +3418,7 @@
 	return istype(target, /obj/machinery/rnd/server) || istype(target, /obj/machinery/camera)
 
 /datum/outfit/job/doctor/cyberpunk_benn_ripper/field_medical
-	name = "Агент Старлайт"
+	name = "Агент Кримсон Тим"
 	jobtype = /datum/job/cyberpunk/corporate/field_medical_agent
 	backpack_contents = list(/obj/item/cyberpunk_corporate_analyzer/benn/field_medical = 1)
 
@@ -3113,7 +3480,7 @@
 	l_hand = /obj/item/storage/briefcase/cyberpunk_representative/starlight
 
 /datum/outfit/job/cyberpunk_representative/field_medical
-	name = "Представитель Старлайт"
+	name = "Представитель Кримсон Тим"
 	jobtype = /datum/job/cyberpunk/corporate/field_medical_representative
 	belt = /obj/item/modular_computer/pda/medical
 	ears = /obj/item/radio/headset/headset_med
@@ -3392,6 +3759,24 @@
 	name = "Starlight Data Terminal"
 	build_path = /obj/machinery/modular_computer/preset/corporate_terminal/research/starlight
 
+/obj/item/circuitboard/computer/corporate_terminal/field_medical
+	name = "Терминал Кримсон Тим"
+	build_path = /obj/machinery/modular_computer/preset/corporate_terminal/field_medical
+
+/obj/item/circuitboard/computer/corporate_data_terminal/field_medical
+	name = "Терминал исследований Кримсон Тим"
+	build_path = /obj/machinery/modular_computer/preset/corporate_terminal/research/field_medical
+
+/datum/design/cyberpunk_corporate_terminal_board/field_medical
+	name = "Плата терминала Кримсон Тим"
+	id = "cyberpunk_medical_terminal_board"
+	build_path = /obj/item/circuitboard/computer/corporate_terminal/field_medical
+
+/datum/design/cyberpunk_corporate_data_terminal_board/field_medical
+	name = "Плата терминала исследований Кримсон Тим"
+	id = "cyberpunk_medical_data_terminal_board"
+	build_path = /obj/item/circuitboard/computer/corporate_data_terminal/field_medical
+
 /datum/design/cyberpunk_corporate_terminal_board
 	name = "Corporate Terminal Board"
 	id = "cyberpunk_corporate_terminal_board"
@@ -3584,7 +3969,8 @@
 	return product
 
 /obj/machinery/modular_computer/preset/corporate_terminal/field_medical
-	name = "Терминал · Старлайт"
+	name = "Терминал · Кримсон Тим"
+	circuit = /obj/item/circuitboard/computer/corporate_terminal/field_medical
 	corp_manufacturer = CYBERPUNK_CORP_MEDICAL
 	corporation_id = CYBERPUNK_CORP_MEDICAL
 
@@ -3599,7 +3985,7 @@
 	corporation_id = CYBERPUNK_CORP_BLACKROCK
 
 /obj/machinery/modular_computer/preset/corporate_terminal/trans_travel
-	name = "Терминал · Транс Трэвел"
+	name = "Терминал · Старлайт"
 	corp_manufacturer = CYBERPUNK_CORP_STARLIGHT
 	corporation_id = CYBERPUNK_CORP_STARLIGHT
 
@@ -3824,7 +4210,7 @@
 	if(!can_assign_freight(user, recipient))
 		return
 	recipient_ref = WEAKREF(recipient)
-	subscriber_key = SSeconomy.get_cyberpunk_contract_character_key(user, user.get_bank_account())
+	subscriber_key = SScyberpunk_property.get_cyberpunk_business_key(user, user.get_bank_account())
 	paused = FALSE
 	next_pickup = world.time
 	START_PROCESSING(SSmachines, src)
@@ -3897,6 +4283,8 @@
 		paused = TRUE
 		pause_reason = "Площадка получателя недоступна."
 		return PROCESS_KILL
+	if(cy_phase_mine_cargo(recipient, destination))
+		return
 	var/obj/vehicle/sealed/car/cyberpunk/avi/mine_freight/freight = new(launch)
 	var/datum/cyberpunk_business/business = recipient
 	var/datum/cyberpunk_corporation/corp = recipient

@@ -42,7 +42,7 @@
 		return
 
 	var/mob/living/carbon/human/H = target
-	if(user.real_name == H.dna.real_name)
+	if(user.real_name == H.dna.real_name || !H.dna.cp13_can_copy_species_to(user.dna))
 		return
 
 	user.real_name = H.dna.real_name

@@ -34,7 +34,7 @@
 	)
 
 /proc/cyberpunk_corporations_ui_act(action, list/params, mob/user, obj/machinery/source_terminal, atom/personnel_origin)
-	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(params && params["corporation_id"])
+	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(params?["corporation_id"])
 	if(!corporation)
 		return FALSE
 	var/mob/living/employee = user
@@ -72,10 +72,13 @@
 		if(!success)
 			to_chat(user, span_warning("Действие недоступно. Проверьте полномочия и условия операции."))
 		return TRUE
-	var/manage_action = action in list(
+	var/manage_action = (action in list(
 		"unlock_technology",
+		"submit_experiment",
 		"buy_level_upgrade",
 		"choose_edict",
+		"subscription_price",
+		"cashback_toggle",
 		"convert_data",
 		"exchange_research",
 		"toggle_service_auto",
@@ -94,7 +97,7 @@
 		"outsource_service_request",
 		"collect_tax_debts",
 		"government_sanction",
-	)
+	))
 	if((action in list("government_emergency_vote", "government_sign_directive")) && !corporation.can_vote_council(user))
 		to_chat(user, span_warning("Council access denied."))
 		return TRUE
@@ -102,6 +105,18 @@
 		to_chat(user, span_warning("Corporate access denied."))
 		return TRUE
 	switch(action)
+		if("project_place")
+			if(istype(employee))
+				corporation.cy_project_place(employee)
+			return TRUE
+		if("project_use")
+			if(istype(employee))
+				corporation.cy_project_use(employee)
+			return TRUE
+		if("project_beacon")
+			if(istype(employee) && corporation.id == CYBERPUNK_CORP_STARLIGHT && corporation.cy_project_active && corporation.has_employee_access(employee, CYBERPUNK_CORP_ALL_ACCESS))
+				corporation.cy_sup_install(employee)
+			return TRUE
 		if("clear_cargo_tracking")
 			return corporation.clear_starlight_tracking(user, params["shipment_ref"])
 		if("use_service_chip")
@@ -113,11 +128,14 @@
 		if("select")
 			return TRUE
 		if("subscribe")
+			if(corporation.reorganized && params["price"] != corporation.get_subscription_cost())
+				to_chat(user, span_warning("Цена подписки изменилась. Проверьте сумму."))
+				return TRUE
 			var/mob/living/living_user = user
 			if(istype(living_user) && corporation.subscribe(living_user))
-				to_chat(user, span_notice("Subscription registered."))
+				to_chat(user, span_notice("Подписка оформлена."))
 			else
-				to_chat(user, span_warning("Unable to register subscription."))
+				to_chat(user, span_warning("Не удалось оформить подписку."))
 			return TRUE
 		if("request_service")
 			var/mob/living/living_user = user
@@ -126,6 +144,8 @@
 			else
 				to_chat(user, span_warning("Unable to request this service."))
 			return TRUE
+		if("submit_experiment")
+			return corporation.cp13_submit_experiment(params["technology_id"], user)
 		if("unlock_technology")
 			if(corporation.unlock_technology(params["technology_id"]))
 				to_chat(user, span_notice("[corporation.name] unlocked a technology."))
@@ -135,14 +155,27 @@
 		if("buy_level_upgrade")
 			var/target_level = text2num("[params["target_level"]]")
 			if(corporation.buy_level_upgrade(target_level))
-				to_chat(user, span_notice("[corporation.name] повышает уровень до L[target_level]."))
+				to_chat(user, span_notice("[corporation.name] повышает уровень до T[target_level]."))
 			else
 				to_chat(user, span_warning("Повышение не куплено. Проверьте текущий уровень и средства на счёте корпорации."))
+			return TRUE
+		if("security_services")
+			if(!istype(employee) || !(corporation.has_edict("benn_guard") || corporation.has_edict("ryaznov_guard")))
+				return FALSE
+			corporation.cy_security_services(employee)
+			return TRUE
+		if("subscription_price")
+			return corporation.set_edict_subscription_price(params["price"])
+		if("cashback_toggle")
+			var/category = params["category"]
+			if(!corporation.is_conglomerate || !(category in list("retail", "services")))
+				return FALSE
+			corporation.cashback_categories[category] = !corporation.cashback_categories[category]
 			return TRUE
 		if("choose_edict")
 			if(!params["confirmed"])
 				return FALSE
-			if(corporation.choose_edict(params["edict_id"], user, params["expected_edict"] || null, allow_switch = TRUE))
+			if(corporation.choose_edict(params["edict_id"], user, params["price"]))
 				to_chat(user, span_notice("Эдикт [corporation.name] вступил в силу."))
 			else
 				to_chat(user, span_warning("Эдикт не выбран. Проверьте уровень, баланс и текущий выбор."))

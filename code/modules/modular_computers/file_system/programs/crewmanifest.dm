@@ -9,13 +9,29 @@
 	tgui_id = "NtosCrewManifest"
 	program_icon = "clipboard-list"
 
+/datum/computer_file/program/crew_manifest/New()
+	if(cyberpunk_uses_city_comms())
+		filedesc = "Городской реестр"
+		extended_desc = "Жители Брайт-Сити, паспорта, отзывы и статистика контрактов."
+		program_icon = "address-book"
+		tgui_id = "CyberpunkPassport"
+		program_flags &= ~PROGRAM_REQUIRES_NTNET
+	return ..()
+
 /datum/computer_file/program/crew_manifest/ui_static_data(mob/user)
+	if(cyberpunk_uses_city_comms())
+		return list()
 	var/list/data = list()
 	data["manifest"] = GLOB.manifest.get_manifest()
 	return data
 
 /datum/computer_file/program/crew_manifest/ui_act(action, params, datum/tgui/ui, datum/ui_state/state)
 	. = ..()
+	if(.)
+		return
+	if(cyberpunk_uses_city_comms())
+		var/datum/cp13_passport_view/browser = ui.user.client?.passport_app
+		return browser?.handle(ui.user, action, params)
 	switch(action)
 		if("PRG_print")
 			if(computer) //This option should never be called if there is no printer

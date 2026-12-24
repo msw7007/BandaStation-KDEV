@@ -1599,6 +1599,15 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	cyberpunk_complete_city_task("Зарядка завершена")
 	return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_SUCCEEDED
 
+/// Before the four-corporation roster, Benn also staffed the medical department.
+/proc/cyb_staff_medical_provider(corporation_id)
+	return corporation_id == CYBERPUNK_CORP_MEDICAL || (corporation_id == CYBERPUNK_CORP_BENN && !cyberpunk_reorganized_corporations())
+
+/datum/ai_controller/proc/cyb_can_evacuate_patient(mob/living/carbon/human/patient, datum/cyberpunk_corporation/company)
+	if(!company || QDELETED(patient) || patient.stat == DEAD || patient.buckled || patient.pulledby || patient.body_position != LYING_DOWN)
+		return FALSE
+	return cyberpunk_faction_of(patient) == company.id || company.get_employee(patient) || (company.id == CYBERPUNK_CORP_MEDICAL && company.is_subscribed(patient))
+
 /datum/ai_controller/proc/cyb_plan_corporate_care(mob/living/carbon/human/cyberpunk_npc/npc, turf/post)
 	if(npc.client || npc.stat != CONSCIOUS || blackboard[BB_CP_THREAT_TARGET] || blackboard[BB_CP_LAW_CASE] || blackboard[BB_CP_STAFF_DUTY] || blackboard[BB_CP_STAFF_WORK_BUSY] || blackboard[BB_CP_STAFF_DISPATCH] || blackboard[BB_CP_CONTRACT_REF])
 		return FALSE
@@ -1614,12 +1623,12 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		if(patient == npc || patient.buckled || patient.pulledby || patient.stat == DEAD || patient.body_position != LYING_DOWN)
 			continue
 		var/critical = patient.stat == SOFT_CRIT || patient.stat == HARD_CRIT
-		if(!critical && !cyb_benn_can_treat(patient))
+		var/treatable = cyb_staff_can_treat(patient)
+		if(!critical && !treatable)
 			continue
-		if((company in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)))
+		if(treatable && cyb_staff_medical_provider(company))
 			field_patient ||= patient
-		var/mob/living/carbon/human/cyberpunk_npc/staff_patient = patient
-		if((!istype(staff_patient) || staff_patient.cyberpunk_corporation_id != company) && cyberpunk_faction_of(patient) != company && !corporation?.get_employee(patient) && !(company == CYBERPUNK_CORP_MEDICAL && corporation?.is_subscribed(patient)))
+		if(!cyb_can_evacuate_patient(patient, corporation))
 			continue
 		evacuee ||= patient
 		if(critical)
@@ -1634,6 +1643,8 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		cyberpunk_assign_city_task(CP_AI_TASK_WORK, null, field_patient, null, null, 30 SECONDS, post)
 		set_blackboard_key(BB_CP_STAFF_DUTY, "medicine")
 		return TRUE
+	if(world.time < blackboard["cp_staff_cooldown_corporate_repair"])
+		return FALSE
 	var/atom/fault
 	var/nearest_fault = INFINITY
 	for(var/obj/machinery/machine in nearby)
@@ -1747,7 +1758,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			clear_blackboard_key("cp_staff_project_until")
 			set_blackboard_key("cp_staff_next_project", world.time + 5 MINUTES)
 			return FALSE
-		if((npc.cyberpunk_corporation_id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)) && shift == 1 && !blackboard[BB_CP_CITY_TASK] && world.time >= blackboard["cp_staff_cooldown_genetics"])
+		if(shift == 1 && !blackboard[BB_CP_CITY_TASK] && world.time >= blackboard["cp_staff_cooldown_genetics"] && cyb_staff_medical_provider(npc.cyberpunk_corporation_id))
 			var/obj/effect/landmark/cyberpunk_city_point/lab = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_genetics", npc, corporation_id = npc.cyberpunk_corporation_id)
 			if(lab)
 				cyberpunk_assign_city_task(CP_AI_TASK_WORK, null, lab, null, null, 30 SECONDS, post)
@@ -1762,11 +1773,13 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	var/duty
 	switch(npc.cyberpunk_corporation_id)
 		if(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)
-			var/obj/effect/landmark/cyberpunk_city_point/staff_xenobio/pen = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_xenobio", npc, corporation_id = npc.cyberpunk_corporation_id)
-			workplace = pen
-			duty = "xenobiology"
-			if(!workplace && npc.cyberpunk_corporation_id == CYBERPUNK_CORP_BENN && cyberpunk_reorganized_corporations())
-				workplace = SScyberpunk_city_ai.find_corporate_research_workplace(CYBERPUNK_CORP_BENN)
+			if(cyb_staff_medical_provider(npc.cyberpunk_corporation_id))
+				workplace = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_xenobio", npc, corporation_id = npc.cyberpunk_corporation_id)
+				duty = "xenobiology"
+			if(!workplace && cyberpunk_reorganized_corporations())
+				if(world.time < blackboard["cp_staff_cooldown_research_inspection"])
+					return FALSE
+				workplace = SScyberpunk_city_ai.find_corporate_research_workplace(npc.cyberpunk_corporation_id, npc.cyberpunk_staff_slot?.number)
 				duty = "research_inspection"
 		if(CYBERPUNK_CORP_RYAZNOV)
 			workplace = SScyberpunk_city_ai.find_cyberpunk_city_point("staff_robotics", npc, corporation_id = npc.cyberpunk_corporation_id)
@@ -1782,7 +1795,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		set_blackboard_key("cp_staff_next_project", world.time + 5 MINUTES)
 		return FALSE
 	if(world.time < blackboard["cp_staff_cooldown_[duty]"])
-		return TRUE
+		return FALSE
 	cyberpunk_assign_city_task(CP_AI_TASK_WORK, null, workplace, null, null, 30 SECONDS, post)
 	set_blackboard_key(BB_CP_STAFF_DUTY, duty)
 	set_blackboard_key(BB_CP_CITY_TASK_FINISH_AT, world.time + 3 MINUTES)
@@ -1816,8 +1829,8 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			nearest_distance = distance
 	return nearest
 
-/datum/ai_controller/proc/cyb_benn_can_treat(mob/living/carbon/human/patient)
-	return !QDELETED(patient) && patient.stat != DEAD && !patient.pulledby && patient.body_position == LYING_DOWN && (patient.get_total_bleed_rate() > 0 || patient.get_brute_loss() + patient.get_fire_loss() >= 15)
+/datum/ai_controller/proc/cyb_staff_can_treat(mob/living/carbon/human/patient)
+	return !QDELETED(patient) && patient.stat != DEAD && !patient.pulledby && !patient.buckled && patient.body_position == LYING_DOWN && (patient.get_total_bleed_rate() > 0 || patient.get_brute_loss() + patient.get_fire_loss() >= 15)
 
 /datum/ai_controller/proc/cyb_perform_specialist_duty()
 	var/mob/living/carbon/human/cyberpunk_npc/npc = pawn
@@ -1839,7 +1852,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 				succeeded = cyb_staff_ready_weapon(npc, target)
 			if("medicine")
 				var/mob/living/carbon/human/patient = target
-				succeeded = cyb_benn_treat(npc, patient)
+				succeeded = cyb_staff_treat(npc, patient)
 			if("evacuate")
 				var/mob/living/carbon/human/patient = target
 				succeeded = cyb_evacuate_patient(npc, patient)
@@ -1854,10 +1867,10 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 				succeeded = workshop.assemble_guard(npc)
 			if("genetics")
 				var/obj/effect/landmark/cyberpunk_city_point/staff_genetics/lab = target
-				succeeded = lab.sequence_sample(npc)
+				succeeded = istype(lab) && cyb_staff_medical_provider(npc.cyberpunk_corporation_id) && lab.sequence_sample(npc)
 			if("xenobiology")
 				var/obj/effect/landmark/cyberpunk_city_point/staff_xenobio/pen = target
-				succeeded = pen.raise_specimen(npc)
+				succeeded = istype(pen) && cyb_staff_medical_provider(npc.cyberpunk_corporation_id) && pen.raise_specimen(npc)
 			if("power")
 				if(istype(target, /obj/machinery/power/apc))
 					succeeded = cyb_ryaznov_service_apc(npc, target)
@@ -1876,7 +1889,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		cooldown = 15 SECONDS
 	else if(duty in list("xenobiology", "robotics"))
 		cooldown = 3 MINUTES
-	else if(succeeded && (duty in list("power", "network")))
+	else if(succeeded && (duty in list("power", "network", "corporate_repair")))
 		cooldown = 5 SECONDS
 	set_blackboard_key("cp_staff_cooldown_[duty]", world.time + cooldown)
 	if(blackboard[BB_CP_STAFF_DUTY] == duty && blackboard[BB_CP_ROUTE_TARGET] == target)
@@ -1885,8 +1898,8 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		else
 			cyberpunk_fail_city_task("Рабочее место недоступно")
 
-/datum/ai_controller/proc/cyb_benn_treat(mob/living/carbon/human/cyberpunk_npc/npc, mob/living/carbon/human/patient)
-	if(!cyb_benn_can_treat(patient))
+/datum/ai_controller/proc/cyb_staff_treat(mob/living/carbon/human/cyberpunk_npc/npc, mob/living/carbon/human/patient)
+	if(!cyb_staff_medical_provider(npc.cyberpunk_corporation_id) || !cyb_staff_can_treat(patient))
 		return FALSE
 	if(!HAS_TRAIT(patient, TRAIT_READY_TO_OPERATE))
 		return cyb_provide_first_aid(npc, patient)
@@ -1968,6 +1981,8 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		welder.attack_self(npc)
 	var/previous_integrity = apc.get_integrity()
 	apc.welder_act(npc, welder)
+	if(!QDELETED(welder) && welder.welding)
+		welder.switched_off()
 	return !QDELETED(apc) && apc.get_integrity() > previous_integrity
 
 /datum/ai_controller/proc/cyb_ryaznov_service_smes(mob/living/carbon/human/cyberpunk_npc/npc, obj/machinery/power/smes/smes)
@@ -1977,7 +1992,10 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	cyberpunk_staff_activity("smes", "Восстанавливаю накопитель энергии.")
 	if(!welder.welding)
 		welder.attack_self(npc)
-	if(!welder.use_tool(smes, npc, 4 SECONDS, amount = 1, volume = 50) || QDELETED(smes) || !smes.terminal)
+	var/welded = welder.use_tool(smes, npc, 4 SECONDS, amount = 1, volume = 50)
+	if(!QDELETED(welder) && welder.welding)
+		welder.switched_off()
+	if(!welded || QDELETED(smes) || !smes.terminal)
 		return FALSE
 	smes.repair_damage(smes.max_integrity)
 	if(smes.machine_stat & BROKEN)
@@ -2023,11 +2041,12 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		else
 			new /obj/item/melee/baton/security/cattleprod/loaded(src)
 	if(cyberpunk_staff_slot.role == "specialist")
-		if(cyberpunk_corporation_id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL))
+		if(cyb_staff_medical_provider(cyberpunk_corporation_id))
 			new /obj/item/hemostat(src)
 			new /obj/item/stack/medical/suture(src, 4)
 			new /obj/item/stack/medical/mesh(src, 4)
-		if(cyberpunk_corporation_id == CYBERPUNK_CORP_RYAZNOV || (cyberpunk_corporation_id == CYBERPUNK_CORP_BENN && cyberpunk_reorganized_corporations()))
+		// All four HQs assign their own staff to repair power and wiring.
+		if(cyberpunk_corporation_id == CYBERPUNK_CORP_RYAZNOV || cyberpunk_reorganized_corporations())
 			new /obj/item/weldingtool(src)
 			new /obj/item/wirecutters(src)
 			new /obj/item/stack/cable_coil(src, 20)
@@ -2597,7 +2616,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 		var/mob/living/carbon/patient = person.pulling
 		if(!istype(patient) || !isturf(patient.loc) || patient.body_position != LYING_DOWN || patient.get_total_bleed_rate() <= 0)
 			continue
-		if(istype(get_area(patient), /area/cyberpunk/city/corporate/benn) || person.mind?.assigned_role?.departments_bitflags & DEPARTMENT_BITFLAG_MEDICAL)
+		if(cyb_staff_medical_provider(get_cyberpunk_corporate_zone_company(get_area(patient))) || person.mind?.assigned_role?.departments_bitflags & DEPARTMENT_BITFLAG_MEDICAL)
 			continue
 		var/list/last_assault = blackboard["cp_staff_last_assault"]
 		var/datum/weakref/assailant = last_assault?["attacker"]
@@ -3443,7 +3462,9 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 
 /datum/controller/subsystem/cyberpunk_city_ai/proc/corporate_specialist_type(corporation_id)
 	switch(corporation_id)
-		if(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)
+		if(CYBERPUNK_CORP_MEDICAL)
+			return /mob/living/carbon/human/cyberpunk_npc/corporate_specialist/field_medical
+		if(CYBERPUNK_CORP_BENN)
 			return /mob/living/carbon/human/cyberpunk_npc/corporate_specialist/benn
 		if(CYBERPUNK_CORP_RYAZNOV)
 			return /mob/living/carbon/human/cyberpunk_npc/corporate_specialist/ryaznov
@@ -3467,11 +3488,21 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 			return /area/cyberpunk/city/corporate/blackrock
 	return /area/cyberpunk/city/corporate
 
-/datum/controller/subsystem/cyberpunk_city_ai/proc/find_corporate_research_workplace(corporation_id)
+/datum/controller/subsystem/cyberpunk_city_ai/proc/find_corporate_research_workplace(corporation_id, staff_number = 1)
 	var/machine_type
 	switch(corporation_id)
 		if(CYBERPUNK_CORP_BENN)
+			if(cyberpunk_reorganized_corporations())
+				// Spread the three staggered shifts across live servers. A techfab is the fallback during outages.
+				var/list/servers = list()
+				for(var/obj/machinery/rnd/server/benn/server as anything in SSmachines.get_machines_by_type_and_subtypes(/obj/machinery/rnd/server/benn))
+					if(server.working && server.is_operational && get_cyberpunk_corporate_zone_company(get_area(server)) == corporation_id)
+						servers += server
+				if(length(servers))
+					return servers[1 + (max(1, staff_number) - 1) % length(servers)]
 			machine_type = /obj/machinery/rnd/production/techfab/benn
+		if(CYBERPUNK_CORP_MEDICAL)
+			machine_type = /obj/machinery/rnd/production/techfab/field_medical
 		if(CYBERPUNK_CORP_HO_SHI)
 			machine_type = /obj/machinery/rnd/production/techfab/ho_shi
 		if(CYBERPUNK_CORP_BLACKROCK)
@@ -3484,21 +3515,22 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	return null
 
 /datum/ai_controller/proc/cyb_inspect_research_workplace(mob/living/carbon/human/cyberpunk_npc/npc, obj/machinery/machine)
-	if(!machine.is_operational)
+	var/obj/machinery/rnd/server/server = machine
+	if(!machine.is_operational || (istype(server) && !server.working))
 		return FALSE
 	var/corporation_id = npc.cyberpunk_corporation_id
 	var/phrase = "Проверяю техфаб R&D."
 	if(corporation_id == CYBERPUNK_CORP_HO_SHI)
 		phrase = "Проверяю калибровку техфаба аугментики."
-	else if(corporation_id == CYBERPUNK_CORP_BLACKROCK)
+	else if(istype(server))
 		phrase = "Проверяю состояние исследовательского сервера."
 	cyberpunk_staff_activity("research_inspection", phrase)
 	if(!do_after(npc, 8 SECONDS, target = machine) || QDELETED(machine) || QDELETED(npc) || !machine.is_operational)
 		return FALSE
-	if(get_cyberpunk_corporate_zone_company(get_area(machine)) != corporation_id)
+	if(get_cyberpunk_corporate_zone_company(get_area(machine)) != corporation_id || (istype(server) && !server.working))
 		return FALSE
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(corporation_id)
-	return corporation?.add_data(corporation.get_primary_data_type(), 2, "Проверка оборудования R&D")
+	return corporation?.add_data(corporation.get_staff_research_data_type(), 2, "Проверка оборудования R&D")
 
 /obj/machinery/modular_computer/preset/corporate_terminal
 	/// Only the researcher currently assigned to this console may operate it.
@@ -4396,7 +4428,9 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 
 /datum/ai_controller/proc/cyb_evacuate_patient(mob/living/carbon/human/cyberpunk_npc/npc, mob/living/carbon/human/patient)
 	var/obj/effect/landmark/cyberpunk_city_point/clinic = cyb_find_staff_clinic(npc)
-	if(!clinic || patient.stat == DEAD || patient.buckled)
+	if(!clinic || !cyb_can_evacuate_patient(patient, SScyberpunk_corporations.cyberpunk_corporations[npc.cyberpunk_corporation_id]))
+		return FALSE
+	if(patient.stat != SOFT_CRIT && patient.stat != HARD_CRIT && !cyb_staff_can_treat(patient))
 		return FALSE
 	if(!npc.fireman_carry(patient) || patient.buckled != npc)
 		return FALSE
@@ -4420,7 +4454,7 @@ ADMIN_VERB(cyberpunk_short_paths_experiment, R_DEBUG, "CP13 Короткие м�
 	if(bed?.is_operational)
 		bed.buckle_mob(patient, force = TRUE)
 	cyberpunk_staff_activity("treatment", "Пациент в медблоке. Начинаю лечение.")
-	var/duration = (npc.cyberpunk_corporation_id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)) ? 1 MINUTES : 3 MINUTES
+	var/duration = cyb_staff_medical_provider(npc.cyberpunk_corporation_id) ? 1 MINUTES : 3 MINUTES
 	var/treated = do_after(npc, duration, target = patient, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST) && !QDELETED(patient) && patient.stat != DEAD && !blackboard[BB_CP_THREAT_TARGET]
 	if(treated)
 		patient.fully_heal(HEAL_DAMAGE | HEAL_WOUNDS | HEAL_BLOOD | HEAL_ORGANS)
@@ -5248,6 +5282,7 @@ GLOBAL_VAR(cyberpunk_mine_ecology)
 		balloon_alert(user, "нужна свободная рука")
 		return TRUE
 	var/obj/item/reagent_containers/cup/bottle/starlight_sample/sample = new(drop_location())
+	sample.cp13_vent_reagent = reagent_type
 	sample.reagents.add_reagent(reagent_type, 30)
 	var/datum/reagent/reagent = GLOB.chemical_reagents_list[reagent_type]
 	sample.name = "проба · [reagent?.name]"
@@ -5400,17 +5435,33 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 	if(.)
 		mining_crew -= WEAKREF(passenger)
 
+/// The small Starlight office has a single specialist. Legacy offices send a pair.
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/staff_mining/proc/required_crew()
+	var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_STARLIGHT)
+	return company?.is_small_corporation() ? 1 : 2
+
+/obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/staff_mining/proc/can_reboard(mob/living/miner)
+	return miner && isturf(miner.loc) && miner.z == z && get_dist(miner, src) <= 2 && miner.stat == CONSCIOUS && !miner.buckled && !miner.anchored
+
 /obj/vehicle/sealed/car/cyberpunk/avi/mining_shuttle/staff_mining/board_miner(mob/living/passenger, crew = FALSE)
 	if(crew)
 		var/mob/living/carbon/human/cyberpunk_npc/npc = passenger
 		if(!istype(npc) || npc.cyberpunk_corporation_id != CYBERPUNK_CORP_STARLIGHT || npc.cyberpunk_staff_slot?.role != "specialist")
 			return FALSE
 	else if(!manual_dispatch && avi_state == "city_boarding")
-		var/crew_aboard = 0
+		var/open_crew_seats = required_crew()
 		for(var/mob/occupant as anything in occupants)
 			if(WEAKREF(occupant) in mining_crew)
-				crew_aboard++
-		if(occupant_amount() - crew_aboard >= max_occupants - 2)
+				open_crew_seats--
+		if(occupant_amount() >= max_occupants - max(0, open_crew_seats))
+			return FALSE
+	else if(avi_state == "mine_boarding")
+		var/returning_crew = 0
+		for(var/datum/weakref/reference as anything in mining_crew)
+			var/mob/living/miner = reference.resolve()
+			if(miner != passenger && can_reboard(miner))
+				returning_crew++
+		if(occupant_amount() >= max_occupants - returning_crew)
 			return FALSE
 	. = ..()
 	if(. && crew)
@@ -5431,7 +5482,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 				var/mob/living/miner = reference.resolve()
 				if(miner?.loc == src && miner.stat == CONSCIOUS)
 					ready_crew++
-			if((manual_dispatch || ready_crew >= 2) && world.time >= depart_at)
+			if(world.time >= depart_at && (manual_dispatch || ready_crew >= required_crew()))
 				avi_state = "outbound"
 				start_flight()
 			else if(!manual_dispatch && world.time >= boarding_deadline)
@@ -5454,7 +5505,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 				return
 			for(var/datum/weakref/reference as anything in mining_crew)
 				var/mob/living/miner = reference.resolve()
-				if(miner && isturf(miner.loc) && miner.z == z && get_dist(miner, src) <= 2 && miner.stat == CONSCIOUS && !miner.buckled && !miner.anchored && enter_checks(miner))
+				if(can_reboard(miner) && enter_checks(miner))
 					mob_enter(miner, silent = TRUE)
 			avi_state = "returning"
 			start_flight()
@@ -6034,7 +6085,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_mining_bus_stops)
 	for(var/datum/cyberpunk_npc_shop_item/entry in cyberpunk_npc_profile.shop_items)
 		var/obj/item/product = entry.item_path
 		var/item_label = entry.stock_label(business)
-		if(entry.stock > 0 && !business.get_stock_amount(item_label))
+		if(entry.stock > 0 && !business.get_stock_amount(item_label) && cp13_market_can_supply(product))
 			business.set_stock_item_type(item_label, product)
 			business.add_stock(item_label, entry.stock)
 	SScyberpunk_property.cyberpunk_businesses["[business.id]"] = business
@@ -6580,7 +6631,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_starlight_beacons)
 	if(!istype(living_user))
 		return
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_STARLIGHT)
-	var/character_key = SSeconomy.get_cyberpunk_contract_character_key(living_user, living_user.get_bank_account())
+	var/character_key = SScyberpunk_property.get_cyberpunk_business_key(living_user, living_user.get_bank_account())
 	if(!corporation || (!corporation.is_subscribed(living_user) && !corporation.has_edict("starlight_trade_analysis")))
 		to_chat(living_user, span_warning("Старлайт · Для активации маяка доставки нужна подписка или открытый доступ к торговой сети."))
 		return
@@ -6926,10 +6977,11 @@ GLOBAL_LIST_EMPTY(cyberpunk_starlight_beacons)
 		vendor.process_cyberpunk_corporate_supply()
 	var/result = "Проведён осмотр [vendor.name]"
 	if(vendor.cyberpunk_corporate_vendor_id == CYBERPUNK_CORP_RYAZNOV && vendor.cyberpunk_machine_wear > 0)
-		if(SScyberpunk_corporations.cyberpunk_corporation_has_edict(CYBERPUNK_CORP_RYAZNOV, "ryaznov_tech_observation") && vendor.repair_cyberpunk_machine_wear(25))
+		// Only the dedicated test route services this fixture without a customer contract.
+		if(istype(vendor, /obj/machinery/vending/cyberpunk_corporate/ryaznov/cyberpunk_test) && vendor.repair_cyberpunk_machine_wear(25))
 			result = "Устранён износ [vendor.name]"
 		else
-			result = "Обнаружен износ [vendor.name]. Для ремонта проверьте эдикт технического наблюдения Рязнова"
+			result = "Не удалось обслужить [vendor.name]. Проверьте автомат стенда Рязнова"
 	visible_message(span_notice("[src]: [result]."))
 	route.arrived(src, "[result]. Возвращается на базу.")
 	// The native behavior clears its target after this action returns.

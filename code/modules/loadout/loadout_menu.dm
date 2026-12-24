@@ -130,7 +130,7 @@
 		return
 
 	var/points_left = preferences.get_loadout_max_points() - preferences.loadout_points_spent
-	if(points_left < selected_item.cost)
+	if(!selected_item.cp13_starter() || points_left < selected_item.cp13_slot_cost())
 		return
 	/// BANDASTATION ADDITION END - Loadout
 

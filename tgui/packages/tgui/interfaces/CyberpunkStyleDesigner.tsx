@@ -53,6 +53,7 @@ type DesignerData = {
   currentHairPreviews?: Record<string, string>;
   currentHairPayloads?: Record<string, string>;
   editableHairBase?: string;
+  assets?: { id: string; name: string }[];
   wardrobeLimit?: number;
   wardrobeCount?: number;
 };
@@ -679,28 +680,33 @@ export const CyberpunkStyleDesigner = () => {
         )}
 
         {data.mode === 'wardrobe' && (
-          <CyberPanel title="Добавить в гардероб">
-            <Stack align="center" mb={1}>
-              <Stack.Item grow>
-                <Box className="CyberpunkPanel__Metric">
-                  <Box className="CyberpunkPanel__Muted">Вместимость</Box>
-                  <Box className="CyberpunkPanel__Title">
-                    {data.wardrobeCount || 0} / {data.wardrobeLimit || 1}
-                  </Box>
-                </Box>
-              </Stack.Item>
-            </Stack>
-            <Button
-              fluid
-              icon="box-archive"
+          <CyberPanel title="Гардероб">
+            <Button fluid icon="box-archive" onClick={() => act('deposit_asset')}>
+              Убрать вещь из руки
+            </Button>
+            <Box my={1} className="CyberpunkPanel__Muted">
+              Содержимое сумок не переносится. Новые вещи и улучшения можно выкупить в конце раунда.
+            </Box>
+            <Button fluid icon="scissors" onClick={() => act('refit_clothing')}>
+              Заменить материал · 1 лист
+            </Button>
+            <Box my={1} className="CyberpunkPanel__Muted">
+              В активной руке держите модульную одежду, во второй — ткань,
+              дерево, стекло для керамики, пласталь или пластитан для композита.
+              Для выкупленной вещи сохранение замены стоит 50 метасредств.
+            </Box>
+            {data.assets?.map((row) => (
+              <Button key={row.id} fluid icon="hand" onClick={() => act('withdraw_asset', { id: row.id })}>
+                {row.name}
+              </Button>
+            ))}
+            <Button fluid icon="shirt" mt={1}
               disabled={(data.wardrobeCount || 0) >= (data.wardrobeLimit || 1)}
-              onClick={() => act('store_wardrobe')}
-            >
-              Сдать модульную одежду из активной руки
+              onClick={() => act('store_wardrobe')}>
+              Сохранить дизайн · {data.wardrobeCount || 0}/{data.wardrobeLimit || 1}
             </Button>
             <Box mt={1} className="CyberpunkPanel__Muted">
-              Сданная одежда исчезнет из инвентаря. Модули и вставки не сохранятся.
-              Вместимость гардероба равна единице плюс уровень поддержки проекта.
+              Дизайн меняет вид такой же одежды в руке. Материалы и модули остаются на вещи.
             </Box>
           </CyberPanel>
         )}
@@ -711,7 +717,7 @@ export const CyberpunkStyleDesigner = () => {
               ? 'Сохранённые причёски'
               : data.mode === 'clothing'
                 ? 'Сохранённые эскизы'
-                : 'Мой гардероб'
+                : 'Дизайны и стартовые вещи'
           }
         >
           {records.length ? (
@@ -754,7 +760,7 @@ export const CyberpunkStyleDesigner = () => {
                             )
                           }
                         >
-                          Забрать
+                          {record.kind === 'loadout' ? 'Забрать' : 'Применить'}
                         </Button>
                         {record.kind !== 'loadout' && (
                           <Button

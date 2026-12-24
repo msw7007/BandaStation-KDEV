@@ -189,6 +189,8 @@
 
 	var/list/disguises = list("Сбросить маскировку из плоти" = image(icon = 'icons/hud/radial.dmi', icon_state = "radial_drop"))
 	for(var/datum/changeling_profile/current_profile as anything in stored_profiles)
+		if(!current_profile.dna.cp13_can_copy_species_to(user.dna))
+			continue
 		var/datum/icon_snapshot/snap = current_profile.profile_snapshot
 		var/image/disguise_image = image(icon = snap.icon, icon_state = snap.icon_state)
 		disguise_image.overlays = snap.overlays
@@ -209,6 +211,8 @@
 		return
 
 	var/datum/changeling_profile/prof = get_dna(chosen_name)
+	if(prof && !prof.dna.cp13_can_copy_species_to(user.dna))
+		return
 	return prof
 
 /**

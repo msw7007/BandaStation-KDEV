@@ -393,54 +393,53 @@
 
 /// City passports can be inspected from an ID, Citylink, a PDA or the round report.
 /datum/cp13_passport_registry/proc/open_results()
-	finished = TRUE
+	if(!finished || results_until || !length(participants))
+		return
+	results_until = world.time + results_duration
+	RegisterSignal(SSdcs, COMSIG_GLOB_MOB_LOGGED_IN, PROC_REF(on_results_login))
+	addtimer(CALLBACK(src, PROC_REF(end_results)), results_duration)
 	for(var/client/player as anything in GLOB.clients)
-		if(!participants[player.ckey])
-			continue
-		to_chat(player, span_boldnotice("<a href='?src=[REF(src)];results=1'>Итоги Брайт-Сити · Выдать REP и оставить отзывы</a>"))
-		show_results(player.mob)
+		invite_participant(player.mob)
+
+/datum/cp13_passport_registry/proc/on_results_login(datum/source, mob/user)
+	SIGNAL_HANDLER
+	if(user?.client && participants[user.client.ckey])
+		addtimer(CALLBACK(src, PROC_REF(invite_participant), user), 1 SECONDS)
+
+/datum/cp13_passport_registry/proc/end_results()
+	UnregisterSignal(SSdcs, COMSIG_GLOB_MOB_LOGGED_IN)
+
+/datum/cp13_passport_registry/proc/invite_participant(mob/user)
+	if(!user?.client || !participants[user.client.ckey] || !results_open())
+		return
+	to_chat(user, span_boldnotice("<a href='?src=[REF(src)];results=1'>Итоги Брайт-Сити · Выдать REP и оставить отзывы</a>"))
+	show_results(user)
 
 /datum/cp13_passport_registry/Topic(href, list/href_list)
 	if(href_list["results"])
 		show_results(usr)
 
 /datum/cp13_passport_registry/proc/show_results(mob/user)
-	if(!finished || !user?.client || !participants[user.client.ckey])
+	if(!results_open() || !user?.client || !participants[user.client.ckey])
 		return
 	var/datum/cp13_passport_view/browser = new(user)
 	browser.final_report = TRUE
 	browser.ui_interact(user)
 
-/datum/computer_file/program/city_passport
-	filename = "city_passport"
-	filedesc = "Паспорт"
-	extended_desc = "Реестр жителей Брайт-Сити, отзывы и статистика контрактов."
-	program_icon = "id-card"
-	downloader_category = PROGRAM_CATEGORY_EQUIPMENT
-	can_run_on_flags = PROGRAM_PDA
-	size = 0
-	tgui_id = "CyberpunkPassport"
-
 /// Keep the selection on the viewer. A shared PDA must never act as the previous user.
 /client/var/datum/cp13_passport_view/passport_app
 
-/datum/computer_file/program/city_passport/ui_data(mob/user)
-	if(!user.client || !cyberpunk_uses_city_comms())
+/datum/computer_file/program/crew_manifest/ui_data(mob/user)
+	if(!cyberpunk_uses_city_comms())
+		return ..()
+	if(!user.client)
 		return list("pda" = TRUE)
 	var/datum/cp13_passport_view/browser = user.client.passport_app
 	if(!browser || browser.viewer?.resolve() != user)
 		browser = new(user)
 		user.client.passport_app = browser
 		browser.on_pda = TRUE
-		browser.selected = browser.author(user)
 	return browser.ui_data(user)
-
-/datum/computer_file/program/city_passport/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
-	. = ..()
-	if(.)
-		return
-	var/datum/cp13_passport_view/browser = ui.user.client?.passport_app
-	return browser?.handle(ui.user, action, params)
 
 /datum/cp13_passport_view
 	var/datum/weakref/viewer
@@ -448,6 +447,7 @@
 	var/datum/cp13_passport/selected
 	var/on_pda = FALSE
 	var/final_report = FALSE
+	var/results_step = "ask_rep"
 	var/list/matches
 	var/query = ""
 	var/page = 1
@@ -463,7 +463,7 @@
 		return
 	var/datum/cp13_passport_registry/registry = cp13_registry()
 	if(final_report)
-		return registry.finished ? registry.participants[user.client.ckey] : null
+		return registry.results_open() ? registry.participants[user.client.ckey] : null
 	var/datum/cp13_passport/profile = user.mind?.city_passport
 	if(profile?.account?.owner_key == user.client.ckey)
 		return profile
@@ -509,12 +509,16 @@
 	matches = list()
 	page = 1
 	selected = null
+	var/datum/cp13_passport/own = final_report ? author(viewer?.resolve()) : null
 	var/list/documents = final_report ? registry.player_documents : registry.records
 	for(var/document in documents)
 		var/datum/cp13_passport/profile = registry.records[document]
-		if(!query || findtext(profile.full_name, query) || findtext(document, query))
+		if(final_report && !registry.eligible_candidate(profile, own, results_step == "rep"))
+			continue
+		if(!query || findtext(profile.full_name, query) || findtext(document, query) || (final_report && findtext(profile.occupation, query)))
 			matches += document
-	shuffle_inplace(matches)
+	if(!final_report)
+		shuffle_inplace(matches)
 
 /datum/cp13_passport_view/ui_data(mob/user)
 	if(!allowed(user))
@@ -522,6 +526,18 @@
 	var/datum/cp13_passport_registry/registry = cp13_registry()
 	var/datum/cp13_passport/own = author(user)
 	var/list/data = list("pda" = on_pda, "final" = final_report, "card" = !!card_ref, "query" = query, "own" = own?.number, "message" = message)
+	if(final_report)
+		var/list/reports = list()
+		for(var/number in registry.player_documents)
+			var/datum/cp13_passport/profile = registry.player_documents[number]
+			if(profile.account == own.account)
+				reports += list(profile.personal_summary(TRUE))
+		data["reports"] = reports
+		data["step"] = results_step
+		data["seconds"] = CEILING(max(0, registry.results_until - world.time) / (1 SECONDS), 1)
+		data["transferPercent"] = own.account.transfer_percent()
+		if(results_step != "rep" && results_step != "review")
+			return data
 	if(selected && !card_ref && !registry.records[selected.number])
 		selected = null
 	if(!selected)
@@ -531,7 +547,14 @@
 		for(var/index in ((page - 1) * 16 + 1) to min(page * 16, length(matches)))
 			var/datum/cp13_passport/profile = registry.records[matches[index]]
 			if(profile)
-				rows += list(list("id" = profile.number, "name" = profile.full_name))
+				var/list/row = list("id" = profile.number, "name" = profile.full_name)
+				if(final_report)
+					row["job"] = profile.occupation
+					if(results_step == "rep")
+						row["waitDays"] = CEILING(profile.account.remaining(own.account, world.realtime) / (1 DAYS), 1)
+					else
+						row["reviewed"] = !profile.can_review(own)
+				rows += list(row)
 		data["entries"] = rows
 		data["page"] = page
 		data["pages"] = max(1, CEILING(length(matches) / 16, 1))
@@ -540,11 +563,7 @@
 	data["profile"] = profile_data()
 	if(!final_report && !card_ref && own == selected && selected.subject?.resolve() == user)
 		data["edit"] = selected.resident
-	if(selected.can_rate(own))
-		data["canReview"] = !selected.reviewed_by[own.number]
-		if(final_report && selected.account)
-			var/delay = selected.account.remaining(own.account, world.realtime)
-			data["waitDays"] = CEILING(delay / (1 DAYS), 1)
+	data["canReview"] = selected.can_review(own) && (!registry.finished || final_report)
 	return data
 
 /datum/cp13_passport_view/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
@@ -559,6 +578,48 @@
 	var/datum/cp13_passport_registry/registry = cp13_registry()
 	var/datum/cp13_passport/own = author(user)
 	message = null
+	if(final_report)
+		if(action == "buy_asset")
+			if(!istext(params["document"]) || !own)
+				return FALSE
+			var/datum/cp13_passport/recipient = registry.player_documents[params["document"]]
+			if(!recipient || recipient.account != own.account)
+				return FALSE
+			message = recipient.buy_offer(params["asset"]) ? "Выкуплено." : "Проверьте баланс и свободные места."
+			return TRUE
+		if(action == "step")
+			var/next_step = params["step"]
+			switch(results_step)
+				if("ask_rep")
+					if(!(next_step in list("rep", "ask_review")))
+						return FALSE
+				if("rep")
+					if(next_step != "ask_review")
+						return FALSE
+				if("ask_review")
+					if(!(next_step in list("review", "done")))
+						return FALSE
+				if("done")
+					if(!(next_step in list("review", "rep")))
+						return FALSE
+				if("review")
+					if(next_step != "done")
+						return FALSE
+			set_results_step(next_step)
+			return TRUE
+		if(results_step != "rep" && results_step != "review")
+			return FALSE
+		if(action == "commend" && results_step == "rep")
+			var/document = params["id"]
+			if(!istext(document) || !(document in matches))
+				return FALSE
+			var/datum/cp13_passport/target = registry.player_documents[document]
+			if(!registry.eligible_candidate(target, own, TRUE) || !target.commend(own, world.realtime))
+				message = "Благодарность недоступна."
+				return TRUE
+			message = "REP аккаунта повышена."
+			set_results_step("ask_review")
+			return TRUE
 	if(!card_ref)
 		switch(action)
 			if("lookup")
@@ -579,7 +640,7 @@
 				if(!istext(doc) || (doc != own?.number && !(doc in matches)))
 					return FALSE
 				var/datum/cp13_passport/profile = registry.records[doc]
-				if(!profile || (final_report && !profile.account))
+				if(!profile || (final_report && (results_step != "review" || !profile.can_review(own))))
 					return FALSE
 				selected = profile
 				review_page = 1
@@ -591,14 +652,14 @@
 		return TRUE
 	if(!own)
 		return FALSE
-	if(action == "commend" && final_report && registry.finished)
-		if(selected.commend(own, world.realtime))
-			message = "REP выдана."
-		return TRUE
 	if(action == "review")
+		if(registry.finished && !final_report)
+			return FALSE
 		if(selected.review(own, params["rating"], params["text"]))
 			message = "Отзыв опубликован."
 			review_page = 1
+			if(final_report)
+				set_results_step("done")
 		else
 			message = "Отзыв отклонён."
 		return TRUE
@@ -625,6 +686,14 @@
 	selected.occupation = title || "Житель"
 	message = "Должность в реестре обновлена."
 	return TRUE
+
+/datum/cp13_passport_view/proc/set_results_step(next_step)
+	results_step = next_step
+	selected = null
+	matches = null
+	query = ""
+	page = 1
+	review_page = 1
 
 /datum/cp13_passport_view/proc/profile_data()
 	selected.prepare()
@@ -683,7 +752,8 @@
 /datum/cp13_passport_view/preview/ui_data(mob/user)
 	if(!allowed(user))
 		return list()
-	return list("preview" = TRUE, "profile" = profile_data(), "message" = message)
+	refresh_preview()
+	return list("preview" = TRUE, "reports" = list(selected.personal_summary(FALSE)), "profile" = profile_data(), "message" = message, "transferPercent" = selected.account.transfer_percent())
 
 /datum/cp13_passport_view/preview/handle(mob/user, action, list/params)
 	if(action == "comments")
@@ -691,6 +761,9 @@
 	if(!allowed(user) || params["id"] != selected.number)
 		return FALSE
 	message = null
+	refresh_preview()
+	if(action == "preset")
+		return selected.set_starting_item(params["asset"])
 	if(action == "portrait")
 		if(!selected.show_photo || world.time < selected.next_photo || !selected.subject?.resolve())
 			return FALSE
@@ -711,4 +784,65 @@
 		selected = issued
 	selected.show_photo = !selected.show_photo
 	selected.save_history()
+	return TRUE
+
+/datum/cp13_passport_view/preview/proc/refresh_preview()
+	if(!selected.character_id)
+		return
+	var/datum/cp13_passport/issued = selected.account.characters[selected.character_id]
+	if(issued)
+		selected = issued
+	else
+		var/list/current = selected.account.storage.get_key(selected.character_id)
+		if(current)
+			selected.load_history(current)
+
+/datum/cp13_passport/proc/personal_summary(final_report)
+	var/list/rows = cp13_gear_rows(progress)
+	var/list/quotes = list()
+	if(final_report)
+		for(var/id in offers)
+			var/list/offer = offers[id]
+			quotes += list(list("id" = id, "name" = offer["record"]["name"], "price" = offer["price"], "upgrade" = offer["upgrade"], "vehicle" = offer["vehicle"]))
+	var/level = cp13_meta_level(progress["xp"])
+	return list(
+		"document" = number, "name" = full_name, "frozen" = frozen, "level" = level,
+		"xp" = progress["xp"], "next" = level < 20 ? cp13_level_threshold(level + 1) : null,
+		"funds" = progress["funds"], "gain" = funds_gain, "xpGain" = xp_gain,
+		"items" = rows, "offers" = quotes,
+	)
+
+/proc/cp13_gear_rows(list/progress)
+	var/list/rows = list()
+	var/list/items = progress?["items"]
+	for(var/id in items)
+		var/list/record = items[id]
+		rows += list(list(
+			"id" = id, "name" = record["name"], "modules" = length(record["item_modules"]),
+			"implant" = ispath(text2path(record["type"]), /obj/item/organ/cyberimp),
+			"preset" = (id in progress["preset"]), "zones" = record["zones"], "zone" = record["zone"],
+		))
+	return rows
+
+/datum/cp13_passport/proc/set_starting_item(id, zone)
+	if(!istext(id) || !character_id)
+		return FALSE
+	var/list/record = progress["items"][id]
+	if(!record || !cp13_gear_type(text2path(record["type"])))
+		return FALSE
+	var/list/preset = progress["preset"]
+	if(!isnull(zone))
+		if(!(id in preset) || !istext(zone))
+			return FALSE
+		for(var/list/choice as anything in record["zones"])
+			if(choice["id"] == zone)
+				record["zone"] = zone
+				save_history()
+				return TRUE
+		return FALSE
+	if(id in preset)
+		preset -= id
+	else
+		preset += id
+	save_history()
 	return TRUE

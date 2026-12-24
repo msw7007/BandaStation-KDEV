@@ -21,8 +21,22 @@ export const Fabricator = (props) => {
   const { act, data } = useBackend<FabricatorData>();
   const { fabName, onHold, designs, busy, SHEET_MATERIAL_AMOUNT } = data;
   const [neural, setNeural] = useState(false);
+  const [preferredBrand, setPreferredBrand] = useState('');
+  const brands = data.partBrands ?? {};
   const offline = !!data.corporateRd && !data.corporateRdOnline;
   const neuralPrint = neural && !!data.neuralManufacturer;
+  const partBrand = neuralPrint
+    ? data.neuralManufacturer
+    : brands[preferredBrand]
+      ? preferredBrand
+      : Object.keys(brands)[0];
+  const print = (recipe: Design, amount: number | string) =>
+    act('build', {
+      ref: recipe.id,
+      amount,
+      neural: neuralPrint ? 1 : 0,
+      partBrand,
+    });
   // Reduce the material count array to a map of actually available materials.
   const availableMaterials: MaterialMap = {};
 
@@ -48,7 +62,10 @@ export const Fabricator = (props) => {
                       tooltip="Печать через нейроинтерфейс занимает на 50% больше времени"
                       onClick={() => setNeural(!neural)}
                     >
-                      Через нейроинтерфейс{data.neuralManufacturer ? ` · ${data.neuralManufacturer}` : ''}
+                      Через нейроинтерфейс
+                      {data.neuralManufacturer && brands[data.neuralManufacturer]
+                        ? ` · ${brands[data.neuralManufacturer]}`
+                        : ''}
                     </Button.Checkbox>
                   </Stack.Item>
                   {!!data.corporatePrintPaused && (
@@ -59,6 +76,25 @@ export const Fabricator = (props) => {
                     </Stack.Item>
                   )}
                 </Stack>
+                {!!Object.keys(brands).length && (
+                  <Stack align="center" mt={0.5}>
+                    <Stack.Item>Марка деталей</Stack.Item>
+                    {Object.entries(brands).map(([id, name]) => (
+                      <Stack.Item key={id} grow>
+                        <Button
+                          fluid
+                          textAlign="center"
+                          selected={partBrand === id}
+                          disabled={!!busy || neuralPrint}
+                          tooltip="Только для сменных модулей. Заводские комплекты и именные детали сохраняют свою марку."
+                          onClick={() => setPreferredBrand(id)}
+                        >
+                          {name}
+                        </Button>
+                      </Stack.Item>
+                    ))}
+                  </Stack>
+                )}
               </Section>
             </Stack.Item>
           )}
@@ -69,8 +105,10 @@ export const Fabricator = (props) => {
               availableMaterials={availableMaterials}
               buildRecipeElement={(design, availableMaterials) => (
                 <Recipe
+                  key={design.id}
                   design={design}
-                  neural={neuralPrint}
+                  print={print}
+                  partEffect={partBrand && design.partPreviews?.[partBrand]}
                   available={availableMaterials}
                   SHEET_MATERIAL_AMOUNT={SHEET_MATERIAL_AMOUNT}
                 />
@@ -99,17 +137,18 @@ export const Fabricator = (props) => {
   );
 };
 
+type Print = (recipe: Design, amount: number | string) => void;
+
 type PrintButtonProps = {
   design: Design;
-  neural: boolean;
+  print: Print;
   quantity: number;
   SHEET_MATERIAL_AMOUNT: number;
   available: MaterialMap;
 };
 
 const PrintButton = (props: PrintButtonProps) => {
-  const { act } = useBackend<FabricatorData>();
-  const { design, quantity, neural, available, SHEET_MATERIAL_AMOUNT } = props;
+  const { design, quantity, print, available, SHEET_MATERIAL_AMOUNT } = props;
 
   const canPrint = !Object.entries(design.cost).some(
     ([material, amount]) =>
@@ -133,7 +172,7 @@ const PrintButton = (props: PrintButtonProps) => {
           !canPrint && 'FabricatorRecipe__Button--disabled',
         ])}
         color={'transparent'}
-        onClick={() => act('build', { ref: design.id, amount: quantity, neural: neural ? 1 : 0 })}
+        onClick={() => print(design, quantity)}
       >
         &times;{quantity}
       </div>
@@ -143,13 +182,12 @@ const PrintButton = (props: PrintButtonProps) => {
 
 type CustomPrintProps = {
   design: Design;
-  neural: boolean;
+  print: Print;
   available: MaterialMap;
 };
 
 const CustomPrint = (props: CustomPrintProps) => {
-  const { act } = useBackend();
-  const { design, available, neural } = props;
+  const { design, available, print } = props;
   let maxMult = Object.entries(design.cost).reduce(
     (accumulator: number, [material, required]) => {
       return Math.min(accumulator, (available[material] || 0) / required);
@@ -169,13 +207,7 @@ const CustomPrint = (props: CustomPrintProps) => {
       <Button.Input
         buttonText={`[Макс: ${maxMult}]`}
         color="transparent"
-        onCommit={(value) =>
-          act('build', {
-            ref: design.id,
-            amount: value,
-            neural: neural ? 1 : 0,
-          })
-        }
+        onCommit={(value) => print(design, value)}
       />
     </div>
   );
@@ -183,14 +215,14 @@ const CustomPrint = (props: CustomPrintProps) => {
 
 type RecipeProps = {
   design: Design;
-  neural: boolean;
+  partEffect?: string;
+  print: Print;
   available: MaterialMap;
   SHEET_MATERIAL_AMOUNT: number;
 };
 
 const Recipe = (props: RecipeProps) => {
-  const { act } = useBackend<FabricatorData>();
-  const { design, available, neural, SHEET_MATERIAL_AMOUNT } = props;
+  const { design, available, print, partEffect, SHEET_MATERIAL_AMOUNT } = props;
 
   const canPrint = !Object.entries(design.cost).some(
     ([material, amount]) =>
@@ -199,7 +231,15 @@ const Recipe = (props: RecipeProps) => {
 
   return (
     <div className="FabricatorRecipe">
-      <Tooltip content={design.desc} position="right">
+      <Tooltip
+        content={
+          <>
+            {design.desc}
+            {partEffect && <Box color="cyan">{partEffect}</Box>}
+          </>
+        }
+        position="right"
+      >
         <div
           className={classes([
             'FabricatorRecipe__Button',
@@ -212,12 +252,15 @@ const Recipe = (props: RecipeProps) => {
       </Tooltip>
       <Tooltip
         content={
-          <MaterialCostSequence
-            design={design}
-            amount={1}
-            SHEET_MATERIAL_AMOUNT={SHEET_MATERIAL_AMOUNT}
-            available={available}
-          />
+          <>
+            {partEffect && <Box color="cyan">{partEffect}</Box>}
+            <MaterialCostSequence
+              design={design}
+              amount={1}
+              SHEET_MATERIAL_AMOUNT={SHEET_MATERIAL_AMOUNT}
+              available={available}
+            />
+          </>
         }
       >
         <div
@@ -225,9 +268,7 @@ const Recipe = (props: RecipeProps) => {
             'FabricatorRecipe__Title',
             !canPrint && 'FabricatorRecipe__Title--disabled',
           ])}
-          onClick={() =>
-            canPrint && act('build', { ref: design.id, amount: 1, neural: neural ? 1 : 0 })
-          }
+          onClick={() => canPrint && print(design, 1)}
         >
           <div className="FabricatorRecipe__Icon">
             <Box
@@ -241,19 +282,19 @@ const Recipe = (props: RecipeProps) => {
       </Tooltip>
       <PrintButton
         design={design}
-        neural={neural}
+        print={print}
         quantity={5}
         available={available}
         SHEET_MATERIAL_AMOUNT={SHEET_MATERIAL_AMOUNT}
       />
       <PrintButton
         design={design}
-        neural={neural}
+        print={print}
         quantity={10}
         available={available}
         SHEET_MATERIAL_AMOUNT={SHEET_MATERIAL_AMOUNT}
       />
-      <CustomPrint design={design} available={available} neural={neural} />
+      <CustomPrint design={design} available={available} print={print} />
     </div>
   );
 };

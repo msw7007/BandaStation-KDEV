@@ -13,10 +13,12 @@ import {
   CharacterPaperdollHub,
   type PaperdollSlot,
 } from '../components/CharacterPaperdollHub';
+import { CyberPointControl } from '../components/CyberInput';
 import {
-  CyberPointControl,
-} from '../components/CyberInput';
-import { CyberPanel, CyberSectionHeader } from '../components/CyberPanel';
+  CyberPanel,
+  CyberSectionHeader,
+  TrialCatalogNote,
+} from '../components/CyberPanel';
 import { ImplantMetrics } from '../components/ImplantMetrics';
 import { SkillTree } from '../components/SkillTree';
 import { SlotButton } from '../components/SlotButton';
@@ -86,6 +88,26 @@ const implantBodyParts = [
     slotIds: ['r_leg_device'],
   },
 ];
+
+const slotIcons: Record<string, string> = {
+  neck_device: 'link',
+  os_device: 'microchip',
+  network_os_device: 'network-wired',
+  os_memory_device: 'memory',
+  brain: 'brain',
+  eye_sight: 'eye',
+  ears: 'ear-listen',
+  tongue: 'comment',
+  eyelid_device: 'glasses',
+  spine: 'bone',
+  heart: 'heart-pulse',
+  lungs: 'lungs',
+  stomach: 'capsules',
+  liver: 'droplet',
+  belly_device: 'microchip',
+  chest_device: 'microchip',
+  biogenic_skin: 'fingerprint',
+};
 
 const tattooSlotsByBodyPart: Record<string, string[]> = {
   head: [
@@ -181,7 +203,6 @@ function getBodyPartModificationSlots(
       label: 'Татуировки',
       icon: 'stamp',
       kind: 'tattoo',
-      state: '0/6',
     });
   }
 
@@ -196,10 +217,11 @@ function getBodyPartModificationSlots(
 
   for (const slotId of bodyPart?.slotIds || []) {
     const slot = slotsById.get(slotId);
+    if (!slot) continue;
     options.push({
       id: `slot:${slotId}`,
-      label: slot?.name || slotId,
-      icon: bodyPart?.icon || 'microchip',
+      label: slot.name,
+      icon: slotIcons[slotId] || bodyPart?.icon || 'microchip',
       kind: 'slot',
       slotId,
       state:
@@ -315,7 +337,7 @@ function BodyModificationList(props: BodyModificationListProps) {
   const selectedManufacturer = data.selected_manufacturer || {};
   const searchLower = search.trim().toLowerCase();
 
-  const zoneModifications = (serverData?.body_modifications || [])
+  const available = (serverData?.body_modifications || [])
     .filter((modification) => {
       if (!selectedSlot || !selectedBodyPart) {
         return false;
@@ -337,22 +359,20 @@ function BodyModificationList(props: BodyModificationListProps) {
       }
 
       return modification.slot_id === selectedSlot.slotId;
-    })
-    .filter((modification) => {
-      if (!searchLower) {
-        return true;
-      }
-      return (
-        modification.name.toLowerCase().includes(searchLower) ||
-        modification.description.toLowerCase().includes(searchLower)
-      );
     });
+  const zoneModifications = searchLower
+    ? available.filter(
+        (modification) =>
+          modification.name.toLowerCase().includes(searchLower) ||
+          modification.description.toLowerCase().includes(searchLower),
+      )
+    : available;
   const groupedModifications = groupBodyModifications(zoneModifications);
 
-  const filterControls = (
+  const filterControls = available.length > 0 && (
     <div className="CharacterSetup__bodyModFilters">
       <input
-        placeholder="Поиск..."
+        placeholder="Поиск модификации"
         value={search}
         onChange={(event) => setSearch(event.currentTarget.value)}
       />
@@ -362,7 +382,7 @@ function BodyModificationList(props: BodyModificationListProps) {
   if (!selectedSlot) {
     return (
       <div className="CharacterSetup__localNote">
-        Выберите слот или роботизацию зоны, чтобы открыть список модификаций.
+        <Icon name="hand-pointer" /> Выберите слот, чтобы посмотреть доступные изменения.
       </div>
     );
   }
@@ -372,7 +392,9 @@ function BodyModificationList(props: BodyModificationListProps) {
       <div className="CharacterSetup__bodyMods">
         {filterControls}
         <div className="CharacterSetup__localNote">
-          Для выбранного слота нет доступных модификаций.
+          {available.length
+            ? 'По вашему запросу ничего не найдено.'
+            : 'Доступных модификаций нет. Выкупленные импланты можно выбрать в разделе «Снаряжение».'}
         </div>
       </div>
     );
@@ -386,6 +408,7 @@ function BodyModificationList(props: BodyModificationListProps) {
           <b>{category}</b>
           {modifications.map((modification) => {
             const isApplied = applied.has(modification.key);
+            const price = modification.buyback?.[data.donator_level || 0];
             const hasMatchingLimb =
               !!modification.pair_type &&
               serverData?.body_modifications?.some(
@@ -431,6 +454,9 @@ function BodyModificationList(props: BodyModificationListProps) {
                   </div>
                   <div className="CharacterSetup__bodyModText">
                     <strong>{modification.name}</strong>
+                    {!!data.cp13_test_catalog && price != null && (
+                      <small>Базовый выкуп · {price} МС</small>
+                    )}
                     {hasMatchingLimb && (
                       <small>{isApplied ? 'Пара −50% энергии' : 'Соберёт пару −50% энергии'}</small>
                     )}
@@ -553,6 +579,15 @@ function TattooPreferenceList(props: TattooPreferenceListProps) {
     return null;
   }
 
+  if (data.basic_hair && availableTattooSlots.length) {
+    return (
+      <div className="CharacterSetup__localNote">
+        {filledTattooSlots.length} / 2 · Нанести или удалить татуировку можно в салоне.
+        {filledTattooSlots.map((key) => <div key={key}>{String(preferenceValue(data, key))}</div>)}
+      </div>
+    );
+  }
+
   if (!availableTattooSlots.length) {
     return (
       <div className="CharacterSetup__localNote">
@@ -654,7 +689,7 @@ export function CharacterTab() {
   const setup = serverData?.character_setup;
   const runtime = data.character_setup;
   const [selectedAttribute, setSelectedAttribute] = useState('strength');
-  const [selectedBodyPart, setSelectedBodyPart] = useState<string | null>(null);
+  const [selectedBodyPart, setSelectedBodyPart] = useState('head');
   const [selectedModificationSlotId, setSelectedModificationSlotId] =
     useState<string | null>(null);
 
@@ -666,17 +701,24 @@ export function CharacterTab() {
   const professionalSkillPoints = runtime?.professional_skill_points || 0;
   const weaponSkillPoints = runtime?.weapon_skill_points || 0;
   const selectedImplantBodyPart = implantBodyParts.find(
-    (bodyPart) => bodyPart.id === selectedBodyPart,
+    (part) => part.id === selectedBodyPart,
   );
-  const modificationSlots = selectedBodyPart
-    ? getBodyPartModificationSlots(selectedBodyPart, setup?.implant_slots)
-    : [];
+  const modificationSlots = getBodyPartModificationSlots(
+    selectedBodyPart,
+    setup?.implant_slots,
+  );
   const selectedModificationSlot =
     modificationSlots.find((slot) => slot.id === selectedModificationSlotId) ||
     null;
-  const selectedTattooSlots = selectedBodyPart
-    ? tattooSlotsByBodyPart[selectedBodyPart] || []
-    : [];
+  const selectedTattooSlots = tattooSlotsByBodyPart[selectedBodyPart] || [];
+  const selectedSkills = skillsForAttribute(
+    setup?.physical_skills || [],
+    selectedAttribute,
+  );
+  const pointsSpent = selectedSkills.reduce(
+    (sum, skill) => sum + (runtimeSkills[skill.id]?.spent_points || 0),
+    0,
+  );
   const filledTattooCount = getFilledTattooSlots(
     data,
     selectedTattooSlots.filter(
@@ -689,11 +731,13 @@ export function CharacterTab() {
     setSelectedModificationSlotId(null);
   };
 
-  const adjustAttribute = (attributeId: string, delta: number) =>
+  const adjustAttribute = (attributeId: string, delta: number) => {
+    setSelectedAttribute(attributeId);
     act('adjust_character_attribute', {
       attribute_id: attributeId,
       delta,
     });
+  };
 
   const adjustPerk = (skillId: string, perkIndex: number, delta: number) =>
     act('adjust_character_perk', {
@@ -709,12 +753,12 @@ export function CharacterTab() {
     });
 
   return (
-    <div className="CharacterSetup__layout">
-      <CyberPanel title="A. Атрибуты и развитие" scrollable>
-        <CyberSectionHeader>Базовые характеристики</CyberSectionHeader>
-        <div className="CharacterSetup__spent">
-          <span>Очки характеристик: {levelPoints}</span>
-        </div>
+    <div className="CharacterSetup__layout CharacterSetup__layout--biometrics">
+      <CyberPanel title="01. Атрибуты и развитие" scrollable>
+        <CyberSectionHeader>
+          Характеристики
+          <span>Очки <b>{levelPoints}</b></span>
+        </CyberSectionHeader>
         {attributeOrder.map((attributeId) => {
           const attribute = attributeDefs[attributeId];
           const runtimeAttribute = runtimeAttributes[attributeId];
@@ -734,9 +778,11 @@ export function CharacterTab() {
                   ? 'CharacterSetup__attribute active'
                   : 'CharacterSetup__attribute'
               }
-              onClick={() => setSelectedAttribute(attributeId)}
             >
               <CyberPointControl
+                showScale
+                selected={selectedAttribute === attributeId}
+                onSelect={() => setSelectedAttribute(attributeId)}
                 disabled={!runtimeAttribute?.editable}
                 label={attribute?.name || attributeId}
                 max={runtimeAttribute?.max}
@@ -753,96 +799,78 @@ export function CharacterTab() {
         })}
 
         <CyberSectionHeader>
-          Развитие: {attributeDefs[selectedAttribute]?.name || selectedAttribute}
-        </CyberSectionHeader>
-        <div className="CharacterSetup__spent">
+          {attributeDefs[selectedAttribute]?.name || selectedAttribute}
           <span>
-            Вложено:{' '}
-            {skillsForAttribute(
-              setup?.physical_skills || [],
-              selectedAttribute,
-            ).reduce(
-              (sum, skill) => sum + (runtimeSkills[skill.id]?.spent_points || 0),
-              0,
-            )}
+            Вложено <b>{pointsSpent} / {runtimeAttributes[selectedAttribute]?.value || 5}</b>
           </span>
-          <span>Лимит: {runtimeAttributes[selectedAttribute]?.value || 5}</span>
-        </div>
+        </CyberSectionHeader>
         <SkillTree
-          attributeId={selectedAttribute}
           className="SkillTree--physical"
           compact
           runtimeSkills={runtimeSkills}
-          skills={setup?.physical_skills || []}
+          skills={selectedSkills}
           onAdjustPerk={adjustPerk}
         />
+        <div className="CharacterSetup__perkHint">
+          <span><b>ЛКМ</b> повысить</span>
+          <span><b>ПКМ</b> вернуть очко</span>
+        </div>
       </CyberPanel>
 
       <CyberPanel
         className="CharacterSetup__centerPanel CharacterSetup__biometricsPanel"
-        title="C. Аугментации и импланты"
+        title="02. Аугментации и импланты"
       >
         <div className="CharacterSetup__implantFixed">
-          <ImplantMetrics metrics={metrics} />
+          {!!data.cp13_test_catalog && <TrialCatalogNote />}
+          <ImplantMetrics metrics={metrics} gauges />
           <CharacterPaperdollHub
+            compact
             previewImage={data.character_preview_icon}
             previewId={data.character_preview_view}
             {...getCharacterPreviewScale(data, serverData)}
-            selectedSlot={selectedBodyPart || undefined}
+            selectedSlot={selectedBodyPart}
             slots={toImplantBodyPartSlots(setup?.implant_slots)}
             onSelectSlot={selectBodyPart}
           />
-          <div className="CharacterSetup__localNote">
-            Слоты отображаются как build preview. Операции установки/извлечения
-            здесь не запускаются.
-          </div>
         </div>
         <div className="CharacterSetup__implantScroll">
           <CyberSectionHeader>
-            {selectedImplantBodyPart?.label || 'Выберите зону'}
+            {selectedImplantBodyPart?.label}
+            <span>{selectedModificationSlot?.label || 'Выбор слота'}</span>
           </CyberSectionHeader>
-          {!selectedBodyPart ? (
-            <div className="CharacterSetup__localNote">
-              Нажмите на голову, торс, руку или ногу вокруг куклы.
-            </div>
+          <div className="CharacterSetup__implantSlotGrid">
+            {modificationSlots.map((slot) => (
+              <SlotButton
+                key={slot.id}
+                icon={slot.icon}
+                label={slot.label}
+                selected={selectedModificationSlotId === slot.id}
+                state={
+                  slot.kind === 'tattoo' ? `${filledTattooCount}/2` : slot.state
+                }
+                onClick={() => setSelectedModificationSlotId(slot.id)}
+              />
+            ))}
+          </div>
+          {selectedModificationSlot?.kind === 'tattoo' ? (
+            <TattooPreferenceList selectedBodyPart={selectedBodyPart} />
           ) : (
-            <>
-              <CyberSectionHeader>Настройки зоны</CyberSectionHeader>
-              <div className="CharacterSetup__implantSlotGrid">
-                {modificationSlots.map((slot) => (
-                  <SlotButton
-                    key={slot.id}
-                    icon={slot.icon}
-                    label={slot.label}
-                    selected={selectedModificationSlotId === slot.id}
-                    state={
-                      slot.kind === 'tattoo'
-                        ? `${filledTattooCount}/2`
-                        : slot.state
-                    }
-                    onClick={() => setSelectedModificationSlotId(slot.id)}
-                  />
-                ))}
-              </div>
-              {selectedModificationSlot?.kind === 'tattoo' ? (
-                <TattooPreferenceList selectedBodyPart={selectedBodyPart} />
-              ) : (
-                <BodyModificationList
-                  selectedBodyPart={selectedBodyPart}
-                  selectedSlot={selectedModificationSlot}
-                  slots={setup?.implant_slots}
-                />
-              )}
-            </>
+            <BodyModificationList
+              key={selectedModificationSlotId}
+              selectedBodyPart={selectedBodyPart}
+              selectedSlot={selectedModificationSlot}
+              slots={setup?.implant_slots}
+            />
           )}
         </div>
       </CyberPanel>
 
-      <CyberPanel title="B. Навыки и профессиональный рост" scrollable>
-        <CyberSectionHeader>Профессиональные навыки</CyberSectionHeader>
-        <div className="SkillTree__pool">
-          <span>Очки профессий: {professionalSkillPoints}</span>
-        </div>
+      <CyberPanel title="03. Навыки и профессии" scrollable>
+        <CyberSectionHeader>
+          Профессиональные навыки
+          <span>Очки <b>{professionalSkillPoints}</b></span>
+        </CyberSectionHeader>
         <SkillTree
           className="SkillTree--professional"
           compact
@@ -850,11 +878,12 @@ export function CharacterTab() {
           skills={setup?.professional_skills || []}
           onAdjustPerk={adjustPerk}
         />
-        <CyberSectionHeader>Боевые / оружейные навыки</CyberSectionHeader>
-        <div className="SkillTree__pool">
-          <span>Очки боя: {weaponSkillPoints}</span>
-        </div>
+        <CyberSectionHeader>
+          Боевые навыки
+          <span>Очки <b>{weaponSkillPoints}</b></span>
+        </CyberSectionHeader>
         <SkillTree
+          className="SkillTree--combat"
           compact
           runtimeSkills={runtimeSkills}
           skills={setup?.weapon_skills || []}

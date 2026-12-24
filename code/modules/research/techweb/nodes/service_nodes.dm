@@ -171,6 +171,11 @@
 	research_costs = list(TECHWEB_POINT_TYPE_GENERIC = TECHWEB_TIER_2_POINTS)
 	announce_channels = list(RADIO_CHANNEL_SERVICE)
 
+/datum/techweb_node/food_proc/New()
+	if(cyberpunk_genetics_map())
+		design_ids -= "monkey_recycler"
+	return ..()
+
 // Fishing root node
 /datum/techweb_node/fishing_equip
 	id = TECHWEB_NODE_FISHING_EQUIP

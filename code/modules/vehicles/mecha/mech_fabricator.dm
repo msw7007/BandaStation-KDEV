@@ -111,6 +111,10 @@
 	name = "Ryaznov exosuit fabricator"
 	corp_manufacturer = "Ryaznov"
 
+/obj/machinery/mecha_part_fabricator/field_medical
+	name = "Фабрикатор экзокостюмов Кримсон Тим"
+	corp_manufacturer = CYBERPUNK_CORP_MEDICAL
+
 /obj/machinery/mecha_part_fabricator/starlight
 	name = "Starlight exosuit fabricator"
 	corp_manufacturer = "Starlight"
@@ -181,7 +185,7 @@
 	for(var/v in stored_research.researched_designs)
 		var/datum/design/design = SSresearch.techweb_design_by_id(v)
 
-		if(design.build_type & MECHFAB)
+		if((design.build_type & MECHFAB) && design.cp13_can_fabricate(stored_research))
 			cached_designs |= design
 
 	var/design_delta = cached_designs.len - previous_design_count
@@ -462,7 +466,7 @@
 
 				var/datum/design/design = SSresearch.techweb_design_by_id(design_id)
 
-				if(!(design.build_type & MECHFAB) || design.id != design_id)
+				if(!(design.build_type & MECHFAB) || design.id != design_id || !design.cp13_can_fabricate(stored_research))
 					continue
 
 				add_to_queue(design, ID_DATA(usr))

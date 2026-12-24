@@ -119,6 +119,9 @@ GLOBAL_LIST_INIT(skill_types, valid_subtypesof(/datum/skill))
 /datum/skill_perk/proc/get_rank(datum/mind/mind)
 	if(!mind || !owner)
 		return 0
+	// A rental affects runtime checks, never the learned ranks used to price or save upgrades.
+	if(mind.cy_rented_perk == src && world.time < mind.cy_rent_until)
+		return max_rank
 	return mind.get_character_perk_rank(owner.type, index)
 
 /datum/skill_perk/proc/get_data(datum/mind/mind)
@@ -196,7 +199,7 @@ GLOBAL_LIST_INIT(skill_types, valid_subtypesof(/datum/skill))
 	if(new_rank < 0 || new_rank > max_rank)
 		return FALSE
 
-	var/old_rank = get_rank(mind)
+	var/old_rank = mind.get_character_perk_rank(owner.type, index)
 	var/point_delta = new_rank - old_rank
 	if(!mind.can_pay_character_skill_points(owner.type, point_delta, free))
 		return FALSE
@@ -220,7 +223,7 @@ GLOBAL_LIST_INIT(skill_types, valid_subtypesof(/datum/skill))
 	new_rank = normalize_rank(new_rank)
 	if(!can_set_rank(mind, new_rank, free, allow_sequence_break, require_experience))
 		return FALSE
-	var/old_rank = get_rank(mind)
+	var/old_rank = mind.get_character_perk_rank(owner.type, index)
 	var/list/perk_ranks = mind.get_character_perk_list(owner.type)
 	var/perk_key = mind.get_character_perk_key(index)
 	if(new_rank <= 0)
@@ -232,7 +235,7 @@ GLOBAL_LIST_INIT(skill_types, valid_subtypesof(/datum/skill))
 
 /datum/skill_perk/proc/adjust_rank(datum/mind/mind, amount = 1, free = FALSE, allow_sequence_break = FALSE, require_experience = FALSE)
 	amount = normalize_rank(amount)
-	return set_rank(mind, get_rank(mind) + amount, free, allow_sequence_break, require_experience)
+	return set_rank(mind, mind.get_character_perk_rank(owner.type, index) + amount, free, allow_sequence_break, require_experience)
 
 /datum/skill
 	abstract_type = /datum/skill

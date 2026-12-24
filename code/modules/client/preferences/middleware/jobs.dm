@@ -248,7 +248,7 @@
 		return FALSE
 	var/datum/mind/cyberpunk_allocation_preview/view = preferences.build_character_role_view(job)
 	var/value = view.get_attribute_base_value(attribute_id)
-	var/changed = delta > 0 ? (view.level_points > 0 && value < ATTRIBUTE_MAXIMUM) : value > preferences.get_character_role_attribute_minimum(view, attribute_id)
+	var/changed = delta > 0 ? (view.level_points > 0 && value < preferences.cp13_setup_max()) : value > preferences.get_character_role_attribute_minimum(view, attribute_id)
 	if(changed)
 		view.set_attribute_value(attribute_id, value + delta)
 		save_role_allocation(job, view)
@@ -314,7 +314,7 @@
 		var/value = view.get_attribute_base_value(attribute_id)
 		attributes[attribute_id] = list(
 			"value" = value,
-			"can_increase" = view.level_points > 0 && value < ATTRIBUTE_MAXIMUM,
+			"can_increase" = view.level_points > 0 && value < preferences.cp13_setup_max(),
 			"can_decrease" = value > preferences.get_character_role_attribute_minimum(view, attribute_id),
 		)
 

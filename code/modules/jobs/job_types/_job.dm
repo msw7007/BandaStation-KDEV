@@ -165,8 +165,8 @@
 	if(istype(src, /datum/job/cyberpunk))
 		job_flags &= ~JOB_CAN_BE_INTERN
 		var/reorganized_company = get_cyberpunk_corporation_id()
-		var/is_new_company = reorganized_company in list(CYBERPUNK_CORP_MEDICAL, CYBERPUNK_CORP_HO_SHI, CYBERPUNK_CORP_BLACKROCK)
-		if(is_new_company && !cyberpunk_reorganized_corporations())
+		var/retired_company = (reorganized_company in list(CYBERPUNK_CORP_HO_SHI, CYBERPUNK_CORP_BLACKROCK))
+		if(retired_company || (reorganized_company == CYBERPUNK_CORP_MEDICAL && !cyberpunk_reorganized_corporations()))
 			job_flags &= ~JOB_NEW_PLAYER_JOINABLE
 			total_positions = 0
 			spawn_positions = 0
@@ -174,21 +174,19 @@
 			switch(get_cyberpunk_role_class())
 				if("agent")
 					if(reorganized_company != CYBERPUNK_CORP_BENN)
-						total_positions = 5
+						total_positions = 9
 						spawn_positions = total_positions
 					if(reorganized_company == CYBERPUNK_CORP_BENN)
 						description = "Агент Бэнь защищает отделы конгломерата, ведёт профильные работы и исполняет корпоративные контракты."
 					else if(reorganized_company == CYBERPUNK_CORP_STARLIGHT)
-						title = "Trans Travel Agent"
-						description = "Агент «Транс Трэвел» обслуживает маршруты, охраняет грузы и выполняет контракты перевозчика."
+						description = "Агент Старлайт обслуживает маршруты, охраняет грузы и выполняет контракты перевозчика."
 				if("representative")
 					total_positions = 1
 					spawn_positions = 1
 					if(reorganized_company == CYBERPUNK_CORP_BENN)
 						description = "Представитель Бэнь управляет отделами конгломерата, выбирает эдикты и заключает контракты."
 					else if(reorganized_company == CYBERPUNK_CORP_STARLIGHT)
-						title = "Trans Travel Representative"
-						description = "Представитель «Транс Трэвел» управляет службой перевозок, выбирает эдикты и заключает контракты."
+						description = "Представитель Старлайт управляет службой перевозок, выбирает эдикты и заключает контракты."
 	else if(job_flags & JOB_NEW_PLAYER_JOINABLE)
 		job_flags &= ~(JOB_NEW_PLAYER_JOINABLE|JOB_REOPEN_ON_ROUNDSTART_LOSS|JOB_CAN_BE_INTERN)
 		spawn_positions = 0
@@ -310,7 +308,7 @@
 		if(CYBERPUNK_CORP_RYAZNOV)
 			return /datum/job_department/cyberpunk_menu/ryaznov
 		if(CYBERPUNK_CORP_STARLIGHT)
-			return cyberpunk_reorganized_corporations() ? /datum/job_department/cyberpunk_menu/trans_travel : /datum/job_department/cyberpunk_menu/starlight
+			return /datum/job_department/cyberpunk_menu/starlight
 		if(CYBERPUNK_CORP_MEDICAL)
 			return /datum/job_department/cyberpunk_menu/field_medical
 		if(CYBERPUNK_CORP_HO_SHI)
@@ -509,17 +507,19 @@
 			return "Council Member"
 		if("Criminal Contractor")
 			return "City Worker"
-		if("Полевой медик")
-			return "Агент Старлайт"
-		if("Представитель полевой медицины")
-			return "Представитель Старлайт"
+		if("Полевой медик", "Агент Старлайт")
+			return "Агент Кримсон Тим"
+		if("Представитель полевой медицины", "Представитель Старлайт")
+			return "Представитель Кримсон Тим"
 		if("Police Officer")
 			return "Спецназ"
 		if("Benn Ripper Specialist")
 			return "Benn Agent"
 		if("Ryaznov Engineering Specialist")
 			return "Ryaznov Agent"
-		if("Starlight Logistics Specialist")
+		if("Trans Travel Representative")
+			return "Starlight Representative"
+		if("Trans Travel Agent", "Starlight Logistics Specialist")
 			return "Starlight Agent"
 	return job_title
 
@@ -545,8 +545,8 @@
 	exp_requirements = 1200
 	exp_required_type = EXP_TYPE_CREW
 	exp_required_type_department = EXP_TYPE_CREW
-	total_positions = 4
-	spawn_positions = 4
+	total_positions = 3
+	spawn_positions = 3
 	department_for_prefs = /datum/job_department/captain
 	departments_list = list(/datum/job_department/command)
 	outfit = /datum/outfit/job/cyberpunk_councilor
@@ -568,8 +568,8 @@
 	alternate_titles = list("Police Officer")
 	description = "Тактическая группа города. Реагирует на вызовы Совета и поддерживает городскую полицию."
 	config_tag = "CYBERPUNK_POLICE_OFFICER"
-	total_positions = 8
-	spawn_positions = 8
+	total_positions = 9
+	spawn_positions = 9
 	department_for_prefs = /datum/job_department/security
 	departments_list = list(/datum/job_department/security)
 	outfit = /datum/outfit/job/cyberpunk_police_officer
@@ -795,7 +795,7 @@
 
 /datum/job/cyberpunk/corporate/field_medical_agent
 	parent_type = /datum/job/cyberpunk/corporate/agent
-	title = "Агент Старлайт"
+	title = "Агент Кримсон Тим"
 	description = "Лечит и эвакуирует пациентов, выполняет медицинские контракты."
 	config_tag = "CYBERPUNK_FIELD_MEDICAL_AGENT"
 	job_flags = STATION_JOB_FLAGS | JOB_ANTAG_PROTECTED
@@ -834,7 +834,7 @@
 
 /datum/job/cyberpunk/corporate/field_medical_representative
 	parent_type = /datum/job/cyberpunk/corporate/representative
-	title = "Представитель Старлайт"
+	title = "Представитель Кримсон Тим"
 	description = "Управляет полевой медициной и эвакуацией."
 	config_tag = "CYBERPUNK_FIELD_MEDICAL_REPRESENTATIVE"
 	job_flags = STATION_JOB_FLAGS | JOB_BOLD_SELECT_TEXT | JOB_CANNOT_OPEN_SLOTS | JOB_ANTAG_PROTECTED

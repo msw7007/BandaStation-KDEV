@@ -209,6 +209,8 @@
 	var/datum/cyberspace_node/attacked_node = istype(shell) && shell.node?.ice == src ? shell.node : null
 	var/notify = !alarm_triggered || COOLDOWN_FINISHED(src, intrusion_notice) || last_intruder?.resolve() != source
 	var/network = !!source?.cyberspace_session?.active
+	if(notify)
+		cy_benn_firewall(source, endpoint)
 	cp13_report_access_alarm(source, endpoint, projection, attacked_node, network, notify)
 	if(notify)
 		COOLDOWN_START(src, intrusion_notice, 5 SECONDS)
@@ -975,7 +977,7 @@
 	return clamp(reduction, 0, 100)
 
 /datum/cyber_ice_hack_session/proc/get_current_alarm_chance()
-	return clamp(alarm_risk - get_alarm_chance_reduction(), 0, 100)
+	return clamp(alarm_risk - get_alarm_chance_reduction() - (cy_benn()?.has_edict("benn_analysis") ? 10 : 0), 0, 100)
 
 /datum/cyber_ice_hack_session/proc/submission_damage()
 	var/damage = ice.get_sequence_damage(get_completed_sequence_count(), hacking_skill)
@@ -984,6 +986,9 @@
 	var/damage_bonus = hacker?.mind?.get_character_perk_effectiveness(SKILL_HACKING, 2) || 0
 	if(damage_bonus > 0)
 		damage += round(damage * (damage_bonus / 100))
+	var/datum/cyberpunk_corporation/company = cy_benn()
+	if(company?.has_edict("benn_analysis") && company.is_subscribed(hacker))
+		damage++
 	return min(ice.current_reserve, damage)
 
 /datum/cyber_ice_hack_session/proc/confirm_sequences()
@@ -1226,6 +1231,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_device_keys)
 		if(hacker)
 			to_chat(hacker, span_warning("Нет связи с нейроинтерфейсом цели."))
 		return
+	if(memory_permission)
+		cy_benn_memory_notice(hacker, patient, !physical)
 	if(!ice.is_breached())
 		if(memory_permission)
 			return FALSE
@@ -1402,9 +1409,13 @@ GLOBAL_LIST_EMPTY(cyberpunk_device_keys)
 		return FALSE
 	switch(action)
 		if("memory")
+			if(params["open"] && !show_memory)
+				cy_benn_memory_notice(hacker, patient, TRUE)
 			show_memory = !!params["open"]
 			return TRUE
 		if("copy", "erase", "plant")
+			if(projection != patient && action != "copy")
+				cy_benn_memory_notice(hacker, patient, TRUE)
 			return memory_action(action, params)
 		if("stop")
 			stop_control()

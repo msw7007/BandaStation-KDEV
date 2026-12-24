@@ -33,7 +33,7 @@
 		return FALSE
 	var/datum/antagonist/changeling/changeling = IS_CHANGELING(user)
 	var/datum/changeling_profile/chosen_form = select_form(changeling, user)
-	if(!chosen_form)
+	if(!chosen_form || !chosen_form.dna.cp13_can_copy_species_to(user.dna))
 		return FALSE
 	to_chat(user, span_notice("Мы трансформируем свою внешность."))
 	var/datum/dna/chosen_dna = chosen_form.dna

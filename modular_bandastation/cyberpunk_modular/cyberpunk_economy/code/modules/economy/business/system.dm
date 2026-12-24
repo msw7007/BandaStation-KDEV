@@ -3,6 +3,8 @@
 	RETURN_TYPE(/datum/cyberpunk_business)
 	return cyberpunk_businesses["[business_id]"]
 /datum/controller/subsystem/cyberpunk_property/proc/get_cyberpunk_business_key(mob/living/person, datum/bank_account/account)
+	if(person?.mind?.city_passport?.character_id)
+		return person.mind.city_passport.number
 	return SSeconomy.get_cyberpunk_contract_character_key(person, account) || SSeconomy.normalize_cyberpunk_contract_name(account?.account_holder || person?.real_name || person?.name)
 
 /datum/controller/subsystem/cyberpunk_property/proc/get_cyberpunk_businesses_for_user(mob/living/user)
@@ -98,6 +100,9 @@
 		return null
 	for(var/business_id in cyberpunk_businesses)
 		var/datum/cyberpunk_business/existing_business = cyberpunk_businesses[business_id]
+		if(owner.ckey && existing_business?.owner_ckey == owner.ckey && existing_business.owner_slot == owner.cyberpunk_prefs()?.default_slot)
+			to_chat(owner, span_warning("У этого персонажа уже есть предприятие в городе."))
+			return null
 		if(existing_business?.get_business_area() != business_area)
 			continue
 		if((existing_business.legal && is_legal) || istype(business_area, /area/cyberpunk/city/business/lot_12/property_test))
@@ -254,7 +259,7 @@
 		price = min(price, entry.buy_price)
 	return FLOOR(price * 0.65, 1)
 
-/datum/controller/subsystem/cyberpunk_property/proc/create_cyberpunk_business_delivery(datum/cyberpunk_business/business, item_label, amount, source_label = "external supplier", destination_label = "business warehouse", required_type, allow_debt = FALSE)
+/datum/controller/subsystem/cyberpunk_property/proc/create_cyberpunk_business_delivery(datum/cyberpunk_business/business, item_label, amount, source_label = "external supplier", destination_label = "business warehouse", required_type, allow_debt = FALSE, mob/living/requester)
 	if(!business)
 		return null
 	item_label = reject_bad_text(item_label, max_length = 64, ascii_only = FALSE)
@@ -270,7 +275,7 @@
 			return null
 		var/list/catalog = cyberpunk_business_import_catalog()
 		external_type = catalog[lowertext(item_label)]
-		if(!external_type || (required_type && required_type != external_type))
+		if(!external_type || (required_type && required_type != external_type) || !cp13_market_can_supply(external_type))
 			return null
 		item_label = initial(external_type.name)
 		var/stock_key = business.get_stock_key(item_label)
@@ -314,7 +319,9 @@
 	delivery.destination_label = reject_bad_text(destination_label, max_length = 48, ascii_only = FALSE) || "business warehouse"
 	delivery.cost = total_cost
 	delivery.created_at = world.time
-	delivery.arrival_time = world.time + 2 MINUTES
+	var/datum/cyberpunk_corporation/starlight = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_STARLIGHT)
+	var/priority = starlight && (starlight.is_subscribed(requester) || starlight.subscribers[business.owner_character_key])
+	delivery.arrival_time = world.time + (priority ? 1 MINUTES : 3 MINUTES)
 	cyberpunk_business_deliveries["[delivery.id]"] = delivery
 	business.deliveries += delivery
 	business.add_history("Заказ №[delivery.id] у «[delivery.source_label]» — [amount] × [item_label] за [total_cost][MONEY_SYMBOL].")
@@ -324,7 +331,7 @@
 		supplier.add_history("Поставка #[delivery.id] подготовлена для [business.name].")
 	else
 		delivery.ai_courier_status = "АВИ внешнего поставщика в пути"
-		addtimer(CALLBACK(delivery, TYPE_PROC_REF(/datum/cyberpunk_business_delivery, complete_delivery)), 2 MINUTES)
+		addtimer(CALLBACK(delivery, TYPE_PROC_REF(/datum/cyberpunk_business_delivery, complete_delivery)), delivery.arrival_time - world.time)
 	SScyberpunk_corporations.record_cyberpunk_corporate_activity(CYBERPUNK_CORP_STARLIGHT, "market", max(1, round(amount / 2)), max(0, round(total_cost * 0.03)), "business delivery #[delivery.id]")
 	if(SScyberpunk_corporations.cyberpunk_corporation_has_edict(CYBERPUNK_CORP_STARLIGHT, "starlight_cargo_tracking"))
 		SScyberpunk_corporations.record_cyberpunk_corporate_activity(CYBERPUNK_CORP_STARLIGHT, "route", 1, 0, "cargo tracking: delivery #[delivery.id]")
@@ -361,15 +368,13 @@
 	return 2
 
 /proc/cp13_counter_products()
-	var/static/list/products
-	if(!products)
-		products = list()
-		var/list/catalog = cyberpunk_business_import_catalog()
-		for(var/key in catalog)
-			var/obj/item/product = catalog[key]
-			if(!ispath(product, /obj/item) || initial(product.w_class) > WEIGHT_CLASS_BULKY || cp13_market_tier(product) > 1)
-				continue
-			products += product
+	var/list/products = list()
+	var/list/catalog = cyberpunk_business_import_catalog()
+	for(var/key in catalog)
+		var/obj/item/product = catalog[key]
+		if(!ispath(product, /obj/item) || initial(product.w_class) > WEIGHT_CLASS_BULKY || cp13_market_tier(product) > 1 || !cp13_market_can_supply(product))
+			continue
+		products += product
 	return products
 
 /proc/cp13_counter_price(product)
@@ -378,12 +383,17 @@
 /datum/mind
 	var/obj/item/storage/cp13_order_bag/cp13_pending_package
 	var/cp13_pickup_time = 0
+	/// Preserve the quoted line indices if another supplier unlocks stock while this dialog is open.
+	var/list/cp13_pickup_products
 
 /datum/cyberpunk_npc_dialog_ui/ui_static_data(mob/user)
 	if(!profile?.get_service("pickup"))
 		return list()
 	var/list/offers = list()
-	for(var/product as anything in cp13_counter_products())
+	var/list/products = cp13_counter_products()
+	if(user.mind)
+		user.mind.cp13_pickup_products = products
+	for(var/product as anything in products)
 		offers += list(list("label" = cyberpunk_external_trade_product_name(product), "group" = cyberpunk_external_trade_category(product), "price" = cp13_counter_price(product)))
 	return list("offers" = offers)
 
@@ -399,10 +409,10 @@
 	var/list/lines = params["lines"]
 	if(cp13_pending_package || !islist(lines) || !length(lines) || length(lines) > 20)
 		return "Проверьте заказ."
-	var/list/catalog = cp13_counter_products()
+	var/list/catalog = cp13_pickup_products || cp13_counter_products()
 	var/total = 0
 	for(var/index in lines)
-		if(!isnum(index) || index < 1 || index > length(catalog) || round(index) != index)
+		if(!isnum(index) || index < 1 || index > length(catalog) || round(index) != index || !cp13_market_can_supply(catalog[index]))
 			return "Позиция недоступна."
 		total += cp13_counter_price(catalog[index])
 	if(params["total"] != total)

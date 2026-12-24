@@ -667,3 +667,80 @@
 
 /obj/item/organ/heart/cp13_ipc_battery/biogenic_can_implant(mob/living/carbon/receiver)
 	return istype(receiver, /mob/living/carbon/human/species/ipc_chassis) && is_species(receiver, /datum/species/ipc) && ..()
+
+/// CP13 bodies with their own DNA identity. Do not use random-species or
+/// slime-extract flags here. The field separator has an explicit list of forms.
+/datum/species/human/cp13_kitsune
+	name = "Кицунэ"
+	id = "cp13_kitsune"
+	examine_limb_id = SPECIES_HUMAN
+	changesource_flags = MIRROR_BADMIN
+	cyberpunk_species_family = "Полулюди"
+	cyberpunk_species_trait = "Лисьи уши и пушистый хвост. Легче переносит генетические изменения."
+	cyberpunk_chromity_bonus = 0
+	cyberpunk_genetic_stress = 0.75
+	mutantears = /obj/item/organ/ears/fox
+	mutant_organs = list(/obj/item/organ/tail/vulpkanin = /datum/sprite_accessory/tails/vulpkanin/fluffy::name)
+
+/datum/species/ethereal/cp13_twilight
+	name = "Сумрачный эльфириал"
+	id = "cp13_twilight"
+	examine_limb_id = SPECIES_ETHEREAL
+	changesource_flags = MIRROR_BADMIN
+	cyberpunk_species_family = "Эльфириалы"
+	cyberpunk_species_trait = "Кристаллическое тело с повышенным пределом хромирования."
+	cyberpunk_chromity_bonus = 12
+	cyberpunk_genetic_stress = 0.75
+	cyberpunk_species_actions = null
+	fixed_mut_color = "#8752ab"
+
+/datum/species/cp13_axian/phoronoid
+	name = "Фороноид"
+	id = "cp13_phoronoid"
+	examine_limb_id = "cp13_axian"
+	changesource_flags = MIRROR_BADMIN
+	cyberpunk_species_family = "Аквариусы"
+	cyberpunk_species_trait = "Не горит, не испытывает голод, приспособлен к форону."
+	inherent_traits = list(TRAIT_MUTANT_COLORS, TRAIT_FIXED_MUTANT_COLORS, TRAIT_NODROWN, TRAIT_SWIMMER, TRAIT_NOHUNGER, TRAIT_NOFIRE, TRAIT_PLASMA_LOVER_METABOLISM, TRAIT_NO_PLASMA_TRANSFORM)
+	fixed_mut_color = "#846698"
+
+/datum/species/lizard/cp13_lamia
+	name = "Ламия"
+	id = "cp13_lamia"
+	changesource_flags = MIRROR_BADMIN
+	examine_limb_id = SPECIES_LIZARD
+	cyberpunk_species_family = "Антропоморфы"
+	cyberpunk_species_trait = "Чешуйчатая кожа и чувствительность к температуре."
+	cyberpunk_sprite_width = 0.94
+	cyberpunk_sprite_height = 1.08
+
+/datum/species/fly/cp13_kidran
+	name = "Кидран"
+	id = "cp13_kidran"
+	changesource_flags = MIRROR_BADMIN
+	examine_limb_id = SPECIES_FLYPERSON
+	cyberpunk_species_family = "Геннодестабильные"
+	cyberpunk_species_trait = "Панцирь снижает физический урон на 15%."
+	cyberpunk_brute_multiplier = 0.85
+	cyberpunk_sprite_width = 1.10
+	cyberpunk_sprite_height = 0.93
+
+/datum/species/fly/cp13_arachnoid
+	name = "Арахноид"
+	id = "cp13_arachnoid"
+	changesource_flags = MIRROR_BADMIN
+	examine_limb_id = SPECIES_FLYPERSON
+	cyberpunk_species_family = "Геннодестабильные"
+	cyberpunk_species_trait = "Повышенный предел хромирования. Мутации сильнее снижают гуманоидность."
+	cyberpunk_chromity_bonus = 8
+	cyberpunk_genetic_stress = 1.25
+	cyberpunk_sprite_height = 1.08
+
+/datum/species/resomi/cp13_rezomer
+	name = "Резомер"
+	id = "cp13_rezomer"
+	changesource_flags = MIRROR_BADMIN
+	examine_limb_id = "resomi"
+	cyberpunk_species_family = "Геннодестабильные"
+	cyberpunk_species_trait = "Небольшое тело. Может перешагивать через столы."
+	cyberpunk_sprite_height = 0.90

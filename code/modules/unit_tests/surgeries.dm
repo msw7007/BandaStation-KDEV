@@ -1073,7 +1073,8 @@
 	TEST_ASSERT_EQUAL(tray.atom_storage.cyberpunk_insert_delay, 1 SECONDS, "The surgical tray insertion delay was not halved")
 	TEST_ASSERT_EQUAL(tray.atom_storage.cyberpunk_remove_delay, 1 SECONDS, "The surgical tray removal delay was not halved")
 	var/obj/item/storage/backpack/bag = allocate(/obj/item/storage/backpack)
-	surgeon.equip_to_slot(bag, ITEM_SLOT_SHOULDER_LEFT)
+	// Manual stowing covers the left shoulder. Exercise the other side on automatic swap.
+	surgeon.equip_to_slot(bag, ITEM_SLOT_SHOULDER_RIGHT)
 	var/obj/item/scalpel/scalpel = allocate(/obj/item/scalpel)
 	var/obj/item/retractor/retractor = allocate(/obj/item/retractor)
 	var/obj/item/wrench/wrench = allocate(/obj/item/wrench)

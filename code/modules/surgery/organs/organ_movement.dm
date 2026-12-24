@@ -1,3 +1,7 @@
+/// The species that supplied an ordinary graft. Native organs receive this only
+/// on extraction, so a species change alone never creates transplant records.
+/obj/item/organ/var/cp13_donor_species
+
 // There are two kinds of organ movement: mob movement and limb movement
 // If you pull someones brain out, you remove it from the mob and the limb
 // If you take someones head off, you remove it from the mob but not the limb
@@ -100,7 +104,7 @@
 			to_chat(receiver, span_warning("Пересаженная кожа отторгла подкожную броню."))
 	if(length(biogenic_tissue_bonuses))
 		receiver.refresh_biogenic_grafts()
-	if(cyberpunk_infusion_humanoidity_cost && receiver.dna)
+	if((cyberpunk_infusion_humanoidity_cost || cp13_donor_species) && receiver.dna)
 		addtimer(CALLBACK(receiver.dna, TYPE_PROC_REF(/datum/dna, update_humanoidity)), 0, TIMER_UNIQUE)
 
 	return TRUE
@@ -186,6 +190,8 @@
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	if(organ_owner)
+		if(!special && !cp13_donor_species && !biogenic_genome && IS_ORGANIC_ORGAN(src) && ishuman(organ_owner))
+			cp13_donor_species = organ_owner.dna?.species?.id
 		var/storage_key = get_slot_storage_key()
 		if(organ_owner.organs_slot[storage_key] == src)
 			organ_owner.organs_slot.Remove(storage_key)
@@ -196,7 +202,7 @@
 	on_mob_remove(organ_owner, special, movement_flags)
 	if(length(biogenic_tissue_bonuses))
 		organ_owner?.refresh_biogenic_grafts()
-	if(cyberpunk_infusion_humanoidity_cost && organ_owner?.dna)
+	if((cyberpunk_infusion_humanoidity_cost || cp13_donor_species) && organ_owner?.dna)
 		addtimer(CALLBACK(organ_owner.dna, TYPE_PROC_REF(/datum/dna, update_humanoidity)), 0, TIMER_UNIQUE)
 	return TRUE
 

@@ -315,7 +315,7 @@
 	switch(get_cyberpunk_effective_weapon_form())
 		if("sniper", "lmg", "rocket", "plasma")
 			tier = max(tier, 3)
-		if("rifle", "shotgun", "assault", "laser", "energy")
+		if("rifle", "shotgun", "assault", "laser", "energy", "injector")
 			tier = max(tier, 2)
 	return max(tier, get_cyberpunk_weapon_stat_tier())
 
@@ -906,10 +906,13 @@
 
 /obj/item/proc/get_cyberpunk_module_report()
 	var/list/report = list()
+	var/list/manufacturers = corp_align_choices()
 	for(var/datum/cyberpunk_item_module/module as anything in cyberpunk_modules)
 		if(!module)
 			continue
-		report += "[module.name] T[module.module_tier] ([module.module_slot], [module.manufacturer][module.has_active_ability() ? ", active: [module.active_ability_name]" : ""])"
+		var/brand = manufacturers[cyberpunk_normalize_manufacturer_id(module.manufacturer)] || module.manufacturer
+		var/changes = module.cp13_part_description()
+		report += "[module.name] T[module.module_tier] ([module.module_slot], [html_encode(brand)][changes ? ", [changes]" : ""][module.has_active_ability() ? ", active: [module.active_ability_name]" : ""])"
 	if(length(cyberpunk_module_slots))
 		var/list/slot_report = list()
 		for(var/slot_id in cyberpunk_module_slots)
@@ -986,43 +989,40 @@
 	if(!module)
 		return null
 	var/fallback_type
-	for(var/module_item_type in subtypesof(/obj/item/cyberpunk_item_module))
-		var/obj/item/cyberpunk_item_module/module_item = new module_item_type(null)
-		if(module_item.module_datum_type != module.type)
-			qdel(module_item)
+	var/tier_type
+	// T2/T3 items often share the T1 datum path, factory parts can use its tier subtype.
+	for(var/obj/item/cyberpunk_item_module/module_item as anything in subtypesof(/obj/item/cyberpunk_item_module))
+		var/datum_type = initial(module_item.module_datum_type)
+		if(datum_type != module.type)
+			if(datum_type != /datum/cyberpunk_item_module && ispath(module.type, datum_type) && initial(module_item.module_tier) == module.module_tier)
+				tier_type = module_item
 			continue
-		if(module_item.module_tier == module.module_tier)
-			qdel(module_item)
-			return module_item_type
+		if(initial(module_item.module_tier) == module.module_tier)
+			return module_item
 		if(!fallback_type)
-			fallback_type = module_item_type
-		qdel(module_item)
-	return fallback_type
+			fallback_type = module_item
+	return fallback_type || tier_type
 
 /obj/item/proc/eject_cyberpunk_module(datum/cyberpunk_item_module/module, mob/living/user)
 	if(!(module in cyberpunk_modules))
+		return FALSE
+	if(cyberpunk_weapon_assembled && is_cyberpunk_modular_weapon() && !(module.module_slot in list("sight", "underbarrel")))
 		return FALSE
 	var/module_item_type = get_cyberpunk_module_item_type(module)
 	if(!module_item_type)
 		return FALSE
 	var/module_name = module.name
 	var/obj/item/cyberpunk_item_module/module_item = new module_item_type(get_turf(src))
-	module_item.cyberpunk_manufacturer = module.manufacturer
+	module_item.set_cyberpunk_manufacturer(module.manufacturer)
+	module_item.cyberpunk_quality = module.quality
 	module_item.module_tier = module.module_tier
 	module_item.module_variant = module.module_variant
-	clear_cyberpunk_module_active(module)
-	LAZYREMOVE(cyberpunk_modules, module)
-	module.on_remove(src, user)
-	qdel(module)
+	module_item.normalize_cyberpunk_item_tier_and_rarity()
+	remove_cyberpunk_module(module, user)
 	if(user && !user.put_in_hands(module_item))
 		module_item.forceMove(drop_location())
-	if(is_cyberpunk_modular_weapon() && length(get_missing_cyberpunk_weapon_modules()))
-		cyberpunk_weapon_assembled = FALSE
-	if(cyberpunk_weapon_form)
-		recalculate_cyberpunk_weapon_stats()
-	else if(cyberpunk_equipment_form)
-		recalculate_cyberpunk_equipment_stats()
-	to_chat(user, span_notice("You remove [module_name] from [src]."))
+	if(user)
+		to_chat(user, span_notice("Вы снимаете [module_name] с [src]."))
 	return TRUE
 
 /obj/item/proc/has_cyberpunk_technical_report()
@@ -1046,6 +1046,9 @@
 		var/neural_label = neural_manufacturer ? (manufacturers[cyberpunk_normalize_manufacturer_id(neural_manufacturer)] || neural_manufacturer) : "нет активного"
 		report += "Нейроинтерфейс — [html_encode(neural_label)] · Синергия <b>+[bonus_percent]%</b>"
 		report += "[cyberpunk_weapon_assembled ? "Собрано" : "Разобрано"] · [html_encode(get_cyberpunk_weapon_material_name())] · Профиль [get_cyberpunk_weapon_profile_name()] · Блок [get_cyberpunk_guard_value()]"
+		if(isgun(src))
+			var/obj/item/gun/gun = src
+			report += gun.cp13_passive_profile()
 		var/list/missing_modules = get_missing_cyberpunk_weapon_modules()
 		if(length(missing_modules))
 			report += "Не хватает модулей — [missing_modules.Join(", ")]"
@@ -1068,6 +1071,9 @@
 			var/module_label = manufacturers[cyberpunk_normalize_manufacturer_id(module.manufacturer)] || module.manufacturer
 			var/module_href = "?src=[REF(src)];cp13_module=[REF(module)];cp13_module_action"
 			var/line = "[html_encode(module.name)] · T[module.module_tier] · [html_encode(module_label)] · Эффективность [round(module.get_effective_scale() * 100)]%"
+			var/changes = module.cp13_part_description()
+			if(changes)
+				line += " · [changes]"
 			if(module.has_active_ability())
 				line += " · <a href='[module_href]=activate' title='[html_encode(module.active_ability_description)]'>Активировать [html_encode(module.active_ability_name)]</a> · [module.get_active_charge_cost()] Дж"
 			if(can_remove)
@@ -1159,6 +1165,8 @@
 			return "ballistic firearm"
 		if("energy")
 			return "energy weapon"
+		if("injector")
+			return "инъектор"
 		if("revolver")
 			return "revolver"
 		if("pistol")
@@ -1190,6 +1198,10 @@
 		cyberpunk_weapon_base_name = initial(name)
 	if(!cyberpunk_weapon_base_desc)
 		cyberpunk_weapon_base_desc = initial(desc)
+	if(isgun(src) && length(cyberpunk_initial_module_types))
+		name = cyberpunk_weapon_base_name
+		desc = cyberpunk_weapon_base_desc
+		return
 	var/form_label = get_cyberpunk_weapon_form_label()
 	var/material_label = get_cyberpunk_weapon_material_name()
 	name = "[material_label] modular [form_label]"
@@ -1201,6 +1213,13 @@
 /obj/item/proc/can_accept_cyberpunk_module(datum/cyberpunk_item_module/module)
 	if(!module)
 		return FALSE
+	if(module.module_slot == "plate" && !cyberpunk_module_slots?["plate"])
+		return FALSE
+	if(module.module_slot == "core" && isgun(src) && !istype(module, /datum/cyberpunk_item_module/firearm_core))
+		return FALSE
+	if(istype(module, /datum/cyberpunk_item_module/firearm_core) || module.module_slot in list("barrel", "receiver", "trigger", "sight", "action", "underbarrel"))
+		if(!isgun(src) || !is_cyberpunk_modular_weapon() || !cyberpunk_module_slots?[module.module_slot])
+			return FALSE
 	if(is_cyberpunk_modular_weapon() && cyberpunk_weapon_assembled && !(module.module_slot in list("sight", "underbarrel")))
 		return FALSE
 	if(!length(cyberpunk_module_slots))
@@ -1322,18 +1341,102 @@
 	gun.fire_delay = max(1, round(gun.fire_delay / max(0.25, sqrt(quality_multiplier))))
 	gun.spread = max(0, round(gun.spread / max(0.25, quality_multiplier)))
 
+/obj/item/var/cp13_base_guard
+
+/obj/item/gun
+	var/cp13_parts_spread_multiplier = 1
+	var/cp13_parts_wear_multiplier = 1
+	var/cp13_parts_smart_radius = 0
+	var/cp13_base_recoil
+	var/cp13_base_volume
+	var/cp13_base_suppressed_volume
+
+/obj/item/gun/proc/cp13_barrel_brand()
+	if(!cyberpunk_weapon_assembled || !is_cyberpunk_modular_weapon())
+		return null
+	for(var/datum/cyberpunk_item_module/module as anything in cyberpunk_modules)
+		if(module.module_slot != "barrel")
+			continue
+		var/brand = cyberpunk_normalize_manufacturer_id(module.manufacturer)
+		return cyberpunk_major_corp_for_manufacturer(brand) ? brand : null
+	return null
+
+/obj/item/gun/proc/cp13_smart_radius_bonus()
+	return cyberpunk_weapon_assembled ? cp13_parts_smart_radius : 0
+
+/obj/item/gun/proc/cp13_passive_profile()
+	return "Сборка · урон ×[round(projectile_damage_multiplier, 0.001)] · скорость снаряда ×[round(projectile_speed_multiplier, 0.001)] · разброс ×[round(cp13_parts_spread_multiplier, 0.001)] · интервал [round(fire_delay / 10, 0.001)] с"
+
+/// Keep one live casing per emitter mode. Replacing the list on every inspection would orphan
+/// the old casings in the gun and allow firing a shot from the previous emitter.
+/obj/item/gun/energy/proc/cp13_prepare_emitter()
+	var/list/expected = cyberpunk_base_ammo_type
+	for(var/datum/cyberpunk_item_module/module as anything in cyberpunk_modules)
+		if(length(module.gun_energy_ammo_types))
+			expected = module.gun_energy_ammo_types
+			break
+	if(!length(expected))
+		return
+	var/changed = length(expected) != length(ammo_type)
+	if(!changed)
+		for(var/i in 1 to length(expected))
+			var/obj/item/ammo_casing/energy/shot = ammo_type[i]
+			if(QDELETED(shot) || shot.type != expected[i])
+				changed = TRUE
+				break
+	if(changed)
+		chambered = null
+		for(var/obj/item/ammo_casing/energy/shot in ammo_type)
+			qdel(shot)
+		ammo_type = expected.Copy()
+		select = 1
+		update_ammo_types()
+	var/obj/item/ammo_casing/energy/selected = ammo_type[select]
+	fire_delay = selected.delay
+
+/obj/item/gun/proc/cp13_apply_part_modifiers(list/ordered_parts)
+	var/list/factors = list()
+	cp13_parts_smart_radius = 0
+	for(var/datum/cyberpunk_item_module/module as anything in ordered_parts)
+		var/list/changes = module.cp13_part_modifiers()
+		for(var/stat in changes)
+			if(stat == "radius")
+				cp13_parts_smart_radius += changes[stat]
+				continue
+			factors[stat] = (factors[stat] || 1) * (1 + changes[stat] / 100)
+	cp13_parts_spread_multiplier = factors["spread"] || 1
+	cp13_parts_wear_multiplier = factors["wear"] || 1
+	projectile_damage_multiplier *= factors["damage"] || 1
+	projectile_speed_multiplier *= factors["speed"] || 1
+	fire_delay *= factors["delay"] || 1
+	recoil = cp13_base_recoil * (factors["recoil"] || 1)
+	fire_sound_volume = round(cp13_base_volume * (factors["noise"] || 1))
+	suppressed_volume = round(cp13_base_suppressed_volume * (factors["noise"] || 1))
+	var/obj/item/gun/energy/energy_gun = src
+	if(istype(energy_gun))
+		for(var/obj/item/ammo_casing/energy/shot in energy_gun.ammo_type)
+			shot.e_cost = round(initial(shot.e_cost) * (factors["charge"] || 1))
+		if(!energy_gun.can_shoot())
+			energy_gun.chambered = null
+		energy_gun.recharge_newshot(TRUE)
+		energy_gun.update_appearance()
+
 /obj/item/proc/capture_cyberpunk_weapon_baseline()
 	if(cyberpunk_weapon_baseline_ready)
 		return
 	cyberpunk_base_force = force
 	cyberpunk_base_throwforce = throwforce
 	cyberpunk_base_attack_speed = attack_speed
+	cp13_base_guard = cyberpunk_guard_value
 	cyberpunk_base_armour_penetration = armour_penetration
 	cyberpunk_base_w_class = w_class
 	if(uses_integrity)
 		cyberpunk_base_max_integrity = max_integrity
 	var/obj/item/gun/gun = src
 	if(istype(gun))
+		gun.cp13_base_recoil = gun.recoil
+		gun.cp13_base_volume = gun.fire_sound_volume
+		gun.cp13_base_suppressed_volume = gun.suppressed_volume
 		cyberpunk_base_fire_delay = gun.fire_delay
 		cyberpunk_base_spread = gun.spread
 		cyberpunk_base_projectile_damage_multiplier = gun.projectile_damage_multiplier
@@ -1343,7 +1446,13 @@
 			cyberpunk_base_accepted_magazine_type = gun.vars["accepted_magazine_type"]
 		if("spawn_magazine_type" in gun.vars)
 			cyberpunk_base_spawn_magazine_type = gun.vars["spawn_magazine_type"]
-		if("ammo_type" in gun.vars)
+		var/obj/item/gun/energy/energy_gun = gun
+		if(istype(energy_gun))
+			var/list/initial_types = list()
+			for(var/obj/item/ammo_casing/energy/shot in energy_gun.ammo_type)
+				initial_types += shot.type
+			cyberpunk_base_ammo_type = initial_types
+		else if("ammo_type" in gun.vars)
 			cyberpunk_base_ammo_type = gun.vars["ammo_type"]
 		if("caliber" in gun.vars)
 			cyberpunk_base_caliber = gun.vars["caliber"]
@@ -1351,9 +1460,11 @@
 
 /obj/item/proc/rebuild_cyberpunk_module_profiles()
 	cyberpunk_module_profile_strength = null
-	if(!cyberpunk_reorganized_corporations())
+	if(!cyberpunk_reorganized_corporations() || isgun(src))
 		return
 	for(var/datum/cyberpunk_item_module/module as anything in cyberpunk_modules)
+		if(module.module_slot == "plate")
+			continue
 		var/profile = cyberpunk_normalize_manufacturer_id(module.manufacturer)
 		if(!profile || profile == "none")
 			continue
@@ -1368,6 +1479,7 @@
 	force = cyberpunk_base_force
 	throwforce = cyberpunk_base_throwforce
 	attack_speed = cyberpunk_base_attack_speed
+	cyberpunk_guard_value = cp13_base_guard
 	armour_penetration = cyberpunk_base_armour_penetration
 	w_class = cyberpunk_base_w_class
 	cyberpunk_damage_profile = null
@@ -1388,27 +1500,50 @@
 			gun.vars["accepted_magazine_type"] = cyberpunk_base_accepted_magazine_type
 		if("spawn_magazine_type" in gun.vars)
 			gun.vars["spawn_magazine_type"] = cyberpunk_base_spawn_magazine_type
-		if("ammo_type" in gun.vars)
+		var/obj/item/gun/energy/energy_gun = gun
+		if(istype(energy_gun))
+			energy_gun.cp13_prepare_emitter()
+		else if("ammo_type" in gun.vars)
 			gun.vars["ammo_type"] = cyberpunk_base_ammo_type
 		if("caliber" in gun.vars)
 			gun.vars["caliber"] = cyberpunk_base_caliber
 	apply_cyberpunk_weapon_material_stats()
-	for(var/datum/cyberpunk_item_module/module as anything in cyberpunk_modules)
+	// Spread and delay are clamped per part. Always process the barrel before the sights,
+	// including when an existing part was removed and put back at the end of the list.
+	var/list/ordered_parts = cyberpunk_modules
+	if(istype(gun) && length(cyberpunk_modules))
+		ordered_parts = list()
+		for(var/slot in cyberpunk_module_slots)
+			for(var/datum/cyberpunk_item_module/module as anything in cyberpunk_modules)
+				if(module.module_slot == slot)
+					ordered_parts += module
+		ordered_parts |= cyberpunk_modules
+	for(var/datum/cyberpunk_item_module/module as anything in ordered_parts)
 		module.apply_weapon_stats(src)
 	apply_cyberpunk_weapon_resource_quality()
+	if(istype(gun))
+		gun.cp13_apply_part_modifiers(ordered_parts)
 	update_cyberpunk_weapon_identity()
 	normalize_cyberpunk_item_tier_and_rarity()
+
+/obj/item/gun/ballistic/proc/setup_cp13_ballistics(has_underbarrel = TRUE)
+	var/list/required = list("core" = 1, "barrel" = 1, "action" = 1, "receiver" = 1, "trigger" = 1)
+	var/list/slots = required.Copy()
+	slots["sight"] = 1
+	if(has_underbarrel)
+		slots["underbarrel"] = 1
+	setup_cyberpunk_weapon("ballistic", slots, required, !!length(cyberpunk_initial_module_types), cyberpunk_weapon_material)
 
 /obj/item/proc/setup_cyberpunk_weapon(form_id, list/base_slots, list/required_slots, assembled = FALSE, material_id = "steel")
 	cyberpunk_weapon_form = form_id
 	cyberpunk_weapon_material = material_id || "steel"
-	cyberpunk_weapon_assembled = assembled
+	// Load the internals before locking a factory frame.
+	cyberpunk_weapon_assembled = FALSE
 	cyberpunk_base_module_slots = base_slots?.Copy() || list()
 	cyberpunk_module_slots = cyberpunk_base_module_slots.Copy()
 	cyberpunk_weapon_required_slots = required_slots?.Copy() || list()
 	cyberpunk_weapon_base_name ||= initial(name)
 	cyberpunk_weapon_base_desc ||= initial(desc)
-	recalculate_cyberpunk_weapon_stats()
 	if(length(cyberpunk_initial_module_types) && !length(cyberpunk_modules))
 		for(var/module_type in cyberpunk_initial_module_types)
 			var/datum/cyberpunk_item_module/module = new module_type
@@ -1418,8 +1553,8 @@
 				continue
 			LAZYADD(cyberpunk_modules, module)
 			module.add_active_action(src)
-		recalculate_cyberpunk_weapon_stats()
-	normalize_cyberpunk_item_tier_and_rarity()
+	cyberpunk_weapon_assembled = assembled && !length(get_missing_cyberpunk_weapon_modules())
+	recalculate_cyberpunk_weapon_stats()
 
 /obj/item/proc/assemble_cyberpunk_weapon(mob/living/user)
 	if(!is_cyberpunk_modular_weapon())
@@ -1430,7 +1565,12 @@
 	if(cyberpunk_weapon_assembled)
 		if(!do_after(user, 2 SECONDS, target = src, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST))
 			return TRUE
+		if(!cyberpunk_weapon_assembled || !is_cyberpunk_on_table())
+			return TRUE
 		cyberpunk_weapon_assembled = FALSE
+		if(isgun(src))
+			var/obj/item/gun/gun = src
+			gun.cp13_reset_fire_mode()
 		to_chat(user, span_notice("You unlock [src]'s frame. Its modules can now be changed."))
 		return TRUE
 	var/list/missing = get_missing_cyberpunk_weapon_modules()
@@ -1438,6 +1578,8 @@
 		to_chat(user, span_warning("[src] is missing required modules: [missing.Join(", ")]."))
 		return TRUE
 	if(!do_after(user, 3 SECONDS, target = src, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST))
+		return TRUE
+	if(cyberpunk_weapon_assembled || !is_cyberpunk_on_table() || length(get_missing_cyberpunk_weapon_modules()))
 		return TRUE
 	cyberpunk_weapon_assembled = TRUE
 	recalculate_cyberpunk_weapon_stats()
@@ -1452,6 +1594,9 @@
 		return TRUE
 	var/datum/cyberpunk_item_module/module = select_cyberpunk_module(user)
 	if(!module)
+		return TRUE
+	if(cyberpunk_weapon_assembled && !(module.module_slot in list("sight", "underbarrel")))
+		to_chat(user, span_warning("Сначала разблокируйте раму гаечным ключом."))
 		return TRUE
 	var/remove_delay = 2 SECONDS * (user ? user.get_cyberpunk_item_module_time_multiplier(src) : 1)
 	if(!do_after(user, remove_delay, target = src, timed_action_flags = DO_AFTER_DEFER_STAMINA_COST))
@@ -1606,6 +1751,8 @@
 		cyberpunk_base_slowdown = vars["slowdown"]
 	cyberpunk_modular_baseline_ready = TRUE
 
+/obj/item/var/cp13_blunt_bonus = 0
+
 /obj/item/proc/recalculate_cyberpunk_equipment_stats()
 	if(!cyberpunk_equipment_form)
 		return
@@ -1615,21 +1762,30 @@
 	var/list/material_armor = get_cyberpunk_equipment_material_armor()
 	for(var/armor_key in material_armor)
 		final_armor[armor_key] = (final_armor[armor_key] || 0) + material_armor[armor_key]
+	var/plate_slowdown = 0
+	cp13_blunt_bonus = 0
 	for(var/datum/cyberpunk_item_module/module as anything in cyberpunk_modules)
 		if(!module || !length(module.armor_delta))
 			continue
 		var/module_scale = module.get_effective_scale()
 		for(var/armor_key in module.armor_delta)
 			final_armor[armor_key] = (final_armor[armor_key] || 0) + round(module.armor_delta[armor_key] * module_scale)
+		if(module.module_slot == "plate")
+			var/list/changes = module.cp13_part_modifiers()
+			for(var/stat in changes)
+				if(stat == "slowdown")
+					plate_slowdown += changes[stat] / 100
+				else if(stat == BODYPART_DAMAGE_BLUNT)
+					cp13_blunt_bonus += changes[stat]
+				else
+					final_armor[stat] = (final_armor[stat] || 0) + changes[stat]
 	for(var/datum/cyberpunk_item_module/module as anything in cyberpunk_active_module_armor)
 		var/list/active_armor = cyberpunk_active_module_armor[module]
 		for(var/armor_key in active_armor)
 			final_armor[armor_key] = (final_armor[armor_key] || 0) + active_armor[armor_key]
-	set_armor(get_armor_by_type(/datum/armor/none).generate_new_with_modifiers(final_armor))
-
 	var/final_weight = (isnull(cyberpunk_base_w_class) ? w_class : cyberpunk_base_w_class) + get_cyberpunk_equipment_material_weight_delta()
 	var/final_integrity = (cyberpunk_base_max_integrity || max_integrity) + get_cyberpunk_equipment_material_integrity_delta()
-	var/final_slowdown = isnull(cyberpunk_base_slowdown) ? null : cyberpunk_base_slowdown
+	var/final_slowdown = isnull(cyberpunk_base_slowdown) ? null : cyberpunk_base_slowdown + plate_slowdown
 	cyberpunk_module_slots = cyberpunk_base_module_slots?.Copy() || cyberpunk_module_slots?.Copy() || list()
 	var/list/slot_delta = get_cyberpunk_equipment_material_slot_delta()
 	for(var/slot_id in slot_delta)
@@ -1651,6 +1807,7 @@
 		"slowdown" = final_slowdown,
 	)
 	apply_cyberpunk_equipment_resource_quality(final_armor, final_values)
+	set_armor(get_armor_by_type(/datum/armor/none).generate_new_with_modifiers(final_armor))
 	final_weight = final_values["weight"]
 	final_integrity = final_values["integrity"]
 	final_slowdown = final_values["slowdown"]
@@ -1715,6 +1872,9 @@
 	if(cyberpunk_active_wear <= 0 || !uses_integrity || (resistance_flags & INDESTRUCTIBLE) || cyberpunk_broken)
 		return FALSE
 	var/wear_amount = cyberpunk_active_wear
+	if(isgun(src))
+		var/obj/item/gun/gun = src
+		wear_amount *= gun.cp13_parts_wear_multiplier
 	var/kowalski = get_cyberpunk_base_effect_strength(user, "kowalski")
 	if(kowalski > 0)
 		wear_amount *= max(0.1, 1 - 0.25 * kowalski)
@@ -1814,10 +1974,11 @@
 		return FALSE
 	var/datum/cyberpunk_item_module/replaced_module = get_cyberpunk_module_to_replace(module)
 	if(replaced_module)
-		var/replaced_name = replaced_module.name
-		remove_cyberpunk_module(replaced_module, user)
 		if(user)
-			to_chat(user, span_notice("You replace [replaced_name] in [src]."))
+			if(!eject_cyberpunk_module(replaced_module, user))
+				return FALSE
+		else
+			remove_cyberpunk_module(replaced_module, user)
 	LAZYADD(cyberpunk_modules, module)
 	module.on_install(src, user)
 	module.add_active_action(src)
@@ -1829,6 +1990,12 @@
 		return FALSE
 	clear_cyberpunk_module_active(module)
 	LAZYREMOVE(cyberpunk_modules, module)
+	var/unlocked = cyberpunk_weapon_assembled && is_cyberpunk_modular_weapon() && length(get_missing_cyberpunk_weapon_modules())
+	if(unlocked)
+		cyberpunk_weapon_assembled = FALSE
+	if(isgun(src) && (unlocked || module.module_slot == "barrel"))
+		var/obj/item/gun/gun = src
+		gun.cp13_reset_fire_mode()
 	module.on_remove(src, user)
 	qdel(module)
 	normalize_cyberpunk_item_tier_and_rarity()

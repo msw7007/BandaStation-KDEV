@@ -297,7 +297,10 @@ function renderIconChoiceGrid(
       <b>{label}</b>
       <div className="CharacterSetup__iconChoiceGrid">
         {entries
-          .filter(([_choice, icon]) => !!icon)
+          .filter(([choice, icon]) => !!icon && (
+            preference !== 'hairstyle_name' || !data.basic_hair
+            || choice === currentValue || data.basic_hair.includes(choice)
+          ))
           .map(([choice, icon]) => (
             <ImageButton
               key={choice}
@@ -364,14 +367,47 @@ function SpeciesPickerModal(props: {
   previewScaleX: number;
   previewScaleY: number;
   onClose: () => void;
-  onSelect: (species: string) => void;
 }) {
-  const speciesEntries = Object.entries(props.species);
-  const currentSpecies = props.species[props.currentSpeciesKey];
+  const { act, data } = useBackend<PreferencesMenuData>();
+  const [speciesKey, setSpeciesKey] = useState(() =>
+    props.species[props.currentSpeciesKey]
+      ? props.currentSpeciesKey
+      : Object.keys(props.species)[0],
+  );
+  const species = props.species[speciesKey];
+  if (!species) {
+    return null;
+  }
+
+  const groups = new Map<string, string[]>();
+  for (const [key, entry] of Object.entries(props.species)) {
+    const family = entry.family || 'Прочие';
+    const members = groups.get(family) ?? [];
+    members.push(key);
+    groups.set(family, members);
+  }
+  const activeFamily = species.family || 'Прочие';
+  const isCurrent = speciesKey === props.currentSpeciesKey;
+  const locked = data.cp13_species_locked?.[speciesKey];
+  const price = data.cp13_species_prices?.[speciesKey] ?? 0;
+  const funds = data.cp13_species_funds ?? 0;
+  const insufficientFunds = price > 0 && funds < price;
+
+  function applySpecies() {
+    if (isCurrent || locked || insufficientFunds) {
+      return;
+    }
+    if (price > 0) {
+      act('buy_species', { slot: data.active_slot, species: speciesKey });
+    } else {
+      setPreference(act, 'species', speciesKey);
+    }
+  }
 
   return (
     <Modal
       className="CharacterSetup__speciesModal"
+      onEscape={props.onClose}
       width="calc(100vw - 3rem)"
     >
       <div className="CharacterSetup__speciesModalHeader">
@@ -379,53 +415,120 @@ function SpeciesPickerModal(props: {
         <Button icon="xmark" tooltip="Закрыть" onClick={props.onClose} />
       </div>
       <div className="CharacterSetup__speciesModalBody">
-        <div className="CharacterSetup__speciesList">
-          {speciesEntries.map(([speciesKey, species]) => (
-            <button
-              key={speciesKey}
-              type="button"
-              aria-pressed={speciesKey === props.currentSpeciesKey}
-              className={
-                speciesKey === props.currentSpeciesKey
-                  ? 'CharacterSetup__speciesOption selected'
-                  : 'CharacterSetup__speciesOption'
-              }
-              onClick={() => {
-                if (speciesKey !== props.currentSpeciesKey) {
-                  props.onSelect(speciesKey);
-                }
-              }}
-            >
-              {species.name}
-            </button>
-          ))}
-        </div>
-        <div className="CharacterSetup__speciesDetails">
-          <div className="CharacterSetup__speciesPortrait">
-            <CharacterPreview
-              id=""
-              height="100%"
-              width="100%"
-              imageBase64={props.previewImage}
-              scaleX={props.previewScaleX}
-              scaleY={props.previewScaleY}
-            />
+        <CyberPanel title="Группа" scrollable>
+          <div className="CharacterSetup__speciesList">
+            {Array.from(groups, ([family, members]) => (
+              <button
+                key={family}
+                type="button"
+                aria-pressed={family === activeFamily}
+                className="CharacterSetup__speciesOption"
+                onClick={() => {
+                  if (family !== activeFamily) {
+                    setSpeciesKey(
+                      members.includes(props.currentSpeciesKey)
+                        ? props.currentSpeciesKey
+                        : members[0],
+                    );
+                  }
+                }}
+              >
+                {family}
+                <small>{members.length}</small>
+              </button>
+            ))}
           </div>
-          {currentSpecies && (
-            <div className="CharacterSetup__speciesBackground">
-              <h3>{currentSpecies.name}</h3>
-              <p>{currentSpecies.desc}</p>
-              {currentSpecies.lore?.map((paragraph) => (
-                <p key={paragraph}>{paragraph}</p>
-              ))}
-              {!!currentSpecies.city_trait && (
-                <p className="CharacterSetup__speciesTrait">
-                  {currentSpecies.city_trait}
-                </p>
+        </CyberPanel>
+        <CyberPanel key={activeFamily} title="Вид" scrollable>
+          <div className="CharacterSetup__speciesList">
+            {groups.get(activeFamily)?.map((key) => {
+              const cost = data.cp13_species_prices?.[key] ?? 0;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={key === speciesKey}
+                  className="CharacterSetup__speciesOption"
+                  onClick={() => setSpeciesKey(key)}
+                >
+                  {props.species[key].name}
+                  {data.cp13_species_locked?.[key] ? (
+                    <small>Недоступен</small>
+                  ) : key === props.currentSpeciesKey ? (
+                    <small>Выбран</small>
+                  ) : cost > 0 ? (
+                    <small>{cost.toLocaleString('ru-RU')} МС</small>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </CyberPanel>
+        <CyberPanel title={isCurrent ? 'Ваш персонаж' : 'Модель вида'}>
+          <div className="CharacterSetup__speciesPortrait">
+            {isCurrent && props.previewImage ? (
+              <CharacterPreview
+                id=""
+                height="100%"
+                width="100%"
+                imageBase64={props.previewImage}
+                scaleX={props.previewScaleX}
+                scaleY={props.previewScaleY}
+              />
+            ) : (
+              <ImageButton
+                asset={['species64x64', `body_${species.icon}`]}
+                assetSize={64}
+                imageSize={192}
+                style={{
+                  transform: `scale(${species.sprite_width ?? 1}, ${species.sprite_height ?? 1})`,
+                }}
+              />
+            )}
+          </div>
+        </CyberPanel>
+        <CyberPanel
+          key={speciesKey}
+          className="CharacterSetup__speciesDetails"
+          title={`${species.name} · Лор и особенности`}
+          scrollable
+          buttons={
+            <div className="CharacterSetup__speciesAction">
+              {locked ? (
+                <span>{locked}</span>
+              ) : isCurrent ? (
+                <span>Текущий вид</span>
+              ) : (
+                <>
+                  {price > 0 && (
+                    <span>
+                      На счёте {funds.toLocaleString('ru-RU')} МС
+                      {insufficientFunds &&
+                        ` · Не хватает ${(price - funds).toLocaleString('ru-RU')} МС`}
+                    </span>
+                  )}
+                  <Button disabled={insufficientFunds} onClick={applySpecies}>
+                    {price > 0
+                      ? `Купить за ${price.toLocaleString('ru-RU')} МС`
+                      : 'Применить'}
+                  </Button>
+                </>
               )}
             </div>
-          )}
-        </div>
+          }
+        >
+          <div className="CharacterSetup__speciesBackground">
+            {!!species.city_trait && (
+              <p className="CharacterSetup__speciesTrait">
+                {species.city_trait}
+              </p>
+            )}
+            <p>{species.desc}</p>
+            {species.lore?.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+          </div>
+        </CyberPanel>
       </div>
     </Modal>
   );
@@ -437,6 +540,11 @@ export function DataTab() {
   const [selectedCategory, setSelectedCategory] = useState('body');
   const [speciesModalOpen, setSpeciesModalOpen] = useState(false);
 
+  const neuralBrand = String(value(data, 'corp_align') ?? 'none');
+  const neuralProfile =
+    serverData?.character_setup?.neural_interface_manufacturers?.find(
+      (brand) => brand.id === neuralBrand,
+    );
   const currentName =
     data.character_preferences.names.real_name ||
     data.character_profiles[data.active_slot - 1] ||
@@ -582,13 +690,13 @@ export function DataTab() {
     <div className="CharacterSetup__layout CharacterSetup__layout--data">
       {speciesModalOpen && serverData?.species && (
         <SpeciesPickerModal
+          key={data.active_slot}
           currentSpeciesKey={currentSpeciesKey}
           previewImage={data.character_preview_icon}
           previewScaleX={previewScales.previewScale * previewScales.previewScaleX}
           previewScaleY={previewScales.previewScale * previewScales.previewScaleY}
           species={serverData.species}
           onClose={() => setSpeciesModalOpen(false)}
-          onSelect={(newSpecies) => setPreference(act, 'species', newSpecies)}
         />
       )}
 
@@ -772,10 +880,20 @@ export function DataTab() {
           <CyberSelect
             icon="network-wired"
             label="Имплант"
-            value={String(value(data, 'corp_align') ?? 'none')}
+            value={neuralBrand}
             options={getChoiceOptions(serverData, 'corp_align')}
             onSelected={(newValue) => setPreference(act, 'corp_align', newValue)}
           />
+          {neuralProfile && (
+            <div className="CharacterSetup__localNote">
+              <strong>{neuralProfile.major_name}</strong>
+              {' · '}
+              {neuralProfile.classic_weapons}
+              <br />
+              Совместимость с родной маркой +10%, с группой +5%.
+              Режим оружия зависит от ствола.
+            </div>
+          )}
         </div>
       </CyberPanel>
     </div>

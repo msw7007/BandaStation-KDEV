@@ -112,7 +112,10 @@ GLOBAL_LIST_INIT(available_ui_styles, list(
 		var/atom/movable/plane_master_controller/controller_instance = new mytype(null,src)
 		plane_master_controllers[controller_instance.name] = controller_instance
 
-	owner.overlay_fullscreen("see_through_darkness", /atom/movable/screen/fullscreen/see_through_darkness)
+	if(isliving(owner) && SScyberpunk_round?.is_cyberpunk_daylight_map())
+		setup_cyberpunk_darkness()
+	else
+		owner.overlay_fullscreen("see_through_darkness", /atom/movable/screen/fullscreen/see_through_darkness)
 
 	// Register onto the global spacelight appearances
 	// So they can be render targeted by anything in the world
@@ -135,6 +138,8 @@ GLOBAL_LIST_INIT(available_ui_styles, list(
 	update_sightflags(mymob, mymob.sight, NONE)
 
 /datum/hud/Destroy()
+	if(!QDELETED(mymob) && isliving(mymob) && SScyberpunk_round?.is_cyberpunk_daylight_map())
+		mymob.lose_area_sensitivity(REF(src))
 	if(mymob.hud_used == src)
 		mymob.hud_used = null
 

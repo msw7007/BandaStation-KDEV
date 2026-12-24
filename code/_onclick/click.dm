@@ -109,6 +109,13 @@
 	if(LAZYACCESS(modifiers, BUTTON4) || LAZYACCESS(modifiers, BUTTON5))
 		return
 
+	if(isliving(src) && LAZYACCESS(modifiers, MIDDLE_CLICK))
+		var/mob/living/wielder = src
+		var/obj/item/gun/held_gun = wielder.cp13_mode_click(A, modifiers)
+		if(held_gun)
+			INVOKE_ASYNC(held_gun, TYPE_PROC_REF(/obj/item/gun, cp13_select_fire_mode), src)
+			return
+
 	// Shift may be held for sprinting while the jump button is armed.
 	if(ishuman(src) && LAZYACCESS(modifiers, MIDDLE_CLICK) && !LAZYACCESS(modifiers, CTRL_CLICK) && !LAZYACCESS(modifiers, ALT_CLICK))
 		var/atom/movable/screen/cp13_jump/jump_button = hud_used?.screen_objects[HUD_MOB_CP13_JUMP]
@@ -480,8 +487,23 @@
 /mob/proc/MiddleMouseDownOn(atom/A, params, atom/location = null)
 	return SEND_SIGNAL(src, COMSIG_MOB_MIDDLEMOUSEDOWNON, A, params, location)
 
+/// Press and release must not prepare a deck program when the click belongs to the gun.
+/mob/living/proc/cp13_mode_click(atom/target, list/modifiers)
+	if(LAZYACCESS(modifiers, CTRL_CLICK) || LAZYACCESS(modifiers, ALT_CLICK) || LAZYACCESS(modifiers, SHIFT_CLICK))
+		return null
+	var/obj/item/gun/weapon = get_active_held_item()
+	if(!istype(weapon))
+		return null
+	if(target != weapon)
+		var/atom/movable/screen/inventory/hand/hand = target
+		if(!istype(hand) || hand.held_index != active_hand_index)
+			return null
+	return weapon.cp13_barrel_brand() ? weapon : null
+
 /mob/living/MiddleMouseDownOn(atom/A, params, atom/location = null)
 	var/list/modifiers = params2list(params)
+	if(cp13_mode_click(A, modifiers))
+		return COMSIG_MOB_CANCEL_CLICKON
 	if(LAZYACCESS(modifiers, SHIFT_CLICK) && A == src)
 		var/atom/movable/screen/cp13_jump/jump_button = hud_used?.screen_objects[HUD_MOB_CP13_JUMP]
 		if(!jump_button?.armed)
@@ -493,6 +515,8 @@
 	return SEND_SIGNAL(src, COMSIG_MOB_MIDDLEMOUSEUPON, A, params, location)
 
 /mob/living/MiddleMouseUpOn(atom/A, params, atom/location = null)
+	if(!cyberpunk_shift_middle_listen_started && cp13_mode_click(A, params2list(params)))
+		return NONE
 	if(cyberpunk_shift_middle_listen_started)
 		var/turf/current_turf = get_turf(src)
 		var/turf/clicked_turf = get_turf(location || A)

@@ -7,6 +7,12 @@
 	production_animation = "protolathe_n"
 	allowed_buildtypes = PROTOLATHE | IMPRINTER
 
+// Single-purpose autolathe recipes move to the linked techfab once their node is researched.
+/obj/machinery/rnd/production/techfab/Initialize(mapload)
+	if(cyberpunk_reorganized_corporations() && corp_manufacturer && allowed_department_flags == ALL)
+		allowed_buildtypes |= AUTOLATHE
+	return ..()
+
 /obj/machinery/rnd/production/techfab/benn
 	name = "Benn technology fabricator"
 	corp_manufacturer = "Benn"
@@ -23,7 +29,7 @@
 	stripe_color = "#83ca41"
 
 /obj/machinery/rnd/production/techfab/field_medical
-	name = "Техфаб · Полевая медицина"
+	name = "Техфаб · Кримсон Тим"
 	corp_manufacturer = CYBERPUNK_CORP_MEDICAL
 
 /obj/machinery/rnd/production/techfab/ho_shi
@@ -35,5 +41,5 @@
 	corp_manufacturer = CYBERPUNK_CORP_BLACKROCK
 
 /obj/machinery/rnd/production/techfab/trans_travel
-	name = "Техфаб · Trans Travel"
+	name = "Техфаб · Старлайт"
 	corp_manufacturer = "trans_travel"

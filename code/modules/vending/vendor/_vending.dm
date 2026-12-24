@@ -463,7 +463,7 @@
 		return PROCESS_KILL
 	if(get_cyberpunk_supply_corporation())
 		maybe_rotate_cyberpunk_sale_stock()
-		process_cyberpunk_corporate_supply()
+	process_cyberpunk_corporate_supply()
 
 	if(seconds_electrified > MACHINE_NOT_ELECTRIFIED)
 		seconds_electrified--

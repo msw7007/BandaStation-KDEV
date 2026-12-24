@@ -260,6 +260,7 @@
 	if(!transfer_money(department_account, money_to_transfer))
 		bank_card_talk("ОШИБКА: [event] отменена. Средств отдела недостаточно.")
 		return FALSE
+	city_earner?.earn(money_to_transfer)
 	bank_card_talk("[event] успешна. На аккаунте теперь [account_balance][MONEY_SYMBOL].")
 	return TRUE
 
@@ -404,6 +405,9 @@
 		return null
 	for(var/apartment_id in cyberpunk_apartments)
 		var/datum/cyberpunk_apartment/existing_apartment = cyberpunk_apartments[apartment_id]
+		if(owner.ckey && existing_apartment?.owner_ckey == owner.ckey && existing_apartment.owner_slot == owner.cyberpunk_prefs()?.default_slot)
+			to_chat(owner, span_warning("У этого персонажа уже есть квартира в городе."))
+			return null
 		if(existing_apartment?.get_apartment_area() == apartment_area)
 			return null
 	var/datum/bank_account/owner_account = owner.get_bank_account()

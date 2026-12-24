@@ -12,6 +12,12 @@
 	can_randomize = FALSE
 	should_update_preview = TRUE
 
+/// The test map can offer current implant models without requiring a paid preset.
+/datum/body_modification/proc/cp13_allowed_in_setup()
+	if(!istype(src, /datum/body_modification/cybernetic_implant) || !cyberpunk_uses_city_comms())
+		return TRUE
+	return cp13_test_catalog_open() && listed_in_biometrics
+
 /datum/preference/body_modifications/deserialize(input, datum/preferences/preferences)
 	if(!islist(input))
 		return list()
@@ -20,9 +26,8 @@
 	var/list/modifications_by_slot = list()
 	for(var/key, value in input)
 		var/datum/body_modification/modification = GLOB.body_modifications[key]
-		if(!istype(modification))
+		if(!istype(modification) || !modification.cp13_allowed_in_setup())
 			continue
-
 		if(!modification.preference_value_valid(value))
 			continue
 
@@ -54,7 +59,7 @@
 
 	for(var/key in value)
 		var/datum/body_modification/modification = GLOB.body_modifications[key]
-		if(!istype(modification))
+		if(!istype(modification) || !modification.cp13_allowed_in_setup())
 			return FALSE
 
 		if(!modification.preference_value_valid(value[key]))
@@ -74,7 +79,7 @@
 
 	for(var/key in body_modifications)
 		var/datum/body_modification/modification = GLOB.body_modifications[key]
-		if(!istype(modification) || istype(modification, /datum/body_modification/bodypart_prosthesis/morpheus))
+		if(!istype(modification) || !modification.cp13_allowed_in_setup() || istype(modification, /datum/body_modification/bodypart_prosthesis/morpheus))
 			continue
 
 		modification.apply_to_human(target, body_modifications[key])

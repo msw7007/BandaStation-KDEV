@@ -131,7 +131,7 @@
 	return max(1, round((istype(gene, /datum/plant_gene/trait/plant_type) ? 5 : 3) * multiplier))
 
 /obj/machinery/cyberpunk_plant_gene_mixer/ui_data(mob/user)
-	var/edict_multiplier = cyberpunk_property_edict_multiplier(src, CYBERPUNK_CORP_BENN, "benn_gene_combo", 0.75)
+	var/edict_multiplier = cy_genome_multiplier()
 	var/remaining = CP_PLANT_GENE_BUDGET - (loaded_seed?.cyberpunk_gene_points_spent || 0)
 	var/list/options = list()
 	for(var/datum/plant_gene/trait/gene as anything in donor_genes)
@@ -173,7 +173,7 @@
 	var/datum/plant_gene/trait/donor = locate(params["gene"]) in donor_genes
 	if(!istype(donor) || QDELETED(donor) || seed.get_gene(donor.type) || !donor.can_add(seed))
 		return FALSE
-	var/edict_multiplier = cyberpunk_property_edict_multiplier(src, CYBERPUNK_CORP_BENN, "benn_gene_combo", 0.75)
+	var/edict_multiplier = cy_genome_multiplier()
 	var/cost = gene_cost(donor, edict_multiplier)
 	if(seed.cyberpunk_gene_points_spent + cost > CP_PLANT_GENE_BUDGET)
 		return FALSE

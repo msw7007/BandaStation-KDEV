@@ -136,7 +136,7 @@
   }
 
   .Button:not(.Button--circular, .Button--color--transparent) {
-    @include cyber.cut-corners(0.38em);
+    @include cyber.button-corners(0.6rem);
   }
 
   // Keep icon-only and transparent controls at their native size.
@@ -151,7 +151,7 @@
   }
 
   .Button--empty:not(.Button--circular, .Button--color--transparent) {
-    @include cyber.cut-corners(0.22em);
+    --sg-button-cut: 0.46rem;
   }
 
   // Leave explicitly colored tools, swatches and transparent hit areas intact.

@@ -24,7 +24,15 @@ type CorporateData = {
   amount: number;
 };
 
-type CorporateTechnology = {
+type CorporateExperiment = {
+  experiment?: string | null;
+  experiment_done?: BooleanLike;
+  experiment_progress?: number;
+  experiment_required?: number;
+  experiment_hint?: string;
+};
+
+type CorporateTechnology = CorporateExperiment & {
   id: string;
   name: string;
   tier: number;
@@ -32,9 +40,11 @@ type CorporateTechnology = {
   baseCost: number;
   discount: number;
   prereq?: string;
+  outputs?: string[];
   prereqIds: string[];
   unlockIds: string[];
   dataType: string;
+  direction?: string;
   description: string;
   unlocked: BooleanLike;
   canUnlock: BooleanLike;
@@ -56,11 +66,10 @@ type CorporateEdict = {
   name: string;
   level: number;
   description: string;
-  rank?: number;
+  branch?: string;
+  price: number;
   active: BooleanLike;
   locked: BooleanLike;
-  replacements?: { id: string; name: string }[];
-  switchCost: number;
 };
 
 type CorporateService = {
@@ -182,7 +191,9 @@ type Corporation = {
   experience: number;
   nextLevelAt?: number;
   paidLevels?: BooleanLike;
-  minorEdictProgression?: BooleanLike;
+  maxTier: number;
+  cashback?: { retail: BooleanLike; services: BooleanLike };
+  securityService?: BooleanLike;
   nextLevelCost?: number;
   researchPoints: number;
   influence: number;
@@ -216,6 +227,20 @@ type Corporation = {
   researchData: CorporateData[];
   technologies: CorporateTechnology[];
   edicts: CorporateEdict[];
+  project?: {
+    name: string;
+    description: string;
+    service: string;
+    active: BooleanLike;
+    subscribed: BooleanLike;
+    canPlace?: BooleanLike;
+    canInstall?: BooleanLike;
+    location?: string;
+    researched?: BooleanLike;
+    footprint?: string;
+    materials?: string;
+    assembling?: BooleanLike;
+  };
   subscribers: number;
   subscriptionCost: number;
   canSubscribe?: BooleanLike;
@@ -242,13 +267,13 @@ type Corporation = {
     source: string;
     sourceName: string;
   }[];
-  stolenProgress: {
+  stolenProgress: (CorporateExperiment & {
     id: string;
     name: string;
     source: string;
     sourceName: string;
     progress: number;
-  }[];
+  })[];
   history: string[];
 };
 
@@ -298,6 +323,14 @@ export type CorporateInterfaceData = {
   availableCatalogs?: { id: string; name: string; installed: BooleanLike; canInstall: BooleanLike }[];
   corporateSoftwareKey?: BooleanLike;
   programSection?: string;
+  nanites?: {
+    name: string;
+    hair: string;
+    height: number;
+    width: number;
+    first: BooleanLike;
+    second: BooleanLike;
+  };
   hireCandidates?: PickerRow[];
   supplyVendors?: SupplyVendor[];
   canManageSupply?: BooleanLike;
@@ -363,6 +396,9 @@ export function NtosCorporationsContent(props: {
   const [activeTab, setActiveTab] = useState('state');
   const [dataType, setDataType] = useState('general');
   const [amount, setAmount] = useState('10');
+  if (data.programSection === 'nanites') {
+    return <NaniteControl status={data.nanites} act={act} />;
+  }
   if (data.programSection === 'patrol' && data.staffDispatch) {
     return <CyberpunkDispatch data={data.staffDispatch} act={act} />;
   }
@@ -392,7 +428,7 @@ export function NtosCorporationsContent(props: {
     ...(data.supplyVendors ? [['supply', 'Снабжение']] : []),
   ];
   const sectionTabs: Record<string, string[][]> = {
-    management: [['state', 'Состояние'], ['services', 'Услуги'], ['edicts', 'Эдикты'],
+    management: visibleCorporation?.id === 'government' ? [...displayGovernmentTabs, ...supplements] : [['state', 'Состояние'], ['services', 'Услуги'], ['edicts', 'Эдикты'],
       ...supplements],
     personnel: [['personnel', 'Сотрудники']],
     technology: [['research', 'Технологии']],
@@ -793,7 +829,7 @@ function StateTab(props: { corporation: Corporation }) {
     <div className="CorporateInterface__tabGrid">
       <MetricPanel title="Состояние">
         <LabeledList>
-          <LabeledList.Item label="Уровень">{corporation.level}/5</LabeledList.Item>
+          <LabeledList.Item label="Уровень">T{corporation.level} / T{corporation.maxTier}</LabeledList.Item>
           {corporation.paidLevels ? (
             <LabeledList.Item label="Повышение">
               {corporation.nextLevelCost
@@ -812,11 +848,11 @@ function StateTab(props: { corporation: Corporation }) {
           <LabeledList.Item label="Подписчики">
             {corporation.subscribers || 0}
           </LabeledList.Item>
-          <LabeledList.Item label="Agents">
+          <LabeledList.Item label="Агенты">
             {corporation.agentsAvailable || 0} / {corporation.agentPool || 0}
           </LabeledList.Item>
-          <LabeledList.Item label="Access">
-            {corporation.canManage ? 'manage' : 'public'}
+          <LabeledList.Item label="Доступ">
+            {corporation.canManage ? 'управление' : 'просмотр'}
           </LabeledList.Item>
           <LabeledList.Item label="Чужие технологии">
             скидка {corporation.foreignTechBonus || 0}%
@@ -1227,6 +1263,131 @@ function CorporateCreditsDragField(props: {
   );
 }
 
+function ProjectPanel(props: { corporation: Corporation; management?: boolean }) {
+  const { act } = useBackend<CorporateInterfaceData>();
+  const { corporation: company, management } = props;
+  const project = company.project;
+  if (!project) {
+    return null;
+  }
+  const payload = { corporation_id: company.id };
+  const button = 'StyleGuide__cutButton StyleGuide__cutButton--cyan-dark';
+  const built = !!project.active;
+  const placed = !!project.location;
+  const level = company.level >= company.maxTier;
+  return (
+    <div className="StyleGuide__blockShell CorporateInterface__wide CorporateInterface__project">
+      <div className="StyleGuide__blockTitle">
+        <Icon name="cubes" /> Гигапроект · {project.name}
+        <span>{built ? 'Работает' : placed ? 'Строительство' : 'Подготовка'}</span>
+      </div>
+      <div>{project.description}</div>
+      {placed && <strong><Icon name="map-marker-alt" /> {project.location}</strong>}
+      {!built && (
+        <>
+          <div className="CorporateInterface__actions">
+            <Box color={level ? 'good' : 'label'}>
+              <Icon name={level ? 'check' : 'lock'} /> Эдикты Т{company.maxTier}
+            </Box>
+            <Box color={project.researched ? 'good' : 'label'}>
+              <Icon name={project.researched ? 'check' : 'lock'} /> Своё исследование Т4
+            </Box>
+            <span>Площадка {project.footprint}</span>
+          </div>
+          {project.materials && <div>{project.materials}</div>}
+          {placed ? (
+            <div>
+              {project.assembling ? 'Идёт сборка…' : project.materials
+                ? 'Внесите оставшиеся материалы в ядро проекта.'
+                : 'Сотрудник с техническим допуском может завершить сборку пустой рукой.'}
+            </div>
+          ) : management && project.canPlace ? (
+            <div className="CorporateInterface__actions">
+              <button type="button" className={button} onClick={() => act('project_place', payload)}>
+                Выбрать площадку
+              </button>
+              Встаньте рядом со свободным местом на территории корпорации.
+            </div>
+          ) : (
+            <div>Площадку выбирает представитель в разделе «Эдикты».</div>
+          )}
+        </>
+      )}
+      {built && (
+        <div className="CorporateInterface__actions">
+          {project.subscribed ? (
+            <button type="button" className={button} onClick={() => act('project_use', payload)}>
+              {project.service}
+            </button>
+          ) : <span>Для доступа к услуге нужна подписка.</span>}
+          {!!project.canInstall && (
+            <button type="button" className={button} onClick={() => act('project_beacon', payload)}>
+              Поставить или снять маяк
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NaniteControl(props: {
+  status: CorporateInterfaceData['nanites'];
+  act: (action: string, payload?: Record<string, unknown>) => void;
+}) {
+  const { status, act } = props;
+  const button = (label: string, command: string, disabled = false) => (
+    <button
+      type="button"
+      className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
+      disabled={disabled}
+      onClick={() => act('morph', { command })}>
+      {label}
+    </button>
+  );
+  return (
+    <div className="StyleGuide__blockShell CorporateInterface__project">
+      <div className="StyleGuide__blockTitle">
+        <Icon name="dna" /> Кримсон Тим · Биоморфизм
+        <span>{status ? 'Рой активен' : 'Нет связи'}</span>
+      </div>
+      {!status ? (
+        <div>Оформите подписку Кримсон Тим и получите нанитов у действующей установки «Биоморфизм».</div>
+      ) : (
+        <>
+          <strong>{status.name} · Рост {status.height}% · Ширина {status.width}%</strong>
+          <div className="CorporateInterface__morphGrid">
+            <div className="StyleGuide__innerPanel">
+              <div className="StyleGuide__blockTitle">Внешность</div>
+              {button('Причёска · ' + status.hair, 'hair')}
+              {button('Цвет волос', 'color')}
+              {button('Оттенок кожи', 'skin')}
+              {button('Цвет глаз', 'eyes')}
+            </div>
+            <div className="StyleGuide__innerPanel">
+              <div className="StyleGuide__blockTitle">Тело</div>
+              {button('Телосложение', 'shape')}
+              {button('Тип тела', 'physique')}
+              {button('Рост', 'height')}
+              {button('Ширина', 'width')}
+            </div>
+          </div>
+          <div className="StyleGuide__blockTitle">Память роя</div>
+          <div className="CorporateInterface__actions">
+            {button('Сохранить 1', 'save1')}
+            {button('Облик 1', 'use1', !status.first)}
+            {button('Сохранить 2', 'save2')}
+            {button('Облик 2', 'use2', !status.second)}
+            {button('Вернуть исходный облик', 'original')}
+          </div>
+          <div>Облики хранятся в текущем теле до конца раунда. При сохранении в занятый слот прежний облик заменяется.</div>
+        </>
+      )}
+    </div>
+  );
+}
+
+
 function ServicesTab(props: { corporation: Corporation }) {
   const { act } = useBackend<CorporateInterfaceData>();
   const { corporation } = props;
@@ -1235,6 +1396,7 @@ function ServicesTab(props: { corporation: Corporation }) {
 
   return (
     <div className="CorporateInterface__tabGrid">
+      <ProjectPanel corporation={corporation} />
       {!!corporation.cargoTracking?.length && (
         <div className="StyleGuide__blockShell CorporateInterface__wide">
           <div className="StyleGuide__blockTitle">My cargo</div>
@@ -1273,30 +1435,16 @@ function ServicesTab(props: { corporation: Corporation }) {
         </div>
       )}
       <div className="StyleGuide__blockShell CorporateInterface__wide">
-        <div className="StyleGuide__blockTitle">Tax enforcement</div>
-        <div className="CorporateInterface__actions">
-          <button
-            type="button"
-            className="StyleGuide__cutButton StyleGuide__cutButton--red-dark"
-            disabled={!corporation.canManage}
-            onClick={() =>
-              act('collect_tax_debts', {
-                corporation_id: corporation.id,
-                kind: 'all',
-                target: '',
-              })
-            }
-          >
-            <Icon name="scale-balanced" />
-            <span>Collect debts</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="StyleGuide__blockShell CorporateInterface__wide">
         <div className="StyleGuide__blockTitle">Состояние услуг</div>
+        <Box mb={1}>{corporation.edicts?.find((item) => item.level === 0)?.description}</Box>
+        {!!corporation.securityService && (
+          <button type="button" className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
+            onClick={() => act('security_services', { corporation_id: corporation.id })}>
+            Охрана предприятия · Тревога
+          </button>
+        )}
         <LabeledList>
-          <LabeledList.Item label="Цена подписчика">
+          <LabeledList.Item label="Цена подписки">
             {formatCredits(corporation.subscriptionCost || 0)}
           </LabeledList.Item>
           <LabeledList.Item label="Включено">
@@ -1307,7 +1455,7 @@ function ServicesTab(props: { corporation: Corporation }) {
           <LabeledList.Item label="Режим">
             {corporation.serviceAutoEnabled ? 'автоматический' : 'очередь'}
           </LabeledList.Item>
-          <LabeledList.Item label="Agents">
+          <LabeledList.Item label="Агенты">
             {corporation.agentsAvailable || 0} / {corporation.agentPool || 0}
           </LabeledList.Item>
         </LabeledList>
@@ -1339,11 +1487,12 @@ function ServicesTab(props: { corporation: Corporation }) {
             onClick={() =>
               act('subscribe', {
                 corporation_id: corporation.id,
+                price: corporation.subscriptionCost,
               })
             }
           >
             <Icon name="id-badge" />
-            <span>Subscribe</span>
+            <span>{corporation.canSubscribe ? 'Оформить подписку' : 'Подписка активна'}</span>
           </button>
         </div>
         {!!corporation.serviceChip && (
@@ -1509,6 +1658,13 @@ function ResearchTab(props: {
     <div className="CorporateInterface__tabGrid">
       <div className="StyleGuide__blockShell CorporateInterface__wide">
         <div className="StyleGuide__blockTitle">Исследовательские данные</div>
+        {!!corporation.project && (
+          <div className="CorporateInterface__terms">
+            Анализатор даёт 25% прогресса чужой технологии. Шанс полного открытия — 20%.
+            Разбор изделия с уже известной технологией приносит 50 очков.
+            Для импорта Т4 нужен связанный узел Т3.
+          </div>
+        )}
         <div className="CorporateInterface__researchControls">
           <input
             className="StyleGuide__textInput StyleGuide__textInput--cyan"
@@ -1591,6 +1747,7 @@ function ResearchTab(props: {
       <div className="StyleGuide__blockShell CorporateInterface__wide">
         <div className="StyleGuide__blockTitle">Технологические узлы</div>
         <CorporateTechnologyWeb
+          key={corporation.id}
           corporation={corporation}
           activeView={technologyView}
           setActiveView={setTechnologyView}
@@ -1614,6 +1771,72 @@ export type CorporateResearch = Pick<
   | 'stolenProgress'
 >;
 
+function needsExperiment(technology: CorporateExperiment & { unlocked?: BooleanLike }) {
+  return !!technology.experiment && !technology.experiment_done && !technology.unlocked;
+}
+
+function ExperimentInfo(props: {
+  technology: CorporateExperiment & { unlocked?: BooleanLike };
+  prereqDone: boolean;
+  canManage: BooleanLike;
+}) {
+  const { technology, prereqDone, canManage } = props;
+  const pending = needsExperiment(technology);
+  if (!technology.experiment || (!pending && !technology.experiment_done)) {
+    return null;
+  }
+  return (
+    <div className={pending ? 'CorporateInterface__experiment' : 'CorporateInterface__experiment done'}>
+      <strong>
+        <Icon name={pending ? 'flask' : 'check'} />{' '}
+        {pending ? 'Эксперимент' : 'Эксперимент выполнен'} ·{' '}
+        {technology.experiment_progress || 0}/{technology.experiment_required || 1}
+      </strong>
+      <span>{technology.experiment}</span>
+      {pending && !!technology.experiment_hint && (
+        <span>{technology.experiment_hint}</span>
+      )}
+      {pending && prereqDone && (
+        <span>
+          {canManage
+            ? 'Сдайте образец из активной руки или через анализатор.'
+            : 'Передайте образец в анализатор корпорации.'}{' '}
+          Образец будет уничтожен.
+        </span>
+      )}
+    </div>
+  );
+}
+
+function SubmitSample(props: {
+  corporationId: string;
+  technologyId: string;
+  source?: string;
+}) {
+  const { act } = useBackend<CorporateInterfaceData>();
+  const { corporationId, technologyId, source } = props;
+  return (
+    <button
+      type="button"
+      className="StyleGuide__cutButton StyleGuide__cutButton--cyan-light"
+      onClick={() =>
+        act('submit_experiment', {
+          corporation_id: corporationId,
+          technology_id: technologyId,
+          ...(source ? { source } : {}),
+        })
+      }
+    >
+      <Icon name="flask" />
+      <span>Сдать образец</span>
+    </button>
+  );
+}
+
+function normalizeResearchText(value: string) {
+  return value.trim().toLowerCase().replaceAll('ё', 'е');
+}
+
 export function CorporateTechnologyWeb(props: {
   corporation: CorporateResearch;
   activeView: string;
@@ -1625,25 +1848,50 @@ export function CorporateTechnologyWeb(props: {
 }) {
   const { act } = useBackend<CorporateInterfaceData>();
   const { corporation, activeView, setActiveView, diskTransfer } = props;
+  const [direction, setDirection] = useState('');
+  const [search, setSearch] = useState('');
+  const query = normalizeResearchText(search);
   const technologies = corporation.technologies || [];
+  const directions = new Set(technologies.flatMap((t) => t.direction || []));
   const technologyById = Object.fromEntries(
     technologies.map((technology) => [technology.id, technology]),
   );
+  const hasPrereqs = (technology: CorporateTechnology) =>
+    (technology.prereqIds || []).every((id) => !!technologyById[id]?.unlocked);
   const visibleTechnologies = technologies.filter((technology) => {
+    if (direction && technology.direction !== direction) {
+      return false;
+    }
+    if (
+      query &&
+      ![
+        technology.name,
+        technology.experiment,
+        technology.experiment_hint,
+        ...(technology.outputs || []),
+      ].some((value) => value && normalizeResearchText(value).includes(query))
+    ) {
+      return false;
+    }
+    if (activeView === 'all') {
+      return true;
+    }
     if (activeView === 'exportable') {
       return !!technology.exportable;
     }
-    const prereqDone = (technology.prereqIds || []).every(
-      (id) => !!technologyById[id]?.unlocked,
-    );
     if (activeView === 'researched') {
       return !!technology.unlocked;
+    }
+    const prereqDone = hasPrereqs(technology);
+    if (activeView === 'experiments') {
+      return prereqDone && !!technology.experiment && !technology.unlocked;
     }
     if (activeView === 'future') {
       return !technology.unlocked && !prereqDone;
     }
     return !technology.unlocked && prereqDone;
   });
+  visibleTechnologies.sort((a, b) => a.tier - b.tier);
 
   return (
     <div className="CorporateInterface__techWeb">
@@ -1651,15 +1899,17 @@ export function CorporateTechnologyWeb(props: {
         <div>
           <b>{corporation.researchPoints} RP</b>
           <span>
-            Бонус реверса чужих технологий: скидка {corporation.foreignTechBonus || 0}%
+            Скидка за реверс {corporation.foreignTechBonus || 0}%
           </span>
         </div>
         <div className="StyleGuide__textSwitch CorporateInterface__techFilters">
           {[
+            ['all', 'Все'],
             ['available', 'Доступно'],
+            ['experiments', 'Эксперименты'],
             ['researched', 'Изучено'],
             ['future', 'Будущее'],
-            ...(diskTransfer ? [['exportable', 'Для записи']] : []),
+            ...(diskTransfer ? [['exportable', 'На диск']] : []),
           ].map(([id, label]) => (
             <button
               key={id}
@@ -1673,9 +1923,32 @@ export function CorporateTechnologyWeb(props: {
         </div>
       </div>
 
+      <div className="CorporateInterface__techSearch">
+        <CyberpunkDropdown
+          className="CorporateInterface__dropdown"
+          selected={direction}
+          options={[
+            { value: '', displayText: 'Все направления' },
+            ...directions,
+          ]}
+          onSelected={setDirection}
+        />
+        <input
+          type="search"
+          className="StyleGuide__textInput StyleGuide__textInput--cyan"
+          placeholder="Название, предмет или образец"
+          value={search}
+          onChange={(event) => setSearch(event.currentTarget.value)}
+        />
+        <span>{visibleTechnologies.length} / {technologies.length}</span>
+      </div>
       {!visibleTechnologies.length ? (
         <div className="StyleGuide__placeholder">
-          В этом режиме нет технологических узлов.
+          {query || direction
+            ? 'В этой вкладке нет совпадений. Проверьте фильтры или вкладку «Все».'
+            : activeView === 'experiments'
+              ? 'Сейчас нет доступных экспериментов.'
+              : 'В этом режиме нет технологических узлов.'}
         </div>
       ) : (
         <div className="CorporateInterface__nodeGrid">
@@ -1685,6 +1958,7 @@ export function CorporateTechnologyWeb(props: {
               corporation={corporation}
               technology={technology}
               technologyById={technologyById}
+              prereqDone={hasPrereqs(technology)}
               diskTransfer={diskTransfer}
               onResearch={() =>
                 act('unlock_technology', {
@@ -1704,23 +1978,22 @@ function CorporateTechnologyNode(props: {
   corporation: CorporateResearch;
   technology: CorporateTechnology;
   technologyById: Record<string, CorporateTechnology>;
+  prereqDone: boolean;
   onResearch: () => void;
   diskTransfer?: {
     canWrite: boolean;
     download: (technologyId: string) => void;
   };
 }) {
-  const { corporation, technology, technologyById, onResearch, diskTransfer } =
+  const { corporation, technology, technologyById, prereqDone, onResearch, diskTransfer } =
     props;
+  const pending = needsExperiment(technology);
   const prereqs = (technology.prereqIds || [])
     .map((id) => technologyById[id]?.name || id)
     .join(', ');
   const unlocks = (technology.unlockIds || [])
     .map((id) => technologyById[id]?.name || id)
     .join(', ');
-  const prereqDone = (technology.prereqIds || []).every(
-    (id) => !!technologyById[id]?.unlocked,
-  );
   const progressValue = technology.cost
     ? Math.min(1, corporation.researchPoints / technology.cost)
     : 1;
@@ -1751,14 +2024,34 @@ function CorporateTechnologyNode(props: {
             </div>
           </Tooltip>
           <div className="CorporateInterface__techNodeMeta">
-            <span>Данные: {technology.dataType || 'общие'}</span>
-            {!!technology.standard && <span>Стартовый стандарт</span>}
+            {!!technology.direction && <strong>{technology.direction}</strong>}
+            {!technology.standard && !technology.unlocked && (
+              technology.direction ? (
+                <span title="Игра необязательна. Без неё действует обычная цена.">
+                  Скидка за игру · {technology.dataType}
+                </span>
+              ) : (
+                <span>Данные · {technology.dataType || 'общие'}</span>
+              )
+            )}
+            {!!technology.standard && <span>Доступно со старта</span>}
+            {!!technology.outputs?.length && (
+              <details className="CorporateInterface__techOutputs">
+                <summary>Чертежи · {technology.outputs.length}</summary>
+                <div>{technology.outputs.join(' · ')}</div>
+              </details>
+            )}
             {!!technology.openResearch && (
               <span>Может изучить любая корпорация</span>
             )}
             {!!technology.discount && <span>Скидка: {technology.discount} RP</span>}
             {!!prereqs && <span>Требует: {prereqs}</span>}
           </div>
+          <ExperimentInfo
+            technology={technology}
+            prereqDone={prereqDone}
+            canManage={corporation.canManage}
+          />
           <div className="CorporateInterface__techNodeProgress">
             <div className="CorporateInterface__techNodeMeter">
               <span style={{ width: `${Math.round(progressValue * 100)}%` }} />
@@ -1779,18 +2072,26 @@ function CorporateTechnologyNode(props: {
           <Icon name="floppy-disk" />
           <span>Скачать данные на диск</span>
         </button>
+      ) : pending && prereqDone && corporation.canManage ? (
+        <SubmitSample corporationId={corporation.id} technologyId={technology.id} />
       ) : (
-      <Tooltip content={unlocks || 'Прямых открытий нет'} position="bottom">
-        <button
-          type="button"
-          disabled={!!technology.unlocked || !technology.canUnlock || !corporation.canManage}
-          className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
-          onClick={onResearch}
-        >
-          <Icon name={technology.unlocked ? 'check' : 'lightbulb'} />
-          <span>{technology.unlocked ? 'Готово' : 'Изучить'}</span>
-        </button>
-      </Tooltip>
+        <Tooltip content={unlocks || 'Прямых открытий нет'} position="bottom">
+          <button
+            type="button"
+            disabled={
+              !!technology.unlocked ||
+              pending ||
+              !prereqDone ||
+              !technology.canUnlock ||
+              !corporation.canManage
+            }
+            className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
+            onClick={onResearch}
+          >
+            <Icon name={technology.unlocked ? 'check' : 'lightbulb'} />
+            <span>{technology.unlocked ? 'Готово' : 'Изучить'}</span>
+          </button>
+        </Tooltip>
       )}
     </div>
   );
@@ -1822,13 +2123,34 @@ export function ForeignTechnologyPanel(props: { corporation: CorporateResearch }
           ))}
           {(corporation.stolenProgress || []).map((entry) => (
             <Table.Row key={`progress-${entry.source}-${entry.id}`}>
-              <Table.Cell>{entry.name || entry.id}</Table.Cell>
-              <Table.Cell>{entry.sourceName || entry.source}</Table.Cell>
               <Table.Cell>
+                {entry.name || entry.id}
+                <ExperimentInfo
+                  technology={entry}
+                  prereqDone
+                  canManage={corporation.canManage}
+                />
+                {needsExperiment(entry) && entry.progress >= 100 && (
+                  <div className="CorporateInterface__hint">
+                    Данные собраны. Завершите эксперимент для импорта.
+                  </div>
+                )}
+                {needsExperiment(entry) && !!corporation.canManage && (
+                  <SubmitSample
+                    corporationId={corporation.id}
+                    technologyId={entry.id}
+                    source={entry.source}
+                  />
+                )}
+              </Table.Cell>
+              <Table.Cell>{entry.sourceName || entry.source}</Table.Cell>
+              <Table.Cell collapsing>
                 <div className="CorporateInterface__inlineAction">
                   <span>{entry.progress}%</span>
+                  {entry.progress < 100 && (
                     <button
                       type="button"
+                      title="Вложить 20 RP"
                       className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
                       disabled={corporation.researchPoints < 20 || !corporation.canManage}
                       onClick={() =>
@@ -1843,6 +2165,7 @@ export function ForeignTechnologyPanel(props: { corporation: CorporateResearch }
                       <Icon name="flask" />
                       +1%
                     </button>
+                  )}
                 </div>
               </Table.Cell>
             </Table.Row>
@@ -1857,128 +2180,98 @@ function EdictsTab(props: { corporation: Corporation }) {
   const { act } = useBackend<CorporateInterfaceData>();
   const { corporation } = props;
   const [selectedId, setSelectedId] = useState('');
-  const [replacement, setReplacement] = useState('');
+  const [price, setPrice] = useState(String(corporation.subscriptionCost));
   const edicts = corporation.edicts || [];
-  const levels = corporation.minorEdictProgression
-    ? [0, 1, 2, 3, 4, 5]
-    : [...new Set(edicts.map((edict) => edict.level))].sort((a, b) => a - b);
-  const upgrades = {
-    2: 'Усиливается выбор L1 до 20%',
-    4: 'Усиливается выбор L3 до 20%',
-    5: 'Оба выбора усиливаются до 30%',
-  };
-  const selected = edicts.find((edict) => edict.id === selectedId);
-  const replacements = selected?.replacements || [];
-  const selectedReplacement = replacements.length === 1
-    ? replacements[0].id
-    : replacements.find((edict) => edict.id === replacement)?.id;
-  const restrictions = selected && (
-    (selected.level === 0 && 'Подписка действует с начала раунда.') ||
-    (selected.active && 'Эдикт уже действует.') ||
-    (selected.locked && `Требуется уровень корпорации L${selected.level}.`) ||
+  const subscription = edicts.find((edict) => edict.level === 0);
+  const rows = Array.from({ length: corporation.maxTier }, (_, i) =>
+    edicts.filter((edict) => edict.level === i + 1),
+  ).filter((row) => row.length);
+  const selected = edicts.find((edict) => edict.id === selectedId)
+    || rows.flat().find((edict) => !edict.active && !edict.locked)
+    || rows[0]?.[0];
+  const corp = { corporation_id: corporation.id };
+  const button = 'StyleGuide__cutButton StyleGuide__cutButton--cyan-dark';
+  const restriction = selected && (
+    (selected.active && 'Эдикт действует до конца раунда.') ||
+    (selected.locked && `Нужно открыть T${selected.level}.`) ||
     (!corporation.canManage && 'Эдикты принимает представитель корпорации.') ||
-    (corporation.balance < selected.switchCost && 'На счёте корпорации недостаточно средств.')
+    (corporation.balance < selected.price && 'На счёте корпорации недостаточно средств.')
   );
 
   return (
     <div className="StyleGuide__blockShell CorporateInterface__wide">
-      <div className="StyleGuide__blockTitle">Эдикты</div>
-      {!edicts.length ? (
-        <div className="StyleGuide__placeholder">Эдиктов для этой сущности пока нет.</div>
-      ) : levels.map((level) => corporation.minorEdictProgression && level in upgrades ? (
-        <div
-          key={level}
-          className="CorporateInterface__edictUpgrade"
-          data-unlocked={corporation.level >= level}
-        >
-          <b>L{level}</b> {upgrades[level as keyof typeof upgrades]}
-          <span>{corporation.level >= level ? 'Открыто' : 'При повышении'}</span>
-        </div>
-      ) : (
-        <div
-          key={level}
-          className={[
-            'CorporateInterface__edictGrid',
-            level === 0 && 'CorporateInterface__edictGrid--subscription',
-            level > 0 && corporation.minorEdictProgression && 'CorporateInterface__edictGrid--minor',
-          ].filter(Boolean).join(' ')}
-        >
-          {edicts.filter((edict) => edict.level === level).map((edict) => (
-            <button
-              key={edict.id}
-              type="button"
-              title={edict.rank ? `${edict.name} · ${edict.rank * 10}%` : edict.name}
-              aria-pressed={edict.id === selectedId}
-              className={[
-                'CorporateInterface__edictSwitch',
-                'StyleGuide__switch',
-                edict.active && 'active',
-                edict.locked && 'locked',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              onClick={() => {
-                setSelectedId(edict.id);
-                setReplacement('');
-              }}
-            >
-              <span>{edict.rank ? `${edict.rank * 10}%` : `L${edict.level}`}</span>
-              <b>{edict.name}</b>
-            </button>
-          ))}
-        </div>
-      ))}
-      {!!corporation.nextLevelCost && (
-        <div className="CorporateInterface__actions">
-          <button
-            type="button"
-            className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
-            disabled={!corporation.canManage || corporation.balance < corporation.nextLevelCost}
-            onClick={() => act('buy_level_upgrade', {
-              corporation_id: corporation.id,
-              target_level: corporation.level + 1,
-            })}
-          >
-            Повысить до L{corporation.level + 1} за {formatCredits(corporation.nextLevelCost)}
-          </button>
-          {!corporation.canManage
-            ? <span>Повышение покупает представитель.</span>
-            : corporation.balance < corporation.nextLevelCost && <span>На счёте корпорации недостаточно средств.</span>}
+      <div className="StyleGuide__blockTitle">
+        Эдикты · T{corporation.level} / T{corporation.maxTier} · {formatCredits(corporation.balance)}
+      </div>
+      {subscription && (
+        <div className="CorporateInterface__subscription">
+          <b>T0 · Подписка · {formatCredits(corporation.subscriptionCost)}</b>
+          <div>{subscription.description}</div>
+          {!!corporation.canManage && (
+            <div className="CorporateInterface__actions">
+              <label>
+                Цена от 50 до 150 кр.{' '}
+                <input type="number" min={50} max={150} value={price}
+                  onChange={(event) => setPrice(event.target.value)} />
+              </label>
+              <button type="button" className={button}
+                disabled={!Number.isInteger(+price) || +price < 50 || +price > 150 || +price === corporation.subscriptionCost}
+                onClick={() => act('subscription_price', { ...corp, price: +price })}>
+                Установить
+              </button>
+              {corporation.cashback && (['retail', 'services'] as const).map((category) => (
+                <button key={category} type="button" className={button}
+                  aria-pressed={!!corporation.cashback?.[category]}
+                  onClick={() => act('cashback_toggle', { ...corp, category })}>
+                  {category === 'retail' ? 'Покупки' : 'Услуги'} · {corporation.cashback?.[category] ? 'Вкл' : 'Выкл'}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
+      <div className="CorporateInterface__edictGrid">
+        {rows[0]?.map((edict) => (
+          <strong key={edict.id}>{edict.branch}</strong>
+        ))}
+        {rows.flat().map((edict) => (
+          <button type="button" key={edict.id}
+            title={edict.description}
+            className={['CorporateInterface__edictSwitch', 'StyleGuide__switch',
+              edict.active && 'active', edict.locked && 'locked'].filter(Boolean).join(' ')}
+            aria-pressed={selected?.id === edict.id}
+            onClick={() => setSelectedId(edict.id)}>
+            <span>T{edict.level} · {edict.active ? 'Принят' : edict.locked ? 'Закрыт'
+              : edict.price ? formatCredits(edict.price) : 'Бесплатно'}</span>
+            <b>{edict.name}</b>
+          </button>
+        ))}
+      </div>
       {selected && (
         <div className="StyleGuide__innerPanel">
-          <div className="StyleGuide__blockTitle">{selected.name}</div>
-          {!!corporation.minorEdictProgression && selected.level > 0 && (
-            <p>{selected.rank ? `Текущий бонус ${selected.rank * 10}%.` : 'Бонус с первого ранга 10%.'}</p>
-          )}
+          <div className="StyleGuide__blockTitle">T{selected.level} · {selected.name}</div>
           <Box mb={1}>{selected.description}</Box>
-          {restrictions ? (
-            <div className="StyleGuide__placeholder">{restrictions}</div>
-          ) : (
-            <div className="CorporateInterface__actions">
-              {replacements.length > 1 && (
-                <CyberpunkDropdown
-                  options={replacements.map((edict) => ({ value: edict.id, displayText: edict.name }))}
-                  selected={replacement}
-                  displayText={replacements.find((edict) => edict.id === replacement)?.name || 'Какой эдикт заменить?'}
-                  onSelected={setReplacement}
-                />
-              )}
-              <button
-                type="button"
-                className="StyleGuide__cutButton StyleGuide__cutButton--cyan-dark"
-                disabled={!!selected.switchCost && !selectedReplacement}
-                onClick={() => act('choose_edict', {
-                  corporation_id: corporation.id,
-                  edict_id: selected.id,
-                  expected_edict: selectedReplacement,
-                  confirmed: 1,
-                })}
-              >
-                {selected.switchCost ? `Заменить за ${formatCredits(selected.switchCost)}` : 'Принять эдикт'}
-              </button>
-            </div>
+          {restriction ? <div>{restriction}</div> : (
+            <button type="button" className={button}
+              onClick={() => act('choose_edict', { ...corp, edict_id: selected.id, price: selected.price, confirmed: 1 })}>
+              {selected.price ? `Принять за ${formatCredits(selected.price)}` : 'Принять бесплатно'}
+            </button>
+          )}
+        </div>
+      )}
+      <ProjectPanel corporation={corporation} management />
+      <div className="CorporateInterface__terms">
+        Первый выбор каждого тира бесплатный. Дополнительные стоят 20 000, 30 000, 40 000 кр. и далее с шагом 10 000 на всю корпорацию.
+      </div>
+      {!!corporation.nextLevelCost && (
+        <div className="CorporateInterface__actions">
+          <button type="button" className={button}
+            disabled={!corporation.canManage || corporation.balance < corporation.nextLevelCost}
+            onClick={() => act('buy_level_upgrade', { ...corp, target_level: corporation.level + 1 })}>
+            Открыть T{corporation.level + 1} за {formatCredits(corporation.nextLevelCost)}
+          </button>
+          {corporation.balance < corporation.nextLevelCost && (
+            <span>Не хватает {formatCredits(corporation.nextLevelCost - corporation.balance)}</span>
           )}
         </div>
       )}

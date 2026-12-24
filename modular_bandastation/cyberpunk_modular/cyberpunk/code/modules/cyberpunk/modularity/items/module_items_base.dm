@@ -40,6 +40,7 @@
 /obj/item/cyberpunk_item_module/proc/create_module_datum()
 	var/datum/cyberpunk_item_module/module = new module_datum_type
 	module.manufacturer = get_cyberpunk_manufacturer()
+	module.quality = cyberpunk_quality
 	module.module_tier = module_tier
 	module.module_variant = module_variant
 	module.apply_cyberpunk_module_variant()
@@ -47,13 +48,30 @@
 
 /obj/item/cyberpunk_item_module/examine(mob/user)
 	. = ..()
-	var/datum/cyberpunk_item_module/module = new module_datum_type
-	module.module_tier = module_tier
-	module.module_variant = module_variant
-	module.apply_cyberpunk_module_variant()
-	. += span_notice("Manufacturer: [get_cyberpunk_manufacturer()].")
-	. += span_notice("Tier: [module_tier]. Variant: [get_module_variant_name()]. Slot: [module.module_slot]. Effect scale: [round(module.get_effective_scale() * 100)]%.")
-	. += span_notice("Use in hand before installation to cycle Standard, Lightweight, Reinforced and Precision variants.")
+	var/datum/cyberpunk_item_module/module = create_module_datum()
+	var/list/manufacturers = corp_align_choices()
+	var/brand = manufacturers[cyberpunk_normalize_manufacturer_id(module.manufacturer)] || module.manufacturer
+	. += span_notice("[html_encode(brand)] · T[module_tier] · [get_module_variant_name()] · [module.module_slot] · эффективность [round(module.get_effective_scale() * 100)]%")
+	var/base = module.cp13_base_part_description()
+	if(base)
+		. += span_notice("Свойства детали — [base].")
+	var/changes = module.cp13_part_description()
+	if(changes)
+		. += span_notice("Особенности производителя — [changes].")
+	if(module.module_slot == "barrel")
+		var/mode
+		switch(cyberpunk_major_corp_for_manufacturer(module.manufacturer))
+			if("benn")
+				mode = "встроенный глушитель"
+			if("ryaznov")
+				mode = "двойная очередь"
+			if("starlight")
+				mode = "фазовый выстрел"
+			if("field_medical")
+				mode = "наведение SMART"
+		if(mode)
+			. += span_notice("Режим ствола — [mode]. Переключение по СКМ на собранном оружии.")
+	. += span_notice("Используйте модуль в руке перед установкой, чтобы изменить его исполнение.")
 	if(module.has_active_ability())
 		. += span_notice("Active ability: [module.active_ability_name]. [module.active_ability_description]")
 	qdel(module)

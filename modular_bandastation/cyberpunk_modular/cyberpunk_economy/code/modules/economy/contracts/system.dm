@@ -313,7 +313,7 @@
 	if(cyberpunk_corporate_contracts_seeded)
 		return
 	cyberpunk_corporate_contracts_seeded = TRUE
-	var/list/corporations = list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT)
+	var/list/corporations = SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids()
 	for(var/corporation_id in corporations)
 		var/contract_count = rand(3, 4)
 		for(var/i in 1 to contract_count)
@@ -345,7 +345,7 @@
 
 /datum/controller/subsystem/economy/proc/get_cyberpunk_contract_recipient_options()
 	var/list/options = list()
-	for(var/id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT))
+	for(var/id in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids())
 		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(id)
 		if(!corporation)
 			continue
@@ -585,6 +585,34 @@
 	var/list/accounts = list()
 	var/roundend_registered = FALSE
 	var/finished = FALSE
+	/// Voting opens only after the actual credits, not during a preview or round cleanup.
+	var/const/results_duration = 2 MINUTES
+	var/results_until = 0
+
+/datum/cp13_passport_registry/proc/seal_participants()
+	if(finished)
+		return
+	finished = TRUE
+	for(var/document in player_documents)
+		var/datum/cp13_passport/profile = player_documents[document]
+		profile.settle()
+
+/datum/cp13_passport_registry/proc/results_open()
+	return finished && world.time < results_until
+
+/datum/cp13_passport_registry/proc/register_participant(datum/cp13_passport/profile)
+	if(finished || !profile?.account?.owner_key || records[profile.number] != profile)
+		return FALSE
+	participants[profile.account.owner_key] = profile
+	player_documents[profile.number] = profile
+	profile.round_registry = src
+	return TRUE
+
+/// For account awards show one entry per player. IC reviews may name any played character.
+/datum/cp13_passport_registry/proc/eligible_candidate(datum/cp13_passport/profile, datum/cp13_passport/author, account_vote)
+	if(!profile?.can_rate(author) || profile.round_registry != src)
+		return FALSE
+	return !account_vote || participants[profile.account.owner_key] == profile
 
 /datum/cp13_passport_registry/proc/account_for(account_key)
 	RETURN_TYPE(/datum/cp13_rep_account)
@@ -639,7 +667,6 @@
 		if(saved)
 			profile.load_history(saved)
 		index_record(profile)
-		player_documents += profile.number
 		if(profile.number != saved?["number"])
 			profile.save_history()
 	profile.full_name = person.real_name
@@ -664,13 +691,14 @@
 	if(profile.show_photo)
 		profile.photo()
 	person.mind.city_passport = profile
-	participants[player.ckey] = profile
+	register_participant(profile)
+	profile.begin_shift(person, player)
 	var/obj/item/card/id/card = person.get_idcard(FALSE)
 	if(card && card.registered_name == person.real_name && !card.city_passport)
 		card.city_passport = profile
 	if(!roundend_registered)
 		roundend_registered = TRUE
-		SSticker.OnRoundend(CALLBACK(src, PROC_REF(open_results)))
+		SSticker.OnRoundend(CALLBACK(src, PROC_REF(seal_participants)))
 
 /datum/cp13_passport_registry/proc/issue_npc(mob/living/carbon/human/cyberpunk_npc/person, obj/item/card/id/card)
 	var/datum/cp13_passport/profile = new
@@ -687,10 +715,18 @@
 	var/rep = 0
 	var/list/awarded = list()
 	var/list/characters = list()
+	/// Round-local author keys, shared by every character of the recipient. Never serialized.
+	var/list/reviewed_by = list()
+
+/datum/cp13_rep_account/proc/transfer_percent()
+	return 10 + clamp(FLOOR(rep / 20, 1), 0, 4) * 0.25
 
 /datum/cp13_rep_account/proc/remaining(datum/cp13_rep_account/author, now)
 	var/last_award = awarded[author.owner_key]
-	return isnull(last_award) ? 0 : max(0, last_award + 30 DAYS - now)
+	// Older saves contain numeric timestamps. Subtract first to avoid rounding a future date.
+	if(istext(last_award))
+		last_award = text2num(last_award)
+	return isnum(last_award) ? clamp(30 DAYS - (now - last_award), 0, 30 DAYS) : 0
 
 /datum/cp13_passport
 	var/datum/cp13_rep_account/account
@@ -700,6 +736,8 @@
 	var/occupation
 	var/resident = FALSE
 	var/datum/weakref/subject
+	/// Keep the shift account even when the owner has ghosted before death.
+	var/datum/weakref/shift_account
 	var/show_photo = FALSE
 	var/portrait
 	var/next_photo = 0
@@ -707,10 +745,12 @@
 	var/list/reviews = list()
 	var/list/stars = list(0, 0, 0)
 	var/list/results = list()
-	/// Round-local only. No account identifiers in the public review payload.
-	var/list/reviewed_by = list()
+	/// Only an actual player spawn registers a passport. Previews and NPCs stay unregistered.
+	var/datum/cp13_passport_registry/round_registry
 
 /datum/cp13_passport/proc/load_history(list/saved)
+	if(islist(saved["progress"]))
+		progress = deep_copy_list(saved["progress"])
 	number = saved["number"]
 	rep = saved["rep"] || 0
 	show_photo = !!saved["show_photo"]
@@ -719,35 +759,37 @@
 	results = saved["results"] || list()
 
 /datum/cp13_passport/proc/history()
-	return list("number" = number, "rep" = rep, "show_photo" = show_photo, "stars" = stars, "reviews" = reviews, "results" = results)
+	return list("number" = number, "rep" = rep, "show_photo" = show_photo, "stars" = stars, "reviews" = reviews, "results" = results, "progress" = deep_copy_list(progress))
 
 /datum/cp13_passport/proc/save_history()
 	account?.storage?.set_key(character_id, history())
 
 /datum/cp13_passport/proc/can_rate(datum/cp13_passport/author)
-	return author?.account && (!account || author.account.owner_key != account.owner_key)
+	return round_registry && author?.round_registry == round_registry && author.account.owner_key != account.owner_key
+
+/datum/cp13_passport/proc/can_review(datum/cp13_passport/author)
+	return can_rate(author) && !account.reviewed_by[author.account.owner_key] && (!round_registry.finished || round_registry.results_open())
 
 /datum/cp13_passport/proc/commend(datum/cp13_passport/author, now)
-	if(!account || !can_rate(author) || account.remaining(author.account, now))
+	if(!can_rate(author) || !round_registry.results_open() || account.remaining(author.account, now))
 		return FALSE
 	account.awarded = account.awarded.Copy()
-	account.awarded[author.account.owner_key] = now
+	// BYOND rounds large JSON numbers, which can turn a 30-day cooldown into 31 displayed days.
+	account.awarded[author.account.owner_key] = num2text(now, 20)
 	account.rep++
-	rep++
 	account.storage?.set_key("rep", account.rep)
 	account.storage?.set_key("awarded", account.awarded)
-	save_history()
 	return TRUE
 
 /datum/cp13_passport/proc/review(datum/cp13_passport/author, rating, message)
-	if(!can_rate(author) || reviewed_by[author.number] || !isnum(rating) || !(rating in list(0, 1, 2)))
+	if(!can_review(author) || !isnum(rating) || !(rating in list(0, 1, 2)))
 		return FALSE
 	if(!isnull(message) && !istext(message))
 		return FALSE
 	var/comment = message ? trim(strip_html(copytext_char(message, 1, 301), 300)) : ""
 	if(comment && is_ic_filtered(comment))
 		return FALSE
-	reviewed_by[author.number] = TRUE
+	account.reviewed_by[author.account.owner_key] = TRUE
 	rep += rating - 1
 	reviews = reviews.Copy()
 	stars = stars.Copy()
@@ -783,6 +825,8 @@
 		CYBERPUNK_CONTRACT_SABOTAGE = "Саботаж",
 		CYBERPUNK_CONTRACT_ELIMINATION = "Ликвидация",
 		CYBERPUNK_CONTRACT_DUNGEON = "Вылазка",
+		CYBERPUNK_CONTRACT_MORGUE_TRANSPORT = "Доставка в морг",
+		CYBERPUNK_CONTRACT_MORGUE_REVIVAL = "Реанимация",
 	)
 	return labels
 
@@ -865,3 +909,468 @@
 		face.Crop(8, 16, 25, 33)
 		portrait = icon2base64(face)
 	return portrait
+
+/proc/cp13_level_threshold(level)
+	return level <= 1 ? 0 : 50 + 25 * (level - 1) * level
+
+/proc/cp13_meta_level(total_xp)
+	var/level = 1
+	while(level < 20 && total_xp >= cp13_level_threshold(level + 1))
+		level++
+	return level
+
+/proc/cp13_catalog_capacity(tier)
+	return 1 + FLOOR(clamp(tier, 0, 5) / 2, 1)
+
+/datum/preferences/proc/cp13_level()
+	if(!parent?.ckey || !cyberpunk_uses_city_comms())
+		return 0
+	var/id = passport_character_id()
+	if(!id)
+		return 1
+	var/datum/cp13_rep_account/account = cp13_registry().account_for(parent.ckey)
+	var/list/saved = account?.storage?.get_key(id)
+	return cp13_meta_level(saved?["progress"]?["xp"] || 0)
+
+/datum/preferences/proc/cp13_setup_max()
+	return cyberpunk_uses_city_comms() ? 12 : ATTRIBUTE_MAXIMUM
+
+/datum/bank_account
+	var/datum/cp13_passport/city_earner
+
+/datum/cp13_passport
+	/// Only this structure travels with the character. Offers and checked-out objects live for one round.
+	var/list/progress = list("xp" = 0, "funds" = 100, "items" = list(), "preset" = list())
+	var/donor_tier = 0
+	var/round_income = 0
+	var/round_xp = 0
+	var/settled = FALSE
+	var/frozen = FALSE
+	var/died = FALSE
+	var/revived_at
+	var/xp_gain = 0
+	var/funds_gain = 0
+	var/list/offers = list()
+	var/list/deployed = list()
+	var/list/locker = list()
+	var/grafts_restored = FALSE
+
+/datum/cp13_passport/proc/begin_shift(mob/living/carbon/human/person, client/player)
+	donor_tier = clamp(player.get_donator_level(), 0, 5)
+	remember_personal_saves(person, player.prefs)
+	shift_account = person.mind.cyberpunk_personal_bank_account
+	var/datum/bank_account/bank = shift_account?.resolve()
+	if(bank)
+		bank.city_earner = src
+	RegisterSignal(person, COMSIG_LIVING_DEATH, PROC_REF(mark_death), override = TRUE)
+	RegisterSignal(person, COMSIG_LIVING_REVIVE, PROC_REF(mark_revival), override = TRUE)
+	mark_issued(person)
+	checkout_presets(person)
+	restore_transplants(person)
+
+/datum/cp13_passport/proc/mark_issued(mob/living/carbon/human/person)
+	var/list/issued = person.get_all_contents()
+	issued |= person.organs
+	for(var/obj/item/item in issued)
+		if(!item.cp13_asset_id)
+			item.cp13_issued = TRUE
+
+/datum/cp13_passport/proc/mark_death(mob/living/carbon/human/person, gibbed)
+	SIGNAL_HANDLER
+	if(subject?.resolve() == person)
+		died = TRUE
+		if(istype(person) && !gibbed && !is_area_virtual(get_area(person)) && cp13_morgue_intake())
+			person.cp13_open_morgue_case(shift_account)
+
+/datum/cp13_passport/proc/mark_revival(mob/living/person)
+	SIGNAL_HANDLER
+	if(died && person.stat != DEAD && subject?.resolve() == person)
+		died = FALSE
+		revived_at = world.time
+
+/datum/cp13_passport/proc/earn(income = 0, experience = 0)
+	if(settled || !round_registry || round_registry.finished)
+		return
+	round_income += max(0, income)
+	round_xp += max(0, experience)
+
+/datum/cp13_passport/proc/eligible_to_save(alive, now)
+	return alive && (isnull(revived_at) || now - revived_at >= 15 MINUTES)
+
+/datum/cp13_passport/proc/settle()
+	if(settled)
+		return
+	settled = TRUE
+	var/mob/living/carbon/human/person = subject?.resolve()
+	frozen = !eligible_to_save(istype(person) && person.stat != DEAD, world.time)
+	finish_personal_saves(person)
+	if(frozen)
+		return
+	var/rate = account.transfer_percent() / 100
+	xp_gain = min(max(0, cp13_level_threshold(20) - progress["xp"]), FLOOR(round_xp * rate, 1))
+	funds_gain = FLOOR(cy_convertible_income() * rate, 1)
+	progress["xp"] += xp_gain
+	progress["funds"] += funds_gain
+	settle_equipment(person)
+	save_transplants(person)
+	save_history()
+
+/// A transplant belongs to the character, separate from paid assets. Only
+/// native donor anatomy and the seven tissue designs can be reconstructed.
+/proc/cp13_transplant_type(list/record, slot)
+	if(!islist(record) || !istext(record["type"]) || !istext(slot))
+		return
+	var/obj/item/organ/kind = text2path(record["type"])
+	if(!ispath(kind, /obj/item/organ) || initial(kind.slot) != slot || initial(kind.implant_flags) || (initial(kind.organ_flags) & ORGAN_TYPE_FLAGS) != ORGAN_ORGANIC)
+		return
+	if(ispath(kind, /obj/item/organ/brain) || ispath(kind, /obj/item/organ/cyberimp) || ispath(kind, /obj/item/organ/heart/evolved) || ispath(kind, /obj/item/organ/lungs/evolved) || ispath(kind, /obj/item/organ/liver/evolved) || ispath(kind, /obj/item/organ/stomach/evolved))
+		return
+	if(record["donor"])
+		if(!biogenic_tissue_genes(kind) || !istext(record["donor"]) || !islist(record["alleles"]) || length(record["alleles"]) != 4)
+			return
+		var/donor = text2path(record["donor"])
+		if(!ispath(donor, /mob/living/basic) && !ispath(donor, /mob/living/simple_animal) && !ispath(donor, /mob/living/carbon/human) && !ispath(donor, /obj/item/fish))
+			return
+		for(var/allele in record["alleles"])
+			if(!istext(allele) || length(allele) != 2 || !findtextEx("ABCDEFGHIJKLMNOPQRSTUVWXYZ", copytext(allele, 1, 2)) || !(copytext(allele, 2) in list("+", "-", "0")))
+				return
+		return kind
+	var/species_id = record["species"]
+	if(!istext(species_id) || !GLOB.species_list[species_id])
+		return
+	var/datum/species/origin = GLOB.species_prototypes[GLOB.species_list[species_id]]
+	if(biogenic_tissue_genes(kind) && cp13_genome_species()[origin?.type])
+		return kind
+	if(origin?.get_mutant_organ_type_for_slot(slot) == kind)
+		return kind
+	// The printer provides these substitutes instead of the native variant.
+	if((species_id == SPECIES_LIZARD && kind == /obj/item/organ/tail/lizard/fake) || (species_id == SPECIES_ETHEREAL && kind == /obj/item/organ/stomach/ethereal))
+		return kind
+
+/datum/cp13_passport/proc/save_transplants(mob/living/carbon/human/person)
+	var/list/records = list()
+	for(var/obj/item/organ/graft as anything in person.organs)
+		if(QDELETED(graft) || graft.owner != person || (!graft.cp13_donor_species && !graft.biogenic_genome))
+			continue
+		if(graft.is_implant() || (graft.organ_flags & (ORGAN_FAILING | ORGAN_UNUSABLE)) || (graft.organ_flags & ORGAN_TYPE_FLAGS) != ORGAN_ORGANIC)
+			continue
+		if(graft.cyberpunk_contract_id || graft.cp13_asset_id || (graft.flags_1 & (ADMIN_SPAWNED_1 | HOLOGRAM_1)))
+			continue
+		var/list/record = list("type" = "[graft.type]")
+		if(graft.biogenic_genome)
+			record["donor"] = "[graft.biogenic_genome.donor_type]"
+			record["alleles"] = graft.biogenic_genome.alleles.Copy()
+		else
+			record["species"] = graft.cp13_donor_species
+		if(cp13_transplant_type(record, graft.slot))
+			records[graft.slot] = record
+	progress["transplants"] = records
+
+/datum/cp13_passport/proc/restore_transplants(mob/living/carbon/human/person)
+	var/list/records = progress["transplants"]
+	if(grafts_restored || settled || subject?.resolve() != person || !islist(records) || !length(records) || !person.dna || (person.mob_biotypes & MOB_ROBOTIC))
+		return
+	grafts_restored = TRUE
+	var/installed = FALSE
+	for(var/slot in records)
+		if(!istext(slot))
+			continue
+		var/list/record = records[slot]
+		var/obj/item/organ/kind = cp13_transplant_type(record, slot)
+		if(!kind || !person.get_bodypart(deprecise_zone(initial(kind.zone))))
+			continue
+		// Keep configured prostheses, implants and role-specific organs intact.
+		var/obj/item/organ/current = person.get_organ_slot(slot)
+		if(current && (current.type != person.dna.species.get_mutant_organ_type_for_slot(slot) || current.is_implant() || !IS_ORGANIC_ORGAN(current) || (current.organ_flags & ORGAN_UNREMOVABLE)))
+			continue
+		if(slot == ORGAN_SLOT_SKIN && istype(person.get_organ_slot(ORGAN_SLOT_NECK_AUG), /obj/item/organ/cyberimp/utility/skull/subdermal_armor))
+			continue
+		var/obj/item/organ/graft = new kind
+		if(record["donor"])
+			graft.apply_biogenic_sample(new /datum/biogenic_genome(text2path(record["donor"]), record["alleles"]))
+		else
+			graft.cp13_donor_species = record["species"]
+		if(!graft.Insert(person, special = TRUE, movement_flags = DELETE_IF_REPLACED))
+			qdel(graft)
+			continue
+		graft.cp13_issued = TRUE
+		ADD_TRAIT(graft, TRAIT_CLIENT_STARTING_ORGAN, ROUNDSTART_TRAIT)
+		installed = TRUE
+	if(installed)
+		person.apply_cyberpunk_fortitude_starting_organs()
+		person.update_body_parts()
+
+/obj/item
+	/// Only set by a successful checkout. Service gear never becomes a second paid copy.
+	var/cp13_asset_id
+	var/cp13_issued = FALSE
+
+/// Temporary playtest. Disable before the next build to close both setup catalogs.
+/// Client preferences assets are generated once, so changing this mid-round is unsupported.
+GLOBAL_VAR_INIT(cp13_test_catalog_enabled, TRUE)
+
+/proc/cp13_test_catalog_open()
+	return GLOB.cp13_test_catalog_enabled && SSmapping?.current_map?.map_name == "Cyberpunk Test"
+
+/proc/cp13_buyback_multiplier(required, tier)
+	var/static/list/multipliers = list(1, 2, 4, 6, 8, 10)
+	return multipliers[1 + clamp(required - tier, 0, 5)]
+
+/proc/cp13_gear_type(item_type)
+	return ispath(item_type, /obj/item/clothing) || ispath(item_type, /obj/item/gun) || ispath(item_type, /obj/item/melee) || ispath(item_type, /obj/item/knife/cyberpunk) || ispath(item_type, /obj/item/organ/cyberimp) || ispath(item_type, /obj/item/instrument) || ispath(item_type, /obj/item/storage/dice) || ispath(item_type, /obj/item/storage/backpack) || ispath(item_type, /obj/item/storage/belt)
+
+/obj/item/proc/cp13_storable(mob/living/carbon/wearer)
+	if(cp13_issued || cyberpunk_contract_id || QDELETED(src) || (flags_1 & (ADMIN_SPAWNED_1 | HOLOGRAM_1)))
+		return FALSE
+	if(item_flags & ABSTRACT)
+		// Insertion adds ABSTRACT until the organ is removed. Never accept other virtual items.
+		var/obj/item/organ/cyberimp/implant = src
+		return wearer && istype(implant) && implant.owner == wearer && (implant in wearer.organs)
+	return cp13_gear_type(type)
+
+/datum/cp13_passport/proc/gear_record(obj/item/item, turf/location)
+	var/list/snapshot = cyberpunk_persistent_capture_movable(item, location, location, null, 3, personal = TRUE)
+	if(!snapshot)
+		return
+	var/obj/item/clothing/clothing = item
+	if(istype(clothing))
+		snapshot["clothing_design"] = clothing.cyberpunk_capture_wardrobe_design()
+	// Never serialize the inventory, access keys, power cells, ammunition or occupants.
+	var/list/entry = list()
+	var/obj/item/organ/cyberimp/implant = item
+	if(istype(implant) && length(implant.valid_zones) > 1)
+		var/list/zones = list()
+		for(var/zone in implant.valid_zones)
+			zones += list(list("id" = zone, "title" = parse_zone(zone)))
+		entry["zones"] = zones
+		entry["zone"] = implant.zone
+	for(var/field in list("type", "name", "item_quality", "item_manufacturer", "resource_quality", "weapon_assembled", "equipment_material", "weapon_material", "item_modules", "item_materials", "clothing_design", "cyberpunk_weapon_serial", "integrity"))
+		entry[field] = snapshot[field]
+	return entry
+
+/datum/cp13_passport/proc/checkout(id, mob/living/carbon/human/person, install = FALSE)
+	var/list/record = progress["items"][id]
+	if(!islist(record) || deployed[id] || settled || subject?.resolve() != person)
+		return FALSE
+	var/item_type = text2path(record["type"])
+	if(!cp13_gear_type(item_type))
+		return FALSE
+	var/obj/item/item = new item_type(get_turf(person))
+	item.cp13_asset_id = id
+	deployed[id] = WEAKREF(item)
+	// A second round must not refill purchased backpacks or belts.
+	if(item.atom_storage && !istype(item, /obj/item/storage/dice))
+		for(var/obj/item/packed in item)
+			qdel(packed)
+	cyberpunk_persistent_restore_item(item, record)
+	item.name = record["name"]
+	var/obj/item/gun/gun = item
+	if(istype(gun) && record["cyberpunk_weapon_serial"])
+		gun.cyberpunk_weapon_serial = record["cyberpunk_weapon_serial"]
+	var/obj/item/clothing/clothing = item
+	if(istype(clothing) && record["clothing_design"])
+		clothing.cyberpunk_apply_design(record["clothing_design"])
+	if(isnum(record["integrity"]))
+		cyberpunk_persistent_write_var(item, "atom_integrity", record["integrity"])
+	if(install)
+		if(istype(item, /obj/item/organ/cyberimp))
+			if(fit_implant(item, person, record["zone"]))
+				return TRUE
+		else if(person.equip_to_appropriate_slot(item))
+			return TRUE
+		deployed -= id
+		qdel(item)
+		return FALSE
+	if(!person.put_in_hands(item))
+		item.forceMove(get_turf(person))
+	return TRUE
+
+/datum/cp13_passport/proc/fit_implant(obj/item/organ/cyberimp/implant, mob/living/carbon/human/person, preferred_zone)
+	var/zone = deprecise_zone(implant.zone)
+	if(preferred_zone && (preferred_zone in implant.valid_zones))
+		zone = preferred_zone
+		if(!implant.get_available_slot_for_zone(person, zone))
+			return FALSE
+	else if(length(implant.valid_zones))
+		zone = null
+		for(var/possible in implant.valid_zones)
+			if(person.get_bodypart(possible) && implant.get_available_slot_for_zone(person, possible))
+				zone = possible
+				break
+	var/obj/item/bodypart/limb = zone && person.get_bodypart(zone)
+	if(!limb || (implant.organ_flags & (ORGAN_FAILING | ORGAN_UNUSABLE)) || !implant.biogenic_can_implant(person))
+		return FALSE
+	implant.pre_surgical_insertion(person, person, zone)
+	if(person.organs_slot[implant.get_slot_storage_key()] || !implant.Insert(person))
+		return FALSE
+	implant.on_surgical_insertion(person, limb)
+	return TRUE
+
+/datum/cp13_passport/proc/checkout_presets(mob/living/carbon/human/person)
+	for(var/id in progress["preset"])
+		if(!checkout(id, person, TRUE))
+			to_chat(person, span_warning("[progress["items"][id]?["name"]] — в гардеробе. Проверьте совместимость и свободные слоты."))
+
+/datum/cp13_passport/proc/locker_data()
+	var/list/rows = list()
+	for(var/id in progress["items"])
+		if(!deployed[id])
+			rows += list(list("id" = id, "name" = progress["items"][id]["name"]))
+	for(var/id in locker)
+		var/obj/item/item = locker[id]
+		if(!QDELETED(item))
+			rows += list(list("id" = id, "name" = item.name))
+	return rows
+
+/datum/cp13_passport/proc/refit_clothing(mob/living/carbon/human/person)
+	if(settled || !istype(person) || person.stat != CONSCIOUS || subject?.resolve() != person)
+		return "Гардероб недоступен."
+	var/obj/item/clothing/garment = person.get_active_held_item()
+	if(!istype(garment) || !garment.cyberpunk_equipment_form || !garment.cp13_storable() || (garment.cp13_asset_id && !deployed[garment.cp13_asset_id]))
+		return "Возьмите в активную руку личную модульную одежду."
+	var/obj/item/stack/sheet/sheet = person.get_inactive_held_item()
+	var/next_material
+	if(istype(sheet, /obj/item/stack/sheet/cloth))
+		next_material = "fabric"
+	else if(istype(sheet, /obj/item/stack/sheet/mineral/wood))
+		next_material = "wood"
+	else if(istype(sheet, /obj/item/stack/sheet/glass))
+		next_material = "ceramic"
+	else if(istype(sheet, /obj/item/stack/sheet/plasteel))
+		next_material = "plasteel"
+	else if(istype(sheet, /obj/item/stack/sheet/mineral/plastitanium))
+		next_material = "composite"
+	else
+		return "Во второй руке нужен подходящий материал."
+	var/old_material = garment.cyberpunk_equipment_material
+	if(old_material == next_material)
+		return "Этот материал уже установлен."
+	// Check the target slot layout before consuming a sheet or changing the garment.
+	garment.cyberpunk_equipment_material = next_material
+	var/list/delta = garment.get_cyberpunk_equipment_material_slot_delta()
+	garment.cyberpunk_equipment_material = old_material
+	for(var/slot in garment.cyberpunk_module_slots)
+		if(garment.get_cyberpunk_installed_module_count(slot) > (garment.cyberpunk_base_module_slots[slot] || 0) + (delta[slot] || 0))
+			return "Не хватает слотов [slot]. Снимите лишние модули."
+	if(!sheet.use(1))
+		return "Не хватает материала."
+	garment.cyberpunk_equipment_material = next_material
+	garment.recalculate_cyberpunk_equipment_stats()
+	return "Материал заменён. Модули и дизайн сохранены."
+
+/datum/cp13_passport/proc/locker_action(mob/living/carbon/human/person, id, store)
+	if(settled || !istype(person) || person.stat != CONSCIOUS || subject?.resolve() != person)
+		return "Гардероб недоступен."
+	if(store)
+		var/obj/item/item = person.get_active_held_item()
+		if(!item?.cp13_storable() || (item.cp13_asset_id && !deployed[item.cp13_asset_id]))
+			return "Возьмите личную одежду, оружие, сумку, инструмент или имплант."
+		if(item.atom_storage && length(item.contents))
+			return "Сначала освободите сумку."
+		if(!person.temporarilyRemoveItemFromInventory(item))
+			return "Предмет невозможно снять."
+		item.moveToNullspace()
+		locker[item.cp13_asset_id || GUID()] = item
+		return "Вещь в гардеробе. Новые вещи можно выкупить в конце раунда."
+	if(!istext(id))
+		return "Выберите вещь."
+	var/obj/item/stored = locker[id]
+	if(!QDELETED(stored))
+		locker -= id
+		person.put_in_hands(stored)
+		return "Вещь выдана."
+	return checkout(id, person) ? "Вещь выдана." : "Вещь уже выдана."
+
+/datum/cp13_passport/proc/settle_equipment(mob/living/carbon/human/person)
+	var/list/gear = person.get_equipped_items(INCLUDE_POCKETS | INCLUDE_HELD | INCLUDE_ACCESSORIES)
+	// Walk carried storage only, never inventory inside another mob or machine.
+	for(var/index = 1, index <= length(gear), index++)
+		var/obj/item/bag = gear[index]
+		if(istype(bag) && bag.atom_storage)
+			for(var/obj/item/inside in bag)
+				gear |= inside
+	gear |= person.organs
+	for(var/key in locker)
+		gear |= locker[key]
+	var/list/retained = list()
+	for(var/obj/item/item in gear)
+		if(!item.cp13_storable(person))
+			continue
+		var/id = item.cp13_asset_id
+		if(id)
+			var/datum/weakref/checked_out = deployed[id]
+			if(checked_out?.resolve() != item)
+				continue
+			retained |= id
+		var/list/record = gear_record(item, get_turf(person))
+		if(record)
+			quote_gear(item, record, id)
+	for(var/id in deployed)
+		if(!(id in retained))
+			progress["items"] -= id
+			progress["preset"] -= id
+
+/// The preferences asset is shared. Quote the unmodified model at each account tier
+/// without constructing items or using the first player to open the preferences.
+/proc/cp13_catalog_buyback_prices(item_type)
+	if(!cp13_gear_type(item_type))
+		return null
+	var/base = max(1, get_cyberpunk_estimated_base_price_for_type(item_type))
+	var/datum/loadout_item/loadout = GLOB.all_loadout_datums[item_type]
+	var/list/prices = list()
+	for(var/tier in 0 to 5)
+		prices += base * cp13_buyback_multiplier(loadout?.donator_level || 0, tier)
+	return prices
+
+/datum/cp13_passport/proc/quote_gear(obj/item/item, list/record, id)
+	var/list/previous = id ? progress["items"][id] : null
+	var/datum/loadout_item/loadout = GLOB.all_loadout_datums[item.type]
+	var/factor = cp13_buyback_multiplier(loadout?.donator_level || 0, donor_tier)
+	var/base = max(1, get_cyberpunk_estimated_base_price_for_type(item.type))
+	var/price = previous ? 0 : base * factor
+	var/list/matched = list()
+	var/list/paid = previous?["item_modules"]?.Copy() || list()
+	for(var/list/part as anything in record["item_modules"])
+		var/found = FALSE
+		for(var/list/old as anything in paid)
+			if(deep_compare_list(part, old))
+				paid -= list(old)
+				matched += list(part)
+				found = TRUE
+				break
+		if(!found)
+			price += 50 * max(1, part["tier"])
+	var/material_changed = !previous || !deep_compare_list(previous["item_materials"], record["item_materials"])
+	var/frame_changed = previous && (previous["equipment_material"] != record["equipment_material"] || previous["weapon_material"] != record["weapon_material"])
+	if(frame_changed)
+		price += 50
+	if(material_changed)
+		price += max(0, round(base * (item.get_cyberpunk_material_value_multiplier() - 1)))
+	if(previous)
+		// If upgrades are declined, keep only the paid modules still on this exact item.
+		var/list/kept = record.Copy()
+		kept["item_modules"] = matched
+		if(frame_changed)
+			kept["equipment_material"] = previous["equipment_material"]
+			kept["weapon_material"] = previous["weapon_material"]
+		if(material_changed && price > 0)
+			kept["item_materials"] = previous["item_materials"]
+		progress["items"][id] = kept
+	if(price > 0)
+		offers[id || GUID()] = list("record" = record, "price" = CEILING(price, 1), "upgrade" = !!previous)
+
+/datum/cp13_passport/proc/buy_offer(id)
+	if(!istext(id) || !settled || frozen || !round_registry?.results_open())
+		return FALSE
+	var/list/offer = offers[id]
+	if(!offer || progress["funds"] < offer["price"])
+		return FALSE
+	if(offer["vehicle"])
+		if(!store_purchased_vehicle(offer["record"]))
+			return FALSE
+	else
+		progress["items"][id] = offer["record"]
+	offers -= id
+	progress["funds"] -= offer["price"]
+	save_history()
+	return TRUE

@@ -307,7 +307,11 @@
 	)
 	if(target?.is_cyberpunk_recently_analyzed())
 		highest_bonus = max(highest_bonus, get_cyberpunk_skill_perk_bonus(SKILL_ANALYSIS, 3))
-	return 1 / max(0.1, 1 + highest_bonus * 0.01)
+	. = 1 / max(0.1, 1 + highest_bonus * 0.01)
+	if(isturf(target?.loc))
+		var/obj/structure/table/cy_ryaznov/bench = locate() in target.loc
+		if(bench?.enabled())
+			. *= 0.5
 
 /mob/living/proc/get_cyberpunk_item_repair_time_multiplier(obj/item/target)
 	var/highest_bonus = max(

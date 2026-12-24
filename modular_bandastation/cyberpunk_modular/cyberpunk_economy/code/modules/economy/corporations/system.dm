@@ -10,7 +10,7 @@
 /datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_commercial_corporation_ids()
 	var/list/ids = list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT)
 	if(cyberpunk_reorganized_corporations())
-		ids += list(CYBERPUNK_CORP_MEDICAL, CYBERPUNK_CORP_HO_SHI, CYBERPUNK_CORP_BLACKROCK)
+		ids += CYBERPUNK_CORP_MEDICAL
 	return ids
 
 /datum/controller/subsystem/cyberpunk_corporations/proc/get_cyberpunk_corporation(corporation_id)
@@ -80,6 +80,8 @@
 			return CYBERPUNK_CORP_RYAZNOV
 		if("starlight", "старлайт", "trans_travel", "trans travel")
 			return CYBERPUNK_CORP_STARLIGHT
+		if("crimson", "crimson team", "crimson_team", "кримсон", "кримсон тим")
+			return CYBERPUNK_CORP_MEDICAL
 		if("government", "gov", "nanotrasen", "правительство")
 			return CYBERPUNK_CORP_GOVERNMENT
 	return corp_id
@@ -122,23 +124,12 @@
 	return TRUE
 
 /datum/controller/subsystem/cyberpunk_corporations/proc/cyberpunk_corporation_id_from_manufacturer(manufacturer)
+	var/parent = cyberpunk_major_corp_for_manufacturer(manufacturer)
+	if(parent)
+		return parent
 	var/manufacturer_id = cyberpunk_normalize_corporation_id(manufacturer)
 	if(cyberpunk_corporations[manufacturer_id])
 		return manufacturer_id
-	if(cyberpunk_reorganized_corporations())
-		switch(cyberpunk_normalize_manufacturer_id(manufacturer))
-			if("ho_shi", "sun_yon")
-				return CYBERPUNK_CORP_HO_SHI
-			if("blackrock_investigate", "ishikawa", "samanthas_keir")
-				return CYBERPUNK_CORP_BLACKROCK
-	var/manufacturer_group = cyberpunk_major_corp_for_manufacturer(manufacturer)
-	switch(manufacturer_group)
-		if("ben")
-			return CYBERPUNK_CORP_BENN
-		if("ryaznov")
-			return CYBERPUNK_CORP_RYAZNOV
-		if("starlight")
-			return CYBERPUNK_CORP_STARLIGHT
 	var/manufacturer_text = lowertext(trim("[manufacturer]"))
 	for(var/corporation_id in cyberpunk_corporations)
 		var/datum/cyberpunk_corporation/corporation = cyberpunk_corporations[corporation_id]

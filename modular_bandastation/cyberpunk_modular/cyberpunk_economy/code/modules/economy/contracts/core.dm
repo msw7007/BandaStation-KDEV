@@ -558,7 +558,9 @@
 	if(partial_payout_multiplier > 0 && escrow_payment > 0 && contractor_account)
 		var/partial_payout = clamp(round(escrow_payment * partial_payout_multiplier), 0, escrow_payment)
 		if(partial_payout > 0)
-			contractor_account.adjust_money(partial_payout, "Partial contract payout #[id]: [title]")
+			var/credited = contractor_account.adjust_money(partial_payout, "Partial contract payout #[id]: [title]")
+			if(credited && (source_corporation || !creator_ckey))
+				contractor_passport?.earn(partial_payout)
 			escrow_payment -= partial_payout
 			add_history("partial payout [partial_payout][MONEY_SYMBOL] issued before failure")
 	if(escrow_payment > 0)
@@ -593,7 +595,7 @@
 			tax_paid += tax
 			payout -= tax
 	var/payout_reason = legal ? "Legal contract payout #[id]: [title]; tax [tax_paid][MONEY_SYMBOL]" : "Off-ledger contract payout #[id]: [title]; no tax"
-	contractor_account.adjust_money(payout, payout_reason)
+	var/credited = contractor_account.adjust_money(payout, payout_reason)
 	log_econ("Contract #[id] [legal ? "legal" : "off-ledger"] payout [payout][MONEY_NAME] to [contractor_account.account_holder]; tax [tax_paid][MONEY_NAME].")
 	escrow_payment = 0
 	if(escrow_deposit > 0)
@@ -607,6 +609,8 @@
 		SScyberpunk_corporations.record_cyberpunk_corporate_activity(source_corporation, data_type, max(1, round(payment / 100)), max(1, round(payment * 0.02)), "contract completed #[id]")
 	clear_delivery_tracking()
 	SSeconomy.adjust_cyberpunk_contract_stat(contractor_character_key, "completed")
+	if(credited && (source_corporation || !creator_ckey))
+		contractor_passport?.earn(payout)
 	contractor_passport?.record_contract(contract_type, TRUE)
 	return TRUE
 
@@ -704,3 +708,296 @@
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(source_corporation)
 	corporation?.update_contract_visit(contract_visit_key, "[id]", world.time + 5 MINUTES)
 	contract_visit_key = null
+
+/// A city case follows one physical body through one death. The passport
+/// opens it, so map corpses, preview dolls and NPCs never generate contracts.
+#define CP13_MORGUE_PICKUP_FEE 300
+#define CP13_MORGUE_REVIVAL_FEE 300
+#define CP13_MORGUE_CLAIM_WINDOW (10 MINUTES)
+#define CP13_MORGUE_JOB_DURATION (10 MINUTES)
+
+/mob/living/carbon/human
+	var/datum/cp13_morgue_case/cp13_recovery
+
+/mob/living/carbon/human/proc/cp13_open_morgue_case(datum/weakref/shift_account)
+	if(stat != DEAD || !get_turf(src) || istype(src, /mob/living/carbon/human/cyberpunk_npc))
+		return
+	if(QDELETED(cp13_recovery))
+		cp13_recovery = new(src)
+		if(shift_account)
+			cp13_recovery.patient_bank = shift_account
+	return cp13_recovery
+
+/// The revive signal itself has no actor and fires for failed attempts too.
+/// Bind only the operator of an actual medical procedure for this call.
+/proc/cp13_medical_revive(mob/living/patient, mob/living/operator)
+	var/mob/living/carbon/human/person = patient
+	var/datum/cp13_morgue_case/recovery = istype(person) ? person.cp13_recovery : null
+	if(!recovery)
+		return patient.revive()
+	recovery.medic = operator
+	. = patient.revive()
+	if(!QDELETED(recovery))
+		recovery.medic = null
+
+/proc/cp13_morgue_delivered(mob/living/carbon/human/body, mob/living/deliverer)
+	if(!istype(body) || body.stat != DEAD || !istype(get_area(body), /area/cyberpunk/city/morgue))
+		return FALSE
+	return body.cp13_recovery?.receive_body(deliverer)
+
+/datum/cp13_morgue_case
+	var/datum/weakref/body_ref
+	var/datum/weakref/patient_bank
+	var/datum/cyberpunk_contract/morgue/job
+	var/datum/cp13_morgue_flight/flight
+	var/mob/living/medic
+	var/died_at
+	var/publish_at
+	var/dispatch_at
+	var/received = FALSE
+	var/wakeup
+
+/datum/cp13_morgue_case/New(mob/living/carbon/human/body)
+	. = ..()
+	body_ref = WEAKREF(body)
+	// Never charge an ID looted from somebody else or placed on the cadaver.
+	patient_bank = body.mind?.cyberpunk_personal_bank_account
+	died_at = world.time
+	RegisterSignal(body, COMSIG_QDELETING, PROC_REF(body_removed))
+	RegisterSignal(body, COMSIG_LIVING_REVIVE, PROC_REF(on_revival))
+	schedule(died_at + 5 MINUTES)
+
+/datum/cp13_morgue_case/Destroy()
+	if(wakeup)
+		deltimer(wakeup)
+		wakeup = null
+	var/mob/living/carbon/human/body = body_ref?.resolve()
+	if(body?.cp13_recovery == src)
+		body.cp13_recovery = null
+	job?.withdraw("Заявка закрыта.")
+	job = null
+	QDEL_NULL(flight)
+	medic = null
+	return ..()
+
+/datum/cp13_morgue_case/proc/body_removed()
+	SIGNAL_HANDLER
+	qdel(src)
+
+/datum/cp13_morgue_case/proc/on_revival(mob/living/carbon/human/body)
+	SIGNAL_HANDLER
+	if(body.stat == DEAD)
+		return
+	if(received && medic && job?.can_act_as_contractor(medic))
+		job.settle(medic)
+	qdel(src)
+
+/datum/cp13_morgue_case/proc/schedule(at_time)
+	if(wakeup)
+		deltimer(wakeup)
+	wakeup = addtimer(CALLBACK(src, PROC_REF(wake)), max(1, at_time - world.time), TIMER_STOPPABLE)
+
+/datum/cp13_morgue_case/proc/wake()
+	wakeup = null
+	advance()
+
+/// Crimson dispatch has priority. If the private service never reached
+/// the body, rescue remains available after its deadline and drone flight.
+/datum/cp13_morgue_case/proc/insurance_call()
+	var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_MEDICAL)
+	for(var/key in company?.cy_crimson_calls)
+		var/datum/cy_crimson_call/ticket = company.cy_crimson_calls[key]
+		if(ticket?.patient_ref == body_ref)
+			return ticket
+	return null
+
+/datum/cp13_morgue_case/proc/advance()
+	var/mob/living/carbon/human/body = body_ref.resolve()
+	if(!body || body.stat != DEAD)
+		qdel(src)
+		return
+	if(job?.status == CYBERPUNK_CONTRACT_ACCEPTED)
+		if(world.time < job.due_time)
+			schedule(job.due_time)
+			return
+		job.fail("Истекли 10 минут на выполнение заказа.")
+		return
+	if(received)
+		if(!job && patient_bank?.resolve())
+			publish(body, TRUE)
+		return
+	var/turf/site = get_turf(body)
+	if(!site)
+		schedule(world.time + 30 SECONDS)
+		return
+	if(site == cp13_morgue_intake())
+		cp13_morgue_store(body)
+		if(!received)
+			schedule(world.time + 5 SECONDS)
+		return
+	// Make the city check once at minute five. Moving across the border
+	// afterwards cannot restart either the public or the accepted timer.
+	if(world.time < died_at + 5 MINUTES)
+		schedule(died_at + 5 MINUTES)
+		return
+	if(!publish_at)
+		publish_at = died_at + (cyb_staff_dispatch_city_turf(site) ? 10 MINUTES : 5 MINUTES)
+	if(world.time < publish_at)
+		schedule(publish_at)
+		return
+	var/datum/cy_crimson_call/ticket = insurance_call()
+	if(ticket?.delivered)
+		qdel(src)
+		return
+	if(ticket && (!ticket.due || world.time < ticket.due || ticket.drone_ref?.resolve()))
+		schedule(world.time + 10 SECONDS)
+		return
+	if(istype(get_area(site), /area/cyberpunk/city/morgue))
+		job?.withdraw("Тело уже на территории морга.")
+		job = null
+		schedule(world.time + 15 SECONDS)
+		return
+	if(!dispatch_at)
+		dispatch_at = world.time + CP13_MORGUE_CLAIM_WINDOW
+	if(world.time < dispatch_at)
+		if(!job)
+			publish(body, FALSE)
+		schedule(dispatch_at)
+		return
+	job?.withdraw("Передано экипажу АВИ.")
+	job = null
+	if(QDELETED(flight))
+		flight = new(body)
+		if(!flight.start())
+			QDEL_NULL(flight)
+	// Retry a lost flight or a temporarily blocked pad, never duplicate one.
+	if(!QDELETED(src) && !received)
+		schedule(world.time + 30 SECONDS)
+
+/datum/cp13_morgue_case/proc/publish(mob/living/carbon/human/body, revival)
+	var/datum/cyberpunk_contract/morgue/order = new
+	job = order
+	order.recovery = src
+	order.id = SSeconomy.next_cyberpunk_contract_id++
+	order.created_at = world.time
+	order.creator_name = "Распределительный центр · городской морг"
+	order.title = "[revival ? "Реанимация" : "Доставка в морг"] · [body.real_name]"
+	order.contract_type = revival ? CYBERPUNK_CONTRACT_MORGUE_REVIVAL : CYBERPUNK_CONTRACT_MORGUE_TRANSPORT
+	order.payment = revival ? CP13_MORGUE_REVIVAL_FEE : CP13_MORGUE_PICKUP_FEE
+	order.due_time = revival ? 0 : dispatch_at
+	order.target_text = "[body.real_name]"
+	if(revival)
+		order.description = "Возьмите заказ и лично оживите пациента операцией или дефибриллятором за 10 минут. Оплата со счёта пациента, недостающая сумма записывается в долг."
+	else
+		order.description = "Доставьте тело на площадку приёмки городского морга между Кримсон Тим и Старлайт. Перетащите его сами или в мешке. Город оплачивает подтверждённую доставку. После принятия есть 10 минут."
+	order.add_history("Заказ зарегистрирован городским моргом.")
+	SSeconomy.cyberpunk_contracts["[order.id]"] = order
+
+/datum/cp13_morgue_case/proc/receive_body(mob/living/deliverer)
+	if(received)
+		return FALSE
+	received = TRUE
+	if(wakeup)
+		deltimer(wakeup)
+		wakeup = null
+	if(job)
+		if(!deliverer || !job.settle(deliverer))
+			job.withdraw("Тело доставлено другим лицом.")
+		job = null
+	// The flight owns its crew's return and may still be unloading here.
+	flight = null
+	advance()
+	return TRUE
+
+/// A public job with no manual completion, routing, item or creator approval.
+/// Only the physical intake and medical hooks can authorize settlement.
+/datum/cyberpunk_contract/morgue
+	var/datum/cp13_morgue_case/recovery
+	var/datum/weakref/worker_ref
+	var/settling = FALSE
+
+/datum/cyberpunk_contract/morgue/can_accept(mob/living/user)
+	if(!..() || !ishuman(user) || user.stat == DEAD || istype(user, /mob/living/carbon/human/cyberpunk_npc))
+		return FALSE
+	if(QDELETED(recovery) || recovery.job != src || (due_time && world.time >= due_time) || !user.get_bank_account())
+		return FALSE
+	var/mob/living/body = recovery.body_ref.resolve()
+	return body?.stat == DEAD && body != user && user.get_bank_account() != recovery.patient_bank?.resolve()
+
+/datum/cyberpunk_contract/morgue/accept(mob/living/user)
+	if(!..())
+		return FALSE
+	worker_ref = WEAKREF(user)
+	due_time = world.time + CP13_MORGUE_JOB_DURATION
+	recovery.schedule(due_time)
+	return TRUE
+
+/datum/cyberpunk_contract/morgue/is_contractor(mob/living/user)
+	return user && worker_ref?.resolve() == user
+
+/datum/cyberpunk_contract/morgue/to_ui_data(mob/living/user, include_history = FALSE)
+	. = ..()
+	if(!due_time)
+		.["deadline"] = "10 мин. после принятия"
+	var/mob/living/body = recovery?.body_ref?.resolve()
+	var/turf/site = get_turf(body)
+	if(!site)
+		return
+	var/datum/cyberpunk_dungeon_instance/dungeon = cp13_morgue_dungeon_at(site)
+	var/turf/entrance = get_turf(dungeon?.entry_ref?.resolve())
+	var/list/location = cyberpunk_overmap_location(entrance || site)
+	.["target"] = "[target_text] · [entrance ? "вход в подземелье · " : ""][location["label"]] · [location["x"]], [location["y"]]"
+
+/datum/cyberpunk_contract/morgue/proc/withdraw(reason)
+	if(status != CYBERPUNK_CONTRACT_CREATED && status != CYBERPUNK_CONTRACT_ACCEPTED)
+		return
+	if(status == CYBERPUNK_CONTRACT_ACCEPTED)
+		SSeconomy.adjust_cyberpunk_contract_stat(contractor_character_key, "cancelled")
+	status = CYBERPUNK_CONTRACT_CANCELLED
+	recovery = null
+	add_history(reason)
+
+/datum/cyberpunk_contract/morgue/fail(reason, partial_payout_multiplier = 0)
+	if(settling || status != CYBERPUNK_CONTRACT_ACCEPTED || !..(reason, 0))
+		return FALSE
+	var/datum/cp13_morgue_case/current = recovery
+	recovery = null
+	if(current?.job == src)
+		current.job = null
+		current.advance()
+	return TRUE
+
+/datum/cyberpunk_contract/morgue/complete(reason)
+	if(!settling)
+		return FALSE
+	return ..()
+
+/datum/cyberpunk_contract/morgue/proc/settle(mob/living/actor)
+	if(settling || !can_act_as_contractor(actor) || world.time >= due_time || !get_contractor_account())
+		return FALSE
+	var/revival = contract_type == CYBERPUNK_CONTRACT_MORGUE_REVIVAL
+	var/datum/bank_account/payer = revival ? recovery.patient_bank?.resolve() : SSeconomy.get_dep_account(ACCOUNT_CIV)
+	if(!payer || payer == get_contractor_account())
+		return FALSE
+	settling = TRUE
+	var/reason = "[title] · №[id]"
+	// Use the same shortfall/debt collection as Crimson compensation.
+	// Only a confirmed service is billed. A bank outage queues the credit.
+	var/paid = clamp(payer.account_balance, 0, payment)
+	if(paid && !payer.adjust_money(-paid, reason))
+		paid = 0
+	if(paid < payment)
+		var/debt = payment - paid
+		payer.account_debt += debt
+		payer.add_log_to_history(-debt, "[reason] · долг")
+		add_history("В долг [debt] кр.")
+	escrow_payment = payment
+	delivered_amount = 1
+	. = complete(revival ? "Пациент реанимирован." : "Тело принято моргом.")
+	recovery = null
+	settling = FALSE
+
+#undef CP13_MORGUE_PICKUP_FEE
+#undef CP13_MORGUE_REVIVAL_FEE
+#undef CP13_MORGUE_CLAIM_WINDOW
+#undef CP13_MORGUE_JOB_DURATION

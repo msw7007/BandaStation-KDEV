@@ -17,3 +17,19 @@
 		list("id" = "starlight_route_archive", "name" = "Route Archive", "level" = 5, "description" = "Transport and drone hauling provide research and foreign tech scanning."),
 		list("id" = "starlight_phase_guardians", "name" = "Phase Guardians", "level" = 5, "description" = "Threats near Starlight infrastructure can trigger phase defense drones.")
 	)
+
+/proc/cy_starlight_directives()
+	return list(
+		list("id" = "starlight_service", "level" = 1, "branch" = "Машиностроение", "name" = "Транспортировка", "description" = "Вызванное через приложение такси приезжает за 2 минуты. С подпиской за минуту приезжает более прочная машина."),
+		list("id" = "starlight_stock", "level" = 1, "branch" = "Логистика", "name" = "Сертификация поставок", "description" = "Обычный запас товаров вырастает на 15%. Пополнение трижды за игровые сутки."),
+		list("id" = "starlight_dispenser", "level" = 1, "branch" = "Материаловедение", "name" = "Автоупаковка", "description" = "Автомат может выдвинуть химический диспенсер для приготовления смесей."),
+		list("id" = "starlight_phase", "level" = 1, "branch" = "Прикладная физика", "name" = "Фазовая связь", "description" = "Подписчики получают доступ к гардеробу и вызову собственной машины через автомат."),
+		list("id" = "starlight_exchange", "level" = 2, "branch" = "Машиностроение", "name" = "Обменный парк", "description" = "При замене машины в зачёт идёт 50% остаточной стоимости, с подпиской — 75%. Совместимые компоненты можно перенести, остальные возвращаются владельцу."),
+		list("id" = "starlight_market", "level" = 2, "branch" = "Логистика", "name" = "Глобализация", "description" = "Если товар закончился, автомат предлагает заказать его с глобального рынка."),
+		list("id" = "starlight_ore", "level" = 2, "branch" = "Материаловедение", "name" = "Разбор материалов", "description" = "Сдавайте руду и материалы для исследований. Подписчику платят 25 кр. за единицу руды и 50 кр. за готовый материал."),
+		list("id" = "starlight_storage", "level" = 2, "branch" = "Прикладная физика", "name" = "Личные склады", "description" = "ПКМ по автомату позволяет сдать до 10 вещей с доставкой за 3 минуты. С подпиской — до 15 вещей за 1 минуту."),
+		list("id" = "starlight_lift", "level" = 3, "branch" = "Машиностроение", "name" = "Стопкран", "description" = "Выдвижные распорки автомата позволяют установить автомобиль и заменить его детали."),
+		list("id" = "starlight_distribution", "level" = 3, "branch" = "Логистика", "name" = "Подключение", "description" = "В режиме распределения автомат заказывает ресурсы и снабжает генераторы и автомобили в радиусе 2 клеток."),
+		list("id" = "starlight_return", "level" = 3, "branch" = "Материаловедение", "name" = "Программа возврата", "description" = "Автомат выкупает неконтрактный товар другой корпорации за 40% цены, с подпиской — за 60%. Сданный предмет уничтожается."),
+		list("id" = "starlight_portal", "level" = 3, "branch" = "Прикладная физика", "name" = "Фазовое пополнение", "description" = "Запасы пополняются мгновенно через порталы, включая поставки предприятий и шахты."),
+	)

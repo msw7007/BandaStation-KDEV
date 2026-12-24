@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'bun:test';
-import { act, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'bun:test';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { gameDataAtom, store } from '../events/store';
 
 import { Radio } from './Radio';
@@ -22,6 +22,8 @@ store.set(gameDataAtom, {
 });
 
 describe('Radio tests', () => {
+  afterEach(cleanup);
+
   it('loads without failing', () => {
     act(() => render(<Radio />));
 

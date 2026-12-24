@@ -182,7 +182,7 @@ SUBSYSTEM_DEF(research)
 		if(isnull(initial(DN.id)))
 			stack_trace("WARNING: Design with null ID detected. Build path: [initial(DN.build_path)]")
 			continue
-		else if(initial(DN.id) == DESIGN_ID_IGNORE)
+		else if(initial(DN.id) == DESIGN_ID_IGNORE || cp13_slime_farm_only(initial(DN.build_path)))
 			continue
 		DN = new path
 		if(returned[initial(DN.id)])

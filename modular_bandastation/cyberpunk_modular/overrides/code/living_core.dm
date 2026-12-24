@@ -1168,6 +1168,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		"runner" = /mob/living/carbon/human/cyberpunk_npc/runner,
 		"worker" = /mob/living/carbon/human/cyberpunk_npc/worker,
 		"Benn specialist" = /mob/living/carbon/human/cyberpunk_npc/corporate_specialist/benn,
+		"Crimson Team specialist" = /mob/living/carbon/human/cyberpunk_npc/corporate_specialist/field_medical,
 		"Ryaznov specialist" = /mob/living/carbon/human/cyberpunk_npc/corporate_specialist/ryaznov,
 		"Starlight specialist" = /mob/living/carbon/human/cyberpunk_npc/corporate_specialist/starlight,
 		"security test heavy" = /mob/living/carbon/human/cyberpunk_npc/security,
@@ -1196,6 +1197,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	name = "city local"
 	ai_controller = /datum/ai_controller/basic_controller/simple/cyberpunk_city
 	var/cyberpunk_stationary_npc = FALSE
+	var/cyberpunk_issue_city_passport = TRUE
 	var/cyberpunk_vendor_profile = "Горожанин"
 	var/list/cyberpunk_vendor_categories
 	var/list/cyberpunk_vendor_services
@@ -1274,7 +1276,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		ADD_TRAIT(src, TRAIT_IMMOBILIZED, "cyberpunk_stationary_npc")
 		QDEL_NULL(ai_controller)
 	cyberpunk_setup_city_npc_profile()
-	if(cyberpunk_uses_city_comms())
+	if(cyberpunk_issue_city_passport && cyberpunk_uses_city_comms())
 		cp13_registry().issue_npc(src, get_idcard(FALSE))
 	if(mapload && cp13_initial_role && istype(src, /mob/living/carbon/human/cyberpunk_npc/bystander))
 		cyb_pick_habits()
@@ -1457,7 +1459,28 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 				services += new /datum/cyberpunk_npc_service/city(service_id)
 		if(length(cyberpunk_vendor_categories))
 			products = cyberpunk_city_shop_items(cyberpunk_vendor_categories)
-	cyberpunk_setup_npc_profile("Чем могу помочь?", cyberpunk_vendor_profile, "independent", dialog, products, services)
+	var/title = cyberpunk_vendor_profile
+	var/faction_id = "independent"
+	if(cyberpunk_corporation_id && (istype(src, /mob/living/carbon/human/cyberpunk_npc/corporate_specialist) || istype(src, /mob/living/carbon/human/cyberpunk_npc/corporate_guard)))
+		var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.cyberpunk_corporations[cyberpunk_corporation_id]
+		if(company?.reorganized)
+			faction_id = company.id
+			if(istype(src, /mob/living/carbon/human/cyberpunk_npc/corporate_guard))
+				title = "Охрана"
+			else if(cyberpunk_staff_slot?.role == "acting")
+				title = "Дежурный представитель"
+			else
+				switch(company.id)
+					if(CYBERPUNK_CORP_BENN)
+						title = "Сетевой инженер"
+					if(CYBERPUNK_CORP_RYAZNOV)
+						title = "Робототехник"
+					if(CYBERPUNK_CORP_STARLIGHT)
+						title = "Шахтёр"
+					if(CYBERPUNK_CORP_MEDICAL)
+						title = "Медик"
+			title = "[title] · [company.name]"
+	cyberpunk_setup_npc_profile("Чем могу помочь?", title, faction_id, dialog, products, services)
 
 /mob/living/carbon/human/cyberpunk_npc/cyberpunk_vendor_is_open()
 	return TRUE
@@ -1480,7 +1503,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	if(cyberpunk_work_point && !istype(business, /datum/cyberpunk_business/city_stall))
 		return FALSE
 	for(var/datum/cyberpunk_npc_shop_item/entry as anything in cyberpunk_npc_profile.shop_items)
-		if(entry.market_tier > 2 || !(entry.market_tier == 2 ? refill_advanced : refill_common))
+		if(entry.market_tier > 2 || !(entry.market_tier == 2 ? refill_advanced : refill_common) || !cp13_market_can_supply(entry.item_path))
 			continue
 		if(!business)
 			entry.stock = entry.stock_limit
@@ -1601,7 +1624,28 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 			filtered += item
 		else
 			qdel(item)
+	if(isnull(categories) || ("clothing" in categories) || ("toys" in categories))
+		cp13_add_catalog_goods(filtered, categories)
 	return filtered
+
+/// Donor tiers affect personal buyback only. These are normal city goods, subject to stock and market tier.
+/proc/cp13_add_catalog_goods(list/filtered, list/categories)
+	var/list/listed = list()
+	for(var/datum/cyberpunk_npc_shop_item/product as anything in filtered)
+		listed[product.item_path] = TRUE
+	for(var/path in GLOB.all_loadout_datums)
+		var/datum/loadout_item/choice = GLOB.all_loadout_datums[path]
+		if(!choice || listed[path] || choice.is_disabled() || !choice.is_available())
+			continue
+		var/category
+		if(ispath(path, /obj/item/clothing))
+			category = "clothing"
+		else if(ispath(path, /obj/item/instrument) || ispath(path, /obj/item/storage/dice))
+			category = "toys"
+		if(!category || (categories && !(category in categories)) || cp13_market_tier(path) > 2)
+			continue
+		var/price = max(50, get_cyberpunk_estimated_base_price_for_type(path))
+		filtered += new /datum/cyberpunk_npc_shop_item("catalog_[path]", choice.name, "", path, category, price, round(price / 5), 2)
 
 /mob/living/carbon/human/cyberpunk_npc/vendor
 	real_name = "street vendor"
@@ -1744,6 +1788,12 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	name = "Benn specialist"
 	cyberpunk_corporation_id = CYBERPUNK_CORP_BENN
 
+/mob/living/carbon/human/cyberpunk_npc/corporate_specialist/field_medical
+	real_name = "Медик Кримсон Тим"
+	name = "Медик Кримсон Тим"
+	cyberpunk_corporation_id = CYBERPUNK_CORP_MEDICAL
+	cyberpunk_vendor_profile = "Медик Кримсон Тим"
+
 /mob/living/carbon/human/cyberpunk_npc/corporate_specialist/ryaznov
 	real_name = "Ryaznov specialist"
 	name = "Ryaznov specialist"
@@ -1834,6 +1884,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	var/faction = "independent"
 	var/list/dialog_options = list()
 	var/list/shop_items = list()
+	var/buys_items = TRUE
 	/// Actual consigned items are local to this round and never auto-restocked.
 	var/obj/effect/cp13_resale_shelf/shelf
 	var/list/resale = list()
@@ -1911,6 +1962,8 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		if(business)
 			var/obj/item/product = item.item_path
 			entry["stock"] = business.get_sellable_stock_amount(item.stock_label(business), product)
+		if(!cp13_market_can_supply(item.item_path) && (!business || !entry["stock"]))
+			continue
 		items += list(entry)
 	for(var/key in resale)
 		var/list/lot = resale[key]
@@ -1982,23 +2035,118 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	else if(ispath(item_type, /obj/item/cyberpunk_item_module))
 		var/obj/item/cyberpunk_item_module/component = item_type
 		tier = max(tier, initial(component.module_tier))
+	else if(ispath(item_type, /obj/item/cyberpunk_vehicle_part))
+		var/obj/item/cyberpunk_vehicle_part/spare = item_type
+		tier = max(tier, initial(spare.part_tier))
+	if(cyberpunk_reorganized_corporations())
+		var/datum/cp13_research_tree/tree = cp13_research_tree()
+		var/key = tree.key_for_type(item_type)
+		if(key)
+			tier = max(tier, tree.tiers[key])
 	return clamp(tier, 1, 4)
+
+/// Only for newly generated goods. The buyer's research never gates a physical warehouse lot.
+/proc/cp13_market_can_supply(product_type)
+	if(!ispath(product_type) || cp13_slime_farm_only(product_type))
+		return FALSE
+	if(ispath(product_type, /obj/item) && cp13_market_tier(product_type) >= 3)
+		return FALSE
+	if(!cyberpunk_reorganized_corporations())
+		return TRUE
+	var/datum/cp13_research_tree/tree = cp13_research_tree()
+	if(tree.conditional_types[product_type])
+		return FALSE
+	for(var/part in tree.preset_parts[product_type])
+		if(!cp13_market_can_supply(part))
+			return FALSE
+	// A dealer orders a complete chassis, including all three removable components.
+	if(ispath(product_type, /obj/vehicle/sealed/car/cyberpunk))
+		var/obj/vehicle/sealed/car/cyberpunk/model = product_type
+		if(!cp13_market_can_supply(initial(model.hull_part_type)) || !cp13_market_can_supply(initial(model.drivetrain_part_type)) || !cp13_market_can_supply(initial(model.engine_part_type)))
+			return FALSE
+	var/key = tree.key_for_type(product_type)
+	if(!key || tree.repair_stock[product_type])
+		return TRUE
+	if(tree.tiers[key] >= 3)
+		return FALSE
+	var/list/providers = tree.profiles[key]
+	if(!length(providers))
+		return TRUE
+	for(var/provider_id in providers)
+		var/datum/cyberpunk_corporation/company = SScyberpunk_corporations?.get_cyberpunk_corporation(provider_id)
+		if(company?.has_technology(key))
+			return TRUE
+	return FALSE
+
+/// Installed components are datums outside atom.contents. Index the matching loose parts without spawning them.
+/proc/cp13_module_product_type(module_datum_type, module_tier)
+	var/static/list/components
+	if(!components)
+		components = list()
+		for(var/obj/item/cyberpunk_item_module/component as anything in subtypesof(/obj/item/cyberpunk_item_module))
+			components["[initial(component.module_datum_type)]#[initial(component.module_tier)]"] = component
+	var/result = components["[module_datum_type]#[module_tier]"]
+	if(result || !ispath(module_datum_type, /datum/cyberpunk_item_module))
+		return result
+	// Presets refer to /datum/.../armor_plate/t2, loose parts use /datum/.../armor_plate plus tier 2.
+	var/datum/cyberpunk_item_module/component = module_datum_type
+	return components["[initial(component.parent_type)]#[module_tier]"]
+
+/// Generate off-map and validate the instance before moving it into play or charging for it.
+/proc/cp13_prepare_market_item(product_type)
+	RETURN_TYPE(/obj/item)
+	if(!ispath(product_type, /obj/item) || !cp13_market_can_supply(product_type))
+		return null
+	var/obj/item/product = new product_type(null)
+	if(QDELETED(product) || !cp13_market_package_allowed(product))
+		qdel(product)
+		return null
+	return product
 
 /// Check generated contents too. Cargo bundles can build nested goods in PopulateContents().
 /proc/cp13_market_package_allowed(atom/delivery, counter = FALSE)
 	for(var/atom/movable/thing as anything in delivery.get_all_contents())
 		if(counter && (ismachinery(thing) || isstructure(thing) || istype(thing, /obj/vehicle)))
 			return FALSE
+		if(!cp13_market_can_supply(thing.type))
+			return FALSE
+		// Modules and stock parts can be stored on the machine as datums, outside contents.
+		if(ismachinery(thing) && cyberpunk_reorganized_corporations())
+			var/obj/machinery/machine = thing
+			for(var/datum/cyberpunk_machine_module/upgrade as anything in machine.cyberpunk_machine_modules)
+				if(!cp13_market_can_supply(upgrade.module_item_type))
+					return FALSE
+			for(var/datum/stock_part/part in machine.component_parts)
+				if(!cp13_market_can_supply(part.physical_object_type))
+					return FALSE
+		if(cyberpunk_reorganized_corporations() && (istype(thing, /obj/vehicle/sealed/car/cyberpunk) || istype(thing, /obj/vehicle/ridden/cyberpunk)))
+			var/list/parts
+			if(istype(thing, /obj/vehicle/ridden/cyberpunk))
+				var/obj/vehicle/ridden/cyberpunk/ridden = thing
+				parts = ridden.vehicle_parts
+			else
+				var/obj/vehicle/sealed/car/cyberpunk/car = thing
+				parts = car.vehicle_parts
+			for(var/datum/cyberpunk_vehicle_part/spare as anything in parts)
+				if(spare.tier >= 3 || (spare.source_item_type && !cp13_market_can_supply(spare.source_item_type)))
+					return FALSE
 		if(!isitem(thing))
 			continue
 		var/obj/item/product = thing
 		if(cp13_resale_tier(product) >= 3)
 			return FALSE
+		if(cyberpunk_reorganized_corporations())
+			for(var/datum/cyberpunk_item_module/component as anything in product.cyberpunk_modules)
+				var/part = cp13_module_product_type(component.type, component.module_tier)
+				if(!cp13_market_can_supply(part))
+					return FALSE
 	return TRUE
 
 /datum/cyberpunk_npc_profile/proc/get_sell_price(obj/item/sold_item)
+	if(!buys_items)
+		return 0
 	var/broker = istype(owner, /mob/living/carbon/human/cyberpunk_npc/vendor/fixer)
-	if((!broker && !length(shop_items)) || QDELETED(sold_item) || (broker && HAS_TRAIT(sold_item, TRAIT_CONTRABAND)) || sold_item.cyberpunk_contract_id || (sold_item.item_flags & ABSTRACT) || (sold_item.flags_1 & (HOLOGRAM_1 | ADMIN_SPAWNED_1)) || (sold_item.atom_storage && length(sold_item.contents)))
+	if((!broker && !length(shop_items)) || QDELETED(sold_item) || sold_item.cp13_issued || sold_item.cp13_asset_id || (broker && HAS_TRAIT(sold_item, TRAIT_CONTRABAND)) || sold_item.cyberpunk_contract_id || (sold_item.item_flags & ABSTRACT) || (sold_item.flags_1 & (HOLOGRAM_1 | ADMIN_SPAWNED_1)) || (sold_item.atom_storage && length(sold_item.contents)))
 		return 0
 	if(cp13_resale_tier(sold_item) >= 3)
 		var/mob/living/carbon/human/cyberpunk_npc/vendor/seller = owner
@@ -2083,6 +2231,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 				return FALSE
 			next_lot++
 			resale["lot_[next_lot]"] = list("item" = sold_item, "tier" = tier, "price" = cp13_resale_price(price, tier))
+			account.city_earner?.earn(price)
 			business.add_history("Скупка Т[tier] за [price] кр.")
 			last_message = "Получено [price] кр."
 			return TRUE
@@ -2106,6 +2255,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		if(cp13_resale_tier(sold_item) >= 3 || !account.adjust_money(price, "NPC trade: [sold_item.name]"))
 			return FALSE
 		qdel(sold_item)
+	account.city_earner?.earn(price)
 	last_message = "Получено [price] кр."
 	return TRUE
 
@@ -2190,9 +2340,14 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	var/datum/bank_account/account = user.get_bank_account()
 	if(!account)
 		return "Не удалось найти ваш счёт."
-	if(!account.adjust_money(-buy_price, "NPC trade: [name]"))
+	if(!account.has_money(buy_price))
 		return "Недостаточно средств."
-	var/obj/item/bought = new item_path(get_turf(user))
+	var/obj/item/bought = cp13_prepare_market_item(item_path)
+	if(!bought)
+		return "Комплект недоступен для поставки."
+	if(!account.adjust_money(-buy_price, "NPC trade: [name]"))
+		qdel(bought)
+		return "Недостаточно средств."
 	if(!user.put_in_hands(bought))
 		bought.forceMove(get_turf(user))
 	if(stock > 0)
@@ -2214,11 +2369,13 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 	if(length(lots))
 		bought = cyberpunk_persistent_restore_movable(lots[1], destination, null, destination, null)
 	else
-		bought = new item_path(destination)
-	if(QDELETED(bought) || !cp13_market_package_allowed(bought) || !cash_register.transfer_money(account, buy_price, "Прилавок: [name]"))
+		bought = cp13_prepare_market_item(item_path)
+	if(QDELETED(bought) || !cash_register.transfer_money(account, buy_price, "Прилавок: [name]"))
 		qdel(bought)
 		business.receive_stock(item_label, packet)
 		return null
+	if(!length(lots))
+		bought.forceMove(destination)
 	business.add_history("Прилавок: [name] за [buy_price] кр.")
 	return bought
 
@@ -2815,23 +2972,15 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		return "Wardrobe capacity reached ([length(designs)]/[limit]). Remove a saved item first."
 	var/list/design = clothing.cyberpunk_capture_wardrobe_design()
 	if(!cyberpunk_store_visual_design(/datum/preference/cyberpunk_wardrobe_designs, design))
-		return "Unable to write wardrobe data."
-	clothing.eject_cyberpunk_module_cell(src)
-	qdel(clothing)
-	return "Wardrobe design stored ([length(designs) + 1]/[limit]). Hardware modules and inserts were not preserved."
+		return "Не удалось записать дизайн."
+	return "Дизайн сохранён. Одежда осталась в руке."
 
 /mob/living/proc/cyberpunk_extract_wardrobe_design(design_id)
 	var/list/design = cyberpunk_find_design_by_id(cyberpunk_read_visual_designs(/datum/preference/cyberpunk_wardrobe_designs), design_id)
-	if(!design)
-		return "Wardrobe record not found."
-	var/item_type = text2path(design["type_path"])
-	if(!ispath(item_type, /obj/item/clothing))
-		return "Wardrobe record has no valid clothing type."
-	var/obj/item/clothing/clothing = new item_type(get_turf(src))
-	clothing.cyberpunk_apply_design(design)
-	if(!put_in_hands(clothing))
-		clothing.forceMove(get_turf(src))
-	return "Extracted [clothing.name]."
+	var/obj/item/clothing/clothing = get_active_held_item()
+	if(!design || !istype(clothing) || "[clothing.type]" != design["type_path"])
+		return "Возьмите в активную руку одежду этой модели."
+	return clothing.cyberpunk_apply_design(design) ? "Дизайн применён." : "Не удалось применить дизайн."
 
 /mob/living/proc/cyberpunk_store_loadout_item_type_in_round_wardrobe(item_type, amount = 1)
 	if(!ispath(item_type, /obj/item))
@@ -2870,6 +3019,7 @@ ADMIN_VERB(cyberpunk_spawn_test_npc, R_DEBUG, "Spawn Test Cyberpunk NPC", "Spawn
 		if(!ispath(item_type, /obj/item))
 			return "Loadout wardrobe record has no valid item type."
 		var/obj/item/extracted = new item_type(get_turf(src))
+		extracted.cp13_issued = TRUE
 		if(!put_in_hands(extracted))
 			extracted.forceMove(get_turf(src))
 		var/count = text2num("[record["count"]]")
@@ -3097,6 +3247,7 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 		"hairDesigns" = hair_designs,
 		"wardrobeDesigns" = wardrobe_designs,
 		"roundWardrobeItems" = round_wardrobe_items,
+		"assets" = wardrobe_mode && istype(living_user) ? living_user.mind?.city_passport?.locker_data() : list(),
 		"wardrobeLimit" = wardrobe_mode && istype(living_user) ? living_user.cyberpunk_wardrobe_limit() : 1,
 		"wardrobeCount" = length(wardrobe_designs),
 		"clothingItems" = mode == CYBERPUNK_STYLE_DESIGNER_CLOTHING && istype(living_user) ? living_user.cyberpunk_get_designable_clothing_ui() : list(),
@@ -3113,6 +3264,14 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 		return
 	var/mob/living/user = ui.user
 	if(!istype(user))
+		return TRUE
+	if(action == "refit_clothing")
+		if(mode == CYBERPUNK_STYLE_DESIGNER_WARDROBE && ishuman(user))
+			last_message = user.mind?.city_passport?.refit_clothing(user)
+		return TRUE
+	if(action == "deposit_asset" || action == "withdraw_asset")
+		if(mode == CYBERPUNK_STYLE_DESIGNER_WARDROBE && ishuman(user))
+			last_message = user.mind?.city_passport?.locker_action(user, params["id"], action == "deposit_asset")
 		return TRUE
 	if(action == "close_salon")
 		ui.close()
@@ -4390,7 +4549,7 @@ GLOBAL_DATUM_INIT(cyberpunk_property_wardrobe_state, /datum/ui_state/cyberpunk_p
 			if(prob(50))
 				var/list/chooseable_races = list()
 				for(var/datum/species/species_type as anything in subtypesof(/datum/species))
-					if(initial(species_type.changesource_flags) & change_flags)
+					if((initial(species_type.changesource_flags) & change_flags) && cp13_species_transform_allowed(species_type))
 						chooseable_races += species_type
 
 				if(length(chooseable_races))

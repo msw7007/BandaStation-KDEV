@@ -80,7 +80,7 @@
 	if(iscarbon(patient))
 		var/mob/living/carbon/carbon_patient = patient
 		carbon_patient.set_heartattack(FALSE)
-	if(!patient.revive())
+	if(!cp13_medical_revive(patient, surgeon))
 		on_no_revive(surgeon, patient)
 		return
 

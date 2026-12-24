@@ -1,5 +1,6 @@
 @use 'sass:map';
 @use '../base.scss';
+@use 'CyberpunkControls' as cyber;
 
 $department_map: (
   'Assistant': var(--color-gray),
@@ -1388,33 +1389,41 @@ $department_map: (
     }
   }
 
+  &__trialNote {
+    padding: 0.4rem 0.6rem;
+    color: var(--cy-text);
+    line-height: 1.3;
+    background-color: rgba(255, 207, 72, 0.07);
+    border-left: 2px solid #ffcf48;
+
+    b {
+      color: #ffcf48;
+      text-transform: uppercase;
+      margin-right: 0.35rem;
+    }
+
+    div {
+      color: var(--cy-muted);
+      font-size: 0.9rem;
+    }
+  }
+
   &__implantFixed {
     display: grid;
     flex: 0 0 auto;
     gap: 0.35rem;
-
-    > .CharacterSetup__localNote {
-      display: none;
-    }
   }
 
   &__implantScroll {
     display: grid;
     flex: 1 1 auto;
     min-height: 0;
-    gap: 0.55rem;
-    padding-right: 0.25rem;
+    align-content: start;
+    gap: 0.65rem;
     overflow-y: auto;
-  }
 
-  &__implantSlotGrid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
-    gap: 0.45rem;
-    align-items: stretch;
-
-    .SlotButton {
-      min-height: 4.25rem;
+    .CyberSectionHeader {
+      margin-bottom: 0;
     }
   }
 
@@ -1542,6 +1551,7 @@ $department_map: (
     display: flex;
     flex-direction: column;
     height: calc(100vh - 3rem);
+    padding: 0;
     color: var(--cy-text);
     background-color: var(--cy-panel);
     border: 1px solid var(--cy-danger-border);
@@ -1560,63 +1570,74 @@ $department_map: (
 
   &__speciesModalBody {
     display: grid;
-    grid-template-rows: fit-content(38%) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
     flex: 1;
     min-height: 0;
-    gap: 1rem;
-    padding: 1rem;
+    gap: 0.75rem;
+    padding: 0.75rem;
   }
 
   &__speciesList {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-    align-content: start;
-    gap: 0.45rem;
-    min-height: 0;
-    overflow-y: auto;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.35rem;
   }
 
   &__speciesOption {
-    padding: 0.55rem;
-
-    &.selected,
-    &:hover {
-      border-color: var(--cy-cyan);
-      box-shadow: inset 0 0 0.75rem rgba(24, 216, 255, 0.1);
+    small {
+      color: var(--cy-muted);
+      white-space: nowrap;
     }
   }
 
   &__speciesDetails {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    min-height: 0;
-    border: 1px solid var(--cy-border);
-    background-color: rgba(24, 216, 255, 0.05);
+    grid-column: 1 / -1;
+  }
+
+  &__speciesDetails &__speciesAction {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    color: var(--cy-text);
+    text-transform: none;
+    font-size: 1rem;
+    text-align: right;
+
+    .Button {
+      min-height: 2.2rem;
+      font-size: 1rem;
+      padding: 0.4rem 1rem;
+      white-space: nowrap;
+    }
   }
 
   &__speciesPortrait {
-    min-height: 0;
-    padding: 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    overflow: hidden;
     background: radial-gradient(ellipse at 50% 64%, #153640, #081117 75%);
-    border-right: 1px solid var(--cy-border);
 
     .CharacterPreview--image img {
       width: 82%;
       height: 82%;
     }
+
+    .ImageButton,
+    .ImageButton__image {
+      background: transparent;
+      border: 0;
+      padding: 0;
+      margin: 0;
+    }
   }
 
   &__speciesBackground {
-    padding: 1.25rem;
-    overflow-y: auto;
-    font-size: 1.12rem;
+    padding: 0.35rem;
+    font-size: 1.08rem;
     line-height: 1.5;
-
-    h3 {
-      color: var(--cy-cyan);
-      margin: 0 0 0.8rem;
-      font-size: 1.5rem;
-    }
 
     p {
       margin: 0 0 0.75rem;
@@ -2632,9 +2653,16 @@ $department_map: (
     }
   }
 
+  &__price {
+    justify-self: center;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    color: var(--cy-text);
+  }
+
   &__footer {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: auto 1fr auto;
     align-items: end;
     width: 100%;
     color: var(--cy-cyan);
@@ -2650,6 +2678,7 @@ $department_map: (
     }
 
     em {
+      grid-column: 3;
       justify-self: end;
     }
   }
@@ -3605,6 +3634,20 @@ $department_map: (
   color: var(--cy-text);
 
   &__topbar {
+    @media (max-width: 1180px) {
+      grid-template-columns: 21rem 1fr 17rem;
+
+      .CyberTabs {
+        grid-template-columns: 1.24fr 0.86fr 1.2fr 1.18fr 0.78fr;
+      }
+
+      .CyberTabs__tab {
+        min-width: 0;
+        gap: 0.3rem;
+        padding-inline: 0.35rem;
+      }
+    }
+
     border-bottom: 1px solid rgba(240, 44, 66, 0.78);
     background:
       linear-gradient(90deg, rgba(240, 44, 66, 0.1), transparent 72%),
@@ -4080,16 +4123,20 @@ $department_map: (
     border-color: rgba(66, 215, 125, 0.75);
   }
 
-  &__speciesList &__speciesOption {
+  &__speciesList button.CharacterSetup__speciesOption {
     width: 100%;
-    min-height: 2.6rem;
-    text-align: center;
+    min-height: 2.35rem;
+    padding: 0.45rem 0.7rem;
+    gap: 0.5rem;
+    justify-content: space-between;
+    text-align: left;
     font-size: 1.05rem;
     font-weight: 700;
   }
 
-  &__speciesList &__speciesOption.selected {
+  &__speciesList &__speciesOption[aria-pressed='true'] {
     border-color: var(--cy-cyan);
+    box-shadow: inset 0.22rem 0 var(--cy-cyan);
     background: rgba(20, 198, 238, 0.22);
     color: #fff;
   }
@@ -4275,6 +4322,388 @@ $department_map: (
   .CyberPanel.scrollable .CyberPanel__content::-webkit-scrollbar-thumb {
     background: rgba(20, 198, 238, 0.45);
     border: 1px solid rgba(2, 7, 11, 0.95);
+  }
+}
+
+// The setup view has a different density from the in-round skill window.
+.CharacterSetup__layout--biometrics {
+  grid-template-columns: minmax(21rem, 0.96fr) minmax(32rem, 1.34fr) minmax(25rem, 1.08fr);
+  font-variant-numeric: tabular-nums;
+
+  .CyberSectionHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    margin: 1.1rem 0 0.65rem;
+    padding-bottom: 0.45rem;
+
+    &:first-child {
+      margin-top: 0;
+    }
+
+    > span {
+      color: var(--cy-muted);
+      font-size: 0.88rem;
+      font-weight: normal;
+      text-transform: none;
+
+      b {
+        color: var(--cy-cyan);
+        margin-left: 0.25rem;
+      }
+    }
+  }
+
+  .CharacterSetup__attribute {
+    margin-bottom: 0.5rem;
+
+    &.active .CyberPointControl {
+      color: white;
+      border-left: 3px solid var(--cy-cyan);
+      padding-left: calc(0.75rem - 2px);
+      background: linear-gradient(90deg, #043949, #041119);
+    }
+  }
+
+  .CyberPointControl {
+    min-height: 3.65rem;
+    padding: 0.55rem 0.75rem;
+    background: var(--cy-panel);
+    gap: 1.5rem;
+
+    &:hover {
+      border-color: var(--cy-border);
+    }
+
+    &__scale {
+      display: block;
+      height: 0.32rem;
+      margin-top: 0.45rem;
+      background-color: #16323c;
+      mask: linear-gradient(to right, black calc(100% - 2px), transparent 0);
+
+      i {
+        display: block;
+        height: 100%;
+        background: var(--cy-cyan);
+      }
+    }
+  }
+
+  .CyberPointControl__buttons,
+  .SkillTree__weaponLevel {
+    .Button {
+      width: 2.45rem;
+      min-height: 1.92rem;
+      margin: 0;
+      padding: 0;
+      font-size: 0.95rem;
+    }
+
+    .Button--disabled {
+      opacity: 0.58;
+    }
+  }
+
+  .CharacterSetup__metrics .ImplantGauge {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.65rem;
+    font-weight: bold;
+    color: var(--cy-text);
+
+    > i {
+      grid-column: 1 / -1;
+      height: 0.42rem;
+      background: #153441;
+      mask: repeating-linear-gradient(90deg, black 0 calc(5% - 1px), transparent 0 5%);
+
+      i {
+        display: block;
+        height: 100%;
+        background: var(--cy-cyan);
+      }
+    }
+
+    &.atLimit {
+      border-color: var(--cy-red);
+
+      b {
+        color: var(--cy-red);
+      }
+
+      i i {
+        background: var(--cy-red);
+      }
+    }
+  }
+
+  .CharacterPaperdollHub.compact {
+    grid-template-columns: minmax(0, 1fr) 200px minmax(0, 1fr);
+    gap: 0.6rem;
+    margin: 0.4rem 0 0.55rem;
+    padding: 0 0.5rem;
+    align-items: center;
+    background:
+      radial-gradient(ellipse at center, rgba(20, 198, 238, 0.12), transparent 68%),
+      linear-gradient(rgba(20, 198, 238, 0.045) 1px, transparent 1px) center / 20px 20px,
+      linear-gradient(90deg, rgba(20, 198, 238, 0.045) 1px, transparent 1px) center / 20px 20px,
+      #030b10;
+    border-block: 1px solid rgba(20, 198, 238, 0.18);
+
+    .CharacterPaperdollHub__preview {
+      transform: none;
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 1rem 0.4rem;
+        border: 2px solid var(--cy-border);
+        mask: linear-gradient(90deg, black 1rem, transparent 1rem calc(100% - 1rem), black 0),
+          linear-gradient(black 1rem, transparent 1rem calc(100% - 1rem), black 0);
+        mask-composite: intersect;
+      }
+    }
+
+    .CharacterPaperdollHub__slots {
+      padding: 0;
+      gap: 1rem;
+    }
+
+    .SlotButton {
+      height: auto;
+      min-height: 4.65rem;
+      gap: 0.27rem;
+      padding: 0.45rem 0.16rem;
+
+      i {
+        font-size: 1.12rem;
+      }
+    }
+  }
+
+  .SlotButton {
+    @include cyber.button-corners(0.65rem);
+    position: relative;
+    border-color: rgba(20, 198, 238, 0.33);
+    color: var(--cy-text);
+    background: rgba(5, 25, 33, 0.96);
+    cursor: pointer;
+
+    &::after {
+      color: var(--cy-cyan);
+    }
+
+    &:hover,
+    &:focus-visible,
+    &.selected {
+      color: white;
+      border-color: var(--cy-cyan);
+      background: linear-gradient(105deg, #07546a, #032431);
+    }
+
+    &.selected {
+      box-shadow: inset 3px 0 var(--cy-cyan);
+    }
+
+    small {
+      font-size: 0.86rem;
+      color: var(--cy-cyan);
+    }
+  }
+
+  .CharacterSetup__implantScroll {
+    .CharacterSetup__localNote {
+      line-height: 1.45;
+      color: var(--cy-muted);
+
+      i {
+        margin-right: 0.45rem;
+        color: var(--cy-cyan);
+      }
+    }
+  }
+
+  .CharacterSetup__implantSlotGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10.2rem, 1fr));
+    gap: 0.4rem;
+
+    .SlotButton {
+      grid-template-columns: 1.15rem minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 0.45rem;
+      min-height: 3.55rem;
+      height: auto;
+      padding: 0.45rem 0.58rem;
+
+      span {
+        font-size: 0.98rem;
+        line-height: 1.2;
+        text-align: left;
+        justify-self: start;
+        overflow-wrap: anywhere;
+      }
+    }
+  }
+
+  .SkillTree.compact {
+    gap: 0.4rem 0.55rem;
+
+    .SkillTree__branch {
+      min-width: 0;
+      gap: 0.31rem;
+      align-content: center;
+      background: linear-gradient(100deg, #071922, #051015);
+      padding: 0.38rem 0.55rem;
+      border-left: 2px solid #154150;
+
+      &:hover {
+        border-color: var(--cy-cyan);
+      }
+
+      header {
+        gap: 0.16rem;
+        align-items: center;
+        border: 0;
+
+        b {
+          color: var(--cy-text);
+          font-size: 0.92rem;
+          line-height: 1.15;
+          overflow-wrap: anywhere;
+        }
+
+        span {
+          font-size: 0.9rem;
+        }
+      }
+    }
+
+    .SkillTree__perks {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: 0.13rem;
+    }
+
+    .PerkNode {
+      min-width: 0;
+      height: 1.55rem;
+      padding: 0;
+      aspect-ratio: auto;
+      clip-path: polygon(0.36rem 0, 100% 0, calc(100% - 0.36rem) 100%, 0 100%);
+      background: #103645;
+
+      b {
+        min-width: 0;
+        padding: 0;
+        font-size: 0.81rem;
+      }
+
+      &.locked,
+      &.disabled {
+        opacity: 0.82;
+      }
+
+      &:not(.taken) b {
+        color: #b7d7e3;
+        text-shadow: none;
+      }
+
+      &.partial {
+        background: #422516;
+      }
+
+      &:not(.locked, .disabled):is(:hover, :focus-visible) {
+        background: #05637a;
+        cursor: pointer;
+      }
+    }
+
+    &.SkillTree--physical {
+      gap: 0.58rem;
+
+      .SkillTree__branch {
+        gap: 0.52rem;
+        padding: 0.66rem;
+      }
+
+      .PerkNode {
+        height: 2.05rem;
+
+        b {
+          font-size: 0.94rem;
+        }
+      }
+    }
+
+    &.SkillTree--professional,
+    &.SkillTree--combat {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    &.SkillTree--combat {
+      .SkillTree__branch {
+        gap: 0.18rem;
+        padding-block: 0.29rem;
+      }
+
+      .SkillTree__weaponTrack {
+        display: none;
+      }
+
+      .SkillTree__weaponLevel {
+        grid-template-columns: auto 1fr auto;
+        font-size: 0.96rem;
+      }
+    }
+  }
+
+  @media (max-width: 1150px) {
+    .CharacterPaperdollHub.compact {
+      padding-inline: 0;
+      gap: 0.2rem;
+
+      .SlotButton {
+        font-size: 0.95rem;
+      }
+    }
+
+    .SkillTree.compact .SkillTree__branch {
+      padding-inline: 0.32rem;
+
+      header b {
+        font-size: 0.83rem;
+      }
+    }
+  }
+
+  @media (max-height: 670px) {
+    .CharacterSetup__biometricsPanel .CyberPanel__content {
+      overflow-y: auto;
+    }
+
+    .CharacterSetup__implantScroll {
+      flex-shrink: 0;
+    }
+  }
+
+  .CharacterSetup__perkHint {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    margin-top: 0.95rem;
+    font-size: 0.87rem;
+    color: var(--cy-muted);
+
+    b {
+      color: var(--cy-cyan);
+      margin-right: 0.15rem;
+    }
   }
 }
 

@@ -1,16 +1,16 @@
 // CYBERPUNK MODULARITY - moved out of code/game/objects/items.dm for architecture clarity.
 
 /obj/item/cyberpunk_item_module/armor_plate
-	name = "armor plate"
+	name = "керамическая бронепластина"
 	icon_state = "cell_con"
 	module_datum_type = /datum/cyberpunk_item_module/armor_plate
 
 /obj/item/cyberpunk_item_module/armor_plate/t2
-	name = "armor plate T2"
+	name = "керамическая бронепластина T2"
 	module_tier = 2
 
 /obj/item/cyberpunk_item_module/armor_plate/t3
-	name = "armor plate T3"
+	name = "керамическая бронепластина T3"
 	module_tier = 3
 
 /obj/item/cyberpunk_item_module/armor_lining

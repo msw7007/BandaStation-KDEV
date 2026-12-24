@@ -2114,11 +2114,15 @@ GLOBAL_DATUM_INIT(operations, /datum/operation_holder, new)
 		if(tray.atom_storage?.can_insert(tool, surgeon, messages = FALSE))
 			destinations["tray"] = tray
 			break
-	var/static/list/worn_slots = list("bag" = ITEM_SLOT_BACK, "belt" = ITEM_SLOT_BELT)
-	for(var/kind in worn_slots)
-		var/obj/item/container = surgeon.get_item_by_slot(worn_slots[kind])
+	// Backpacks use shoulder slots in CP13. Keep the back slot for legacy storage.
+	for(var/slot in list(ITEM_SLOT_SHOULDER_LEFT, ITEM_SLOT_SHOULDER_RIGHT, ITEM_SLOT_BACK))
+		var/obj/item/container = surgeon.get_item_by_slot(slot)
 		if(container?.atom_storage?.can_insert(tool, surgeon, messages = FALSE))
-			destinations[kind] = container
+			destinations["bag"] = container
+			break
+	var/obj/item/belt = surgeon.get_item_by_slot(ITEM_SLOT_BELT)
+	if(belt?.atom_storage?.can_insert(tool, surgeon, messages = FALSE))
+		destinations["belt"] = belt
 	return destinations
 
 /datum/cp13_surgery_field/proc/find_tools(list/trays)
@@ -2129,9 +2133,9 @@ GLOBAL_DATUM_INIT(operations, /datum/operation_holder, new)
 		add_tool(tools, tool, "Руки")
 		if(istype(tool, /obj/item/storage/organbox))
 			add_storage_tools(tools, tool, "Контейнер")
-	for(var/slot in list(ITEM_SLOT_LPOCKET, ITEM_SLOT_RPOCKET, ITEM_SLOT_BELT, ITEM_SLOT_BACK))
+	for(var/slot in list(ITEM_SLOT_LPOCKET, ITEM_SLOT_RPOCKET, ITEM_SLOT_BELT, ITEM_SLOT_BACK, ITEM_SLOT_SHOULDER_LEFT, ITEM_SLOT_SHOULDER_RIGHT))
 		var/obj/item/item = surgeon.get_item_by_slot(slot)
-		var/group = slot == ITEM_SLOT_BELT ? "Пояс" : (slot == ITEM_SLOT_BACK ? "Спина" : "Карманы")
+		var/group = slot == ITEM_SLOT_BELT ? "Пояс" : (slot & (ITEM_SLOT_BACK | ITEM_SLOT_SHOULDERS) ? "Спина" : "Карманы")
 		add_tool(tools, item, group)
 		add_storage_tools(tools, item, group)
 	for(var/obj/item/surgery_tray/tray as anything in trays)

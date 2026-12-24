@@ -19,6 +19,11 @@ export type CorporateMinigameData = {
   goal: number | string;
   completed: boolean;
   result: string;
+  difficulty: number;
+  awarded: number;
+  cooldown: number;
+  directions?: string[];
+  rewards?: number[];
   drBoard?: DrCell[][];
   currentPill?: DrPill;
   nextPill?: DrPill;

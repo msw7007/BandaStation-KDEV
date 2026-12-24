@@ -324,6 +324,8 @@
 	update_part_values()
 
 /obj/vehicle/sealed/mecha/atom_destruction()
+	if(cy_ryaznov_evacuate(src, null))
+		return
 	spark_system?.start()
 	loc.assume_air(cabin_air)
 

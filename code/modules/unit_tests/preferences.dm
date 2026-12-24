@@ -119,7 +119,8 @@
 	TEST_ASSERT_EQUAL(other_agent.get_cyberpunk_role_attribute_points(), 1, "Ryaznov agents receive one additional attribute point.")
 	TEST_ASSERT_EQUAL(agent.cyberpunk_role_professional_skill_points, 4, "Benn agents receive four additional professional points.")
 
-	preferences.character_setup_attributes = list(ATTRIBUTE_STRENGTH = 4, ATTRIBUTE_INTELLIGENCE = 4, ATTRIBUTE_CHARISMA = 7)
+	var/starting_dexterity = ATTRIBUTE_DEFAULT + preferences.cp13_level()
+	preferences.character_setup_attributes = list(ATTRIBUTE_STRENGTH = 4, ATTRIBUTE_INTELLIGENCE = 4, ATTRIBUTE_CHARISMA = 7, ATTRIBUTE_DEXTERITY = starting_dexterity)
 	preferences.character_setup_perks = list("[SKILL_SURGERY]" = list("1" = 1))
 	TEST_ASSERT(!editor.adjust_role_attribute(list("job" = agent.title, "attribute" = ATTRIBUTE_STRENGTH, "delta" = 1)), "Redistribution must conserve the normal and role points.")
 	for(var/index in 1 to 2)
@@ -174,7 +175,7 @@
 	preferences.character_setup_perks -= "[SKILL_COOKING]"
 
 	preferences.character_role_setups[other_agent.title] = list("allocation" = list(
-		"attributes" = list(ATTRIBUTE_STRENGTH = 5, ATTRIBUTE_INTELLIGENCE = 4, ATTRIBUTE_SPIRIT = 6, ATTRIBUTE_CHARISMA = 7),
+		"attributes" = list(ATTRIBUTE_STRENGTH = 5, ATTRIBUTE_INTELLIGENCE = 4, ATTRIBUTE_SPIRIT = 6, ATTRIBUTE_CHARISMA = 7, ATTRIBUTE_DEXTERITY = starting_dexterity),
 		"perks" = preferences.character_setup_perks.Copy(),
 	))
 	var/datum/mind/adjusted_view = preferences.build_character_role_view(other_agent)

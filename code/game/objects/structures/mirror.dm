@@ -194,7 +194,7 @@ MAPPING_DIRECTIONAL_HELPERS(/obj/structure/mirror/broken, 28)
 		return
 
 	var/new_race_path = selectable_races[racechoice]
-	if(!ispath(new_race_path, /datum/species))
+	if(!ispath(new_race_path, /datum/species) || !cp13_species_transform_allowed(new_race_path))
 		return
 
 	var/datum/species/newrace = GLOB.species_prototypes[new_race_path]
@@ -374,7 +374,7 @@ MAPPING_DIRECTIONAL_HELPERS(/obj/structure/mirror/broken, 28)
 	if(length(selectable_races))
 		return
 	for(var/datum/species/species_type as anything in subtypesof(/datum/species))
-		if(initial(species_type.changesource_flags) & race_flags)
+		if((initial(species_type.changesource_flags) & race_flags) && cp13_species_transform_allowed(species_type))
 			selectable_races[initial(species_type.name)] = species_type
 	selectable_races = sort_list(selectable_races)
 
@@ -420,6 +420,10 @@ MAPPING_DIRECTIONAL_HELPERS(/obj/structure/mirror/broken, 28)
 /obj/structure/mirror/magic/lesser/Initialize(mapload)
 	// Roundstart species don't have a flag, so it has to be set on Initialize.
 	selectable_races = get_selectable_species().Copy()
+	if(cyberpunk_genetics_map())
+		for(var/species_id in selectable_races.Copy())
+			if(cp13_species_access(species_id) == "paid")
+				selectable_races -= species_id
 	return ..()
 
 /obj/structure/mirror/magic/badmin

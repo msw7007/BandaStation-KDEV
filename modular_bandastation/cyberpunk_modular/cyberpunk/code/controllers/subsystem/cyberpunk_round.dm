@@ -154,6 +154,7 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	var/cyberpunk_daylight_mask_ready = FALSE
 	var/cyberpunk_daylight_current_color = "#ffffff"
 	var/cyberpunk_daylight_current_alpha = 0
+	var/cyberpunk_dark_night = FALSE
 	/// Delay mask construction until the initial round startup finishes.
 	var/cyberpunk_daylight_defer_until = 0
 	/// Original ambient light of areas transitioned to the daylight mask.
@@ -162,7 +163,7 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	var/list/cyberpunk_daylight_tiles = list()
 	var/list/cyberpunk_daylight_overlays = list()
 	var/list/cyberpunk_daylight_render_sources = list()
-	var/list/cyberpunk_daylight_alpha_by_phase = list("night" = 175, "morning" = 170, "day" = 245, "evening" = 130)
+	var/list/cyberpunk_daylight_alpha_by_phase = list("night" = 0, "morning" = 170, "day" = 245, "evening" = 130)
 	/// Daylight color per phase.
 	var/list/cyberpunk_daylight_color_by_phase = list("night" = "#1a2540", "morning" = "#ffd08a", "day" = "#fff6d6", "evening" = "#e07a55")
 	//CYBERPUNK BUILD - rebuild and delete before release
@@ -233,6 +234,7 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	cyberpunk_daylight_test_minute = SScyberpunk_round.cyberpunk_daylight_test_minute
 	cyberpunk_daylight_current_color = SScyberpunk_round.cyberpunk_daylight_current_color
 	cyberpunk_daylight_current_alpha = SScyberpunk_round.cyberpunk_daylight_current_alpha
+	cyberpunk_dark_night = SScyberpunk_round.cyberpunk_dark_night
 	cyberpunk_daylight_defer_until = SScyberpunk_round.cyberpunk_daylight_defer_until
 	cyberpunk_daylight_areas = SScyberpunk_round.cyberpunk_daylight_areas
 	cyberpunk_daylight_tiles = SScyberpunk_round.cyberpunk_daylight_tiles
@@ -299,6 +301,9 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	cyberpunk_daylight_defer_until = world.time + 90 SECONDS
 	cyberpunk_daylight_test_minute = null
 	cyberpunk_daylight_last_bucket = -1
+	// The clock starts at midnight. Landmarks need not wait for the city lighting mask.
+	if(cyberpunk_daylight_enabled && is_cyberpunk_daylight_map())
+		update_cyberpunk_surface_light(0)
 	ensure_cyberpunk_storyteller_config()
 	cyberpunk_storyteller_rebuild_round_plan()
 	record_cyberpunk_round_event("round_clock_started", "city", "city", 0, "Cyberpunk round clock started.", "completed")
@@ -885,8 +890,16 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	for(var/client/viewer as anything in GLOB.clients)
 		viewer.clear_cyberpunk_credits_preview()
 		play_cyberpunk_end_credits(viewer, credits_html, track, "cyberpunk_end_credits")
+	if(cyberpunk_uses_city_comms())
+		addtimer(CALLBACK(src, PROC_REF(finish_city_credits)), CEILING(cyberpunk_round_end_credits_duration, 1 SECONDS))
 	record_cyberpunk_round_event("end_credits", "endround", "city", cyberpunk_round_chaos, "CP13 end credits started for [DisplayTimeText(cyberpunk_round_end_credits_duration)].", "executed")
 	return cyberpunk_round_end_credits_duration
+
+/datum/controller/subsystem/cyberpunk_round/proc/finish_city_credits()
+	for(var/client/viewer as anything in GLOB.clients)
+		viewer << browse(null, "window=cyberpunk_end_credits")
+		viewer.stop_cyberpunk_credits_audio()
+	cp13_registry().open_results()
 
 /datum/controller/subsystem/cyberpunk_round/proc/get_cyberpunk_end_credits_track()
 	var/round_end_music = 'sound/music/cyberpunk/end_round.ogg'
@@ -908,7 +921,7 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	)
 
 /datum/controller/subsystem/cyberpunk_round/proc/get_cyberpunk_credits_reboot_delay(track_duration)
-	return CEILING(track_duration, 1 SECONDS) + 5 SECONDS
+	return CEILING(track_duration, 1 SECONDS) + (cyberpunk_uses_city_comms() ? cp13_registry().results_duration : 5 SECONDS)
 
 /proc/cyberpunk_credits_matrix_columns()
 	var/static/list/columns
@@ -934,7 +947,7 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	var/list/credits = build_cyberpunk_end_credits()
 	credits["duration"] = track["duration"] * 100
 	credits["finaleAt"] = track["finale_at"] * 100
-	credits["rebootAt"] = track["reboot_at"] * 100
+	credits["rebootAt"] = (preview ? track["duration"] : track["reboot_at"]) * 100
 	credits["preview"] = preview
 	credits["matrix"] = cyberpunk_credits_matrix_columns()
 	var/logo = icon2base64(icon('modular_bandastation/title_screen/icons/cp13_title_logo.png'))
@@ -956,7 +969,7 @@ SUBSYSTEM_DEF(cyberpunk_round)
 	return replacetext(file2text('html/cyberpunk_end_credits.html'), "CP13_CREDITS_PAYLOAD", html_encode(json_encode(credits)))
 
 /datum/controller/subsystem/cyberpunk_round/proc/play_cyberpunk_end_credits(client/viewer, credits_html, list/track, window_id)
-	viewer.start_cyberpunk_credits_audio(track["sound"], track["reboot_at"])
+	viewer.start_cyberpunk_credits_audio(track["sound"], track["duration"])
 	viewer << browse(credits_html, "window=[window_id];size=1000x640;can_close=1;can_resize=1")
 	if(window_id == "cyberpunk_end_credits")
 		winset(viewer, window_id, "on-close=\".stop-cyberpunk-credits-audio\"")
@@ -1165,7 +1178,10 @@ GLOBAL_LIST_EMPTY(cyberpunk_credits_audio_clients)
 /datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_round_start_completion_vote(list/snapshot)
 	if(cyberpunk_round_extensions_used >= cyberpunk_round_max_extensions)
 		cyberpunk_round_end_state = "ending"
-		SSticker.force_ending = FORCE_END_ROUND
+		if(cyberpunk_uses_city_comms())
+			SSautomatic_transfer.start_shift_end_countdown()
+		else
+			SSticker.force_ending = FORCE_END_ROUND
 		record_cyberpunk_round_summary("base_duration_complete", snapshot)
 		record_cyberpunk_round_event("round_completion", "endround", "city", cyberpunk_round_chaos, "Base round duration expired; no extensions remain.", "completed")
 		return
@@ -1173,8 +1189,10 @@ GLOBAL_LIST_EMPTY(cyberpunk_credits_audio_clients)
 	cyberpunk_round_end_vote_started_at = world.time
 	cyberpunk_round_build_summary(snapshot, "completion_vote")
 	if(SSvote)
-		INVOKE_ASYNC(SSvote, TYPE_PROC_REF(/datum/controller/subsystem/vote, initiate_vote), /datum/vote/restart_vote, "City Clock", null, TRUE)
-		record_cyberpunk_round_event("completion_vote", "endround", "city", cyberpunk_round_chaos, "Base round duration expired; restart/continue vote started.", "deferred")
+		var/city_vote = cyberpunk_uses_city_comms()
+		var/vote_type = city_vote ? /datum/vote/crew_transfer : /datum/vote/restart_vote
+		INVOKE_ASYNC(SSvote, TYPE_PROC_REF(/datum/controller/subsystem/vote, initiate_vote), vote_type, city_vote ? "Окончание смены" : "City Clock", null, TRUE)
+		record_cyberpunk_round_event("completion_vote", "endround", "city", cyberpunk_round_chaos, "Base duration expired; shift end/continue vote started.", "deferred")
 	else
 		record_cyberpunk_round_event("completion_vote_unavailable", "endround", "city", cyberpunk_round_chaos, "Base round duration expired; vote subsystem unavailable, extending by policy.", "blocked")
 
@@ -1300,11 +1318,38 @@ GLOBAL_LIST_EMPTY(cyberpunk_credits_audio_clients)
 		cyberpunk_daylight_render_sources[index] = glow
 	return glow
 
+/// Keep the two outdoor reservation areas in sync, even before the city mask is built.
+/datum/controller/subsystem/cyberpunk_round/proc/update_cyberpunk_surface_light(minute_of_day)
+	var/list/values = isnull(minute_of_day) ? null : cyberpunk_daylight_current_values(minute_of_day)
+	cyberpunk_daylight_current_color = values ? values["color"] : COLOR_WHITE
+	cyberpunk_daylight_current_alpha = values ? values["alpha"] : 0
+	set_cyberpunk_dark_night(!isnull(minute_of_day) && !cyberpunk_daylight_current_alpha)
+	GLOB.cyberpunk_world_map?.set_marker_night(!isnull(minute_of_day) && (minute_of_day < 360 || minute_of_day >= 1080))
+	for(var/path in list(/area/cyberpunk/world_map, /area/cyberpunk/overmap))
+		var/area/cyberpunk/overmap_surface/exterior = GLOB.areas_by_type[path]
+		exterior?.set_surface_light(cyberpunk_daylight_current_color, cyberpunk_daylight_current_alpha)
+
+/// The round subsystem fires once a real minute, almost an hour on the city clock.
+/// Wake only the lighting code at the next change, with finer steps during dawn.
+/datum/controller/subsystem/cyberpunk_round/proc/next_daylight_minute(minute_of_day)
+	if(minute_of_day < 5 * 60)
+		return 5 * 60
+	if(minute_of_day >= 21 * 60)
+		return 1440 + 5 * 60
+	var/interval = minute_of_day < 6 * 60 ? 5 : 15
+	return FLOOR(minute_of_day, interval) + interval
+
+/datum/controller/subsystem/cyberpunk_round/proc/refresh_daylight_clock()
+	if(src != SScyberpunk_round || !SSticker?.IsRoundInProgress() || !isnull(cyberpunk_daylight_test_minute))
+		return
+	update_cyberpunk_round_clock()
+	update_cyberpunk_daylight()
+
 /datum/controller/subsystem/cyberpunk_round/proc/update_cyberpunk_daylight()
 	if(!cyberpunk_daylight_enabled || !is_cyberpunk_daylight_map() || cyberpunk_daylight_building)
 		return
 	var/minute_of_day = isnull(cyberpunk_daylight_test_minute) ? cyberpunk_round_ingame_minutes : cyberpunk_daylight_test_minute
-	var/daylight_bucket = FLOOR(minute_of_day / 15, 1)
+	var/daylight_bucket = next_daylight_minute(minute_of_day)
 	if(cyberpunk_daylight_last_bucket == daylight_bucket && cyberpunk_daylight_mask_ready)
 		return
 	if(!cyberpunk_daylight_mask_ready)
@@ -1320,22 +1365,28 @@ GLOBAL_LIST_EMPTY(cyberpunk_credits_audio_clients)
 		cyberpunk_daylight_mask_ready = TRUE
 		// A tester may have switched the preview while the scan yielded.
 		minute_of_day = isnull(cyberpunk_daylight_test_minute) ? cyberpunk_round_ingame_minutes : cyberpunk_daylight_test_minute
-		daylight_bucket = FLOOR(minute_of_day / 15, 1)
+		daylight_bucket = next_daylight_minute(minute_of_day)
 
-	var/list/daylight_values = cyberpunk_daylight_current_values(minute_of_day)
-	cyberpunk_daylight_current_color = daylight_values["color"]
-	cyberpunk_daylight_current_alpha = daylight_values["alpha"]
+	if(!cyberpunk_daylight_enabled)
+		return
+	update_cyberpunk_surface_light(minute_of_day)
 	for(var/obj/starlight_appearance/glow as anything in cyberpunk_daylight_render_sources)
-		if(isnull(cyberpunk_daylight_test_minute) && cyberpunk_daylight_last_bucket >= 0)
+		if(isnull(cyberpunk_daylight_test_minute) && cyberpunk_daylight_last_bucket >= 0 && minute_of_day > 5 * 60 && minute_of_day < 21 * 60)
 			animate(glow, color = cyberpunk_daylight_current_color, alpha = cyberpunk_daylight_current_alpha, time = 10 SECONDS)
 		else
 			animate(glow)
 			glow.color = cyberpunk_daylight_current_color
 			glow.alpha = cyberpunk_daylight_current_alpha
 	cyberpunk_daylight_last_bucket = daylight_bucket
+	if(isnull(cyberpunk_daylight_test_minute) && cyberpunk_round_started_at)
+		var/day_length = max(1, cyberpunk_round_real_day)
+		var/delay = CEILING(daylight_bucket * day_length / 1440 - (cyberpunk_round_elapsed() % day_length), 1)
+		addtimer(CALLBACK(src, PROC_REF(refresh_daylight_clock)), max(world.tick_lag, delay), TIMER_UNIQUE | TIMER_OVERRIDE)
 
 /datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_area_uses_daylight(area/city_area)
 	if(QDELETED(city_area) || !istype(city_area, /area/cyberpunk))
+		return FALSE
+	if(istype(city_area, /area/cyberpunk/overmap_surface) || istype(city_area, /area/cyberpunk/city/underground))
 		return FALSE
 	return city_area.outdoors || HAS_TRAIT(city_area, TRAIT_OUTDOOR_AIR)
 
@@ -1417,7 +1468,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_credits_audio_clients)
 
 /datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_daylight_anchor_for_minute(target_minute)
 	if(target_minute < 360)
-		return list("minute" = 0, "phase" = "night")
+		return list("minute" = 5 * 60, "phase" = "night")
 	if(target_minute < 720)
 		return list("minute" = 360, "phase" = "morning")
 	if(target_minute < 1080)
@@ -1431,9 +1482,15 @@ GLOBAL_LIST_EMPTY(cyberpunk_credits_audio_clients)
 		return list("minute" = 720, "phase" = "day")
 	if(target_minute < 1080)
 		return list("minute" = 1080, "phase" = "evening")
-	return list("minute" = 1440, "phase" = "night")
+	return list("minute" = 21 * 60, "phase" = "night")
 
 /datum/controller/subsystem/cyberpunk_round/proc/cyberpunk_daylight_current_values(minute_of_day)
+	// Hold midnight light from 21:00 through 05:00 without shifting storyteller phases.
+	if(minute_of_day <= 5 * 60 || minute_of_day >= 21 * 60)
+		return list(
+			"alpha" = cyberpunk_daylight_alpha_by_phase["night"],
+			"color" = cyberpunk_daylight_color_by_phase["night"],
+		)
 	var/list/current_anchor = cyberpunk_daylight_anchor_for_minute(minute_of_day)
 	var/list/next_anchor = cyberpunk_daylight_next_anchor_for_minute(minute_of_day)
 	var/progress = (minute_of_day - current_anchor["minute"]) / (next_anchor["minute"] - current_anchor["minute"])
@@ -1445,6 +1502,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_credits_audio_clients)
 	)
 
 /datum/controller/subsystem/cyberpunk_round/proc/clear_cyberpunk_daylight()
+	update_cyberpunk_surface_light(null)
 	for(var/turf/tile as anything in cyberpunk_daylight_tiles)
 		tile.cut_overlay(cyberpunk_daylight_tiles[tile])
 		refresh_cyberpunk_daylight_wall_edges(tile, null)
@@ -1458,7 +1516,6 @@ GLOBAL_LIST_EMPTY(cyberpunk_credits_audio_clients)
 	cyberpunk_daylight_areas.Cut()
 	cyberpunk_daylight_mask_ready = FALSE
 	cyberpunk_daylight_last_bucket = -1
-	cyberpunk_daylight_current_alpha = 0
 	for(var/obj/starlight_appearance/glow as anything in cyberpunk_daylight_render_sources)
 		animate(glow)
 		glow.alpha = 0

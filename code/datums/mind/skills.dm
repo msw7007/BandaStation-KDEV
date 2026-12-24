@@ -406,7 +406,8 @@
 
 /datum/mind/proc/get_character_perk_power_multiplier(skill, perk_index)
 	var/datum/skill/skill_datum = get_character_skill_datum(skill)
-	return skill_datum ? skill_datum.get_perk_power_multiplier(get_character_perk_rank(skill, perk_index)) : 0
+	var/datum/skill_perk/perk = skill_datum?.get_perk(perk_index)
+	return perk ? skill_datum.get_perk_power_multiplier(perk.get_rank(src)) : 0
 
 /datum/mind/proc/has_character_giga_perk(attribute_id)
 	if(has_super_attribute(attribute_id) || !!character_giga_perks[attribute_id])

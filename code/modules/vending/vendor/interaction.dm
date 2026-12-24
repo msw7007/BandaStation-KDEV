@@ -267,3 +267,10 @@
 	. = ..()
 	if (!Adjacent(user, src))
 		return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
+
+/obj/machinery/vending/item_interaction_secondary(mob/living/user, obj/item/tool, list/modifiers)
+	var/datum/cyberpunk_corporation/company = get_cyberpunk_vendor_service_corporation()
+	if(company?.id == CYBERPUNK_CORP_STARLIGHT && company.has_edict("starlight_storage") && is_operational && user.can_perform_action(src, FORBID_TELEKINESIS_REACH))
+		cy_starlight_services(user, company)
+		return ITEM_INTERACT_SUCCESS
+	return ..()

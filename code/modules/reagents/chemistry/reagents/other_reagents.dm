@@ -687,6 +687,9 @@
 
 /datum/reagent/mutationtoxin/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
 	. = ..()
+	// City species access also applies to old stock, random reagents and TG recipes.
+	if(cyberpunk_genetics_map() && !cp13_permitted())
+		return
 	if(!ishuman(affected_mob))
 		return
 	var/mob/living/carbon/affected_human = affected_mob
@@ -710,6 +713,21 @@
 
 	if(current_cycle >= CYCLES_TO_TURN)
 		var/datum/species/species_type = race
+		if(cyberpunk_genetics_map())
+			// Switching bodies must not write preferences or unlock the character's species.
+			if(affected_human.dna.species.type == species_type || affected_human.transformation_timer || HAS_TRAIT(affected_human, TRAIT_NO_TRANSFORM))
+				holder.del_reagent(type)
+				return
+			var/datum/species/prototype = GLOB.species_prototypes[species_type]
+			var/list/required_features = prototype.randomize_features()
+			for(var/feature in required_features)
+				if(isnull(affected_human.dna.features[feature]))
+					affected_human.dna.features[feature] = required_features[feature]
+			affected_human.set_species(species_type, replace_missing = FALSE)
+			affected_human.dna.unique_features = affected_human.dna.generate_unique_features()
+			to_chat(affected_human, span_notice("Мутатоксин изменил ваше тело до конца раунда."))
+			holder?.del_reagent(type)
+			return UPDATE_MOB_HEALTH
 		affected_human.set_species(species_type)
 		holder.del_reagent(type)
 		to_chat(affected_human, span_warning("You've become \a [LOWER_TEXT(initial(species_type.name))]!"))
@@ -786,6 +804,8 @@
 	randomized_spawns = REAGENT_SPAWN_ALL_RANDOM_SPAWNS
 
 /datum/reagent/mutationtoxin/jelly/on_mob_life(mob/living/carbon/affected_mob, seconds_per_tick, metabolization_ratio)
+	if(cyberpunk_genetics_map())
+		return ..()
 	if(!ishuman(affected_mob))
 		return ..()
 	var/mob/living/carbon/affected_human = affected_mob

@@ -70,9 +70,9 @@
 	var/list/apps_to_download = list()
 	if(has_pda_programs)
 		apps_to_download += pda_programs
-		if(cyberpunk_uses_city_comms())
-			apps_to_download += /datum/computer_file/program/city_passport
 	apps_to_download += starting_programs
+	if(has_pda_programs && cyberpunk_uses_city_comms())
+		apps_to_download |= /datum/computer_file/program/crew_manifest
 
 	for(var/programs in apps_to_download)
 		var/datum/computer_file/program/program_type = new programs

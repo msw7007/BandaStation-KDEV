@@ -19,6 +19,8 @@
 	var/humanoidity_stabilized_bonus = 0
 	/// Prevents immediate repeated collapse until a forced genetic tumor relapse fires.
 	var/humanoidity_collapsed = FALSE
+	/// A saved paid form can be restored to the body it came from after a temporary transformation.
+	var/datum/weakref/cp13_original_body
 
 /datum/dna/New(mob/living/new_holder)
 	if(istype(new_holder))
@@ -32,6 +34,7 @@
 		if(as_carbon.dna == src)
 			as_carbon.dna = null
 	holder = null
+	cp13_original_body = null
 
 	QDEL_NULL(species)
 
@@ -41,8 +44,25 @@
 
 	return ..()
 
+/// Only gameplay transformations use this gate. Character setup and spawning a body have their own rules.
+/proc/cp13_species_transform_allowed(datum/species/species_type)
+	return !cyberpunk_genetics_map() || (species_type && cp13_species_access(initial(species_type.id)) != "paid")
+
+/// Reject foreign paid forms before changing the recipient's name, appearance or genes.
+/datum/dna/proc/cp13_can_copy_species_to(datum/dna/recipient)
+	if(!recipient.holder || recipient.species?.type == species?.type || cp13_species_transform_allowed(species))
+		return TRUE
+	return istype(recipient.holder, /mob/living/carbon/human/dummy) || recipient.holder == cp13_original_body?.resolve()
+
 ///Copies the variables of a dna datum onto another.
 /datum/dna/copy_dna(datum/dna/new_dna, transfer_flags = COPY_DNA_SE|COPY_DNA_SPECIES)
+	if(transfer_flags & COPY_DNA_SPECIES)
+		if(!cp13_can_copy_species_to(new_dna))
+			return FALSE
+		if(!new_dna.holder)
+			new_dna.cp13_original_body = null
+			if(!cp13_species_transform_allowed(species))
+				new_dna.cp13_original_body = holder ? WEAKREF(holder) : cp13_original_body
 	new_dna.unique_enzymes = unique_enzymes
 	new_dna.unique_identity = unique_identity
 	new_dna.unique_features = unique_features
@@ -292,6 +312,44 @@
 	humanoidity_genetic_penalty = max(0, humanoidity_genetic_penalty + amount)
 	return update_humanoidity(alert)
 
+/// A sequencing target must be the exact species used by a permitted mutatoxin.
+/proc/cp13_genome_species()
+	var/static/list/labels = list()
+	if(!length(labels))
+		var/list/catalog = cp13_mutatoxin_catalog()
+		for(var/label in catalog)
+			var/datum/reagent/mutationtoxin/toxin = catalog[label]
+			var/datum/species/species_type = initial(toxin.race)
+			labels[species_type] = label
+	return labels
+
+/// The unassigned 20% is always the host. Missing organs and chrome supply no donor DNA.
+/obj/item/organ/proc/cp13_foreign_share(native_id)
+	if(!cp13_donor_species || cp13_donor_species == native_id || !GLOB.species_list[cp13_donor_species] || !IS_ORGANIC_ORGAN(src) || is_implant())
+		return 0
+	var/static/list/weights = list(
+		ORGAN_SLOT_SKIN = 25,
+		ORGAN_SLOT_HEART = 15,
+		ORGAN_SLOT_LUNGS = 15,
+		ORGAN_SLOT_LIVER = 10,
+		ORGAN_SLOT_STOMACH = 10,
+		ORGAN_SLOT_EYES = 5,
+	)
+	return weights[slot] || 0
+
+/datum/dna/proc/cp13_genome_mix()
+	var/list/mix = list()
+	mix[species.id] = 100
+	var/mob/living/carbon/patient = holder
+	for(var/obj/item/organ/graft as anything in patient.organs)
+		if(!graft.cp13_donor_species)
+			continue
+		var/share = graft.cp13_foreign_share(species.id)
+		if(share)
+			mix[species.id] -= share
+			mix[graft.cp13_donor_species] += share
+	return mix
+
 /datum/dna/proc/update_humanoidity(alert = TRUE)
 	var/old_humanoidity = humanoidity
 	var/mutation_penalty = 0
@@ -306,6 +364,8 @@
 	if(istype(patient))
 		for(var/obj/item/organ/organ as anything in patient.organs)
 			infusion_penalty += organ.cyberpunk_infusion_humanoidity_cost
+			if(organ.cp13_donor_species && species && cyberpunk_genetics_map())
+				infusion_penalty += organ.cp13_foreign_share(species.id) / 5
 	var/genetic_stress = species ? species.cyberpunk_genetic_stress : 1
 	humanoidity = clamp(HUMANOIDITY_DEFAULT - (humanoidity_genetic_penalty + mutation_penalty) * genetic_stress - infusion_penalty, 0, HUMANOIDITY_DEFAULT)
 	if(holder && alert && humanoidity < old_humanoidity)
@@ -405,7 +465,7 @@
 		old_species.on_species_loss(src, new_race, pref_load)
 
 	dna.species.on_species_gain(src, old_species, pref_load, icon_update, replace_missing)
-	if(old_species.cyberpunk_genetic_stress != new_race.cyberpunk_genetic_stress)
+	if(old_species.cyberpunk_genetic_stress != new_race.cyberpunk_genetic_stress || (old_species.id != new_race.id && !pref_load && cyberpunk_genetics_map()))
 		dna.update_humanoidity(alert = FALSE)
 	log_mob_tag("TAG: [tag] SPECIES: [key_name(src)] \[[mrace]\]")
 

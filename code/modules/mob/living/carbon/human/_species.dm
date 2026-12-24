@@ -931,7 +931,7 @@ GLOBAL_LIST_EMPTY(features_by_species)
 		armor_penetration += 10
 	if(charged_intent == "pierce")
 		armor_penetration += 25
-	var/armor_block = target.run_armor_check(affecting, MELEE, armour_penetration = armor_penetration)
+	var/armor_block = target.run_armor_check(affecting, MELEE, armour_penetration = armor_penetration, blunt_fraction = !limb_sharpness && attacking_bodypart.attack_type == BRUTE)
 
 	// In a brawl, drunkenness is a boon if you're a bit drunk but not too much. Else you're easier to hit.
 	// But, generally, getting hit while drunk is probably a good way to start throwing up

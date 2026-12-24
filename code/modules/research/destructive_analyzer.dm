@@ -18,6 +18,14 @@
 	. = ..()
 	AddElement(/datum/element/tool_blocker, TOOL_SCREWDRIVER, TOOL_ACT_PRIMARY) //This allows people to put syndicate screwdrivers in the machine. Secondary act still passes.
 
+/obj/machinery/rnd/destructive_analyzer/post_machine_initialize()
+	// The parent selects the research web once, using the machine's manufacturer.
+	if(corp_manufacturer == "independent" && cyberpunk_reorganized_corporations())
+		var/owner_id = cyberpunk_corporate_area_id(src)
+		if(owner_id && (owner_id in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids()))
+			corp_manufacturer = owner_id
+	return ..()
+
 /obj/machinery/rnd/destructive_analyzer/add_context(atom/source, list/context, obj/item/held_item, mob/living/user)
 	. = ..()
 
@@ -85,6 +93,8 @@
 		data["item_icon"] = icon2base64(getFlatIcon(image(icon = loaded_item.icon, icon_state = loaded_item.icon_state), no_anim = TRUE))
 		data["indestructible"] = !(loaded_item.resistance_flags & INDESTRUCTIBLE)
 		data["loaded_item"] = loaded_item
+		var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation_by_techweb(stored_research)
+		data["corporate_points"] = company?.cy_duplicate_research(loaded_item)
 		data["already_deconstructed"] = !!stored_research.deconstructed_items[loaded_item.type]
 		var/list/points = techweb_item_point_check(loaded_item)
 		data["recoverable_points"] = techweb_point_display_generic(points)
@@ -199,7 +209,7 @@
 		mob_thing.death()
 	var/datum/cyberpunk_corporation/research_corporation = SScyberpunk_corporations.get_cyberpunk_corporation_by_techweb(stored_research)
 	if(research_corporation)
-		SScyberpunk_corporations.record_cyberpunk_reverse_engineering(research_corporation.id, thing, "destructive analyzer")
+		SScyberpunk_corporations.record_cyberpunk_reverse_engineering(research_corporation.id, thing, "destructive analyzer", consumed_sample = (thing == loaded_item))
 	var/list/point_value = techweb_item_point_check(thing)
 	if(point_value && !stored_research.deconstructed_items[thing.type])
 		stored_research.deconstructed_items[thing.type] = TRUE

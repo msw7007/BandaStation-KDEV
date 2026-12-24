@@ -4,17 +4,12 @@ import type { BooleanLike } from 'tgui-core/react';
 
 import { useBackend } from '../../backend';
 import { Window } from '../../layouts';
-import { BinarySwitch, CutButton } from './CyberpunkControls';
+import { CutButton } from './CyberpunkControls';
 import { RevenueSplit } from './RevenueSplit';
 
 type Tariff = { base: number; distance: number; wait: number };
 type Cabin = {
   driver: BooleanLike;
-  doors: BooleanLike;
-  locked: BooleanLike;
-  broken: BooleanLike;
-  belt: BooleanLike;
-  pull: BooleanLike;
   trip?: number;
   merchant?: string;
   editable: BooleanLike;
@@ -96,40 +91,9 @@ export function VehicleCabin() {
   const { data, act } = useBackend<Cabin>();
   const { tariff, driver, fares, trip } = data;
   return (
-    <Window width={415} height={tariff ? 525 : 235} title="Салон">
+    <Window width={415} height={tariff ? 405 : 125} title="Таксометр">
       <Window.Content scrollable>
-        <Section title={driver ? 'Водитель' : 'Пассажир'}>
-          {!!data.pull && (
-            <Box mb={1}>
-              <CutButton
-                tone="red-light"
-                icon="hand-paper"
-                onClick={() => act('resist')}
-              >
-                Сопротивляться
-              </CutButton>
-            </Box>
-          )}
-          <BinarySwitch
-            label="Ремень безопасности"
-            checked={!!data.belt}
-            onClick={() => act('belt')}
-          />
-          {!!data.doors && (
-            <Box mt={1}>
-              {data.broken ? (
-                <Box color="bad">Стекло разбито, замок не держит</Box>
-              ) : (
-                <BinarySwitch
-                  label="Блокировка дверей снаружи"
-                  disabled={!driver}
-                  checked={!!data.locked}
-                  onClick={() => act('lock')}
-                />
-              )}
-            </Box>
-          )}
-        </Section>
+        {!tariff && <Box color="label">Таксометр недоступен</Box>}
         {tariff && (
           <Section title={`Такси · ${data.merchant}`}>
             {data.editable && !trip ? (

@@ -23,7 +23,8 @@ export const Minesweeper = () => {
     <div className="StyleGuide__blockShell" style={{ display: 'inline-block' }}>
       <div className="StyleGuide__blockTitle">Угроз на поле · {data.bombs}</div>
       <div className="StyleGuide__trapezoidNote">
-        Открывайте безопасные клетки. Цифры показывают число угроз рядом. ПКМ ставит метку.
+        Первый ход безопасен. Откройте все клетки без угроз. Цифры показывают
+        число угроз рядом. ПКМ ставит и снимает метку.
       </div>
       <Box className="StyleGuide__innerPanel" style={{ display: 'inline-block' }}>
         {data.mineBoard?.map((row, y) => (

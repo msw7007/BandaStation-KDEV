@@ -33,6 +33,7 @@
 
 /obj/item/gun/ballistic/automatic/proto/cyberpunk
 	name = "modular ballistic weapon base"
+	pin = /obj/item/firing_pin
 	desc = "A Cyberpunk 13 ballistic weapon base. Install a firearm core, type barrel, feed or chamber, receiver and trigger, then lock it with a wrench on a table."
 	icon_state = "saber"
 	base_icon_state = "saber"
@@ -46,7 +47,7 @@
 
 /obj/item/gun/ballistic/automatic/proto/cyberpunk/Initialize(mapload)
 	. = ..()
-	setup_cyberpunk_weapon("ballistic", list("core" = 1, "barrel" = 1, "action" = 1, "receiver" = 1, "trigger" = 1, "sight" = 1, "underbarrel" = 1), list("core" = 1, "barrel" = 1, "action" = 1, "receiver" = 1, "trigger" = 1), FALSE, cyberpunk_weapon_material)
+	setup_cp13_ballistics()
 
 /obj/item/gun/ballistic/automatic/proto/cyberpunk/polymer
 	name = "polymer modular SMG frame"
@@ -66,6 +67,7 @@
 
 /obj/item/gun/ballistic/automatic/proto/cyberpunk/sprinter
 	name = "Sprinter modular SMG"
+	cyberpunk_manufacturer = "benn"
 	cyberpunk_initial_module_types = list(
 		/datum/cyberpunk_item_module/firearm_core,
 		/datum/cyberpunk_item_module/smg_barrel,
@@ -75,13 +77,9 @@
 		/datum/cyberpunk_item_module/reflex_sight,
 	)
 
-/obj/item/gun/ballistic/automatic/proto/cyberpunk/sprinter/Initialize(mapload)
-	. = ..()
-	cyberpunk_weapon_assembled = TRUE
-	recalculate_cyberpunk_weapon_stats()
-
 /obj/item/gun/ballistic/automatic/proto/cyberpunk/breacher
 	name = "Breacher modular SMG"
+	cyberpunk_manufacturer = "tyazhmarsh"
 	cyberpunk_initial_module_types = list(
 		/datum/cyberpunk_item_module/firearm_core,
 		/datum/cyberpunk_item_module/smg_barrel,
@@ -90,11 +88,6 @@
 		/datum/cyberpunk_item_module/damage_trigger,
 		/datum/cyberpunk_item_module/tactical_light,
 	)
-
-/obj/item/gun/ballistic/automatic/proto/cyberpunk/breacher/Initialize(mapload)
-	. = ..()
-	cyberpunk_weapon_assembled = TRUE
-	recalculate_cyberpunk_weapon_stats()
 
 /obj/item/gun/ballistic/automatic/ar/cyberpunk
 	name = "modular assault rifle frame"
@@ -110,10 +103,11 @@
 
 /obj/item/gun/ballistic/automatic/ar/cyberpunk/Initialize(mapload)
 	. = ..()
-	setup_cyberpunk_weapon("ballistic", list("core" = 1, "barrel" = 1, "action" = 1, "receiver" = 1, "trigger" = 1, "sight" = 1, "underbarrel" = 1), list("core" = 1, "barrel" = 1, "action" = 1, "receiver" = 1, "trigger" = 1), FALSE, cyberpunk_weapon_material)
+	setup_cp13_ballistics()
 
 /obj/item/gun/ballistic/automatic/ar/cyberpunk/streetline
 	name = "Streetline modular assault rifle"
+	cyberpunk_manufacturer = "ryaznov"
 	cyberpunk_initial_module_types = list(
 		/datum/cyberpunk_item_module/firearm_core,
 		/datum/cyberpunk_item_module/assault_barrel,
@@ -123,13 +117,27 @@
 		/datum/cyberpunk_item_module/reflex_sight,
 	)
 
-/obj/item/gun/ballistic/automatic/ar/cyberpunk/streetline/Initialize(mapload)
-	. = ..()
-	cyberpunk_weapon_assembled = TRUE
-	recalculate_cyberpunk_weapon_stats()
+/obj/item/ammo_box/magazine/m223/systole
+	name = "укороченный магазин Systole (.223)"
+	desc = "Укороченный магазин на 15 патронов для Systole и Asystole."
+	max_ammo = 15
+
+/obj/item/gun/ballistic/automatic/ar/cyberpunk/streetline/systole
+	name = "Автомат Systole"
+	desc = "Модульный автомат под магазины .223, включая укороченный. СКМ открывает настройки SMART."
+	cyberpunk_manufacturer = "sun_yon"
+	cyberpunk_initial_module_types = list(
+		/datum/cyberpunk_item_module/firearm_core/smart,
+		/datum/cyberpunk_item_module/assault_barrel/smart,
+		/datum/cyberpunk_item_module/assault_magwell_223/smart,
+		/datum/cyberpunk_item_module/precision_receiver/smart,
+		/datum/cyberpunk_item_module/speed_trigger/smart,
+		/datum/cyberpunk_item_module/reflex_sight/smart,
+	)
 
 /obj/item/gun/ballistic/automatic/l6_saw/cyberpunk
 	name = "modular LMG frame"
+	pin = /obj/item/firing_pin
 	desc = "A Cyberpunk 13 machine gun frame. Install a firearm core, barrel, feed, receiver and trigger, then lock it with a wrench on a table."
 	icon_state = "l6"
 	base_icon_state = "l6"
@@ -142,10 +150,11 @@
 
 /obj/item/gun/ballistic/automatic/l6_saw/cyberpunk/Initialize(mapload)
 	. = ..()
-	setup_cyberpunk_weapon("ballistic", list("core" = 1, "barrel" = 1, "action" = 1, "receiver" = 1, "trigger" = 1, "sight" = 1, "underbarrel" = 1), list("core" = 1, "barrel" = 1, "action" = 1, "receiver" = 1, "trigger" = 1), FALSE, cyberpunk_weapon_material)
+	setup_cp13_ballistics()
 
 /obj/item/gun/ballistic/automatic/l6_saw/cyberpunk/suppressor
 	name = "Suppressor modular LMG"
+	cyberpunk_manufacturer = "tyazhmarsh"
 	cyberpunk_initial_module_types = list(
 		/datum/cyberpunk_item_module/firearm_core,
 		/datum/cyberpunk_item_module/lmg_barrel,
@@ -153,11 +162,6 @@
 		/datum/cyberpunk_item_module/precision_receiver,
 		/datum/cyberpunk_item_module/speed_trigger,
 	)
-
-/obj/item/gun/ballistic/automatic/l6_saw/cyberpunk/suppressor/Initialize(mapload)
-	. = ..()
-	cyberpunk_weapon_assembled = TRUE
-	recalculate_cyberpunk_weapon_stats()
 
 /obj/item/gun/ballistic/automatic/proto/unrestricted
 	pin = /obj/item/firing_pin
@@ -240,6 +244,24 @@
 		'sound/items/weapons/gun/smartgun/smartgun_shoot_2.ogg',
 		'sound/items/weapons/gun/smartgun/smartgun_shoot_3.ogg',
 	)
+
+/obj/item/gun/ballistic/automatic/smartgun/cyberpunk
+	name = "Пистолет-пулемёт Abielle"
+	desc = "Заводская сборка со сменной шахтой под .160 SMART. СКМ открывает настройки наведения."
+	cyberpunk_manufacturer = "field_medical"
+	spawnwithmagazine = FALSE
+	cyberpunk_initial_module_types = list(
+		/datum/cyberpunk_item_module/firearm_core/smart,
+		/datum/cyberpunk_item_module/smg_barrel/smart,
+		/datum/cyberpunk_item_module/smg_magwell_9mm/smart,
+		/datum/cyberpunk_item_module/precision_receiver/smart,
+		/datum/cyberpunk_item_module/speed_trigger/smart,
+		/datum/cyberpunk_item_module/reflex_sight/smart,
+	)
+
+/obj/item/gun/ballistic/automatic/smartgun/cyberpunk/Initialize(mapload)
+	. = ..()
+	setup_cp13_ballistics()
 
 /obj/item/gun/ballistic/automatic/smartgun/fire_sounds()
 	var/picked_fire_sound = pick(firing_sound_list)

@@ -35,13 +35,35 @@ it('shows character REP, protects the photo and counts both EX outcomes', () => 
   expect(view.getByText('75% успеха')).toBeDefined();
 });
 
-it('allows zero stars without a comment during a REP cooldown', () => {
+it('offers the IC step independently of an account award', () => {
   const act = spyOn(actions, 'sendAct');
   try {
-    store.set(gameDataAtom, { profile, final: true, waitDays: 29, canReview: true });
+    store.set(gameDataAtom, { final: true, step: 'ask_rep', seconds: 120, transferPercent: 10.25 });
     const view = render(<CyberpunkPassport />);
-    expect(view.getByText('REP через 29 дн.').closest('button')?.disabled).toBe(true);
-    fireEvent.click(view.getByText('Оставить отзыв'));
+    expect(view.getByText('Хотите повысить репутацию игрока?')).toBeDefined();
+    expect(view.getByText(/10,25%/)).toBeDefined();
+    fireEvent.click(view.getByText('Да'));
+    expect(act).toHaveBeenCalledWith('step', { step: 'rep' });
+    fireEvent.click(view.getByText('Нет'));
+    expect(act).toHaveBeenCalledWith('step', { step: 'ask_review' });
+    store.set(gameDataAtom, { final: true, step: 'ask_review', seconds: 99 });
+    view.rerender(<CyberpunkPassport />);
+    expect(view.getByText('Хотите оставить IC-отзыв?')).toBeDefined();
+    fireEvent.click(view.getByText('Да'));
+    expect(act).toHaveBeenCalledWith('step', { step: 'review' });
+    fireEvent.click(view.getByText('Нет'));
+    expect(act).toHaveBeenCalledWith('step', { step: 'done' });
+  } finally {
+    act.mockRestore();
+  }
+});
+
+it('opens the signed form directly, including zero stars without text', () => {
+  const act = spyOn(actions, 'sendAct');
+  try {
+    store.set(gameDataAtom, { profile, final: true, step: 'review', canReview: true });
+    const view = render(<CyberpunkPassport />);
+    expect(view.queryByText('Выдать REP')).toBeNull();
     fireEvent.click(view.getByText('Плохо'));
     fireEvent.click(view.getByText('Отправить'));
     fireEvent.click(view.getByText('Опубликовать'));
@@ -55,11 +77,15 @@ it('allows zero stars without a comment during a REP cooldown', () => {
   }
 });
 
-it('requires confirmation and sends the selected document number', () => {
+it('shows cooldowns and confirms awards using only the selected document', () => {
   const act = spyOn(actions, 'sendAct');
   try {
-    store.set(gameDataAtom, { profile, final: true, waitDays: 0 });
+    store.set(gameDataAtom, {
+      final: true, step: 'rep',
+      entries: [profile, { ...profile, id: 'BC-2', waitDays: 29 }],
+    });
     const view = render(<CyberpunkPassport />);
+    expect(view.getByText('REP через 29 дн.').closest('button')?.disabled).toBe(true);
     fireEvent.click(view.getByText('Выдать REP'));
     expect(act).not.toHaveBeenCalled();
     fireEvent.click(view.getByText('Подтвердить выдачу REP'));
@@ -67,6 +93,31 @@ it('requires confirmation and sends the selected document number', () => {
   } finally {
     act.mockRestore();
   }
+});
+
+it('prevents a second review and allows choosing another participant', () => {
+  const act = spyOn(actions, 'sendAct');
+  try {
+    store.set(gameDataAtom, {
+      final: true, step: 'review',
+      entries: [profile, { ...profile, id: 'BC-2', reviewed: true }],
+    });
+    const view = render(<CyberpunkPassport />);
+    expect(view.getByText('Отзыв уже оставлен').closest('button')?.disabled).toBe(true);
+    fireEvent.click(view.getByText('Написать отзыв'));
+    expect(act).toHaveBeenCalledWith('inspect', { id: profile.id });
+  } finally {
+    act.mockRestore();
+  }
+});
+
+it('limits the city directory to IC reviews without account controls', () => {
+  store.set(gameDataAtom, { profile, pda: true, canReview: true });
+  const view = render(<CyberpunkPassport />);
+  expect(view.getByText('Городской реестр')).toBeDefined();
+  expect(view.queryByText('Выдать REP')).toBeNull();
+  fireEvent.click(view.getByText('Оставить отзыв'));
+  expect(view.getByText('Подписанный отзыв')).toBeDefined();
 });
 
 it('distinguishes people with identical names by document number', () => {
@@ -170,4 +221,54 @@ it('does not expose the photo switch when inspecting a card', () => {
   store.set(gameDataAtom, { card: true, profile });
   const view = render(<CyberpunkPassport />);
   expect(view.queryByText('Показывать фото')).toBeNull();
+});
+
+it('keeps buyback on the played document and sends no client price', () => {
+  const act = spyOn(actions, 'sendAct');
+  try {
+    store.set(gameDataAtom, {
+      final: true, step: 'ask_rep', seconds: 100,
+      reports: [{
+        document: profile.id, name: profile.name, level: 2, xp: 100, next: 200,
+        xpGain: 100, funds: 150, gain: 50, items: [],
+        offers: [{ id: 'one', name: 'Пальто', price: 90 }],
+      }],
+    });
+    const view = render(<CyberpunkPassport />);
+    fireEvent.click(view.getByText('Выкуп и опыт'));
+    expect(view.getByText('Уровень 2 / 20')).toBeDefined();
+    fireEvent.click(view.getByText('Выкупить · 90'));
+    expect(act).toHaveBeenCalledWith('buy_asset', { document: profile.id, asset: 'one' });
+    fireEvent.click(view.getByText('Назад'));
+    expect(view.getByText('Хотите повысить репутацию игрока?')).toBeDefined();
+  } finally {
+    act.mockRestore();
+  }
+});
+
+it('shows only owned starting items in the private preview', () => {
+  const act = spyOn(actions, 'sendAct');
+  try {
+    store.set(gameDataAtom, {
+      preview: true, profile, reports: [{
+        document: profile.id, name: profile.name, level: 20, xp: 9550,
+        funds: 0, items: [{ id: 'chip', name: 'Ирис', implant: true, preset: false }],
+        offers: [],
+      }],
+    });
+    const view = render(<CyberpunkPassport />);
+    fireEvent.click(view.getByText('Прогресс и вещи'));
+    expect(view.getByText('0 метасредств')).toBeDefined();
+    fireEvent.click(view.getByRole('switch', { name: 'Установить на старте' }));
+    expect(act).toHaveBeenCalledWith('preset', { id: profile.id, asset: 'chip' });
+  } finally {
+    act.mockRestore();
+  }
+});
+
+it('does not expose the private catalog in the city registry', () => {
+  store.set(gameDataAtom, { pda: true, profile });
+  const view = render(<CyberpunkPassport />);
+  expect(view.queryByText('Прогресс и вещи')).toBeNull();
+  expect(view.queryByText('Выкуп и опыт')).toBeNull();
 });

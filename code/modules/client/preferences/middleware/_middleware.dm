@@ -87,7 +87,7 @@
 		attributes[attribute_id] = list(
 			"value" = user_mind?.get_attribute_base_value(attribute_id) || ATTRIBUTE_DEFAULT,
 			"min" = ATTRIBUTE_MINIMUM,
-			"max" = ATTRIBUTE_MAXIMUM,
+			"max" = preferences.cp13_setup_max(),
 			"super_threshold" = ATTRIBUTE_SUPER_THRESHOLD,
 			"editable" = attribute_editable,
 			"disabled_reason" = attribute_editable ? null : "Character mind is not available.",
@@ -141,9 +141,9 @@
 		"weapon_skill_points" = user_mind?.weapon_skill_points || 0,
 		"implant_metrics" = implant_metrics,
 		"persistent" = list(
-			"wardrobe" = preferences.read_preference(/datum/preference/cyberpunk_wardrobe_designs) || list(),
-			"business" = preferences.read_preference(/datum/preference/cyberpunk_business_records) || list(),
-			"apartments" = preferences.read_preference(/datum/preference/cyberpunk_apartment_records) || list(),
+			"wardrobe" = preferences.cp13_record_labels(/datum/preference/cyberpunk_wardrobe_designs),
+			"business" = preferences.cp13_record_labels(/datum/preference/cyberpunk_business_records),
+			"apartments" = preferences.cp13_record_labels(/datum/preference/cyberpunk_apartment_records),
 		),
 	)
 
@@ -167,7 +167,7 @@
 
 	var/current_value = user_mind.get_attribute_base_value(attribute_id)
 	if(delta > 0)
-		if(user_mind.level_points <= 0 || current_value >= ATTRIBUTE_MAXIMUM)
+		if(user_mind.level_points <= 0 || current_value >= preferences.cp13_setup_max())
 			return FALSE
 		user_mind.level_points--
 		user_mind.adjust_attribute_value(attribute_id, 1)
@@ -347,3 +347,14 @@
 			continue
 		manufacturers += list(cyberpunk_manufacturer_info(manufacturer_id))
 	return manufacturers
+
+/// Do not send maps, stored contents or pixel payloads to the setup inventory.
+/datum/preferences/proc/cp13_record_labels(preference_type)
+	var/list/rows = list()
+	for(var/list/record as anything in read_preference(preference_type))
+		var/area/location = text2path(record["area_type"] || "")
+		rows += list(list(
+			"id" = record["id"], "name" = record["name"], "saved_at" = record["saved_at"],
+			"legal" = record["meta"]?["legal"], "area_name" = ispath(location, /area) ? initial(location.name) : record["area_type"],
+		))
+	return rows

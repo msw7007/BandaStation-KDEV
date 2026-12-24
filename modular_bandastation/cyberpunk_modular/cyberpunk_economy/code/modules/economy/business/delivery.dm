@@ -47,6 +47,14 @@
 	crate_ref = WEAKREF(crate)
 	destination_ref = WEAKREF(destination)
 	arrival_time = world.time + 5 MINUTES
+	if(vending_landing && istype(destination, /obj/machinery/vending))
+		var/obj/machinery/vending/vendor = destination
+		if(vendor.cy_phase_restock())
+			crate.forceMove(vending_landing)
+			if(complete_delivery(crate))
+				ai_courier_status = "доставлено через портал"
+				return
+			crate.forceMove(loading_turf)
 	addtimer(CALLBACK(src, PROC_REF(expire_warehouse_delivery)), 5 MINUTES)
 	var/obj/vehicle/ridden/cyberpunk/avi/warehouse/courier
 	if(vending_landing)
@@ -311,11 +319,17 @@
 		cyberpunk_persistent_restore_movable(entry, location, null, location, null)
 	var/item_type = text2path(packet["legacy_type"])
 	if(legacy_units > 0 && ispath(item_type, /obj/item))
+		if(cyberpunk_reorganized_corporations() && !cp13_market_can_supply(item_type))
+			return
 		if(ispath(item_type, /obj/item/stack))
 			new item_type(location, legacy_units, FALSE)
 		else
 			for(var/i in 1 to legacy_units)
-				new item_type(location)
+				if(cyberpunk_reorganized_corporations())
+					var/obj/item/product = cp13_prepare_market_item(item_type)
+					product?.forceMove(location)
+				else
+					new item_type(location)
 
 /datum/cyberpunk_business_delivery/proc/to_ui_data()
 	return list(

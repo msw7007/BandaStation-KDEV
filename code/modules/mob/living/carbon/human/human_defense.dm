@@ -1,4 +1,4 @@
-/mob/living/carbon/human/getarmor(def_zone, type, charge_implant = FALSE)
+/mob/living/carbon/human/getarmor(def_zone, type, charge_implant = FALSE, blunt_fraction = 0)
 	var/armorval = 0
 	var/organnum = 0
 
@@ -6,16 +6,16 @@
 		if(isbodypart(def_zone))
 			var/obj/item/bodypart/bp = def_zone
 			if(bp)
-				return check_armor(bp, type, get_cp13_subdermal_protection(type, bp, charge_implant))
+				return check_armor(bp, type, get_cp13_subdermal_protection(type, bp, charge_implant), blunt_fraction)
 		var/obj/item/bodypart/affecting = get_bodypart(check_zone(def_zone))
 		if(affecting)
-			return check_armor(affecting, type, get_cp13_subdermal_protection(type, affecting, charge_implant))
+			return check_armor(affecting, type, get_cp13_subdermal_protection(type, affecting, charge_implant), blunt_fraction)
 		//If a specific bodypart is targeted, check how that bodypart is protected and return the value.
 
 	//If you don't specify a bodypart, it checks ALL your bodyparts for protection, and averages out the values
 	var/subdermal = get_cp13_subdermal_protection(type, charge_implant = charge_implant)
 	for(var/obj/item/bodypart/BP as anything in get_bodyparts())
-		armorval += check_armor(BP, type, subdermal)
+		armorval += check_armor(BP, type, subdermal, blunt_fraction)
 		organnum++
 	return (armorval/max(organnum, 1))
 
@@ -30,7 +30,7 @@
 		return 0
 	return lattice.armor_value
 
-/mob/living/carbon/human/proc/check_armor(obj/item/bodypart/def_zone, damage_type, subdermal)
+/mob/living/carbon/human/proc/check_armor(obj/item/bodypart/def_zone, damage_type, subdermal, blunt_fraction = 0)
 	if(!damage_type)
 		return 0
 	var/protection = 100
@@ -40,7 +40,10 @@
 		covering_clothing += arm_guard
 	for(var/obj/item/clothing/clothing_item in covering_clothing)
 		if(clothing_item.body_parts_covered & def_zone.body_part)
-			protection *= (100 - min(clothing_item.get_armor_rating(damage_type), 100)) * 0.01
+			var/rating = clothing_item.get_armor_rating(damage_type)
+			if(blunt_fraction && damage_type == MELEE && !clothing_item.cyberpunk_broken)
+				rating += clothing_item.cp13_blunt_bonus * blunt_fraction
+			protection *= (100 - min(rating, 100)) * 0.01
 	protection *= (100 - min(physiology.armor.get_rating(damage_type), 100)) * 0.01
 	if(IS_ORGANIC_LIMB(def_zone))
 		if(isnull(subdermal))

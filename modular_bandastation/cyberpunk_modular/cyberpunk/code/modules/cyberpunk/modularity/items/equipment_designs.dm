@@ -1,7 +1,7 @@
 // CYBERPUNK MODULARITY - moved out of code/game/objects/items.dm for architecture clarity.
 
 /datum/design/cyberpunk_item_module/armor_plate
-	name = "Starlight Armor Plate"
+	name = "Керамическая бронепластина"
 	id = "starlight_armor_plate"
 	materials = list(/datum/material/iron = SMALL_MATERIAL_AMOUNT * 4, /datum/material/glass = SMALL_MATERIAL_AMOUNT)
 	build_path = /obj/item/cyberpunk_item_module/armor_plate

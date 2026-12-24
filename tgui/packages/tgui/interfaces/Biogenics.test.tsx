@@ -28,6 +28,15 @@ it('keeps the cartridge controls and growth actions in the correct station state
 
     store.set(gameDataAtom, {
       ...loaded,
+      sample: { ...loaded.sample, tissueOnly: true },
+    });
+    view.rerender(<Biogenics />);
+    expect(view.getByText('Органы и кожа')).toBeDefined();
+    expect(view.queryByText('Запустить клонирование')).toBeNull();
+    expect(view.queryByText('Обработка пробы')).toBeNull();
+
+    store.set(gameDataAtom, {
+      ...loaded,
       growth: { remaining: 95, duration: 120 },
     });
     view.rerender(<Biogenics />);

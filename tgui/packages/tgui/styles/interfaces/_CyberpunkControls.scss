@@ -22,6 +22,25 @@
   );
 }
 
+// clip-path alone cuts the border off. Draw the two diagonal edges inside the mask.
+@mixin button-corners($size: var(--sg-cut)) {
+  --sg-button-cut: #{$size};
+  @include cut-corners(var(--sg-button-cut));
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.8;
+    background:
+      linear-gradient(135deg, currentColor 56%, transparent 58%) top left,
+      linear-gradient(315deg, currentColor 56%, transparent 58%) bottom right;
+    background-size: var(--sg-button-cut) var(--sg-button-cut);
+    background-repeat: no-repeat;
+  }
+}
+
 @mixin switch-mark($size: 0.82rem) {
   width: $size;
   height: $size;
@@ -123,7 +142,8 @@
     padding: 0.35rem 0.7rem;
     border: 1px solid currentColor;
     border-radius: 0;
-    @include cut-corners;
+    position: relative;
+    @include button-corners;
     color: var(--sg-cyan);
     font-weight: 800;
     text-transform: uppercase;

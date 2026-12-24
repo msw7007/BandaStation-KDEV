@@ -502,6 +502,8 @@
 	icon_state = "syringe_0"
 	w_class = WEIGHT_CLASS_TINY
 	var/datum/weakref/pair_candidate
+	/// A humanoid supplies tissue identity only. Never create a cloneable animal genome.
+	var/datum/species/tissue_species
 
 /obj/item/biogenic_sample/examine(mob/user)
 	. = ..()
@@ -511,15 +513,27 @@
 /obj/item/biogenic_sample/interact_with_atom(atom/interacting_with, mob/living/user, list/modifiers)
 	if(!ismovable(interacting_with) || (!isliving(interacting_with) && !istype(interacting_with, /obj/item/fish)))
 		return ..()
-	if(biogenic_genome)
+	if(biogenic_genome || tissue_species)
 		to_chat(user, span_warning("Этот картридж уже заполнен."))
 		return ITEM_INTERACT_BLOCKING
+	if(ishuman(interacting_with) && !ismonkey(interacting_with) && cyberpunk_genetics_map())
+		var/mob/living/carbon/human/person = interacting_with
+		var/species_type = person.dna?.species?.type
+		if(!cp13_genome_species()[species_type])
+			to_chat(user, span_warning("Ткани этого вида не подходят для выращивания."))
+			return ITEM_INTERACT_BLOCKING
+		if(!do_after(user, 2 SECONDS, target = person) || biogenic_genome || tissue_species || loc != user || !user.Adjacent(person) || person.dna?.species?.type != species_type)
+			return ITEM_INTERACT_BLOCKING
+		tissue_species = species_type
+		name = "проба тканей ([cp13_genome_species()[species_type]])"
+		to_chat(user, span_notice("Взята проба для выращивания органов и кожи."))
+		return ITEM_INTERACT_SUCCESS
 	var/atom/movable/donor = interacting_with
 	var/datum/biogenic_genome/genome = donor.get_biogenic_genome()
 	if(!genome)
 		to_chat(user, span_warning("Этот организм не подходит для отбора пробы."))
 		return ITEM_INTERACT_BLOCKING
-	if(!do_after(user, 2 SECONDS, target = donor) || biogenic_genome || loc != user || !user.Adjacent(donor))
+	if(!do_after(user, 2 SECONDS, target = donor) || biogenic_genome || tissue_species || loc != user || !user.Adjacent(donor))
 		return ITEM_INTERACT_BLOCKING
 	biogenic_genome = genome.copy_genome()
 	name = "проба ([donor.name])"
@@ -600,7 +614,8 @@
 
 /obj/machinery/computer/biogenics/item_interaction(mob/living/user, obj/item/tool, list/modifiers)
 	if(istype(tool, /obj/item/biogenic_sample))
-		if(sample || growth_timer || !tool.biogenic_genome || (machine_stat & (NOPOWER | BROKEN)))
+		var/obj/item/biogenic_sample/cartridge = tool
+		if(sample || growth_timer || (!tool.biogenic_genome && !cartridge.tissue_species) || (machine_stat & (NOPOWER | BROKEN)))
 			to_chat(user, span_warning("Станция недоступна, занята или картридж пуст."))
 			return ITEM_INTERACT_BLOCKING
 		if(!user.transferItemToLoc(tool, src))
@@ -634,16 +649,16 @@
 		"growth" = growth_timer ? list("remaining" = CEILING(max(0, ready_at - world.time) / (1 SECONDS), 1), "duration" = growth_duration / (1 SECONDS)) : null,
 	)
 	var/datum/biogenic_genome/genome = sample?.biogenic_genome
-	if(!genome)
+	if(!genome && !sample?.tissue_species)
 		return data
-	data["sample"] = list("name" = sample.name, "ref" = REF(sample), "genotype" = genome.describe())
-	for(var/allele as anything in genome.alleles)
+	data["sample"] = list("name" = sample.name, "ref" = REF(sample), "genotype" = genome ? genome.describe() : "Только органы и кожа", "tissueOnly" = !!sample.tissue_species)
+	for(var/allele as anything in genome?.alleles)
 		if(copytext(allele, 2) == "0")
 			data["hasNeutralAllele"] = TRUE
 			break
 	var/list/tissue_options = list()
 	for(var/tissue in tissues)
-		tissue_options += list(list("name" = tissue, "effects" = describe_tissue(genome, tissues[tissue])))
+		tissue_options += list(list("name" = tissue, "effects" = genome ? describe_tissue(genome, tissues[tissue]) : cp13_genome_species()[sample.tissue_species]))
 	data["tissues"] = tissue_options
 	return data
 
@@ -661,7 +676,7 @@
 		user.put_in_hands(new_sample)
 		return TRUE
 	// Another operator may have replaced the cartridge while this window was open.
-	if(!sample?.biogenic_genome || params["sampleRef"] != REF(sample))
+	if(!sample || params["sampleRef"] != REF(sample) || (!sample.biogenic_genome && action != "grow" && action != "eject"))
 		return FALSE
 	switch(action)
 		if("eject")
@@ -727,14 +742,18 @@
 		say("Выращивание прервано. Проверьте питание и запустите цикл повторно.")
 		return
 	var/datum/biogenic_genome/genome = sample.biogenic_genome
+	var/datum/species/origin = sample.tissue_species
+	if(!genome && (!tissue_type || !cp13_genome_species()[origin]))
+		return
 	if(tissue_type)
 		growth_reagents.remove_reagent(/datum/reagent/medicine/c2/synthflesh, 10)
 		growth_reagents.remove_reagent(/datum/reagent/consumable/liquidgibs, 5)
 		var/obj/item/organ/tissue = new tissue_type(drop_location())
-		tissue.name = "биогенная ткань ([tissue.name])"
-		tissue.biogenic_genome = genome.copy_genome()
-		tissue.biogenic_tissue_bonuses = biogenic_tissue_profile(genome, tissue_type)
-		tissue.biogenic_apply_organ_threshold()
+		if(genome)
+			tissue.apply_biogenic_sample(genome.copy_genome())
+		else
+			tissue.cp13_donor_species = initial(origin.id)
+			tissue.name = "[tissue.name] ([cp13_genome_species()[origin]])"
 	else
 		var/datum/biogenic_genome/clone_genome = genome.copy_genome()
 		for(var/index in 1 to minutes_saved)
@@ -753,6 +772,13 @@
 
 /obj/item/organ
 	var/list/biogenic_tissue_bonuses
+
+/// Both freshly grown and restored tissue derive their stats from the sample.
+/obj/item/organ/proc/apply_biogenic_sample(datum/biogenic_genome/genome)
+	name = "биогенная ткань ([initial(name)])"
+	biogenic_genome = genome
+	biogenic_tissue_bonuses = biogenic_tissue_profile(genome, type)
+	biogenic_apply_organ_threshold()
 
 /proc/biogenic_gene_name(letter)
 	var/static/list/names = list(
@@ -785,7 +811,7 @@
 	)
 	return names[letter]
 
-/proc/biogenic_tissue_profile(datum/biogenic_genome/genome, tissue_type)
+/proc/biogenic_tissue_genes(tissue_type)
 	var/static/list/graft_genes = list(
 		/obj/item/organ/biogenic_skin = "ACDEFGHLMPQRSTUVXYZ",
 		/obj/item/organ/lungs = "GRU",
@@ -795,12 +821,15 @@
 		/obj/item/organ/ears = "NOX",
 		/obj/item/organ/eyes = "NX",
 	)
+	return graft_genes[tissue_type]
+
+/proc/biogenic_tissue_profile(datum/biogenic_genome/genome, tissue_type)
 	var/positive_count = 0
 	for(var/letter in genome.bonuses)
 		if(genome.bonuses[letter] > 0)
 			positive_count++
 	var/list/result = list()
-	var/allowed = graft_genes[tissue_type]
+	var/allowed = biogenic_tissue_genes(tissue_type)
 	for(var/letter in genome.bonuses)
 		var/strength = genome.bonuses[letter]
 		if(strength && findtextEx(allowed, letter))

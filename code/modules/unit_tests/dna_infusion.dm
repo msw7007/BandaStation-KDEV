@@ -228,6 +228,71 @@
 	TEST_ASSERT_EQUAL(litter, 1, "Exactly one offspring expected")
 	TEST_ASSERT(!first.biogenic_pair && !second.biogenic_pair, "Parents remained reserved after birth")
 
+/datum/unit_test/cp13_free_transplants/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/patient = allocate(/mob/living/carbon/human/consistent, start)
+	var/mob/living/carbon/human/donor = allocate(/mob/living/carbon/human/consistent, start)
+	donor.set_species(/datum/species/human/felinid)
+	var/datum/cp13_passport/before = allocate(__IMPLIED_TYPE__)
+	before.account = allocate(/datum/cp13_rep_account)
+	before.subject = WEAKREF(patient)
+	before.progress["funds"] = 0
+	before.mark_issued(patient)
+	before.save_transplants(donor)
+	TEST_ASSERT(!length(before.progress["transplants"]), "Automatic species organs became free grafts.")
+
+	var/obj/item/organ/ears/ears = donor.get_organ_slot(ORGAN_SLOT_EARS)
+	ears.Remove(donor)
+	TEST_ASSERT_EQUAL(ears.cp13_donor_species, SPECIES_FELINE, "Extraction lost the donor species.")
+	TEST_ASSERT(ears.Insert(patient, special = TRUE, movement_flags = DELETE_IF_REPLACED), "Donor transplant failed.")
+	var/obj/machinery/limbgrower/printer = allocate(__IMPLIED_TYPE__, start)
+	printer.being_built = SSresearch.techweb_design_by_id("liztongue")
+	printer.build_item(list())
+	var/obj/item/organ/tongue/lizard/tongue = locate() in start
+	TEST_ASSERT(tongue && tongue.cp13_donor_species == SPECIES_LIZARD, "Printed organ inherited the wrong species.")
+	TEST_ASSERT(tongue.Insert(patient, special = TRUE, movement_flags = DELETE_IF_REPLACED), "Printed transplant failed.")
+	var/obj/item/organ/biogenic_skin/skin = allocate(__IMPLIED_TYPE__)
+	skin.apply_biogenic_sample(new /datum/biogenic_genome(/mob/living/basic/pet/cat, list("G+", "G+", "G+", "G+")))
+	TEST_ASSERT(skin.Insert(patient), "Skin transplant failed.")
+	allocate(/obj/item/pen, skin)
+	for(var/kind in list(/obj/item/organ/heart/evolved, /obj/item/organ/lungs/cybernetic))
+		var/obj/item/organ/upgrade = allocate(kind)
+		upgrade.cp13_donor_species = SPECIES_HUMAN
+		TEST_ASSERT(upgrade.Insert(patient, special = TRUE, movement_flags = DELETE_IF_REPLACED), "Could not install [kind] to check filtering.")
+
+	before.settle()
+	TEST_ASSERT(!before.frozen && !length(before.offers) && !length(before.progress["items"]) && !before.progress["funds"], "Transplants used gear or meta funds.")
+	TEST_ASSERT_EQUAL(length(before.progress["transplants"]), 3, "Expected only donor ears, printed tongue and biogenic skin.")
+	var/list/snapshot = json_decode(json_encode(before.history()))
+	var/mob/living/carbon/human/next = allocate(/mob/living/carbon/human/consistent, start)
+	var/datum/cp13_passport/after = allocate(__IMPLIED_TYPE__)
+	after.load_history(snapshot)
+	after.subject = WEAKREF(next)
+	after.restore_transplants(next)
+	var/obj/item/organ/restored = next.get_organ_slot(ORGAN_SLOT_EARS)
+	TEST_ASSERT(istype(restored, /obj/item/organ/ears/cat) && restored != ears && restored.cp13_donor_species == SPECIES_FELINE, "Ear provenance lost across rounds.")
+	TEST_ASSERT(istype(next.get_organ_slot(ORGAN_SLOT_TONGUE), /obj/item/organ/tongue/lizard), "Printed tongue not restored.")
+	var/obj/item/organ/restored_skin = next.get_organ_slot(ORGAN_SLOT_SKIN)
+	TEST_ASSERT(restored_skin && !(locate(/obj/item/pen) in restored_skin) && HAS_TRAIT(next, TRAIT_NOBREATH), "Skin copied contents or lost its genetic effect.")
+	restored.Remove(next)
+	TEST_ASSERT_EQUAL(restored.cp13_donor_species, SPECIES_FELINE, "A second extraction overwrote the original donor.")
+	qdel(restored)
+	after.restore_transplants(next)
+	TEST_ASSERT(!next.get_organ_slot(ORGAN_SLOT_EARS), "A second checkout duplicated a graft.")
+	after.save_transplants(next)
+	TEST_ASSERT(!after.progress["transplants"][ORGAN_SLOT_EARS], "An extracted organ was retained.")
+
+	var/mob/living/carbon/human/other = allocate(/mob/living/carbon/human/consistent, start)
+	var/obj/item/organ/ears/cybernetic/implant = allocate(__IMPLIED_TYPE__)
+	TEST_ASSERT(implant.Insert(other, special = TRUE, movement_flags = DELETE_IF_REPLACED), "Could not set up conflicting cybernetic ears.")
+	var/datum/cp13_passport/conflict = allocate(__IMPLIED_TYPE__)
+	conflict.subject = WEAKREF(other)
+	conflict.load_history(snapshot)
+	conflict.progress["transplants"][ORGAN_SLOT_SKIN]["alleles"] = list("G+", "G+", "G+", "G++")
+	conflict.progress["transplants"][ORGAN_SLOT_TONGUE]["type"] = "/obj/item/organ/heart/evolved"
+	conflict.restore_transplants(other)
+	TEST_ASSERT(other.get_organ_slot(ORGAN_SLOT_EARS) == implant && !other.get_organ_slot(ORGAN_SLOT_SKIN) && !istype(other.get_organ_slot(ORGAN_SLOT_TONGUE), /obj/item/organ/tongue/lizard), "Conflicting or corrupt transplant overwrote starting organs.")
+
 /datum/unit_test/cp13_biogenic_growth
 /datum/unit_test/cp13_biogenic_growth/Run()
 	var/turf/start = run_loc_floor_bottom_left
@@ -928,6 +993,70 @@
 	second.Remove(patient)
 	TEST_ASSERT(!skin.Insert(patient), "Removing skin reset the one-time biogenic graft limit")
 
+/datum/unit_test/cp13_genome_sequencing/Run()
+	var/turf/start = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/patient = allocate(/mob/living/carbon/human/consistent, start)
+	var/obj/machinery/computer/dna_console/console = allocate(__IMPLIED_TYPE__, start)
+	var/obj/machinery/dna_scannernew/scanner = allocate(__IMPLIED_TYPE__, get_step(start, NORTH))
+	console.machine_stat &= ~NOPOWER
+	console.is_operational = TRUE
+	scanner.machine_stat &= ~NOPOWER
+	scanner.is_operational = TRUE
+	console.set_connected_scanner(scanner)
+	patient.forceMove(scanner)
+	scanner.occupant = patient
+	scanner.state_open = FALSE
+	var/list/params = list("patient" = REF(patient), "sourceSpecies" = SPECIES_HUMAN, "target" = SPECIES_FELINE)
+	TEST_ASSERT_EQUAL(length(cp13_genome_species()), 12, "Unexpected sequencing targets.")
+	TEST_ASSERT(!cp13_genome_species()[/datum/species/monkey] && !cp13_genome_species()[/datum/species/vulpkanin], "Unavailable forms in tissue catalogue.")
+	TEST_ASSERT(!console.start_city_genome(patient, params), "Forged target worked without grafts.")
+
+	var/obj/machinery/computer/biogenics/bench = allocate(__IMPLIED_TYPE__, start)
+	bench.machine_stat &= ~NOPOWER
+	bench.sample = allocate(/obj/item/biogenic_sample, bench)
+	bench.sample.tissue_species = /datum/species/human/felinid
+	TEST_ASSERT(bench.ui_data(patient)["sample"]["tissueOnly"], "Humanoid DNA was treated as a cloneable animal.")
+	bench.finish_growth(0, /obj/item/organ/biogenic_skin)
+	var/obj/item/organ/biogenic_skin/skin = locate() in bench.drop_location()
+	TEST_ASSERT(skin && skin.cp13_donor_species == SPECIES_FELINE, "The grown skin lost its donor.")
+	allocated += skin
+	TEST_ASSERT(skin.Insert(patient), "Could not install skin.")
+	var/obj/item/organ/heart = patient.get_organ_slot(ORGAN_SLOT_HEART)
+	var/obj/item/organ/liver = patient.get_organ_slot(ORGAN_SLOT_LIVER)
+	var/obj/item/organ/eyes = patient.get_organ_slot(ORGAN_SLOT_EYES)
+	heart.cp13_donor_species = SPECIES_FELINE
+	liver.cp13_donor_species = SPECIES_FELINE
+	TEST_ASSERT_EQUAL(patient.dna.cp13_genome_mix()[SPECIES_FELINE], 50, "Skin, heart and liver should contribute 50%.")
+	TEST_ASSERT(!console.start_city_genome(patient, params), "Tie should block conversion.")
+	eyes.cp13_donor_species = SPECIES_FELINE
+	var/list/view = console.city_genome_data(patient)
+	TEST_ASSERT_EQUAL(view["penalty"], 11, "Incorrect graft penalty.")
+	TEST_ASSERT_EQUAL(view["target"], SPECIES_FELINE, "Missing preview.")
+	TEST_ASSERT_NULL(console.city_genome_end, "Preview started irradiation.")
+	TEST_ASSERT(console.start_city_genome(patient, params), "Valid mix rejected.")
+	TEST_ASSERT_EQUAL(console.city_genome_end, world.time + 30 SECONDS, "Wrong exposure duration.")
+	TEST_ASSERT(!console.start_city_genome(patient, params), "Concurrent irradiation.")
+	var/obj/item/bodypart/chest = patient.get_bodypart(BODY_ZONE_CHEST)
+	var/baseline = chest.pain
+	console.process_city_genome()
+	TEST_ASSERT(chest.pain > baseline && patient.dna.species.id == SPECIES_HUMAN, "No pain or premature conversion.")
+	eyes.cp13_donor_species = null
+	console.process_city_genome()
+	TEST_ASSERT_NULL(console.city_genome_end, "Changed composition did not abort.")
+	eyes.cp13_donor_species = SPECIES_FELINE
+	TEST_ASSERT(console.start_city_genome(patient, params), "Restart failed.")
+	scanner.set_is_operational(FALSE)
+	TEST_ASSERT_NULL(console.city_genome_end, "Power loss did not abort.")
+	scanner.set_is_operational(TRUE)
+	TEST_ASSERT(console.start_city_genome(patient, params), "Repowered scanner failed.")
+	console.on_scanner_open()
+	TEST_ASSERT_NULL(console.city_genome_end, "Door opening did not abort.")
+	TEST_ASSERT(console.start_city_genome(patient, params), "Final exposure failed.")
+	console.city_genome_end = world.time
+	console.process_city_genome()
+	TEST_ASSERT_EQUAL(patient.dna.species.id, SPECIES_FELINE, "Successful exposure did not convert.")
+	TEST_ASSERT_EQUAL(console.city_genome_data(patient)["penalty"], 0, "Matching grafts still destabilize DNA.")
+
 /datum/unit_test/cp13_genetics_appearance
 /datum/unit_test/cp13_genetics_appearance/Run()
 	var/turf/start = run_loc_floor_bottom_left
@@ -1397,6 +1526,8 @@ TEST_FOCUS(/datum/unit_test/cp13_biogenic_strike_damage)
 TEST_FOCUS(/datum/unit_test/cp13_biogenic_action_time)
 TEST_FOCUS(/datum/unit_test/cp13_biogenic_skin_slot)
 TEST_FOCUS(/datum/unit_test/cp13_genetics_appearance)
+TEST_FOCUS(/datum/unit_test/cp13_genome_sequencing)
+TEST_FOCUS(/datum/unit_test/cp13_free_transplants)
 TEST_FOCUS(/datum/unit_test/cp13_biogenic_exposure)
 TEST_FOCUS(/datum/unit_test/cp13_biogenic_tissue_application)
 TEST_FOCUS(/datum/unit_test/cp13_genetics_mutadone_sources)

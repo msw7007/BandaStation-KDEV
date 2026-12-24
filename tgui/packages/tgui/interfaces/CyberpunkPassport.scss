@@ -1,4 +1,93 @@
 .CyberpunkPanel.StyleGuide.CyberNet.Passport {
+  .Passport__inventory {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    font-variant-numeric: tabular-nums;
+
+    .CyberPanel { height: auto; overflow: visible; }
+    .CyberPanel__content { overflow: visible; }
+    h3 { margin: 1rem 0 0.4rem; color: var(--sg-cyan); }
+    p { margin: 0.5rem 0; color: #b1cdda; }
+  }
+
+  .Passport__asset,
+  .Passport__totals {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem;
+    gap: 0.5rem;
+    border-bottom: 1px solid #134756;
+    overflow-wrap: anywhere;
+  }
+
+  .Passport__totals {
+    background: #09232c;
+    color: var(--sg-cyan);
+  }
+
+  .Passport__clock {
+    color: var(--sg-cyan);
+    font-size: 1.15rem;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .Passport__prompt {
+    flex: 1;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 1rem;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .Passport__dialog.CyberNet__card {
+    width: min(100%, 38rem);
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    gap: 1rem;
+    padding: 2rem;
+    border-top: 2px solid var(--sg-cyan);
+    background: linear-gradient(120deg, #0b212a, var(--sg-panel));
+    clip-path: polygon(1rem 0, 100% 0, 100% calc(100% - 1rem), calc(100% - 1rem) 100%, 0 100%, 0 1rem);
+
+    > i { color: var(--sg-cyan); }
+    h2 { font-size: 1.45rem; line-height: 1.25; margin: 0; }
+  }
+
+  .Passport__detail {
+    color: #b1cdda;
+    line-height: 1.5;
+  }
+
+  .Passport__rate {
+    color: var(--sg-cyan);
+    font-weight: bold;
+  }
+
+  .Passport__choices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 0.6rem;
+
+    button { min-height: 2.4rem; }
+  }
+
+  .Passport__candidate.CyberNet__card {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    min-width: 0;
+    margin-bottom: 0;
+
+    b { color: var(--sg-cyan); }
+    button:disabled { color: #9dc2cf; opacity: 1; }
+  }
+
   .Passport__lookup {
     display: flex;
     align-items: center;
@@ -15,7 +104,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.4rem;
 
-    button {
+    > button {
       display: flex;
       flex-wrap: wrap;
       gap: 0.35rem;

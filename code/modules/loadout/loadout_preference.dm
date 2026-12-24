@@ -56,7 +56,7 @@
 				It has been removed, renamed, or is otherwise missing - \
 				You may want to check your loadout settings."))
 			continue
-		if(loadout_item.is_disabled())
+		if(loadout_item.is_disabled() || !loadout_item.cp13_starter())
 			continue
 
 		/// BANDASTATION ADDITION START - Loadout
@@ -73,20 +73,20 @@
 			)
 			continue
 
-		if(loadout_item.cost > 0)
-			amount = min(amount, FLOOR((points_cap - total_points_spent) / loadout_item.cost, 1))
+		if(loadout_item.cp13_slot_cost() > 0)
+			amount = min(amount, FLOOR((points_cap - total_points_spent) / loadout_item.cp13_slot_cost(), 1))
 		if(amount < 1)
 			to_chat(
 				preferences.parent,
 				span_boldnotice(\
 					"У вас недостаточно очков ([points_cap - total_points_spent]) \
-						для [loadout_item.name] за [loadout_item.cost] очков. Предмет убран из снаряжения." \
+						для [loadout_item.name] за [loadout_item.cp13_slot_cost()] очков. Предмет убран из снаряжения." \
 				)
 			)
 			continue
 
 		data[INFO_AMOUNT] = amount
-		total_points_spent += loadout_item.cost * amount
+		total_points_spent += loadout_item.cp13_slot_cost() * amount
 		/// BANDASTATION ADDITION END - Loadout
 
 		// Set into sanitize list using converted path key

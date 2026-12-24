@@ -131,6 +131,25 @@
 	var/syringe_count = syringes.len
 	. += "[initial(icon_state)]_[syringe_count ? clamp(syringe_count, 1, initial(max_syringes)) : "empty"]"
 
+/obj/item/gun/syringe/cyberpunk/panacea
+	name = "Инъектор Panacea"
+	desc = "Однозарядный медицинский инъектор со сменным стволом. Заряжается обычными шприцами. СКМ открывает настройки SMART."
+	cyberpunk_manufacturer = "ho_shi"
+	cyberpunk_initial_module_types = list(
+		/datum/cyberpunk_item_module/firearm_core/smart,
+		/datum/cyberpunk_item_module/pistol_barrel/smart/injector,
+		/datum/cyberpunk_item_module/precision_receiver/smart,
+		/datum/cyberpunk_item_module/speed_trigger/smart,
+		/datum/cyberpunk_item_module/reflex_sight/smart,
+	)
+
+/obj/item/gun/syringe/cyberpunk/panacea/Initialize(mapload)
+	. = ..()
+	setup_cyberpunk_weapon("injector", list("core" = 1, "barrel" = 1, "receiver" = 1, "trigger" = 1, "sight" = 1), list("core" = 1, "barrel" = 1, "receiver" = 1, "trigger" = 1), TRUE, cyberpunk_weapon_material)
+
+/obj/item/gun/syringe/cyberpunk/panacea/can_shoot()
+	return cyberpunk_weapon_assembled && ..()
+
 /obj/item/gun/syringe/rapidsyringe
 	name = "compact rapid syringe gun"
 	desc = "A modification of the syringe gun design to be more compact and use a rotating cylinder to store up to six syringes."

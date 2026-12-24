@@ -41,31 +41,67 @@
 		if (design.id in all_designs)
 			TEST_FAIL("Design [design.type] shares an ID \"[design.id]\" with another design")
 			continue
+		if (cp13_slime_farm_only(design.build_path))
+			TEST_ASSERT(!SSresearch.techweb_designs[design.id] && !length(SSresearch.item_to_design[design.build_path]), "Farm-only product [design.build_path] was registered for research.")
+			continue
 		all_designs[design.id] = design.type
 
-	for (var/datum/techweb_node/node as anything in subtypesof(/datum/techweb_node))
-		node = new node()
+	// A recipe may be shared by multiple nodes. Keep the ID registry intact when marking it sourced.
+	var/list/unsourced = all_designs.Copy()
+	// Deleting a temporary node unregisters its live counterpart by ID. Inspect
+	// the running web directly so subsequent research tests retain their nodes.
+	for (var/node_id in SSresearch.techweb_nodes)
+		var/datum/techweb_node/node = SSresearch.techweb_nodes[node_id]
+		var/list/seen = list()
 		for (var/design_id in node.design_ids)
 			if (!all_designs[design_id])
 				TEST_FAIL("Techweb node [node.display_name] ([node.id]) has a design_id \"[design_id]\" which doesn't correspond to any existing design!")
 				continue
-			all_designs -= design_id
-		qdel(node)
+			if (seen[design_id])
+				TEST_FAIL("Techweb node [node.id] lists design [design_id] more than once!")
+			seen[design_id] = TRUE
+			unsourced -= design_id
+
+	// CP13 assigns recipes independently of the station's node.design_ids. Check all
+	// four profiles even when this test runs on a map without the corporate web.
+	var/datum/cp13_research_tree/tree = cp13_research_tree()
+	var/list/companies = list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT, CYBERPUNK_CORP_MEDICAL)
+	var/list/available_nodes = list()
+	for (var/key in tree.tiers)
+		if (!SSresearch.techweb_nodes[key])
+			TEST_FAIL("Corporate catalog references missing node [key]!")
+			continue
+		for (var/company_id in companies)
+			if (tree.available_to(company_id, key))
+				available_nodes[key] = TRUE
+				break
+		if (!available_nodes[key])
+			TEST_FAIL("No corporation can research node [key]!")
+	for (var/design_id in tree.by_design)
+		var/key = tree.by_design[design_id]
+		var/datum/design/design = SSresearch.techweb_designs[design_id]
+		if (!design || design.type != all_designs[design_id] || !available_nodes[key] || !(design_id in tree.recipes[key]))
+			TEST_FAIL("Corporate node [key] has an invalid recipe [design_id]!")
+			continue
+		if (cyberpunk_reorganized_corporations() && design.get_cyberpunk_required_technology_id() != key)
+			TEST_FAIL("Corporate recipe [design_id] does not unlock at node [key]!")
+			continue
+		unsourced -= design_id
 
 	// Designs can also be disk-exclusive
 	for (var/obj/item/disk/design_disk/design_disk as anything in subtypesof(/obj/item/disk/design_disk))
 		design_disk = new design_disk()
 		for (var/datum/design/design as anything in design_disk.blueprints)
-			all_designs -= design.id
+			unsourced -= design.id
 		qdel(design_disk)
 
 	for (var/obj/item/disk/surgery/design_disk as anything in subtypesof(/obj/item/disk/surgery))
 		design_disk = new design_disk()
 		for (var/surgery_type in design_disk.surgeries)
-			for (var/design_id in all_designs)
+			for (var/design_id in unsourced)
 				var/datum/design/surgery/design = all_designs[design_id]
 				if (ispath(design, /datum/design/surgery) && design::surgery == surgery_type)
-					all_designs -= design::id
+					unsourced -= design::id
 		qdel(design_disk)
 
 	// Or machine-exclusive
@@ -76,8 +112,8 @@
 			// If we have a design thats supposed to be printable from a protolathe and an autolathe, but only autolathes can print it
 			// then we still should error because then we either have a missing design_id or redundant build flags
 			if (!(design.build_type & (~techweb.allowed_buildtypes)))
-				all_designs -= design_id
+				unsourced -= design_id
 		qdel(techweb)
 
-	for (var/missing_id in all_designs)
+	for (var/missing_id in unsourced)
 		TEST_FAIL("Design [all_designs[missing_id]] has an ID \"[missing_id]\" which is not in any of the techweb nodes or tech disks, or it is possibly misconfigured!")

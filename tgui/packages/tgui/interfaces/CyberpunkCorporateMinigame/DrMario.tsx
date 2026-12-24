@@ -11,7 +11,8 @@ export const DrMario = () => {
     <div className="StyleGuide__blockShell" style={{ display: 'inline-block' }}>
       <div className="StyleGuide__blockTitle">Сортировка капсул</div>
       <div className="StyleGuide__trapezoidNote">
-        Перемещайте и вращайте капсулы. Четыре клетки одного цвета в ряд или по вертикали исчезают. Соберите 20 линий.
+        Перемещайте и вращайте капсулы. Четыре клетки одного цвета по горизонтали
+        или вертикали исчезают. Цель по числу очисток поля · {data.goal}
       </div>
       <div className="StyleGuide__twoColumnLayout">
         <div className="StyleGuide__innerPanel">

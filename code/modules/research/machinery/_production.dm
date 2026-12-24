@@ -110,22 +110,69 @@
 		addtimer(paused_print, 1)
 	SStgui.update_uis(src)
 
+/// Licensed designs with their own production line must not be rebranded by a different fab.
+/obj/item/cyberpunk_item_module
+	var/cyberpunk_fixed_print_brand = FALSE
+
+/// Match the licenses of the dedicated SMART parts, including generic barrels and emitters.
+/obj/machinery/rnd/production/proc/cp13_smart_print_license(obj/item/cyberpunk_item_module/part_path)
+	var/datum/cyberpunk_item_module/module_path = initial(part_path.module_datum_type)
+	if(initial(module_path.module_slot) != "barrel")
+		return null
+	if(ispath(module_path, /datum/cyberpunk_item_module/pistol_barrel) || ispath(module_path, /datum/cyberpunk_item_module/revolver_barrel))
+		return "cp_guidance"
+	if(ispath(module_path, /datum/cyberpunk_item_module/assault_barrel) || ispath(module_path, /datum/cyberpunk_item_module/rifle_barrel))
+		return "cp_targeting"
+	return "cp_smart"
+
+/// Only the connected techweb determines what may be printed. Never use a client-supplied brand for ownership.
+/obj/machinery/rnd/production/proc/cp13_print_brand(obj/item/cyberpunk_item_module/part_path, requested_brand)
+	if(!ispath(part_path, /obj/item/cyberpunk_item_module))
+		return null
+	var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation_by_techweb(stored_research)
+	if(!company)
+		return "independent"
+	if(initial(part_path.cyberpunk_fixed_print_brand))
+		return initial(part_path.cyberpunk_manufacturer)
+	if(isnull(requested_brand))
+		requested_brand = company.id
+	if(!istext(requested_brand) || requested_brand != cyberpunk_normalize_manufacturer_id(requested_brand) || cyberpunk_major_corp_for_manufacturer(requested_brand) != company.id)
+		return null
+	if(company.id == CYBERPUNK_CORP_MEDICAL)
+		var/license = cp13_smart_print_license(part_path)
+		if(license && !company.has_technology(license))
+			return "independent"
+	return requested_brand
+
+/// Mirror the item examine text for the selected production line. Only part type and brand affect this preview.
+/obj/machinery/rnd/production/proc/cp13_print_preview(obj/item/cyberpunk_item_module/part_path, brand)
+	var/static/list/previews = list()
+	var/key = "[part_path]#[brand]"
+	if(isnull(previews[key]))
+		var/module_path = initial(part_path.module_datum_type)
+		var/datum/cyberpunk_item_module/module = new module_path
+		module.module_tier = initial(part_path.module_tier)
+		module.manufacturer = brand
+		previews[key] = module.cp13_part_description()
+		qdel(module)
+	return previews[key]
+
 /obj/machinery/rnd/production/proc/apply_cyberpunk_fabrication_profile(obj/item/item, manufacturer)
-	// The vendor chip's issuer is part of its design.
-	if(istype(item, /obj/item/cyberpunk_machine_module/corporate_vending_bus))
+	// Vendor chips and preassembled guns retain the issuer and installed parts from their design.
+	if(istype(item, /obj/item/cyberpunk_machine_module/corporate_vending_bus) || (istype(item, /obj/item/gun) && length(item.cyberpunk_initial_module_types)))
 		return
-	item.set_cyberpunk_manufacturer(manufacturer)
 	var/obj/item/cyberpunk_item_module/component = item
-	if(!requires_cyberpunk_rd_module() || !istype(component))
-		return
-	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation_by_techweb(stored_research)
-	var/issuer = SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(manufacturer)
-	if(issuer == CYBERPUNK_CORP_HO_SHI && corporation?.id == issuer)
-		if(corporation.has_edict("ho_shi_reflex_calibration"))
-			component.module_variant = "lightweight"
-		else if(corporation.has_edict("ho_shi_precision_calibration"))
-			component.module_variant = "precision"
-	component.normalize_cyberpunk_item_tier_and_rarity()
+	if(istype(component))
+		if(component.cyberpunk_fixed_print_brand)
+			return
+		if(cyberpunk_reorganized_corporations())
+			// Validate the canonical ID again when a paused job resumes. Preserve old labels on valid jobs.
+			var/brand = cyberpunk_normalize_manufacturer_id(manufacturer)
+			if(cp13_print_brand(component.type, brand) != brand)
+				manufacturer = "independent"
+	item.set_cyberpunk_manufacturer(manufacturer)
+	if(istype(component))
+		component.normalize_cyberpunk_item_tier_and_rarity()
 
 /obj/machinery/rnd/production/proc/get_cyberpunk_neural_print_manufacturer(mob/living/operator)
 	if(!istype(operator) || !operator.has_neural_implant())
@@ -133,7 +180,7 @@
 	var/manufacturer = operator.get_neural_manufacturer()
 	var/company = SScyberpunk_corporations.cyberpunk_corporation_id_from_manufacturer(manufacturer)
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(company)
-	if(!corporation?.can_operate_research_console(operator))
+	if(!corporation?.can_operate_research_console(operator) || corporation != SScyberpunk_corporations.get_cyberpunk_corporation_by_techweb(stored_research))
 		return null
 	return cyberpunk_normalize_manufacturer_id(manufacturer)
 
@@ -336,6 +383,11 @@
 	var/size32x32 = "[spritesheet.name]32x32"
 
 	var/show_syndicate_tier = cyberpunk_reorganized_corporations()
+	var/datum/cyberpunk_corporation/company = SScyberpunk_corporations.get_cyberpunk_corporation_by_techweb(stored_research)
+	var/list/part_brands
+	if(requires_cyberpunk_rd_module() && company)
+		part_brands = cyberpunk_manufacturer_family(company.id)
+		data["partBrands"] = part_brands
 	var/coefficient
 	for(var/datum/design/design in cached_designs)
 		var/cost = list()
@@ -347,10 +399,31 @@
 
 		var/icon_size = spritesheet.icon_size_id(design.id)
 		var/syndicate_design = show_syndicate_tier && get_cyberpunk_syndicate_research(design.id)
+		var/label = syndicate_design ? "[design.name] · T4" : design.name
+		var/list/previews
+		var/description = design.get_description()
+		if(length(part_brands) && ispath(design.build_path, /obj/item/cyberpunk_item_module))
+			var/obj/item/cyberpunk_item_module/part_path = design.build_path
+			var/default_brand = cp13_print_brand(part_path, company.id)
+			if(initial(part_path.cyberpunk_fixed_print_brand))
+				var/list/brands = corp_align_choices()
+				label += " · [brands[cyberpunk_normalize_manufacturer_id(default_brand)]]"
+				var/fixed_effect = cp13_print_preview(part_path, default_brand)
+				if(fixed_effect)
+					description += " [fixed_effect]."
+			else if(default_brand == "independent")
+				label += " · без SMART"
+				description += " До открытия технологии наведения деталь выпускается без марки и режима SMART."
+			else
+				for(var/brand in part_brands)
+					var/effect = cp13_print_preview(part_path, brand)
+					if(effect)
+						LAZYSET(previews, brand, effect)
 		designs[design.id] = list(
-			"name" = syndicate_design ? "[design.name] · T4" : design.name,
+			"name" = label,
 			"original_name" = design.original_name, // BANDASTATION EDIT - Design Translate
-			"desc" = design.get_description(),
+			"desc" = description,
+			"partPreviews" = previews,
 			"cost" = cost,
 			"id" = design.id,
 			"cyberpunkRequiredTechnology" = design.get_cyberpunk_required_technology_id(),
@@ -446,6 +519,11 @@
 			var/cyberpunk_material_choice = design.select_cyberpunk_material(ui.user, src)
 			if(length(design.cyberpunk_material_options) && !cyberpunk_material_choice)
 				return FALSE
+			if(requires_cyberpunk_rd_module() && ispath(design.build_path, /obj/item/cyberpunk_item_module))
+				manufacturer = cp13_print_brand(design.build_path, neural_print ? manufacturer : params["partBrand"])
+				if(!manufacturer)
+					balloon_alert(ui.user, "недоступная марка детали")
+					return FALSE
 			var/list/design_materials = design.get_cyberpunk_materialized_materials(cyberpunk_material_choice)
 
 			//validate print quantity
@@ -603,7 +681,9 @@
 		apply_cyberpunk_fabrication_profile(created_item, manufacturer)
 		created.pixel_x = created.base_pixel_x + rand(-6, 6)
 		created.pixel_y = created.base_pixel_y + rand(-6, 6)
-		SScyberpunk_corporations.record_cyberpunk_manufacturer_activity(manufacturer, "production", 1, 0, "fabricated [design.name]")
+		var/datum/cyberpunk_corporation/producer = SScyberpunk_corporations.get_cyberpunk_corporation_by_techweb(stored_research)
+		var/producer_id = producer?.id || manufacturer
+		SScyberpunk_corporations.record_cyberpunk_manufacturer_activity(producer_id, "production", 1, 0, "fabricated [design.name]")
 		var/area/location = get_area(src)
 		var/territory = SScyberpunk_corporations.cyberpunk_normalize_corporation_id(cyberpunk_corporate_area_id(src) || location?.cyberpunk_world_owner)
 		if(!is_stack && (territory == CYBERPUNK_CORP_STARLIGHT || (territory == CYBERPUNK_CORP_BENN && cyberpunk_reorganized_corporations())) && SScyberpunk_corporations.cyberpunk_corporation_has_edict(territory, "starlight_mass_production") && prob(10))
@@ -617,7 +697,7 @@
 				apply_cyberpunk_fabrication_profile(bonus_item, manufacturer)
 				bonus_item.pixel_x = bonus_item.base_pixel_x + rand(-6, 6)
 				bonus_item.pixel_y = bonus_item.base_pixel_y + rand(-6, 6)
-				SScyberpunk_corporations.record_cyberpunk_manufacturer_activity(manufacturer, "production", 1, 0, "mass-production copy: [design.name]")
+				SScyberpunk_corporations.record_cyberpunk_manufacturer_activity(producer_id, "production", 1, 0, "mass-production copy: [design.name]")
 	SSblackbox.record_feedback("nested tally", "lathe_printed_items", 1, list("[type]", "[created.type]"))
 
 	if(is_stack)

@@ -576,7 +576,7 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 	var/list/skill_levels = role_allocation ? role_allocation["skill_levels"] : character_setup_skill_levels
 
 	for(var/attribute_id in ATTRIBUTE_ALL)
-		target_mind.set_attribute_value(attribute_id, attributes[attribute_id] || ATTRIBUTE_DEFAULT)
+		target_mind.set_attribute_value(attribute_id, min(cp13_setup_max(), attributes[attribute_id] || ATTRIBUTE_DEFAULT))
 	target_mind.level_points = max(0, get_character_role_attribute_balance(target_mind))
 
 	target_mind.character_skill_perks = list()
@@ -690,7 +690,7 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 	apply_character_role_custom_title(character, display_title || job_title_ru(job.title), update_job = FALSE)
 
 /datum/preferences/proc/get_character_role_attribute_budget(datum/job/job)
-	return length(ATTRIBUTE_ALL) * ATTRIBUTE_DEFAULT + (job?.get_cyberpunk_role_attribute_points() || 0)
+	return length(ATTRIBUTE_ALL) * ATTRIBUTE_DEFAULT + cp13_level() + (job?.get_cyberpunk_role_attribute_points() || 0)
 
 /datum/preferences/proc/set_character_role_point_pools(datum/mind/target, datum/job/job)
 	target.professional_skill_points = max(0, PROFESSIONAL_SKILL_POINTS_DEFAULT + job.cyberpunk_role_professional_skill_points - target.get_character_skill_spent_points_by_kind(CHARACTER_SKILL_KIND_PROFESSIONAL))
@@ -718,7 +718,7 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 	for(var/attribute_id in ATTRIBUTE_ALL)
 		var/base_value = character_setup_attributes[attribute_id] || ATTRIBUTE_DEFAULT
 		var/bonus = clamp(round(attribute_bonuses[attribute_id] || 0), 0, ATTRIBUTE_MAXIMUM - ATTRIBUTE_MINIMUM)
-		attributes[attribute_id] = min(ATTRIBUTE_MAXIMUM, base_value + bonus)
+		attributes[attribute_id] = min(cp13_setup_max(), base_value + bonus)
 	return list(
 		"attributes" = attributes,
 		"perks" = deep_copy_list(character_setup_perks),
@@ -836,7 +836,7 @@ SAVEFILE UPDATING/VERSIONING - 'Simplified', or rather, more coder-friendly ~Car
 		if(bonus <= 0)
 			continue
 		var/current_value = target.get_attribute_base_value(attribute_id)
-		var/new_value = min(ATTRIBUTE_MAXIMUM, current_value + bonus)
+		var/new_value = min(cp13_setup_max(), current_value + bonus)
 		target.set_attribute_value(attribute_id, new_value)
 		var/applied_bonus = new_value - current_value
 		if(applied_bonus > 0)

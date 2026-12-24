@@ -71,6 +71,9 @@
 
 /obj/item/ammo_casing/c160smart/ready_proj(atom/target, mob/living/user, quiet, zone_override, atom/fired_from)
 	. = ..()
+	var/obj/item/gun/gun = fired_from
+	if(istype(gun) && gun.is_cyberpunk_modular_weapon())
+		return
 	if(!isturf(target))
 		loaded_projectile.set_homing_target(target)
 		new /obj/effect/temp_visual/smartgun_target(get_turf(target))

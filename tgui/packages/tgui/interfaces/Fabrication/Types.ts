@@ -51,6 +51,8 @@ export type Design = {
    * A human-readable description of the design.
    */
   desc: string;
+  /** Actual bonuses and trade-offs for selectable manufacturers. */
+  partPreviews?: Record<string, string>;
 
   /**
    * The individual material cost to print the design, adjusted for the
@@ -85,6 +87,7 @@ export type FabricatorData = {
   corporateRdOnline?: BooleanLike;
   corporatePrintPaused?: BooleanLike;
   neuralManufacturer?: string;
+  partBrands?: Record<string, string>;
   /**
    * The materials available to the fabricator, via ore silo or local storage.
    */

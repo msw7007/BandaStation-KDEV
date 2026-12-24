@@ -9,8 +9,18 @@ export const Robozzle = () => {
   const { act, data } = useBackend<CorporateMinigameData>();
   const commands = ['forward', 'left', 'right'];
   const conditions = ['red', 'green', 'blue'];
-  const colors = { red: 'Красный', green: 'Зелёный', blue: 'Синий' };
-  const commandLabel = {
+  const colors: Record<string, string> = {
+    red: 'Красный',
+    green: 'Зелёный',
+    blue: 'Синий',
+  };
+  const directionLabel: Record<string, string> = {
+    north: 'север',
+    east: 'восток',
+    south: 'юг',
+    west: 'запад',
+  };
+  const commandLabel: Record<string, string> = {
     forward: 'Вперёд',
     left: 'Влево',
     right: 'Вправо',
@@ -21,7 +31,9 @@ export const Robozzle = () => {
       <div className="StyleGuide__blockShell" style={{ width: '365px' }}>
         <div className="StyleGuide__blockTitle">Программа</div>
         <div className="StyleGuide__trapezoidNote">
-          Назначьте команды по цвету клетки. Робот поворачивается на месте и идёт вперёд на одну клетку. Соберите все точки.
+          Соберите все звёзды. Команда срабатывает на клетке указанного цвета.
+          Робот поворачивается на месте или идёт вперёд на одну клетку. Каждый
+          запуск начинается внизу слева, лицом на север.
         </div>
         {conditions.map((condition) => (
           <Stack key={condition} mb={0.5} align="center">
@@ -30,6 +42,7 @@ export const Robozzle = () => {
               <Stack.Item key={`${condition}-${command}`}>
                 <Button
                   icon="plus"
+                  disabled={(data.program?.length ?? 0) >= 12}
                   onClick={() => act('robo_add', { command, condition })}
                 >
                   {commandLabel[command]}
@@ -40,7 +53,17 @@ export const Robozzle = () => {
         ))}
         <Stack mt={1}>
           <Stack.Item grow>
-            <Box color="label">{data.program?.join(' -> ') || 'Пока пусто'}</Box>
+            <Box color="label">
+              Команды · {data.program?.length ?? 0} / 12
+            </Box>
+            {data.program?.map((entry, index) => {
+              const [condition, command] = entry.split(':');
+              return (
+                <Box key={index}>
+                  {index + 1}. {colors[condition]} · {commandLabel[command]}
+                </Box>
+              );
+            })}
           </Stack.Item>
           <Stack.Item>
             <Button icon="trash" onClick={() => act('robo_clear')} />
@@ -51,7 +74,9 @@ export const Robozzle = () => {
         </Stack>
       </div>
       <div className="StyleGuide__blockShell" style={{ width: '280px' }}>
-        <div className="StyleGuide__blockTitle">Направление · {data.robot?.direction}</div>
+        <div className="StyleGuide__blockTitle">
+          Направление · {directionLabel[data.robot?.direction ?? 'north']}
+        </div>
         {[0, 1, 2, 3, 4].map((y) => (
           <Stack key={y} mb={0.25}>
             {[0, 1, 2, 3, 4].map((x) => {

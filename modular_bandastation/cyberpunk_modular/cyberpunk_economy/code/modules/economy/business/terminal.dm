@@ -172,7 +172,7 @@
 	if(selected.has_access(living_user, CYBERPUNK_BUSINESS_ACCESS_FINANCE))
 		// Expose prices by the current public ID. Persistent keys stay server-side.
 		var/list/adjustments = list()
-		for(var/group in list("civilian", CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT))
+		for(var/group in list("civilian") + SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids())
 			adjustments[group] = selected.warehouse_buyer_adjustments[group] || 0
 		for(var/list/option as anything in data["warehouseOptions"])
 			var/datum/cyberpunk_business/partner = SScyberpunk_property.get_cyberpunk_business(option["id"])

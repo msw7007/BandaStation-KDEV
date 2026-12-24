@@ -624,13 +624,13 @@
 	module_datum_type = /datum/cyberpunk_machine_module/turret_targeting_limiter
 
 /datum/cyberpunk_machine_module/corporate_vending_bus/field_medical
-	name = "Чип поставщика · Полевая медицина"
+	name = "Чип поставщика · Кримсон Тим"
 	module_item_type = /obj/item/cyberpunk_machine_module/corporate_vending_bus/field_medical
 	manufacturer = "field_medical"
 	corp_manufacturer = "field_medical"
 
 /obj/item/cyberpunk_machine_module/corporate_vending_bus/field_medical
-	name = "чип поставщика · Полевая медицина"
+	name = "чип поставщика · Кримсон Тим"
 	manufacturer = "field_medical"
 	corp_manufacturer = "field_medical"
 	module_datum_type = /datum/cyberpunk_machine_module/corporate_vending_bus/field_medical
@@ -660,13 +660,13 @@
 	module_datum_type = /datum/cyberpunk_machine_module/corporate_vending_bus/blackrock
 
 /datum/cyberpunk_machine_module/corporate_vending_bus/trans_travel
-	name = "Чип поставщика · Trans Travel"
+	name = "Чип поставщика · Старлайт"
 	module_item_type = /obj/item/cyberpunk_machine_module/corporate_vending_bus/trans_travel
 	manufacturer = "starlight"
 	corp_manufacturer = "starlight"
 
 /obj/item/cyberpunk_machine_module/corporate_vending_bus/trans_travel
-	name = "чип поставщика · Trans Travel"
+	name = "чип поставщика · Старлайт"
 	manufacturer = "starlight"
 	corp_manufacturer = "starlight"
 	module_datum_type = /datum/cyberpunk_machine_module/corporate_vending_bus/trans_travel

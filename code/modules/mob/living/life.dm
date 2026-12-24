@@ -96,6 +96,8 @@
 	if(!uses_cyberpunk_survival_needs())
 		return
 	var/survival_drain_multiplier = get_cyberpunk_survival_need_drain_multiplier()
+	if(world_entry)
+		survival_drain_multiplier *= world_entry.drain_multiplier()
 	if(!HAS_TRAIT(src, TRAIT_NOHUNGER))
 		satiation_drain_accumulator += seconds_per_tick * survival_drain_multiplier * biogenic_factor("B")
 		while(satiation_drain_accumulator >= 20)
@@ -149,6 +151,8 @@
 		if(stamina_limit == max_stamina && energy_pool >= STAMINA_ENERGY_RESERVE_COST)
 			adjust_energy_pool(-STAMINA_ENERGY_RESERVE_COST)
 			recovery += get_cyberpunk_stamina_energy_reserve_recovery()
+		if(world.time < cy_crimson_vigor_until)
+			recovery *= 3
 		adjust_stamina(recovery, FALSE)
 
 /mob/living/proc/recover_energy_pool(seconds_per_tick)

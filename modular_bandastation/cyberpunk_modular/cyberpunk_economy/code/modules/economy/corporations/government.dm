@@ -246,7 +246,7 @@
 		return "[living_user.real_name || living_user.name] / government"
 	if(living_user.has_cyberpunk_crypto_access("city:council"))
 		return "[living_user.real_name || living_user.name] / council"
-	for(var/corporation_id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT))
+	for(var/corporation_id in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids())
 		if(living_user.has_cyberpunk_crypto_access(cyberpunk_corporation_access_id(corporation_id, "head")))
 			var/datum/cyberpunk_corporation/corporation = get_cyberpunk_corporation(corporation_id)
 			return "[living_user.real_name || living_user.name] / [corporation?.name || corporation_id]"

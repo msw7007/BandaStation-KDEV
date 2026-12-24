@@ -18,3 +18,39 @@
 			continue
 
 		TEST_FAIL(log_entry)
+
+/// Minor Mapping skips initialization during map tests. Compare its indexes with the actual station floors.
+/datum/unit_test/maptest_minor_mapping
+	test_flags = UNIT_TEST_MAP_TEST
+	priority = TEST_PRE
+
+/datum/unit_test/maptest_minor_mapping/Run()
+	var/list/hidden_floors = list()
+	var/list/wired_plating = list()
+	for(var/station_z in SSmapping.levels_by_trait(ZTRAIT_STATION))
+		if(!is_station_level(station_z))
+			continue
+		// Bound the reference scan even on maps with large, mostly empty levels.
+		for(var/y_start = 1; y_start <= world.maxy; y_start += 16)
+			CHECK_TICK
+			for(var/turf/open/floor/tile in block(1, y_start, station_z, world.maxx, min(y_start + 15, world.maxy), station_z))
+				if(tile.underfloor_accessibility == UNDERFLOOR_HIDDEN)
+					hidden_floors[tile] = TRUE
+				if(!isplatingturf(tile) || tile.is_blocked_turf())
+					continue
+				var/obj/structure/cable/wire = locate() in tile
+				if(wire && !istype(wire, /obj/structure/cable/multilayer/multiz))
+					wired_plating[tile] = TRUE
+
+	var/list/suitable = find_satchel_suitable_turfs()
+	var/list/exposed = find_exposed_wires()
+	TEST_ASSERT_EQUAL(length(suitable), length(hidden_floors), "Incorrect number of underfloor hiding places.")
+	TEST_ASSERT_EQUAL(length(exposed), length(wired_plating), "Incorrect number of exposed cable tiles.")
+	for(var/turf/tile as anything in suitable)
+		CHECK_TICK
+		TEST_ASSERT(hidden_floors[tile], "Invalid or duplicate hiding place at [AREACOORD(tile)].")
+		hidden_floors[tile] = FALSE
+	for(var/turf/tile as anything in exposed)
+		CHECK_TICK
+		TEST_ASSERT(wired_plating[tile], "Invalid or duplicate exposed cable at [AREACOORD(tile)].")
+		wired_plating[tile] = FALSE

@@ -42,8 +42,8 @@ const departmentIcons: Record<string, string> = {
   Правительство: 'landmark',
   Бэнь: 'dna',
   Рязнов: 'gears',
-  'Транс Трэвел': 'truck-fast',
-  Старлайт: 'star-of-life',
+  Старлайт: 'truck-fast',
+  'Кримсон Тим': 'star-of-life',
   'Хо Ши': 'microchip',
   Блэкрок: 'shield-halved',
 };

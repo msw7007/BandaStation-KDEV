@@ -297,6 +297,13 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 /// This will, for instance, update the character preference view.
 /// Performs sanity checks.
 /datum/preferences/proc/update_preference(datum/preference/preference, preference_value)
+	if(cyberpunk_uses_city_comms())
+		if(istype(preference, /datum/preference/choiced/species) && !cp13_species_available(preference_value, cp13_species_progress()))
+			return FALSE
+		if(istype(preference, /datum/preference/choiced/species_feature/human_tattoo) || istype(preference, /datum/preference/color/human_tattoo_color))
+			return FALSE
+		if(istype(preference, /datum/preference/choiced/hairstyle) && !(preference_value in cp13_basic_hair()) && preference_value != read_preference(preference.type))
+			return FALSE
 	if (!preference.is_accessible(src))
 		return FALSE
 

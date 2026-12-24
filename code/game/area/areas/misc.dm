@@ -175,6 +175,10 @@
 	cyberpunk_district_direction = "c"
 	cyberpunk_district_base_danger = 6
 
+/area/cyberpunk/city/district/district_05/test_roof
+	name = "Крыша · испытания техдрона"
+	requires_power = FALSE
+
 /area/cyberpunk/city/district/district_06
 	name = "Истбук"
 	cyberpunk_district_id = "eastbook"
@@ -271,10 +275,10 @@
 	requires_power = FALSE
 
 /area/cyberpunk/city/business/lot_12/property_test/west
-	name = "Z5 · Предприятие А"
+	name = "Z3 · Предприятие А"
 
 /area/cyberpunk/city/business/lot_12/property_test/east
-	name = "Z5 · Предприятие Б"
+	name = "Z3 · Предприятие Б"
 
 /area/cyberpunk/city/business/food
 	name = "Бизнес: еда"
@@ -380,19 +384,19 @@
 	requires_power = FALSE
 
 /area/cyberpunk/city/housing/apartment/property_test/unit_a
-	name = "Z5 · Квартира А"
+	name = "Z2 · Квартира А"
 
 /area/cyberpunk/city/housing/apartment/property_test/unit_b
-	name = "Z5 · Квартира Б"
+	name = "Z2 · Квартира Б"
 
 /area/cyberpunk/city/housing/apartment/property_test/unit_c
-	name = "Z5 · Квартира В"
+	name = "Z2 · Квартира В"
 
 /area/cyberpunk/city/housing/apartment/property_test/unit_d
-	name = "Z5 · Квартира Г"
+	name = "Z2 · Квартира Г"
 
 /area/cyberpunk/city/housing/property_lobby
-	name = "Z5 · Квартиры и предприятия"
+	name = "Вестибюль · жильё и предприятия"
 	requires_power = FALSE
 
 /area/cyberpunk/city/housing/tenement
@@ -610,15 +614,33 @@
 	cyberpunk_world_owner = "starlight"
 	cyberpunk_corporation_id = "starlight"
 
+/area/cyberpunk/city/corporate/benn/network
+	name = "Бэнь · сеть и энграммирование"
+	requires_power = TRUE
+
+/area/cyberpunk/city/corporate/benn/network/lobby
+	name = "Бэнь · вход в сетевой отдел"
+	cyberpunk_corporate_clearance = CYBERPUNK_CORP_VISIT
+	requires_power = FALSE
+
+/area/cyberpunk/city/corporate/ryaznov/robotics
+	name = "Рязнов · робототехника"
+	requires_power = TRUE
+
+/area/cyberpunk/city/corporate/ryaznov/robotics/lobby
+	name = "Рязнов · вход в цех робототехники"
+	cyberpunk_corporate_clearance = CYBERPUNK_CORP_VISIT
+	requires_power = FALSE
+
 /area/cyberpunk/city/corporate/field_medical
-	name = "Старлайт"
+	name = "Кримсон Тим"
 	cyberpunk_district_id = "field_medical"
-	cyberpunk_district_name = "Старлайт"
+	cyberpunk_district_name = "Кримсон Тим"
 	cyberpunk_world_owner = "field_medical"
 	cyberpunk_corporation_id = "field_medical"
 
 /area/cyberpunk/city/corporate/field_medical/lobby
-	name = "Вестибюль · Старлайт"
+	name = "Вестибюль · Кримсон Тим"
 	cyberpunk_corporate_clearance = CYBERPUNK_CORP_VISIT
 
 /area/cyberpunk/city/corporate/ho_shi
@@ -648,14 +670,14 @@
 	requires_power = FALSE
 
 /area/cyberpunk/city/corporate/trans_travel
-	name = "Транс Трэвел"
+	name = "Старлайт"
 	cyberpunk_district_id = "starlight"
-	cyberpunk_district_name = "Транс Трэвел"
+	cyberpunk_district_name = "Старлайт"
 	cyberpunk_world_owner = "starlight"
 	cyberpunk_corporation_id = "starlight"
 
 /area/cyberpunk/city/corporate/trans_travel/lobby
-	name = "Вестибюль · Транс Трэвел"
+	name = "Вестибюль · Старлайт"
 	cyberpunk_corporate_clearance = CYBERPUNK_CORP_VISIT
 
 /area/cyberpunk/city/corporate/benn/lobby

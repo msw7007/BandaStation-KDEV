@@ -1271,12 +1271,13 @@
  */
 /obj/machinery/hydroponics/proc/update_tray(mob/user, product_count)
 	lastproduce = age
-	if(istype(myseed, /obj/item/seeds/replicapod))
-		to_chat(user, span_notice("You harvest from the [myseed.plantname]."))
-	else if(product_count <= 0)
-		to_chat(user, span_warning("You fail to harvest anything useful!"))
-	else
-		to_chat(user, span_notice("You harvest [product_count] items from the [myseed.plantname]."))
+	if(user)
+		if(istype(myseed, /obj/item/seeds/replicapod))
+			to_chat(user, span_notice("You harvest from the [myseed.plantname]."))
+		else if(product_count <= 0)
+			to_chat(user, span_warning("You fail to harvest anything useful!"))
+		else
+			to_chat(user, span_notice("You harvest [product_count] items from the [myseed.plantname]."))
 	if(!myseed.get_gene(/datum/plant_gene/trait/repeated_harvest))
 		set_seed(null)
 		if(self_sustaining) //No reason to pay for an empty tray.

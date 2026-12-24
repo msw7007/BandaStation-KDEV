@@ -182,6 +182,12 @@ const eliminationModes: [string, string][] = [
 ];
 
 function contractTypeLabel(type: string) {
+  if (type === 'morgue_transport') {
+    return 'Доставка в морг';
+  }
+  if (type === 'morgue_revival') {
+    return 'Реанимация';
+  }
   if (type === 'dungeon') {
     return 'Экспедиция в подземелье';
   }
@@ -706,6 +712,8 @@ const ContractCell = (props: {
 const ContractActions = (props: { contract: Contract }) => {
   const { act } = useBackend<Data>();
   const { contract } = props;
+  const isMorgueJob =
+    contract.type === 'morgue_transport' || contract.type === 'morgue_revival';
   return (
     <div className="StyleGuide__actionRow">
       {!!contract.canCollectResources && (
@@ -738,7 +746,7 @@ const ContractActions = (props: { contract: Contract }) => {
           <span>Отказать</span>
         </button>
       )}
-      {!!contract.canAct && (
+      {!!contract.canAct && !isMorgueJob && (
         <>
           <button
             type="button"
@@ -766,15 +774,17 @@ const ContractActions = (props: { contract: Contract }) => {
               <span>Проверить цель</span>
             </button>
           )}
-          <button
-            type="button"
-            className="StyleGuide__cutButton StyleGuide__cutButton--red-dark"
-            onClick={() => act('abandon', { id: contract.id })}
-          >
-            <Icon name="ban" />
-            <span>Бросить</span>
-          </button>
         </>
+      )}
+      {!!contract.canAct && (
+        <button
+          type="button"
+          className="StyleGuide__cutButton StyleGuide__cutButton--red-dark"
+          onClick={() => act('abandon', { id: contract.id })}
+        >
+          <Icon name="ban" />
+          <span>Бросить</span>
+        </button>
       )}
       {!!contract.canManage && (
         <>
@@ -798,7 +808,7 @@ const ContractActions = (props: { contract: Contract }) => {
           </button>
         </>
       )}
-      {(!!contract.canManage || !!contract.canAct) && !contract.evidenceDisclosed && (
+      {!isMorgueJob && (!!contract.canManage || !!contract.canAct) && !contract.evidenceDisclosed && (
         <button
           type="button"
           className="StyleGuide__cutButton StyleGuide__cutButton--red-dark"

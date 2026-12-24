@@ -301,41 +301,22 @@
     margin-top: 0.8rem;
   }
 
-  .DnaConsole__speciesInput {
-    width: 3.2rem;
-    padding: 0.3rem;
+  .DnaConsole__genomeBar {
+    display: flex;
+    height: 1.5rem;
     border: 1px solid var(--dna-line);
-    border-radius: 0;
-    background: #07151c;
-    color: var(--sg-cyan);
-    font: bold 1.1rem monospace;
-    text-align: center;
 
-    &:focus-visible {
-      outline: 1px solid var(--sg-cyan);
+    span + span {
+      border-left: 2px solid #07151c;
     }
   }
 
-  .DnaConsole__speciesList {
-    margin-top: 0.5rem;
-    color: var(--sg-cyan);
-
-    summary {
-      cursor: pointer;
-    }
-  }
-
-  .DnaConsole__speciesCodes {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-    gap: 0.25rem 0.6rem;
-    margin-top: 0.45rem;
+  .DnaConsole__genomeLegend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    margin: 0.75rem 0 1rem;
     color: #e9fbff;
-
-    b {
-      color: var(--sg-cyan);
-      font-family: monospace;
-    }
   }
 
   .DnaConsole__codeGroupTitle {

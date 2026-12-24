@@ -30,6 +30,15 @@ export function CyberPanel(props: CyberPanelProps) {
   );
 }
 
+export function TrialCatalogNote() {
+  return (
+    <div className="CharacterSetup__trialNote">
+      <b>Тестовый доступ</b> После тестов расширенный выбор закроется.
+      <div>Выбор бесплатный. Цены в МС показывают базовый выкуп для вашего тира.</div>
+    </div>
+  );
+}
+
 export function CyberSectionHeader(props: PropsWithChildren) {
   return <div className="CyberSectionHeader">{props.children}</div>;
 }

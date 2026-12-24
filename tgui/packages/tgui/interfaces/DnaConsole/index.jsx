@@ -222,6 +222,7 @@ const APPEARANCE_TABS = [
   { id: 'editor', label: 'Редактор' },
   { id: 'identity', label: 'Код внешности' },
   { id: 'features', label: 'Видовые признаки' },
+  { id: 'genome', label: 'Геном' },
 ];
 
 const CityAppearance = ({ initialTab }) => {
@@ -238,18 +239,11 @@ const CityAppearance = ({ initialTab }) => {
       <Stack.Item>
         <CyberTabs tabs={APPEARANCE_TABS} activeTab={tab} onSelect={setTab} />
       </Stack.Item>
-      {isFeatureCode && data.isViableSubject && !!data.cityAppearance && !!data.citySpeciesCodes?.length && (
-        <Stack.Item>
-          <CitySpeciesCode
-            key={`${data.cityAppearance.patient}:${data.cityAppearance.speciesId}`}
-            patient={data.cityAppearance}
-            codes={data.citySpeciesCodes}
-          />
-        </Stack.Item>
-      )}
       <Stack.Item>
         {tab === 'editor' ? (
           <CityAppearanceEditor />
+        ) : tab === 'genome' ? (
+          <CityGenome patient={data.cityAppearance} />
         ) : !data.isViableSubject || !subjectBlock ? (
           <NoticeBox>Поместите пациента в сканер и закройте его.</NoticeBox>
         ) : isFeatureCode && !layout.length ? (
@@ -268,64 +262,75 @@ const CityAppearance = ({ initialTab }) => {
   );
 };
 
-const CitySpeciesCode = ({ patient, codes }) => {
+// Native DNA and up to six distinct donor species.
+const GENOME_COLORS = [
+  '#58d5fd', '#ffba54', '#de8efa', '#69e99e', '#ff777e', '#a1afff', '#ecec73',
+];
+
+const CityGenome = ({ patient }) => {
   const { act } = useBackend();
-  const [code, setCode] = useState(patient.speciesCode ?? '');
-  const target = codes.find((entry) => entry.code === code);
-  const canApply = patient.canChangeSpecies && !!target && code !== patient.speciesCode;
+  if (!patient?.genome) {
+    return <NoticeBox>Поместите пациента в сканер и закройте его.</NoticeBox>;
+  }
+  const { segments, remaining, target, penalty, reason } = patient.genome;
+  const active = remaining !== null && remaining !== undefined;
+  const result = segments.find((part) => part.id === target);
 
   return (
-    <Section title="Код вида">
-      <Stack align="center" wrap>
-        <Stack.Item>
-          <Box bold>{patient.speciesName}</Box>
-        </Stack.Item>
-        <Stack.Item>
-          <input
-            aria-label="Код вида"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={2}
-            className="DnaConsole__speciesInput"
-            value={code}
-            onChange={(event) => {
-              setCode(event.currentTarget.value.toUpperCase().replace(/[^0-9A-F]/g, ''));
-            }}
+    <Section title="Состав генома">
+      <div className="DnaConsole__genomeBar" aria-hidden="true">
+        {segments.map(({ id, share }, index) => (
+          <span
+            key={id}
+            style={{ width: `${share}%`, backgroundColor: GENOME_COLORS[index] }}
           />
-        </Stack.Item>
-        <Stack.Item grow>
-          {code !== patient.speciesCode && (
-            <Box color={target ? 'label' : 'average'}>
-              {target?.name ?? (code.length === 2 ? 'Код не распознан' : 'Введите два символа')}
-            </Box>
-          )}
-        </Stack.Item>
-        <Stack.Item>
-          <Button
-            icon="dna"
-            content="Применить код"
-            disabled={!canApply}
-            onClick={() =>
-              act('city_species_code', {
-                patient: patient.patient,
-                sourceSpecies: patient.speciesId,
-                code,
-              })
-            }
-          />
-        </Stack.Item>
-      </Stack>
-      {!patient.canChangeSpecies && (
-        <Box color="average" mt={0.5}>Смена вида пациента сейчас недоступна.</Box>
+        ))}
+      </div>
+      <div className="DnaConsole__genomeLegend">
+        {segments.map(({ id, name, share }, index) => (
+          <div key={id}>
+            <b style={{ color: GENOME_COLORS[index] }}>{share}%</b> {name}
+            {id === patient.speciesId && ' (свой)'}
+          </div>
+        ))}
+      </div>
+      <Box color="label" mb={1}>
+        Основа 20% · кожа 25% · сердце и лёгкие по 15% · печень и желудок
+        по 10% · глаза 5%. Каждые 5% чужого генома снижают человечность на 1.
+      </Box>
+      <Box mb={1}>Штраф за генетическую нестабильность −{penalty}</Box>
+      {reason ? (
+        <NoticeBox>{reason}</NoticeBox>
+      ) : (
+        <>
+          <Box bold mb={0.5}>Результат облучения — {result?.name}</Box>
+          <Box color="average" mb={1}>
+            Процедура болезненна. Открытие камеры, потеря питания или замена
+            органа прервут облучение.
+          </Box>
+        </>
       )}
-      <details className="DnaConsole__speciesList">
-        <summary>Таблица кодов</summary>
-        <div className="DnaConsole__speciesCodes">
-          {codes.map(({ code, name }) => (
-            <div key={code}><b>{code}</b> {name}</div>
-          ))}
-        </div>
-      </details>
+      {active ? (
+        <Button
+          color="bad"
+          icon="stop"
+          content={`Прервать облучение · осталось ${remaining} с`}
+          onClick={() => act('city_genome_stop', { patient: patient.patient })}
+        />
+      ) : (
+        <Button
+          icon="dna"
+          content="Начать облучение · 30 с"
+          disabled={!result || !!reason}
+          onClick={() =>
+            act('city_genome_start', {
+              patient: patient.patient,
+              sourceSpecies: patient.speciesId,
+              target,
+            })
+          }
+        />
+      )}
     </Section>
   );
 };

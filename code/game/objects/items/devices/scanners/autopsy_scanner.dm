@@ -58,7 +58,13 @@
 	if(scanned.stat != DEAD)
 		return
 
-	var/obj/item/paper/autopsy_report = new(get_turf(src))
+	var/obj/item/paper/autopsy_report
+	if(cyberpunk_reorganized_corporations())
+		var/obj/item/paper/cp13_postmortem/original = new(get_turf(src))
+		original.certified = TRUE
+		autopsy_report = original
+	else
+		autopsy_report = new(get_turf(src))
 	autopsy_report.color = "#99ccff"
 	autopsy_report.name = "autopsy report of [scanned] - [server_timestamp(format = "hh:mm", ic_time = TRUE)]"
 	var/final_report_text = "<center><b>Autopsy report</br>\

@@ -1643,7 +1643,9 @@
 	var/grip = drivetrain.bad_grip
 	if(isspaceturf(current_turf) || is_space_or_openspace(current_turf))
 		grip = drivetrain.space_grip
-	else if(istype(current_turf, /turf/open/floor))
+	else if(istype(current_turf, /turf/open/indestructible/cyberpunk_trail/road/track) || istype(current_turf, /turf/open/misc/dirt/jungle/cyberpunk_track))
+		grip = (drivetrain.floor_grip + drivetrain.rough_grip) * 0.5
+	else if(istype(current_turf, /turf/open/floor) || istype(current_turf, /turf/open/indestructible/cyberpunk_trail/road))
 		grip = drivetrain.floor_grip
 	else if(istype(current_turf, /turf/open/lava))
 		grip = drivetrain.bad_grip
@@ -3491,6 +3493,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/list/cyberpunk_exposed_passengers
 	var/subpixel_x = 0
 	var/subpixel_y = 0
+	var/obj/structure/cyberpunk_nomad_body/towed_body
 	var/cy_world_px = 0
 	var/cy_world_py = 0
 	var/cy_velocity_x = 0
@@ -3531,6 +3534,11 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	// The opaque body of car_test measures 36x62 pixels around its center.
 	var/cy_collision_half_width = 18
 	var/cy_collision_half_height = 31
+	var/cy_overmap_scale = 1
+	/// Speed ceiling in units of terrain grip, so damage, gear and tow limits still apply.
+	var/cy_surface_ceiling = 0
+	/// Grip units shed per second during a transition to slower terrain.
+	var/cy_surface_drag = 0
 	/// Internal turf registration must not reset the continuous world position.
 	var/cy_applying_pixel_position = FALSE
 	var/cy_drift_amount = 0
@@ -3538,15 +3546,13 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/cy_visual_current_rotation = 0
 	var/cy_visual_turn_rate = 360
 	var/cy_visual_snap_threshold = 0.5
-	var/cy_visual_max_drift_rotation = 18
-	var/cy_visual_min_speed_for_drift = 12
+	/// Gear stays engaged through a skid or braking, until the car comes to rest.
 	var/cy_reverse_drive = FALSE
-	var/cy_reverse_speed_threshold = 2
 	var/cy_reverse_max_speed_multiplier = 0.45
 	var/cy_opposite_brake_multiplier = 1.75
 	var/cy_crash_eject_threshold = 160
 	var/cy_crash_damage_threshold = 5
-	var/cy_crash_rebound_multiplier = 0.25
+	var/cy_crash_rebound_multiplier = 0.125
 	var/cy_driving_xp_interval = 10 SECONDS
 	var/cy_driving_xp_next_time = 0
 	var/cy_throttle_grip_charge = 0
@@ -3771,8 +3777,265 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	drivetrain_part_type = /obj/item/cyberpunk_vehicle_part/drivetrain/offroad
 	engine_part_type = /obj/item/cyberpunk_vehicle_part/engine/heavy
 
+/area/cyberpunk/nomad_body
+	name = "Жилой кузов"
+	requires_power = FALSE
+	static_lighting = FALSE
+	default_gravity = STANDARD_GRAVITY
+
+/// Only the shell moves. The cabin belongs to this trailer, never to its current tractor.
+/obj/structure/cyberpunk_nomad_body
+	name = "кузов кочевников"
+	desc = "Съёмный жилой кузов. На стоянке войдите пустой рукой. Для сцепки или отцепки перетащите кузов на машину."
+	icon = 'icons/obj/fluff/containers.dmi'
+	icon_state = "blank_reefer"
+	anchored = TRUE
+	density = TRUE
+	max_integrity = 280
+	layer = ABOVE_MOB_LAYER
+	resistance_flags = FIRE_PROOF
+	var/obj/vehicle/sealed/car/cyberpunk/tractor
+	var/datum/turf_reservation/cabin
+	var/turf/threshold
+	var/obj/structure/nomad_hatch/hatch
+	var/preparing = FALSE
+	var/disposing = FALSE
+	var/aligning = FALSE
+	var/heading = 0
+	var/body_scale = 1
+	var/registered_owner
+	var/garage_saved_at_round_end = FALSE
+
+/obj/structure/cyberpunk_nomad_body/Initialize(mapload, from_garage = FALSE)
+	. = ..()
+	animate_movement = NO_STEPS
+	if(isturf(loc))
+		set_pose((x - 1) * ICON_SIZE_X, (y - 1) * ICON_SIZE_Y, 0, istype(get_area(src), /area/cyberpunk/world_map) ? 0.45 : 1)
+	if(!from_garage)
+		addtimer(CALLBACK(src, PROC_REF(prepare_cabin)), 1 TICKS)
+
+/obj/structure/cyberpunk_nomad_body/proc/prepare_cabin(list/fittings, saved_hatch_dir = WEST)
+	if(cabin || preparing || QDELETED(src))
+		return !!cabin
+	preparing = TRUE
+	// Six floor tiles from the west hatch to the far end, three across the aisle.
+	var/datum/turf_reservation/room = SSmapping.request_turf_block_reservation(8, 5)
+	if(QDELETED(src) || !room)
+		qdel(room)
+		preparing = FALSE
+		return FALSE
+	cabin = room
+	var/area/inside = GLOB.areas_by_type[/area/cyberpunk/nomad_body] || new /area/cyberpunk/nomad_body
+	var/turf/base = room.bottom_left_turfs[1]
+	for(var/turf/tile as anything in room.reserved_turfs)
+		var/column = tile.x - base.x
+		var/row = tile.y - base.y
+		var/wall = !column || column == 7 || !row || row == 4
+		var/surface = wall ? /turf/closed/indestructible/oldshuttle : /turf/open/floor/iron
+		tile.change_area(get_area(tile), inside)
+		tile.ChangeTurf(surface, surface)
+	threshold = locate(base.x + 1, base.y + 2, base.z)
+	hatch = new(get_step(threshold, WEST), src)
+	if(isnull(fittings))
+		new /obj/structure/bed(locate(base.x + 6, base.y + 3, base.z))
+		new /obj/structure/table(locate(base.x + 6, base.y + 1, base.z))
+		new /obj/structure/closet/crate(locate(base.x + 4, base.y + 1, base.z))
+	else if(!restore_fittings(fittings, saved_hatch_dir))
+		preparing = FALSE
+		return FALSE
+	preparing = FALSE
+	return TRUE
+
+/obj/structure/nomad_hatch
+	name = "выход из кузова"
+	desc = "Откройте на стоянке, чтобы выйти к прицепу."
+	icon = 'icons/obj/doors/airlocks/station/public.dmi'
+	icon_state = "closed"
+	layer = ABOVE_MOB_LAYER
+	anchored = TRUE
+	resistance_flags = INDESTRUCTIBLE
+	var/obj/structure/cyberpunk_nomad_body/body
+
+/obj/structure/nomad_hatch/Initialize(mapload, obj/structure/cyberpunk_nomad_body/owner)
+	. = ..()
+	body = owner
+
+/obj/structure/nomad_hatch/Destroy()
+	body = null
+	return ..()
+
+/obj/structure/nomad_hatch/attack_hand(mob/living/user, list/modifiers)
+	. = ..()
+	if(!. && body)
+		body.cross_hatch(user, TRUE)
+		return TRUE
+
+/obj/structure/cyberpunk_nomad_body/attack_hand(mob/living/user, list/modifiers)
+	. = ..()
+	if(!.)
+		cross_hatch(user, FALSE)
+		return TRUE
+
+/obj/structure/cyberpunk_nomad_body/proc/stationary(leaving = FALSE)
+	return isturf(loc) && !preparing && !disposing && (leaving || !garage_saved_at_round_end) && (!tractor || tractor.cy_get_speed() < 1)
+
+/obj/structure/cyberpunk_nomad_body/proc/free_spot(inside, turf/skip)
+	var/turf/center = inside ? threshold : get_turf(src)
+	if(!center)
+		return
+	var/datum/turf_reservation/zone = SSmapping.used_turfs[center]
+	for(var/turf/open/tile as anything in RANGE_TURFS(1, center))
+		if(tile == skip || tile.density || is_space_or_openspace(tile) || istype(tile, /turf/open/water) || SSmapping.used_turfs[tile] != zone)
+			continue
+		if(tile.is_blocked_turf(exclude_mobs = FALSE) || (locate(/obj/structure/cyberpunk_scarp) in tile))
+			continue
+		if(!inside && (!tile.Adjacent(center) || (tractor && get_dist(tile, tractor) < 1)))
+			continue
+		return tile
+
+/// A pulled crate travels through the same hatch. Choose both spaces before moving either object.
+/obj/structure/cyberpunk_nomad_body/proc/cross_hatch(mob/living/user, leaving)
+	var/atom/door = leaving ? hatch : src
+	if(!door || !user || user.buckled || !isturf(user.loc) || !user.can_perform_action(door, NEED_HANDS | FORBID_TELEKINESIS_REACH | SILENT_ADJACENCY))
+		return FALSE
+	if(!cabin || !stationary(leaving))
+		balloon_alert(user, preparing || !cabin ? "кузов готовится" : "сначала остановитесь")
+		return FALSE
+	var/turf/destination = free_spot(!leaving)
+	var/atom/movable/load = user.pulling
+	var/turf/unload
+	if(load)
+		if(load.anchored || !isobj(load) || istype(load, /obj/vehicle) || !isturf(load.loc) || !user.Adjacent(load))
+			balloon_alert(user, "отпустите груз")
+			return FALSE
+		unload = free_spot(!leaving, destination)
+	if(!destination || (load && !unload))
+		balloon_alert(user, "проход занят")
+		return FALSE
+	var/turf/from = get_turf(user)
+	if(!user.forceMove(destination))
+		return FALSE
+	if(load && !load.forceMove(unload))
+		user.forceMove(from)
+		return FALSE
+	return TRUE
+
+/obj/structure/cyberpunk_nomad_body/Destroy()
+	uncouple()
+	if(!disposing && cabin && get_turf(src))
+		evacuate_cabin(get_turf(src))
+	QDEL_NULL(hatch)
+	threshold = null
+	QDEL_NULL(cabin)
+	return ..()
+
+/// Destruction at a stop or on the road must not strand passengers in a released reservation.
+/obj/structure/cyberpunk_nomad_body/proc/evacuate_cabin(turf/outside)
+	for(var/turf/place as anything in cabin.reserved_turfs)
+		for(var/atom/movable/thing in place)
+			if(thing == hatch || QDELETED(thing) || !(ismob(thing) || isobj(thing)) || istype(thing, /obj/effect))
+				continue
+			if(isliving(thing))
+				var/mob/living/rider = thing
+				rider.buckled?.unbuckle_mob(rider, force = TRUE)
+			// Leave room for passengers instead of piling furniture on their tile.
+			var/turf/destination = (ismob(thing) || thing.density) ? free_spot(FALSE) : null
+			thing.forceMove(destination || outside)
+
+/// Dragging the same shell onto its tractor toggles a rigid hitch. Keep it separate
+/// from /obj/vehicle.trailer, which steps by tile and is deleted with the vehicle.
+/obj/structure/cyberpunk_nomad_body/proc/toggle_hitch(obj/vehicle/sealed/car/cyberpunk/car, mob/living/user)
+	if(!isliving(user) || !isturf(user.loc) || !isturf(loc) || !isturf(car.loc) || user.z != z || car.z != z)
+		return FALSE
+	if(!user.can_perform_action(src, NEED_HANDS | FORBID_TELEKINESIS_REACH | SILENT_ADJACENCY) || !user.Adjacent(car) || !user.Adjacent(src))
+		return FALSE
+	if(!stationary() || car.cy_get_speed() >= 1 || car.garage_saved_at_round_end)
+		balloon_alert(user, "нужна полная остановка")
+		return FALSE
+	if(tractor == car)
+		uncouple()
+		balloon_alert(user, "кузов отцеплен")
+		return TRUE
+	if(tractor || car.trailer || car.towed_body || car.max_drivers <= 0 || istype(car, /obj/vehicle/sealed/car/cyberpunk/avi) || !car.get_vehicle_part("hull"))
+		balloon_alert(user, "сцепка недоступна")
+		return FALSE
+	var/offset = 64 * car.cy_overmap_scale
+	var/target_x = car.cy_world_px - sin(car.cy_visual_current_rotation) * offset
+	var/target_y = car.cy_world_py - cos(car.cy_visual_current_rotation) * offset
+	var/shift_x = target_x - ((x - 1) * ICON_SIZE_X + pixel_x)
+	var/shift_y = target_y - ((y - 1) * ICON_SIZE_Y + pixel_y)
+	if(shift_x ** 2 + shift_y ** 2 > (36 * car.cy_overmap_scale) ** 2)
+		balloon_alert(user, "подгоните машину задом")
+		return FALSE
+	var/list/obstacles = car.cy_collect_collision_obstacles(target_x - car.cy_world_px, target_y - car.cy_world_py)
+	obstacles -= src
+	obstacles -= user
+	if(car.cy_find_pixel_collision(target_x, target_y, car.cy_visual_current_rotation, obstacles))
+		balloon_alert(user, "освободите место за машиной")
+		return FALSE
+	car.towed_body = src
+	tractor = car
+	car.sync_nomad_body()
+	balloon_alert(user, car.towing_multiplier() == 1 ? "кузов прицеплен" : "кузов прицеплен, скорость −60%")
+	return TRUE
+
+/obj/structure/cyberpunk_nomad_body/proc/uncouple()
+	if(tractor?.towed_body == src)
+		tractor.towed_body = null
+	tractor = null
+
+/obj/structure/cyberpunk_nomad_body/Moved(atom/old_loc, movement_dir, forced, list/old_locs, momentum_change = TRUE)
+	. = ..()
+	if(!aligning && tractor)
+		uncouple()
+
+/obj/structure/cyberpunk_nomad_body/proc/set_pose(px, py, angle, scale, duration = 0)
+	var/new_x = round((px + ICON_SIZE_X / 2) / ICON_SIZE_X) + 1
+	var/new_y = round((py + ICON_SIZE_Y / 2) / ICON_SIZE_Y) + 1
+	var/turf/destination = locate(new_x, new_y, tractor ? tractor.z : z)
+	if(!destination)
+		uncouple()
+		return
+	if(destination != loc)
+		var/delta_x = (new_x - x) * ICON_SIZE_X
+		var/delta_y = (new_y - y) * ICON_SIZE_Y
+		aligning = TRUE
+		forceMove(destination)
+		aligning = FALSE
+		if(duration)
+			pixel_x -= delta_x
+			pixel_y -= delta_y
+	heading = angle
+	body_scale = scale
+	var/matrix/pose = matrix()
+	pose.Scale(scale * 64 / 96, scale * 36 / 64)
+	pose.Turn(90 + angle)
+	pose.Translate(-32, -16)
+	animate(src, pixel_x = round(px - (new_x - 1) * ICON_SIZE_X), pixel_y = round(py - (new_y - 1) * ICON_SIZE_Y), transform = pose, time = duration, flags = ANIMATION_END_NOW)
+
+/obj/vehicle/sealed/car/cyberpunk/proc/sync_nomad_body(duration = 0)
+	if(!towed_body)
+		return
+	var/distance = 64 * cy_overmap_scale
+	towed_body.set_pose(cy_world_px - sin(cy_visual_current_rotation) * distance, cy_world_py - cos(cy_visual_current_rotation) * distance, cy_visual_current_rotation, cy_overmap_scale, duration)
+
+/obj/vehicle/sealed/car/cyberpunk/proc/towing_multiplier()
+	if(!towed_body)
+		return 1
+	var/datum/cyberpunk_vehicle_part/hull = get_vehicle_part("hull")
+	return ispath(hull?.source_item_type, /obj/item/cyberpunk_vehicle_part/hull/cargo_truck) ? 1 : 0.4
+
+/obj/vehicle/sealed/car/cyberpunk/cargo_truck/get_vehicle_visual_transform()
+	var/matrix/pose = matrix()
+	pose.Scale(cy_overmap_scale)
+	pose.Turn(cy_visual_current_rotation)
+	pose.Translate(-24, -24)
+	return pose
+
 /obj/vehicle/sealed/car/cyberpunk/cargo_truck
 	name = "Starlight cargo truck"
+	icon = 'modular_bandastation/cyberpunk_modular/cyberpunk/icons/vehicles/parked_cars.dmi'
+	icon_state = "Car-1"
 	desc = "A heavy Starlight cargo carrier with six mechanism slots."
 	hull_part_type = /obj/item/cyberpunk_vehicle_part/hull/cargo_truck
 	drivetrain_part_type = /obj/item/cyberpunk_vehicle_part/drivetrain/tracks
@@ -3794,15 +4057,17 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 
 /obj/vehicle/sealed/car/cyberpunk/examine(mob/user)
 	. = ..()
+	if(max_drivers > 0)
+		. += span_notice("Для посадки перетащите себя на транспорт. ПКМ с ключом открывает багажник и гардероб.")
 	if(max_drivers > 0 && has_cabin_doors())
 		. += span_notice(window_broken ? "Боковое стекло разбито. Для замены нужен лист стекла." : (doors_locked ? "Двери заперты." : "Двери открыты."))
 	if(get_vehicle_part("taximeter"))
 		. += span_notice("Установлен таксометр. Тариф доступен в салоне.")
 	var/mob/living/driver_to_be = user
 	if(max_drivers > 0 && public_ignition)
-		. += span_notice("Доступ «Всеобщая». Машину можно вести без ключа. Первый цифровой ключ закрывает зажигание.")
+		. += span_notice("Доступ «Всеобщая». Машину можно вести без ключа. Переподключать пока нечего. Чтобы закрыть зажигание, приложите пустой цифровой ключ к машине без водителя.")
 	else if(max_drivers > 0 && istype(driver_to_be) && !has_vehicle_ignition_key(driver_to_be))
-		. += span_notice("Откройте капот. ЛКМ мультитулом — подбор криптоключа. ПКМ — переподключение систем. Время переподключения зависит от воровства.")
+		. += span_notice("Откройте капот отвёрткой. Короткий ПКМ пустой рукой по машине — переподключение систем. ЛКМ мультитулом — подбор криптоключа. Время переподключения зависит от навыка воровства.")
 	if(!registered_owner && !anchored)
 		. += span_notice("Свободную машину можно зарегистрировать на терминале гаража.")
 	var/mob/living/driver = get_primary_driver()
@@ -3814,6 +4079,9 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/reaction_multiplier = driver?.get_cyberpunk_driving_reaction_multiplier() || 1
 	var/corporate_vehicle_multiplier = get_vehicle_corporate_synergy_multiplier(driver)
 	var/effective_max_speed = base_max_speed * speed_multiplier * corporate_vehicle_multiplier * get_starlight_archive_speed_multiplier() * get_vehicle_stat_multiplier("speed") * turf_grip * (0.35 + engine_health * 0.65) * (0.55 + hull_health * 0.45)
+	if(towed_body)
+		effective_max_speed *= towing_multiplier()
+		. += span_notice(towing_multiplier() == 1 ? "Кузов прицеплен. Грузовое шасси." : "Кузов прицеплен. Максимальная скорость снижена на 60%.")
 	. += span_notice("Drive status: driver [driver ? driver : "none"], skill speed x[round(speed_multiplier, 0.01)], reaction x[round(reaction_multiplier, 0.01)], surface grip x[round(turf_grip, 0.01)], max speed [round(effective_max_speed, 0.1)].")
 	. += span_notice("Part health: hull [round(hull_health * 100)]%, drivetrain [round(drivetrain_health * 100)]%, engine [round(engine_health * 100)]%.")
 
@@ -3847,6 +4115,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 
 /obj/vehicle/sealed/car/cyberpunk/avi/get_vehicle_visual_transform()
 	var/matrix/visual_transform = matrix()
+	visual_transform.Scale(cy_overmap_scale)
 	visual_transform.Turn(cy_visual_current_rotation)
 	return visual_transform
 
@@ -4001,6 +4270,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	return aircraft.change_avi_altitude(owner, altitude_direction)
 
 /obj/vehicle/sealed/car/cyberpunk/Destroy()
+	towed_body?.uncouple()
 	finish_taxi_trip()
 	belted = null
 	cabin_pulls = null
@@ -4065,11 +4335,22 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/obj/vehicle/sealed/car/cyberpunk/car = owner.loc
 	return istype(car) && car.cyberpunk_use_exit_action(owner)
 
+/// Scale collision and artwork together. Keep the driver's normal steering model.
+/obj/vehicle/sealed/car/cyberpunk/proc/cy_set_overmap_scale(entering)
+	cy_surface_ceiling = 0
+	cy_surface_drag = 0
+	cy_overmap_scale = entering ? 0.45 : 1
+	cy_collision_half_width = initial(cy_collision_half_width) * cy_overmap_scale
+	cy_collision_half_height = initial(cy_collision_half_height) * cy_overmap_scale
+	animate(src, transform = get_vehicle_visual_transform(), time = 0, flags = ANIMATION_END_NOW)
+
 /obj/vehicle/sealed/car/cyberpunk/Moved(atom/old_loc, movement_dir, forced, list/old_locs, momentum_change = TRUE)
 	. = ..()
 	if(!cy_applying_pixel_position && isturf(loc))
 		cy_world_px = (x - 1) * ICON_SIZE_X + pixel_x
 		cy_world_py = (y - 1) * ICON_SIZE_Y + pixel_y
+		if(towed_body)
+			sync_nomad_body()
 
 /obj/vehicle/sealed/car/cyberpunk/relaymove(mob/living/user, direction)
 	if(!is_driver(user) || !canmove)
@@ -4126,8 +4407,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/throttle = !!(relative_control_direction & NORTH) - !!(relative_control_direction & SOUTH)
 	var/steering = !!(relative_control_direction & EAST) - !!(relative_control_direction & WEST)
 	if(steering && speed > 0.05)
-		var/reversing = vector_dot(cy_velocity_x, cy_velocity_y, cy_forward_x, cy_forward_y) < 0
-		var/turn_angle = steering * maneuver * seconds_per_tick * 20 * (reversing ? -1 : 1)
+		var/turn_angle = steering * maneuver * seconds_per_tick * 20 * (cy_reverse_drive ? -1 : 1)
 		var/forward_x = cy_forward_x
 		cy_forward_x = forward_x * cos(turn_angle) + cy_forward_y * sin(turn_angle)
 		cy_forward_y = cy_forward_y * cos(turn_angle) - forward_x * sin(turn_angle)
@@ -4141,6 +4421,19 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	cy_throttle_grip_charge = max(0, cy_throttle_grip_charge - cy_throttle_grip_decay * seconds_per_tick)
 	update_pixel_movement(seconds_per_tick)
 	taxi_trip?.update_wait()
+
+/// Full speed to full speed takes three seconds. Carry only existing momentum;
+/// braking, impacts and partial throttle can shorten the slide. Crossing another
+/// boundary mid-slide must never restart the timer or restore lost speed.
+/obj/vehicle/sealed/car/cyberpunk/proc/cy_update_surface_limit(turf_grip, speed_per_grip, speed, seconds_per_tick)
+	if(cy_surface_ceiling > turf_grip && speed_per_grip > 0 && speed > speed_per_grip * turf_grip)
+		cy_surface_drag = max(cy_surface_drag, (cy_surface_ceiling - turf_grip) / 3)
+		cy_surface_ceiling = min(cy_surface_ceiling, speed / speed_per_grip) - cy_surface_drag * seconds_per_tick
+		if(cy_surface_ceiling > turf_grip)
+			return max(0.35, turf_grip / cy_surface_ceiling)
+	cy_surface_ceiling = turf_grip
+	cy_surface_drag = 0
+	return 1
 
 /obj/vehicle/sealed/car/cyberpunk/proc/update_pixel_movement(seconds_per_tick)
 	if(world.time > last_input_time + 3)
@@ -4163,7 +4456,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/drivetrain_health = drivetrain ? drivetrain.health_fraction() : 1
 	var/engine_health = engine ? engine.health_fraction() : 1
 	var/turf_grip = get_current_turf_grip_multiplier()
-	var/max_speed = base_max_speed * speed_multiplier * corporate_vehicle_multiplier * get_starlight_archive_speed_multiplier() * get_vehicle_stat_multiplier("speed") * turf_grip * (0.35 + engine_health * 0.65) * (0.55 + hull_health * 0.45)
+	var/speed_per_grip = base_max_speed * speed_multiplier * corporate_vehicle_multiplier * get_starlight_archive_speed_multiplier() * get_vehicle_stat_multiplier("speed") * (0.35 + engine_health * 0.65) * (0.55 + hull_health * 0.45)
+	speed_per_grip *= cy_overmap_scale * towing_multiplier()
 	var/pedestrian_yield_speed = base_max_speed * speed_multiplier * corporate_vehicle_multiplier * get_starlight_archive_speed_multiplier() * get_vehicle_stat_multiplier("speed", ignore_damage = TRUE) * turf_grip * 0.1
 	var/acceleration = base_acceleration * corporate_vehicle_multiplier * get_vehicle_stat_multiplier("acceleration") * (0.25 + engine_health * 0.75)
 	var/maneuver = base_maneuver * maneuver_multiplier * corporate_vehicle_multiplier * get_vehicle_stat_multiplier("maneuver") * (0.35 + drivetrain_health * 0.65)
@@ -4173,69 +4467,51 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/pre_input_velocity_x = cy_velocity_x
 	var/pre_input_velocity_y = cy_velocity_y
 	var/pre_input_speed = cy_get_speed()
+	// Gear can only change at rest, where there is no momentum to carry over.
+	var/handling = cy_update_surface_limit(turf_grip, speed_per_grip * (cy_reverse_drive ? cy_reverse_max_speed_multiplier : 1), pre_input_speed, seconds_per_tick)
+	traction *= handling
+	grip_switch *= handling
 	var/parking_factor = clamp(pre_input_speed / max(parking_speed_threshold, 1), 0, 1)
 	var/low_speed_acceleration_factor = parking_acceleration_multiplier + (1 - parking_acceleration_multiplier) * parking_factor
 	var/low_speed_maneuver_factor = parking_maneuver_multiplier + (1 - parking_maneuver_multiplier) * parking_factor
 	acceleration *= low_speed_acceleration_factor
-	maneuver *= low_speed_maneuver_factor
+	maneuver *= low_speed_maneuver_factor * handling
 	brake *= 1 + (1 - parking_factor) * parking_brake_bonus
 	if(relative_control)
 		cy_apply_relative_controls(maneuver, seconds_per_tick, pre_input_speed)
 
 	var/has_input = abs(control_x) + abs(control_y) > 0.01
-	var/input_velocity_alignment = 1
-	var/input_forward_alignment = 1
-	if(has_input)
-		input_forward_alignment = vector_dot(control_x, control_y, cy_forward_x, cy_forward_y)
-		if(pre_input_speed > 0.05)
-			input_velocity_alignment = vector_dot(control_x, control_y, cy_velocity_x / pre_input_speed, cy_velocity_y / pre_input_speed)
-	var/reverse_request = has_input && input_forward_alignment < -0.35
-	var/opposite_brake_request = (reverse_request || relative_control) && has_input && input_velocity_alignment < -0.25 && pre_input_speed > cy_reverse_speed_threshold
-	if(reverse_request && pre_input_speed <= cy_reverse_speed_threshold)
-		cy_reverse_drive = TRUE
-	else if(!reverse_request)
-		cy_reverse_drive = FALSE
+	var/reverse_request = has_input && vector_dot(control_x, control_y, cy_forward_x, cy_forward_y) < -0.35
+	if(!pre_input_speed)
+		cy_reverse_drive = reverse_request
+	var/opposite_brake_request = has_input && reverse_request != cy_reverse_drive
+	var/has_accel = has_input && !opposite_brake_request
+	var/steering = relative_control && (relative_control_direction & (EAST|WEST))
 	if(cy_reverse_drive)
-		max_speed *= cy_reverse_max_speed_multiplier
+		speed_per_grip *= cy_reverse_max_speed_multiplier
+	var/max_speed = speed_per_grip * cy_surface_ceiling
 
-	if(has_input)
-		if(!reverse_request)
+	if(has_accel)
+		if(!relative_control && !cy_reverse_drive)
 			cy_approach_forward_vector(control_x, control_y, clamp(maneuver * seconds_per_tick * 0.35, 0, 1))
-		if(cy_reverse_drive)
-			cy_accel_x = -cy_forward_x
-			cy_accel_y = -cy_forward_y
-		else
-			cy_accel_x = cy_forward_x
-			cy_accel_y = cy_forward_y
+		cy_accel_x = cy_reverse_drive ? -cy_forward_x : cy_forward_x
+		cy_accel_y = cy_reverse_drive ? -cy_forward_y : cy_forward_y
+		cy_velocity_x += cy_accel_x * acceleration * seconds_per_tick
+		cy_velocity_y += cy_accel_y * acceleration * seconds_per_tick
 	else
-		var/accel_decay = clamp(maneuver * seconds_per_tick * 0.35, 0, 1)
-		cy_accel_x *= (1 - accel_decay)
-		cy_accel_y *= (1 - accel_decay)
-		if(abs(cy_accel_x) < 0.01)
-			cy_accel_x = 0
-		if(abs(cy_accel_y) < 0.01)
-			cy_accel_y = 0
+		// Braking scales the existing velocity. A previous turn must not keep steering the car.
+		cy_accel_x = 0
+		cy_accel_y = 0
+		if(pre_input_speed)
+			if(!steering)
+				cy_align_steering_to_body()
+			var/brake_factor = opposite_brake_request ? cy_opposite_brake_multiplier : (relative_control ? 0.2 : 1)
+			var/brake_scale = max(0, 1 - brake * seconds_per_tick * brake_factor / pre_input_speed)
+			cy_velocity_x *= brake_scale
+			cy_velocity_y *= brake_scale
 
 	directed_x = cy_accel_x
 	directed_y = cy_accel_y
-	var/has_accel = abs(cy_accel_x) + abs(cy_accel_y) > 0.01
-
-	if(has_input)
-		if(opposite_brake_request)
-			var/opposite_brake_delta = min(pre_input_speed, brake * cy_opposite_brake_multiplier * seconds_per_tick)
-			var/opposite_brake_scale = max(0, (pre_input_speed - opposite_brake_delta) / max(pre_input_speed, 0.01))
-			cy_velocity_x *= opposite_brake_scale
-			cy_velocity_y *= opposite_brake_scale
-		if(!opposite_brake_request || cy_reverse_drive)
-			cy_velocity_x += cy_accel_x * acceleration * seconds_per_tick
-			cy_velocity_y += cy_accel_y * acceleration * seconds_per_tick
-	else
-		var/current_brake_speed = cy_get_speed()
-		if(current_brake_speed > 0)
-			var/brake_delta = min(current_brake_speed, brake * seconds_per_tick * (relative_control ? 0.2 : 1))
-			var/brake_scale = max(0, (current_brake_speed - brake_delta) / current_brake_speed)
-			cy_velocity_x *= brake_scale
-			cy_velocity_y *= brake_scale
 
 	current_speed = cy_get_speed()
 	if(current_speed > max_speed)
@@ -4247,7 +4523,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	if(current_speed > 0.05)
 		var/vel_x = cy_velocity_x / current_speed
 		var/vel_y = cy_velocity_y / current_speed
-		if(!cy_grip_world_x && !cy_grip_world_y)
+		if(!pre_input_speed || (!cy_grip_world_x && !cy_grip_world_y))
 			cy_grip_world_x = vel_x
 			cy_grip_world_y = vel_y
 		if(has_accel)
@@ -4270,8 +4546,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 			var/speed_loss = clamp(accel_slip * (drift_active ? 0.08 : 0.32) * seconds_per_tick, 0, 0.55)
 			cy_velocity_x *= (1 - speed_loss)
 			cy_velocity_y *= (1 - speed_loss)
-		else if(relative_control && (relative_control_direction & (EAST | WEST)))
-			var/travel_sign = vector_dot(vel_x, vel_y, cy_forward_x, cy_forward_y) < 0 ? -1 : 1
+		else if(steering)
+			var/travel_sign = cy_reverse_drive ? -1 : 1
 			cy_approach_velocity_direction(travel_sign * cy_forward_x, travel_sign * cy_forward_y, traction * seconds_per_tick * 0.15)
 	else
 		drift_active = FALSE
@@ -4290,6 +4566,11 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 		cy_velocity_y = 0
 
 	current_speed = cy_get_speed()
+	if(!current_speed)
+		cy_reverse_drive = FALSE
+		// A buffered brake tap must not turn into throttle. Held keys will send a fresh input.
+		if(opposite_brake_request)
+			clear_control_vector()
 	var/old_rotation = cy_visual_current_rotation
 	update_vehicle_visual_rotation(seconds_per_tick)
 	var/target_rotation = cy_visual_current_rotation
@@ -4303,7 +4584,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	grip_x = cy_grip_world_x
 	grip_y = cy_grip_world_y
 
-	var/grip_speed_limit = max_speed * (0.45 + drivetrain_health * 0.45)
+	var/grip_speed_limit = speed_per_grip * turf_grip * (0.45 + drivetrain_health * 0.45)
 	if(current_speed > grip_speed_limit)
 		drift_active = TRUE
 	if(last_drift_visual != drift_active)
@@ -4325,6 +4606,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/move_x = cy_world_px - old_px
 	var/move_y = cy_world_py - old_py
 
+	if(cy_overmap_scale < 1)
+		fuel_multiplier *= 5
 	consume_vehicle_fuel((abs(move_x) + abs(move_y)) * base_fuel_use * fuel_multiplier * get_vehicle_stat_multiplier("fuel"))
 	if(move_x || move_y)
 		reward_driver_movement_experience(driver)
@@ -4497,6 +4780,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 
 	update_headlight_direction()
 	animate(src, pixel_x = new_pixel_x, pixel_y = new_pixel_y, transform = get_vehicle_visual_transform(), time = animation_time, flags = ANIMATION_END_NOW)
+	if(towed_body)
+		sync_nomad_body(animation_time)
 	cy_sync_occupant_cameras(new_pixel_x, new_pixel_y, animation_time)
 	if(!did_register_to_new_turf)
 		return
@@ -4504,13 +4789,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 /obj/vehicle/sealed/car/cyberpunk/proc/get_vehicle_target_visual_rotation()
 	var/base_angle = dir2angle(cy_visual_fixed_dir) || 0
 	var/forward_angle = delta_to_angle(cy_forward_x, cy_forward_y)
-	var/visual_rotation_clockwise = closer_angle_difference(base_angle, forward_angle) || 0
-	if(!cy_reverse_drive && current_speed >= cy_visual_min_speed_for_drift)
-		var/velocity_angle = delta_to_angle(cy_velocity_x, cy_velocity_y)
-		var/drift_delta = closer_angle_difference(forward_angle, velocity_angle) || 0
-		var/drift_factor = drift_active ? 0.85 : 0.35
-		visual_rotation_clockwise += clamp(drift_delta * drift_factor, -cy_visual_max_drift_rotation, cy_visual_max_drift_rotation)
-	return visual_rotation_clockwise
+	// Slip changes the trajectory and skid marks. Keep the chassis and its hitbox on the steering angle.
+	return closer_angle_difference(base_angle, forward_angle) || 0
 
 /obj/vehicle/sealed/car/cyberpunk/proc/update_vehicle_visual_rotation(seconds_per_tick)
 	var/target_rotation = get_vehicle_target_visual_rotation()
@@ -4523,6 +4803,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 
 /obj/vehicle/sealed/car/cyberpunk/proc/get_vehicle_visual_transform()
 	var/matrix/visual_transform = matrix()
+	visual_transform.Scale(cy_overmap_scale)
 	var/visual_rotation_clockwise = cy_visual_current_rotation
 	if(visual_rotation_clockwise)
 		visual_transform.Turn(visual_rotation_clockwise)
@@ -4585,14 +4866,16 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 			if(collided || length(soft_contacts))
 				return collided || soft_contacts[1]
 			cy_apply_world_pixel_position()
-			cyberpunk_overmap_try_map_edge(get_primary_driver(), exit_direction, 1, check_next_turf = FALSE)
+			cyberpunk_overmap_try_map_edge(get_primary_driver(), exit_direction, towed_body ? 3 : 1, check_next_turf = FALSE)
+			cy_align_steering_to_body()
 			cy_reset_driver_input()
 			cy_set_velocity_from_dir(NONE, 0)
 			current_speed = 0
 			return null
 
 		var/translated_only = FALSE
-		if(collided && parking_maneuver && abs(rotation_delta) > 0.01)
+		// A corner sweeping past the world limit can still slide parallel to the edge.
+		if(collided && (parking_maneuver || (map_bounds && collided == loc)) && abs(rotation_delta) > 0.01)
 			soft_contacts?.Cut()
 			var/atom/translation_blocker = cy_find_pixel_collision(next_px, next_py, cy_visual_current_rotation, obstacles, TRUE, soft_contacts)
 			if(!translation_blocker && (next_px != cy_world_px || next_py != cy_world_py))
@@ -4627,6 +4910,12 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/extent_y = rotation_sin * cy_collision_half_width + rotation_cos * cy_collision_half_height
 	var/center_x = test_px + ICON_SIZE_X * 0.5
 	var/center_y = test_py + ICON_SIZE_Y * 0.5
+	if(towed_body)
+		var/rear = 32 * cy_overmap_scale
+		center_x -= sin(rotation) * rear
+		center_y -= cos(rotation) * rear
+		extent_x += rotation_sin * rear
+		extent_y += rotation_cos * rear
 	var/exit_direction = NONE
 	if(move_x < 0 && center_x - extent_x < (bounds[MAP_MINX] - 1) * ICON_SIZE_X)
 		exit_direction |= WEST
@@ -4668,6 +4957,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/center_x = cy_world_px + ICON_SIZE_X * 0.5
 	var/center_y = cy_world_py + ICON_SIZE_Y * 0.5
 	var/radius = sqrt(cy_collision_half_width ** 2 + cy_collision_half_height ** 2)
+	if(towed_body)
+		radius += 64 * cy_overmap_scale
 	var/min_x = FLOOR((min(center_x, center_x + move_x) - radius) / ICON_SIZE_X, 1) + 1
 	var/max_x = FLOOR((max(center_x, center_x + move_x) + radius) / ICON_SIZE_X, 1) + 1
 	var/min_y = FLOOR((min(center_y, center_y + move_y) - radius) / ICON_SIZE_Y, 1) + 1
@@ -4677,10 +4968,10 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/turf/top_right = locate(clamp(max_x + 3, 1, world.maxx), clamp(max_y + 3, 1, world.maxy), z)
 	var/list/obstacles = list()
 	for(var/turf/check_turf as anything in block(bottom_left, top_right))
-		if(check_turf.density && check_turf.x >= min_x && check_turf.x <= max_x && check_turf.y >= min_y && check_turf.y <= max_y)
+		if((check_turf.density || istype(check_turf, /turf/open/water/deep_beach/cyberpunk_overmap) || istype(check_turf, /turf/open/water/beach/cyberpunk_overmap)) && check_turf.x >= min_x && check_turf.x <= max_x && check_turf.y >= min_y && check_turf.y <= max_y)
 			obstacles += check_turf
 		for(var/atom/movable/obstacle as anything in check_turf)
-			if(obstacle == src || !obstacle.density || istype(obstacle, /obj/machinery/camera))
+			if(obstacle == src || obstacle == towed_body || !obstacle.density || istype(obstacle, /obj/machinery/camera))
 				continue
 			obstacles += obstacle
 	return obstacles
@@ -4693,11 +4984,19 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/extent_y = abs(rotation_sin) * cy_collision_half_width + abs(rotation_cos) * cy_collision_half_height
 	var/center_x = test_px + ICON_SIZE_X * 0.5
 	var/center_y = test_py + ICON_SIZE_Y * 0.5
+	var/extra_length = towed_body ? 32 * cy_overmap_scale : 0
+	if(extra_length)
+		center_x -= rotation_sin * extra_length
+		center_y -= rotation_cos * extra_length
+		extent_x += abs(rotation_sin) * extra_length
+		extent_y += abs(rotation_cos) * extra_length
 	var/can_retreat = allow_retreat && rotation == cy_visual_current_rotation && (test_px != cy_world_px || test_py != cy_world_py)
 	if(!ignore_world_edge && (center_x - extent_x < 0 || center_y - extent_y < 0 || center_x + extent_x > world.maxx * ICON_SIZE_X || center_y + extent_y > world.maxy * ICON_SIZE_Y))
 		return get_turf(src)
 	for(var/atom/obstacle as anything in obstacles)
-		if(QDELETED(obstacle) || !obstacle.density || obstacle.z != z)
+		if(QDELETED(obstacle) || obstacle == towed_body || (!obstacle.density && !istype(obstacle, /turf/open/water)) || obstacle.z != z)
+			continue
+		if(ignore_world_edge && istype(obstacle, /turf/cordon))
 			continue
 		var/half_width = ICON_SIZE_X * 0.5
 		var/half_height = ICON_SIZE_Y * 0.5
@@ -4706,6 +5005,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 		var/obstacle_cos = 1
 		var/obstacle_sin = 0
 		var/obj/vehicle/sealed/car/cyberpunk/other_car = obstacle
+		var/is_scarp = istype(obstacle, /obj/structure/cyberpunk_scarp)
 		if(istype(other_car))
 			obstacle_x = other_car.cy_world_px + ICON_SIZE_X * 0.5
 			obstacle_y = other_car.cy_world_py + ICON_SIZE_Y * 0.5
@@ -4713,6 +5013,22 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 			half_height = other_car.cy_collision_half_height
 			obstacle_cos = cos(other_car.cy_visual_current_rotation)
 			obstacle_sin = sin(other_car.cy_visual_current_rotation)
+		else if(istype(obstacle, /obj/structure/cyberpunk_nomad_body))
+			var/obj/structure/cyberpunk_nomad_body/body = obstacle
+			obstacle_x += body.pixel_x
+			obstacle_y += body.pixel_y
+			half_width = 18 * body.body_scale
+			half_height = 31 * body.body_scale
+			obstacle_cos = cos(body.heading)
+			obstacle_sin = sin(body.heading)
+		else if(is_scarp)
+			// A two-pixel strip just inside the upper tile, in vehicle coordinates only.
+			if(obstacle.dir & (NORTH|SOUTH))
+				obstacle_y += (obstacle.dir == NORTH ? 1 : -1) * (half_height - 1)
+				half_height = 1
+			else
+				obstacle_x += (obstacle.dir == EAST ? 1 : -1) * (half_width - 1)
+				half_width = 1
 		else if(ismovable(obstacle))
 			var/atom/movable/movable_obstacle = obstacle
 			half_width = movable_obstacle.bound_width * 0.5
@@ -4720,14 +5036,14 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 			obstacle_x = (obstacle.x - 1) * ICON_SIZE_X + movable_obstacle.bound_x + half_width
 			obstacle_y = (obstacle.y - 1) * ICON_SIZE_Y + movable_obstacle.bound_y + half_height
 		var/penetration = cy_rectangle_penetration(center_x, center_y, rotation_cos, rotation_sin, obstacle_x, obstacle_y, half_width, half_height, obstacle_cos, obstacle_sin)
-		if(penetration <= 0.001 || obstacle.CanPass(src, get_dir(obstacle, src)))
+		if(penetration <= 0.001 || (!istype(obstacle, /turf/open/water) && !is_scarp && obstacle.CanPass(src, get_dir(obstacle, src))))
 			continue
 		if(soft_contacts && isliving(obstacle))
 			soft_contacts += obstacle
 			continue
 		if(can_retreat)
-			var/previous_x = cy_world_px + ICON_SIZE_X * 0.5
-			var/previous_y = cy_world_py + ICON_SIZE_Y * 0.5
+			var/previous_x = cy_world_px + ICON_SIZE_X * 0.5 - rotation_sin * extra_length
+			var/previous_y = cy_world_py + ICON_SIZE_Y * 0.5 - rotation_cos * extra_length
 			var/previous_penetration = cy_rectangle_penetration(previous_x, previous_y, rotation_cos, rotation_sin, obstacle_x, obstacle_y, half_width, half_height, obstacle_cos, obstacle_sin)
 			if(previous_penetration > 0.001 && penetration <= previous_penetration && (center_x - obstacle_x) ** 2 + (center_y - obstacle_y) ** 2 > (previous_x - obstacle_x) ** 2 + (previous_y - obstacle_y) ** 2)
 				continue
@@ -4736,11 +5052,14 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 
 /// Touching edges are allowed; a small tolerance avoids cardinal-angle jitter.
 /obj/vehicle/sealed/car/cyberpunk/proc/cy_overlaps_rectangle(center_x, center_y, rotation_cos, rotation_sin, other_x, other_y, other_half_width, other_half_height, other_cos = 1, other_sin = 0)
-	return cy_rectangle_penetration(center_x, center_y, rotation_cos, rotation_sin, other_x, other_y, other_half_width, other_half_height, other_cos, other_sin) > 0.001
+	var/rear = towed_body ? 32 * cy_overmap_scale : 0
+	return cy_rectangle_penetration(center_x - rotation_sin * rear, center_y - rotation_cos * rear, rotation_cos, rotation_sin, other_x, other_y, other_half_width, other_half_height, other_cos, other_sin) > 0.001
 
 /// Separating-axis test for the car's rotated body and a second rectangle.
 /// Positive visual rotations in BYOND are clockwise: local X is (cos, -sin).
 /obj/vehicle/sealed/car/cyberpunk/proc/cy_rectangle_penetration(center_x, center_y, rotation_cos, rotation_sin, other_x, other_y, other_half_width, other_half_height, other_cos, other_sin)
+	// One swept rectangle covers the tractor and its rigidly coupled body.
+	var/half_length = cy_collision_half_height + (towed_body ? 32 * cy_overmap_scale : 0)
 	var/delta_x = other_x - center_x
 	var/delta_y = other_y - center_y
 	var/alignment = abs(rotation_cos * other_cos + rotation_sin * other_sin)
@@ -4748,13 +5067,13 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/overlap = cy_collision_half_width + other_half_width * alignment + other_half_height * cross_alignment - abs(delta_x * rotation_cos - delta_y * rotation_sin)
 	if(overlap <= 0.001)
 		return 0
-	overlap = min(overlap, cy_collision_half_height + other_half_width * cross_alignment + other_half_height * alignment - abs(delta_x * rotation_sin + delta_y * rotation_cos))
+	overlap = min(overlap, half_length + other_half_width * cross_alignment + other_half_height * alignment - abs(delta_x * rotation_sin + delta_y * rotation_cos))
 	if(overlap <= 0.001)
 		return 0
-	overlap = min(overlap, other_half_width + cy_collision_half_width * alignment + cy_collision_half_height * cross_alignment - abs(delta_x * other_cos - delta_y * other_sin))
+	overlap = min(overlap, other_half_width + cy_collision_half_width * alignment + half_length * cross_alignment - abs(delta_x * other_cos - delta_y * other_sin))
 	if(overlap <= 0.001)
 		return 0
-	return min(overlap, other_half_height + cy_collision_half_width * cross_alignment + cy_collision_half_height * alignment - abs(delta_x * other_sin + delta_y * other_cos))
+	return min(overlap, other_half_height + cy_collision_half_width * cross_alignment + half_length * alignment - abs(delta_x * other_sin + delta_y * other_cos))
 
 /// A blocked sweep can leave the requested heading ahead of the actual chassis.
 /obj/vehicle/sealed/car/cyberpunk/proc/cy_align_steering_to_body()
@@ -4764,10 +5083,12 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 
 /obj/vehicle/sealed/car/cyberpunk/proc/cy_on_pixel_collision(atom/collided, direction, closing_speed, yield_to_pedestrians = FALSE)
 	var/speed = cy_get_speed()
-	if(speed <= parking_speed_threshold)
+	// The world limit reports our own floor when the hull would rotate outside the map.
+	var/world_limit = collided == loc && isopenturf(collided) && !istype(collided, /turf/open/water)
+	if(world_limit || speed <= parking_speed_threshold)
 		cy_align_steering_to_body()
 	// Throttle applied while blocked must not create another impact.
-	if(speed < cy_crash_damage_threshold || closing_speed < cy_crash_damage_threshold || (yield_to_pedestrians && isliving(collided)))
+	if(world_limit || speed < cy_crash_damage_threshold || closing_speed < cy_crash_damage_threshold || (yield_to_pedestrians && isliving(collided)))
 		cy_set_velocity_from_dir(NONE, 0)
 		current_speed = 0
 		return
@@ -5033,8 +5354,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/rebound_dir = REVERSE_DIR(collision_dir)
 	var/rebound_speed = impact_speed * cy_crash_rebound_multiplier
 	if(hard_obstacle && !obstacle_broke)
-		rebound_speed = max(20, impact_speed * 0.65)
-		var/rebound_distance = clamp(impact_speed * 0.25, 8, 24)
+		rebound_speed = max(10, impact_speed * 0.325)
+		var/rebound_distance = clamp(impact_speed * 0.125, 4, 12)
 		cy_set_velocity_from_dir(rebound_dir, rebound_distance)
 		cy_move_pixels(cy_velocity_x, cy_velocity_y, cy_visual_current_rotation, TRUE)
 		cy_apply_world_pixel_position()
@@ -5089,9 +5410,11 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	if(length <= 0 || speed <= 0)
 		cy_velocity_x = 0
 		cy_velocity_y = 0
+		cy_reverse_drive = FALSE
 		return
 	cy_velocity_x = (vector_x / length) * speed
 	cy_velocity_y = (vector_y / length) * speed
+	cy_reverse_drive = vector_dot(cy_velocity_x, cy_velocity_y, cy_forward_x, cy_forward_y) < 0
 
 /obj/vehicle/sealed/car/cyberpunk/proc/knock_living_from_vehicle_collision(mob/living/victim, collision_dir, impact_speed)
 	if(!istype(victim) || impact_speed < 4)
@@ -5254,8 +5577,12 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 		return 1
 	if(isspaceturf(current_turf) || is_space_or_openspace(current_turf))
 		return drivetrain.space_grip
-	if(istype(current_turf, /turf/open/floor))
+	if(istype(current_turf, /turf/open/indestructible/cyberpunk_trail/road/track) || istype(current_turf, /turf/open/misc/dirt/jungle/cyberpunk_track))
+		return (drivetrain.floor_grip + drivetrain.rough_grip) * 0.5
+	if(istype(current_turf, /turf/open/floor) || istype(current_turf, /turf/open/indestructible/cyberpunk_trail/road))
 		return drivetrain.floor_grip
+	if(istype(current_turf, /turf/open/indestructible/cyberpunk_trail))
+		return drivetrain.rough_grip
 	if(istype(current_turf, /turf/open/lava))
 		return drivetrain.bad_grip
 	if(istype(current_turf, /turf/open/misc/snow) || istype(current_turf, /turf/open/misc/ice) || istype(current_turf, /turf/open/misc/asteroid))
@@ -5370,10 +5697,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 		ui_interact(user)
 		return TRUE
 	if(max_drivers > 0 && !user.combat_mode)
-		if(doors_locked && !has_vehicle_ignition_key(user))
-			balloon_alert(user, "двери заперты")
-			return TRUE
-		mob_try_enter(user)
+		balloon_alert(user, "перетащите себя на машину")
 		return TRUE
 	return ..()
 
@@ -5619,26 +5943,41 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	return TRUE
 
 /obj/vehicle/sealed/car/cyberpunk/proc/try_reconnect_ignition(mob/living/user)
-	if(!istype(user) || !can_work_on_ignition(user) || has_vehicle_ignition_key(user))
-		return FALSE
-	if(!panel_open)
-		balloon_alert(user, "сначала откройте капот")
-		return TRUE
-	INVOKE_ASYNC(src, PROC_REF(reconnect_ignition), user)
-	return TRUE
+	return try_ignition_interaction(user)
 
 /obj/vehicle/sealed/car/cyberpunk/multitool_act(mob/living/user, obj/item/tool)
-	if(!can_work_on_ignition(user) || has_vehicle_ignition_key(user))
-		return ..()
+	if(try_ignition_interaction(user, tool))
+		return TRUE
+	return ..()
+
+/// An open hood takes priority over the trunk unless the user already has the key.
+/obj/vehicle/sealed/car/cyberpunk/proc/try_ignition_interaction(mob/living/user, obj/item/multitool)
+	if(!istype(user) || max_drivers <= 0 || has_vehicle_ignition_key(user))
+		return FALSE
+	if(!can_work_on_ignition(user))
+		if(!panel_open)
+			return FALSE
+		if(public_ignition)
+			balloon_alert(user, "сначала привяжите пустой цифровой ключ")
+		else if(!vehicle_cryptokey)
+			balloon_alert(user, "зажигание не настроено")
+		else if(cy_get_speed() >= 1)
+			balloon_alert(user, "сначала остановите машину")
+		else
+			balloon_alert(user, "нет доступа к капоту")
+		return TRUE
 	if(!panel_open)
-		balloon_alert(user, "сначала откройте капот")
+		balloon_alert(user, "откройте капот отвёрткой")
 		return TRUE
 	if(ignition_hack_running)
 		balloon_alert(user, "системы уже переподключают")
 		return TRUE
-	tool.play_tool_sound(src)
-	var/datum/cyberpunk_crypto_hack_session/vehicle/session = new(user, src, vehicle_cryptokey, tool)
-	session.ui_interact(user)
+	if(multitool)
+		multitool.play_tool_sound(src)
+		var/datum/cyberpunk_crypto_hack_session/vehicle/session = new(user, src, vehicle_cryptokey, multitool)
+		session.ui_interact(user)
+	else
+		INVOKE_ASYNC(src, PROC_REF(reconnect_ignition), user)
 	return TRUE
 
 /datum/cyberpunk_crypto_hack_session/vehicle
@@ -5689,8 +6028,26 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 		return can_use_cyberpunk_wardrobe(user)
 	return ..()
 
-/obj/vehicle/sealed/car/cyberpunk/attack_hand_secondary(mob/user, list/modifiers)
+/obj/vehicle/sealed/car/cyberpunk/cyberpunk_wardrobe_menu(mob/living/user)
+	if(!can_use_cyberpunk_wardrobe(user))
+		return FALSE
+	var/list/options = list(
+		"Багажник" = image(icon = 'icons/obj/storage/backpack.dmi', icon_state = "backpack"),
+		"Гардероб" = image(icon = 'icons/hud/screen_midnight.dmi', icon_state = "uniform"),
+	)
+	var/choice = show_radial_menu(user, src, options, require_near = TRUE, tooltips = TRUE)
+	switch(choice)
+		if("Багажник")
+			cyberpunk_open_property_storage(user)
+		if("Гардероб")
+			cyberpunk_open_property_wardrobe(user)
+	return TRUE
+
+/obj/vehicle/sealed/car/cyberpunk/attack_hand_secondary(mob/living/user, list/modifiers)
 	if(try_reconnect_ignition(user) || cyberpunk_wardrobe_menu(user))
+		return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
+	if(max_drivers > 0 && !user.combat_mode)
+		balloon_alert(user, "для багажника нужен ключ")
 		return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
 	return ..()
 
@@ -5765,6 +6122,12 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	return ..()
 
 /obj/vehicle/sealed/car/cyberpunk/mouse_drop_receive(atom/dropping, mob/M, params)
+	if(dropping == M && max_drivers > 0 && doors_locked && !window_broken && !has_vehicle_ignition_key(M))
+		balloon_alert(M, "двери заперты")
+		return FALSE
+	if(istype(dropping, /obj/structure/cyberpunk_nomad_body))
+		var/obj/structure/cyberpunk_nomad_body/body = dropping
+		return body.toggle_hitch(src, M)
 	if(panel_open && istype(dropping, /obj/machinery) && istype(M))
 		var/obj/machinery/machine = dropping
 		if(!can_install_vehicle_mechanism(machine))
@@ -5786,7 +6149,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 
 /obj/vehicle/sealed/car/cyberpunk/screwdriver_act(mob/living/user, obj/item/tool)
 	panel_open = !panel_open
-	balloon_alert(user, panel_open ? "panel open" : "panel closed")
+	balloon_alert(user, panel_open ? "капот открыт" : "капот закрыт")
 	playsound(src, 'sound/items/tools/screwdriver.ogg', 50, TRUE)
 	update_appearance(UPDATE_OVERLAYS)
 	if(panel_open && has_part_removal_tools(user))
@@ -6008,6 +6371,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 		"cargo minivan" = /obj/vehicle/sealed/car/cyberpunk/cargo_minivan,
 		"bus" = /obj/vehicle/sealed/car/cyberpunk/bus,
 		"cargo truck" = /obj/vehicle/sealed/car/cyberpunk/cargo_truck,
+		"Кузов кочевников" = /obj/structure/cyberpunk_nomad_body,
 		"APC" = /obj/vehicle/sealed/car/cyberpunk/apc,
 		"tank" = /obj/vehicle/sealed/car/cyberpunk/tank,
 	)
@@ -6053,8 +6417,46 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 /datum/action/vehicle/sealed/cyberpunk_cabin/Trigger(mob/clicker, trigger_flags)
 	if(!..() || !vehicle_entered_target?.is_occupant(owner))
 		return FALSE
-	vehicle_entered_target.ui_interact(owner)
-	return TRUE
+	var/obj/vehicle/sealed/car/cyberpunk/car = vehicle_entered_target
+	return car.open_cabin_menu(owner)
+
+/obj/vehicle/sealed/car/cyberpunk/proc/can_use_cabin_menu(mob/living/person)
+	return !QDELETED(src) && istype(person) && person.loc == src && is_occupant(person) && !person.stat && !person.incapacitated && max_drivers > 0
+
+/obj/vehicle/sealed/car/cyberpunk/proc/cabin_options(mob/living/person)
+	var/list/options = list()
+	if(!can_use_cabin_menu(person))
+		return options
+	if(LAZYACCESS(cabin_pulls, person) && !(person in cabin_resistance))
+		options["Сопротивляться"] = image(icon = 'icons/hud/screen_midnight.dmi', icon_state = "act_resist")
+	options[(person in belted) ? "Отстегнуть ремень" : "Пристегнуться"] = image(icon = 'icons/hud/screen_alert.dmi', icon_state = "buckled")
+	if(is_driver(person) && has_cabin_doors() && !window_broken)
+		options[doors_locked ? "Открыть замки" : "Запереть двери"] = image(icon = 'icons/hud/screen_alert.dmi', icon_state = "locked")
+	var/datum/cyberpunk_vehicle_part/meter = get_vehicle_part("taximeter")
+	if(meter?.taxi_settings && meter.health > 0)
+		options["Таксометр"] = image(icon = 'icons/obj/economy.dmi', icon_state = "card_scanner")
+	return options
+
+/obj/vehicle/sealed/car/cyberpunk/proc/open_cabin_menu(mob/living/person)
+	// Passengers often have just the belt. Opening the menu must never toggle it.
+	var/choice = show_radial_menu(person, src, cabin_options(person), tooltips = TRUE, autopick_single_option = FALSE, custom_check = CALLBACK(src, PROC_REF(can_use_cabin_menu), person))
+	if(!choice || !(choice in cabin_options(person)))
+		return FALSE
+	switch(choice)
+		if("Пристегнуться", "Отстегнуть ремень")
+			if(cabin_action(person, "belt"))
+				balloon_alert(person, (person in belted) ? "ремень пристёгнут" : "ремень отстёгнут")
+				return TRUE
+		if("Открыть замки", "Запереть двери")
+			if(cabin_action(person, "lock"))
+				balloon_alert(person, doors_locked ? "двери заперты" : "замки открыты")
+				return TRUE
+		if("Сопротивляться")
+			return cabin_action(person, "resist")
+		if("Таксометр")
+			ui_interact(person)
+			return TRUE
+	return FALSE
 
 /// Seated occupants have TRAIT_HANDS_BLOCKED. Only expose the cabin controls.
 /datum/ui_state/vehicle_cabin/can_use_topic(obj/vehicle/sealed/car/cyberpunk/car, mob/user)
@@ -6166,11 +6568,6 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	var/list/data = list(
 		"cabin" = TRUE,
 		"driver" = is_driver(person),
-		"doors" = has_cabin_doors(),
-		"locked" = doors_locked,
-		"broken" = window_broken,
-		"belt" = (person in belted),
-		"pull" = !!LAZYACCESS(cabin_pulls, person) && !(person in cabin_resistance),
 	)
 	var/datum/cyberpunk_vehicle_part/meter = get_vehicle_part("taximeter")
 	if(!meter?.taxi_settings || meter.health <= 0)
@@ -6193,7 +6590,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 	return data
 
 /obj/vehicle/sealed/car/cyberpunk/proc/cabin_action(mob/living/person, action, list/params)
-	if(!istype(person) || person.loc != src || !is_occupant(person) || person.stat || person.incapacitated || max_drivers < 1)
+	if(!can_use_cabin_menu(person))
 		return FALSE
 	switch(action)
 		if("belt")
@@ -6252,3 +6649,348 @@ GLOBAL_LIST_EMPTY(cyberpunk_vehicle_ignition_codes)
 		if(!is_driver(rider))
 			to_chat(rider, span_notice("Таксометр включён. Откройте «Салон», чтобы принять тариф."))
 	return TRUE
+
+/// A dispatch owns the aircraft and its two medics, never the patient or their belongings.
+/obj/vehicle/ridden/cyberpunk/avi/automated/cp13_morgue
+	name = "санитарный АВИ Хо Ши"
+	desc = "Эвакуационный борт службы Хо Ши, дочернего предприятия Кримсон Тим."
+	can_buckle = FALSE
+	animate_movement = SLIDE_STEPS
+	cyberpunk_route_corporation_id = CYBERPUNK_CORP_MEDICAL
+	var/turf/evacuation_site
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/cp13_morgue/Destroy(force)
+	// A destroyed aircraft normally drops its cargo on the current (possibly
+	// open air) turf. Keep the patient at the last successful landing instead.
+	if(evacuation_site)
+		for(var/obj/structure/closet/body_bag/cargo in avi_cargo)
+			if(cargo.loc == src)
+				cargo.forceMove(evacuation_site)
+	evacuation_site = null
+	return ..()
+
+/obj/vehicle/ridden/cyberpunk/avi/automated/cp13_morgue/Initialize(mapload)
+	. = ..()
+	ADD_TRAIT(src, TRAIT_MOVE_FLYING, INNATE_TRAIT)
+
+/mob/living/basic/cyberpunk_corporate_agent/cp13_orderly
+	agent_title = "санитар Хо Ши"
+	service_lifetime = 5 MINUTES
+	var/obj/structure/closet/body_bag/patient_bag
+
+/mob/living/basic/cyberpunk_corporate_agent/cp13_orderly/Destroy(force)
+	if(patient_bag?.loc == src)
+		patient_bag.forceMove(get_turf(src))
+	patient_bag = null
+	return ..()
+
+/datum/cp13_morgue_flight
+	var/mob/living/carbon/human/patient
+	var/obj/vehicle/ridden/cyberpunk/avi/automated/cp13_morgue/aircraft
+	var/mob/living/basic/cyberpunk_corporate_agent/cp13_orderly/medic
+	var/mob/living/basic/cyberpunk_corporate_agent/cp13_orderly/escort
+	var/obj/structure/closet/body_bag/bag
+	var/turf/roof
+	var/turf/intake
+	var/turf/landing
+	var/turf/last_landing
+	var/deadline
+
+/datum/cp13_morgue_flight/New(mob/living/carbon/human/body)
+	. = ..()
+	patient = body
+
+/datum/cp13_morgue_flight/Destroy(force)
+	// Never drop a patient into open air or delete them along with a temporary NPC.
+	if(!QDELETED(bag))
+		if(bag.loc == medic && medic)
+			bag.forceMove(get_turf(medic) || last_landing)
+		else if(bag.loc == aircraft && aircraft)
+			bag.forceMove(last_landing || get_turf(aircraft))
+	bag = null
+	patient = null
+	QDEL_NULL(medic)
+	QDEL_NULL(escort)
+	QDEL_NULL(aircraft)
+	roof = null
+	intake = null
+	landing = null
+	last_landing = null
+	return ..()
+
+/datum/cp13_morgue_flight/proc/can_collect()
+	if(QDELETED(patient) || patient.stat != DEAD || patient.buckled || patient.anchored)
+		return FALSE
+	if(isturf(patient.loc))
+		return TRUE
+	var/obj/structure/closet/body_bag/container = patient.loc
+	if(!istype(container) || !isturf(container.loc) || container.anchored)
+		return FALSE
+	for(var/mob/living/other in container)
+		if(other != patient)
+			return FALSE
+	return TRUE
+
+/datum/cp13_morgue_flight/proc/start()
+	if(deadline || !can_collect())
+		return FALSE
+	roof = cp13_morgue_roof()
+	intake = cp13_morgue_intake()
+	if(!roof || !intake || get_turf(patient) == intake || (locate(/obj/vehicle) in roof))
+		return FALSE
+	deadline = world.time + 4 MINUTES
+	last_landing = roof
+	aircraft = new(roof)
+	aircraft.evacuation_site = roof
+	medic = new(aircraft, CYBERPUNK_CORP_MEDICAL, "эвакуация")
+	escort = new(aircraft, CYBERPUNK_CORP_MEDICAL, "эвакуация")
+	medic.pixel_x -= 7
+	escort.pixel_x += 7
+	aircraft.visible_message(span_notice("[aircraft] отправляется за телом."))
+	addtimer(CALLBACK(src, PROC_REF(run_flight)), 1 SECONDS)
+	return TRUE
+
+/datum/cp13_morgue_flight/proc/active()
+	if(QDELETED(src) || world.time >= deadline || QDELETED(patient) || patient.stat != DEAD || QDELETED(aircraft))
+		return FALSE
+	if(QDELETED(medic) || QDELETED(escort) || medic.stat != CONSCIOUS || escort.stat != CONSCIOUS)
+		return FALSE
+	if(bag)
+		return !QDELETED(bag) && patient.loc == bag && (bag.loc == aircraft || bag.loc == medic)
+	return can_collect() && get_turf(patient) != intake
+
+/// Keep aircraft out of enclosed buildings. For the metro and upper stories, approach
+/// the nearest outdoor street tile and let the two orderlies take the stairs.
+/datum/cp13_morgue_flight/proc/pick_landing(turf/target, remote)
+	var/turf/center = target
+	if(!remote)
+		center = locate(target.x, target.y, intake.z)
+	if(!center)
+		return null
+	var/turf/best
+	var/best_dist = INFINITY
+	for(var/turf/open/site in RANGE_TURFS(remote ? 6 : 12, center))
+		var/distance = get_dist(site, center)
+		if(distance < 1 || distance >= best_dist || isspaceturf(site) || isopenspaceturf(site))
+			continue
+		if(SSmapping.used_turfs[site] != SSmapping.used_turfs[center] || !aircraft.cyberpunk_avi_can_occupy(site))
+			continue
+		if(!remote && !cyberpunk_external_import_cruise_turf(site))
+			continue
+		if(locate(/obj/structure/stairs) in site)
+			continue
+		best = site
+		best_dist = distance
+		if(best_dist == 1)
+			break
+	return best
+
+/// Navigation uses the regular AVI movement and shared pathfinding budget.
+/datum/cp13_morgue_flight/proc/fly(turf/destination)
+	if(!destination)
+		return FALSE
+	var/blocked_until = world.time + 15 SECONDS
+	while(active() && aircraft.loc != destination && world.time < blocked_until)
+		var/turf/before = get_turf(aircraft)
+		aircraft.advance_avi_route(destination)
+		if(!QDELETED(aircraft) && aircraft.loc != before)
+			blocked_until = world.time + 15 SECONDS
+		sleep(3)
+	return active() && aircraft.loc == destination
+
+/// The sector and the city have separate coordinate spaces. Transfer the whole
+/// vehicle, with its crew and cargo aboard, only on the off-map cruise leg.
+/datum/cp13_morgue_flight/proc/travel(turf/destination, remote)
+	var/turf/cruise = cyberpunk_external_import_cruise_turf(roof)
+	if(!cruise)
+		return FALSE
+	var/turf/approach = remote ? landing : cyberpunk_external_import_cruise_turf(landing)
+	if(!approach)
+		return FALSE
+	var/homeward = destination == roof
+	if(!fly(homeward ? approach : cruise))
+		return FALSE
+	if(remote)
+		var/list/bounds = GLOB.cyberpunk_city_map_bounds["[cruise.z]"]
+		var/turf/gateway = locate(bounds[MAP_MAXX], cruise.y, cruise.z)
+		var/turf/entry = remote_entry()
+		if(!gateway || !entry || !fly(homeward ? entry : gateway))
+			return FALSE
+		var/turf/arrival = homeward ? gateway : entry
+		if(!aircraft.cyberpunk_avi_can_occupy(arrival) || !cyberpunk_overmap_transfer(aircraft, arrival))
+			return FALSE
+	if(!fly(homeward ? cruise : approach) || !fly(destination))
+		return FALSE
+	last_landing = destination
+	aircraft.evacuation_site = destination
+	return TRUE
+
+/// Choose a local approach vector inside the reservation. Adjacent reservations
+/// may share a Z level and must never be treated as part of this mission.
+/datum/cp13_morgue_flight/proc/remote_entry()
+	var/turf/best
+	var/best_distance = 0
+	for(var/direction in GLOB.cardinals)
+		var/turf/site = landing
+		for(var/i in 1 to 12)
+			site = get_step(site, direction)
+			if(!site || SSmapping.used_turfs[site] != SSmapping.used_turfs[landing] || !aircraft.cyberpunk_avi_can_occupy(site))
+				break
+			if(i > best_distance)
+				best = site
+				best_distance = i
+	return best
+
+/datum/cp13_morgue_flight/proc/disembark()
+	medic.forceMove(last_landing)
+	escort.forceMove(last_landing)
+	aircraft.visible_message(span_notice("Два санитара Хо Ши выходят из [aircraft]."))
+
+/// The two non-dense agents walk side by side, including on the roof stairs.
+/datum/cp13_morgue_flight/proc/walk_crew_to(turf/goal, reach = 0)
+	if(!goal || !active())
+		return FALSE
+	var/list/edges
+	var/list/rejected = list()
+	for(var/attempt in 1 to 12)
+		if(!active() || !isturf(medic.loc) || escort.loc != medic.loc)
+			return FALSE
+		var/turf/origin = get_turf(medic)
+		var/turf/waypoint = goal
+		var/list/edge
+		if(origin.z != goal.z)
+			edges ||= cyberpunk_service_z_edges()
+			edge = cyberpunk_service_z_next_edge(origin, goal, edges, rejected, walking = TRUE)
+			if(!edge)
+				return FALSE
+			waypoint = cyberpunk_z_edge_approach(edge)
+		var/distance = edge ? 0 : reach
+		if(get_dist(origin, waypoint) > distance)
+			var/path_limit = istype(SSmapping.used_turfs[origin], /datum/turf_reservation/cyberpunk_dungeon) ? 160 : 70
+			var/list/path = get_path_to(medic, waypoint, max_distance = path_limit, mintargetdist = distance)
+			if(!active())
+				return FALSE
+			if(!length(path))
+				if(!edge)
+					return FALSE
+				rejected[cyberpunk_service_z_edge_key(edge)] = TRUE
+				continue
+			for(var/turf/next as anything in path)
+				if(!active() || medic.loc != escort.loc || get_dist(medic, next) > 1)
+					return FALSE
+				var/direction = get_dir(medic, next)
+				step(medic, direction)
+				step(escort, direction)
+				sleep(4)
+				if(!active())
+					return FALSE
+				if(medic.loc != next || escort.loc != next)
+					break
+		if(!edge && medic.z == goal.z && get_dist(medic, goal) <= reach && (medic.loc == goal || medic.Adjacent(goal)))
+			return TRUE
+		if(edge && medic.loc == waypoint)
+			if(!cyberpunk_walk_z_edge(medic, edge) || !cyberpunk_walk_z_edge(escort, edge))
+				return FALSE
+			sleep(4)
+	return FALSE
+
+/obj/structure/closet/body_bag/cp13_morgue
+	name = "эвакуационный мешок Хо Ши"
+
+/datum/cp13_morgue_flight/proc/load_patient()
+	if(!active())
+		return FALSE
+	var/turf/pickup = get_turf(patient)
+	if(!medic.Adjacent(pickup) || !escort.Adjacent(pickup))
+		return FALSE
+	// Even a patient lying directly on a dungeon exit needs to be picked up.
+	// Show the crew working, then recheck for revival or a player moving them.
+	medic.visible_message(span_notice("[medic] и [escort] готовят тело к эвакуации."))
+	sleep(1 SECONDS)
+	if(!active() || get_turf(patient) != pickup || !medic.Adjacent(pickup) || !escort.Adjacent(pickup))
+		return FALSE
+	if(isturf(patient.loc))
+		bag = new /obj/structure/closet/body_bag/cp13_morgue(get_turf(patient))
+		if(!patient.forceMove(bag))
+			QDEL_NULL(bag)
+			return FALSE
+	else
+		bag = patient.loc
+	medic.patient_bag = bag
+	if(!bag.forceMove(medic))
+		return FALSE
+	medic.visible_message(span_notice("[medic] и [escort] поднимают мешок с телом."))
+	return TRUE
+
+/proc/cp13_morgue_dungeon_at(turf/location)
+	if(!location || !istype(SSmapping.used_turfs[location], /datum/turf_reservation/cyberpunk_dungeon))
+		return null
+	for(var/datum/cyberpunk_dungeon_instance/site as anything in GLOB.cyberpunk_dungeon_instances)
+		if(site.contains_turf(location))
+			return site
+	return null
+
+/datum/cp13_morgue_flight/proc/mission()
+	if(!active())
+		return FALSE
+	var/turf/target = get_turf(patient)
+	// Fly to the surface entrance, never directly into a dungeon reservation.
+	var/datum/cyberpunk_dungeon_instance/dungeon = cp13_morgue_dungeon_at(target)
+	var/obj/structure/cyberpunk_dungeon_entrance/entry
+	if(dungeon)
+		entry = dungeon.entry_ref?.resolve()
+		if(!entry || entry.closed || !dungeon.generated || dungeon.closing || !dungeon.start_turf)
+			return FALSE
+		target = get_turf(entry)
+	else if(istype(SSmapping.used_turfs[target], /datum/turf_reservation/cyberpunk_dungeon))
+		return FALSE
+	var/remote = !(target.z in SSmapping.get_connected_levels(roof.z))
+	landing = pick_landing(target, remote)
+	if(!landing || !travel(landing, remote))
+		return FALSE
+	disembark()
+	if(dungeon)
+		if(!walk_crew_to(target, 1) || QDELETED(entry) || !entry.enter_dungeon(medic))
+			return FALSE
+		if(!active() || QDELETED(entry) || !entry.enter_dungeon(escort))
+			return FALSE
+	if(!walk_crew_to(get_turf(patient), 1) || !load_patient())
+		return FALSE
+	if(dungeon)
+		if(QDELETED(dungeon) || !walk_crew_to(dungeon.start_turf, 1) || QDELETED(dungeon))
+			return FALSE
+		if(!(locate(/obj/structure/cyberpunk_dungeon_exit) in dungeon.start_turf) || !dungeon.leave(medic) || !dungeon.leave(escort))
+			return FALSE
+	if(!walk_crew_to(landing, 1))
+		return FALSE
+	if(!medic.Adjacent(aircraft) || !bag.forceMove(aircraft))
+		return FALSE
+	medic.patient_bag = null
+	aircraft.avi_cargo += bag
+	medic.forceMove(aircraft)
+	escort.forceMove(aircraft)
+	aircraft.visible_message(span_notice("Санитары загружают тело в [aircraft]."))
+	if(!travel(roof, remote))
+		return FALSE
+	disembark()
+	medic.patient_bag = bag
+	if(!bag.forceMove(medic))
+		return FALSE
+	aircraft.avi_cargo.Cut()
+	if(!walk_crew_to(intake, 1))
+		// A temporary obstruction on the stairs should not cost another flight.
+		if(!active() || medic.z != roof.z)
+			return FALSE
+		sleep(2 SECONDS)
+		if(!active() || !walk_crew_to(intake, 1))
+			return FALSE
+	medic.visible_message(span_notice("Бригада Хо Ши передаёт тело в городской морг."))
+	medic.patient_bag = null
+	// The intake handles registration and refrigeration on entry.
+	return bag.forceMove(intake)
+
+/datum/cp13_morgue_flight/proc/run_flight()
+	if(!mission() && !QDELETED(src))
+		log_game("CP13 morgue: retrieval interrupted, last landing [AREACOORD(last_landing)].")
+	if(!QDELETED(src))
+		qdel(src)

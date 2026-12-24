@@ -346,6 +346,7 @@ export type CharacterSetupNeuralManufacturer = {
   id: string;
   display_name: string;
   major?: string;
+  major_name?: string;
   specialization?: string;
   energy_weapons?: string;
   classic_weapons?: string;
@@ -417,6 +418,24 @@ export type PreferencesMenuData = {
   active_slot: number;
   account_rep?: number;
   character_rep?: number;
+  basic_hair?: string[];
+  meta_level?: number;
+  owned_gear?: {
+    id: string;
+    name: string;
+    implant: BooleanLike;
+    modules: number;
+    preset: BooleanLike;
+    zone?: string;
+    zones?: { id: string; title: string }[];
+  }[];
+  parked_cars?: string[];
+  parked_body?: string;
+  cp13_species_prices?: Record<string, number>;
+  cp13_species_funds?: number;
+  cp13_species_locked?: Record<string, string>;
+  cp13_test_catalog?: BooleanLike;
+  property_limit?: number;
   name_to_use: string;
   window: PrefsWindow;
 
@@ -457,6 +476,7 @@ export type TtsData = {
 
 export type BodyModification = {
   listed_in_biometrics?: BooleanLike;
+  buyback?: number[] | null;
   pair_type?: string;
   key: string;
   name: string;

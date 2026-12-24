@@ -305,7 +305,7 @@
 #undef SERVER_NOMINAL_TEXT
 
 /obj/machinery/rnd/server/field_medical
-	name = "Сервер R&D · Полевая медицина"
+	name = "Сервер R&D · Кримсон Тим"
 	corp_manufacturer = CYBERPUNK_CORP_MEDICAL
 
 /obj/machinery/rnd/server/ho_shi
@@ -317,5 +317,5 @@
 	corp_manufacturer = CYBERPUNK_CORP_BLACKROCK
 
 /obj/machinery/rnd/server/trans_travel
-	name = "Сервер R&D · Trans Travel"
+	name = "Сервер R&D · Старлайт"
 	corp_manufacturer = CYBERPUNK_CORP_STARLIGHT

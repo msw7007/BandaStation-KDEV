@@ -208,7 +208,7 @@
 /datum/heretic_knowledge/curse/transmutation/ask_for_input(mob/living/user)
 	var/list/chooseable_races = list()
 	for(var/datum/species/species_type as anything in subtypesof(/datum/species))
-		if(initial(species_type.changesource_flags) & RACE_SWAP)
+		if((initial(species_type.changesource_flags) & RACE_SWAP) && cp13_species_transform_allowed(species_type))
 			chooseable_races[species_type.name] = species_type
 
 	var/species_name = tgui_input_list(user, "Выберите расу", "Выберите расу, в которую превратите свою жертву", chooseable_races)

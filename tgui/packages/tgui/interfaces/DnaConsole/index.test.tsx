@@ -160,46 +160,46 @@ it('keeps both appearance codes in Appearance and keeps buffers in Samples', () 
   }
 });
 
-it('previews a valid species code and sends it only on apply', () => {
+it('previews the donor mix and starts irradiation only on request', () => {
   const previous = store.get(gameDataAtom);
   const sendAct = spyOn(actions, 'sendAct');
   try {
-    store.set(gameDataAtom, {
+    const genome = {
+      segments: [
+        { id: 'human', name: 'Человек', share: 45 },
+        { id: 'felinid', name: 'Фелинид', share: 55 },
+      ],
+      target: 'felinid',
+      penalty: 11,
+    };
+    const cityAppearance = { patient: '[0x1]', speciesId: 'human', genome };
+    const data = {
       cityGenes: [],
       isScannerConnected: true,
       isViableSubject: true,
-      subjectUF: '123',
-      cityFeatureCodeLayout: [],
-      citySpeciesCodes: [
-        { code: '02', name: 'Обезьяна' },
-        { code: '0F', name: 'Орк' },
-      ],
-      cityAppearance: {
-        patient: '[0x1]',
-        speciesId: 'monkey',
-        speciesCode: '02',
-        speciesName: 'Обезьяна',
-        canChangeSpecies: true,
-      },
+      cityAppearance,
       view: { consoleMode: 'features' },
-    });
+    };
+    store.set(gameDataAtom, data);
     const view = render(<DnaConsole />);
-    const input = view.getByRole('textbox', { name: 'Код вида' });
-    const apply = view.getByText('Применить код');
-
-    fireEvent.change(input, { target: { value: '00' } });
-    expect(view.getByText('Код не распознан')).toBeDefined();
-    fireEvent.click(apply);
+    fireEvent.click(view.getByRole('button', { name: 'Геном' }));
+    expect(view.getByText('55%')).toBeDefined();
+    expect(view.getByText(/Результат облучения — Фелинид/)).toBeDefined();
     expect(sendAct).not.toHaveBeenCalled();
-
-    fireEvent.change(input, { target: { value: '0f' } });
-    expect((input as HTMLInputElement).value).toBe('0F');
-    expect(sendAct).not.toHaveBeenCalled();
-    fireEvent.click(apply);
-    expect(sendAct).toHaveBeenLastCalledWith('city_species_code', {
+    fireEvent.click(view.getByText('Начать облучение · 30 с'));
+    expect(sendAct).toHaveBeenLastCalledWith('city_genome_start', {
       patient: '[0x1]',
-      sourceSpecies: 'monkey',
-      code: '0F',
+      sourceSpecies: 'human',
+      target: 'felinid',
+    });
+    store.set(gameDataAtom, {
+      ...data,
+      cityAppearance: { ...cityAppearance, genome: { ...genome, remaining: 12 } },
+    });
+    view.rerender(<DnaConsole />);
+    fireEvent.click(view.getByText(/Прервать облучение · осталось 12 с/));
+    expect(sendAct).toHaveBeenLastCalledWith('city_genome_stop', {
+      patient: '[0x1]',
     });
   } finally {
     sendAct.mockRestore();

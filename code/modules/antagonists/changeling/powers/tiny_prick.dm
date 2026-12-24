@@ -108,7 +108,7 @@
 		return
 	if(!new_selected_dna || changeling.chosen_sting || selected_dna) // selected other sting or other DNA while sleeping
 		return
-	if(verify_valid_species && (TRAIT_NO_DNA_COPY in new_selected_dna.dna.species.inherent_traits))
+	if(!cp13_species_transform_allowed(new_selected_dna.dna.species) || (verify_valid_species && (TRAIT_NO_DNA_COPY in new_selected_dna.dna.species.inherent_traits)))
 		user.balloon_alert(user, "dna incompatible!")
 		return
 	selected_dna = new_selected_dna

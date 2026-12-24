@@ -183,6 +183,8 @@
 	/// Angles per move segment, distance is based on SSprojectiles.pixels_per_decisecond
 	/// With pixels_per_decisecond set to 16 and homing_turn_speed, the projectile can turn up to 20 pixels per turf passed
 	var/homing_turn_speed = 10
+	/// Fraction of the shot's remaining power after passing each obstacle.
+	var/cp13_phase_retention = 0
 	// Allowed leeway in pixels
 	var/homing_inaccuracy_min = 0
 	var/homing_inaccuracy_max = 0
@@ -542,6 +544,8 @@
 		// Doublehitting can be an issue with slow projectiles or when the server is chugging
 		impacted[WEAKREF(target)] = TRUE
 		var/mode = prehit_pierce(target)
+		if(cp13_phase_retention && mode == PROJECTILE_PIERCE_NONE && cp13_can_phase(target))
+			mode = PROJECTILE_PIERCE_HIT
 		if(mode == PROJECTILE_DELETE_WITHOUT_HITTING)
 			return PROJECTILE_IMPACT_INTERRUPTED
 
@@ -570,6 +574,9 @@
 
 		// Targets should handle their impact logic on our own and if they decide that we hit them, they call our on_hit
 		var/result = target.projectile_hit(src, def_zone, mode == PROJECTILE_PIERCE_HIT)
+		if(cp13_phase_retention && mode == PROJECTILE_PIERCE_HIT)
+			damage *= cp13_phase_retention
+			stamina *= cp13_phase_retention
 		if (result != BULLET_ACT_FORCE_PIERCE && max_pierces && pierces >= max_pierces)
 			return PROJECTILE_IMPACT_SUCCESSFUL
 
@@ -831,6 +838,15 @@
 	// move it now to avoid potentially hitting yourself with firer-hitting projectiles
 	if (!deletion_queued && !hitscan)
 		process_movement(max(floor(speed)), tile_limit = TRUE)
+
+/// Ignore ordinary cover, preserving special terrain, security barriers and interception.
+/obj/projectile/proc/cp13_can_phase(atom/target)
+	if(isliving(target))
+		return TRUE
+	if(istype(target, /turf/closed/wall))
+		return TRUE
+	var/obj/obstacle = target
+	return istype(obstacle) && !(obstacle.resistance_flags & INDESTRUCTIBLE) && (istype(obstacle, /obj/machinery/door) || istype(obstacle, /obj/structure/window))
 
 /// Makes projectile home onto the passed target with minor inaccuracy
 /obj/projectile/proc/set_homing_target(atom/target)

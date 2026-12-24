@@ -126,6 +126,8 @@
 	if(istype(customer) && is_operational && provider?.reorganized)
 		.["corporateSubscription"] = list(
 			"name" = provider.name,
+			"benefits" = provider.edict_subscription_description,
+			"edictServices" = length(provider.active_edicts) || provider.is_subscribed(customer) || provider.id == CYBERPUNK_CORP_RYAZNOV,
 			"price" = provider.get_subscription_cost(),
 			"subscribed" = provider.is_subscribed(customer),
 			"services" = provider.get_available_services_ui(),
@@ -169,12 +171,26 @@
 		return
 
 	switch(action)
-		if("buy_corporate_subscription", "request_corporate_service")
+		if("buy_corporate_subscription", "request_corporate_service", "edict_services")
 			var/mob/living/customer = ui.user
 			var/datum/cyberpunk_corporation/provider = get_cyberpunk_vendor_service_corporation()
 			if(!istype(customer) || !is_operational || !provider?.reorganized || !customer.can_perform_action(src, FORBID_TELEKINESIS_REACH))
 				return FALSE
+			if(action == "edict_services")
+				switch(provider.id)
+					if(CYBERPUNK_CORP_BENN)
+						cy_benn_services(customer, provider)
+					if(CYBERPUNK_CORP_RYAZNOV)
+						cy_ryaznov_services(customer, provider)
+					if(CYBERPUNK_CORP_STARLIGHT)
+						cy_starlight_services(customer, provider)
+					if(CYBERPUNK_CORP_MEDICAL)
+						cy_crimson_services(customer, provider)
+				return TRUE
 			if(action == "buy_corporate_subscription")
+				if(params["price"] != provider.get_subscription_cost())
+					to_chat(customer, span_warning("Цена подписки изменилась. Проверьте сумму."))
+					return TRUE
 				return provider.subscribe(customer)
 			var/service_id = params["service"]
 			if(!(service_id in list("medical", "body", "stealth", "chemistry", "technical", "salvage", "fortify", "power", "delivery", "return", "transport", "influence")))

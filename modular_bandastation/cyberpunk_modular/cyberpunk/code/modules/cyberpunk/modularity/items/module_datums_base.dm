@@ -53,6 +53,155 @@
 /datum/cyberpunk_item_module/proc/get_effective_scale()
 	return 1 + max(0, module_tier - 1) * 0.15
 
+/// One deterministic speciality per part. Values are percentages, except SMART tiles and armor points.
+/// Keep these independent of the frame and of the other installed manufacturers.
+/datum/cyberpunk_item_module/proc/cp13_part_modifiers()
+	if(module_slot == "core" && !istype(src, /datum/cyberpunk_item_module/firearm_core))
+		return null
+	var/brand = cyberpunk_normalize_manufacturer_id(manufacturer)
+	var/family = cyberpunk_major_corp_for_manufacturer(brand)
+	if(!family)
+		return null
+	var/bonus = 10
+	var/cost = 5
+	switch(brand)
+		if("tyazhmarsh", "ishikawa", "tesla_science", "sun_yon")
+			bonus = 20
+			cost = 12
+		if("kowalski", "blackrock_investigate", "trans_travel", "ho_shi")
+			bonus = 5
+			cost = 2
+	var/list/modifiers
+	switch(module_slot)
+		if("plate")
+			switch(family)
+				if("ryaznov")
+					modifiers = list(BODYPART_DAMAGE_BLUNT = bonus, "slowdown" = (brand == "tyazhmarsh" ? 5 : (brand == "kowalski" ? 1 : 2)))
+				if("benn")
+					modifiers = list("slowdown" = -bonus / 5, MELEE = -cost)
+				if("starlight")
+					modifiers = list(ENERGY = bonus, BULLET = -cost)
+				if("field_medical")
+					modifiers = list(BULLET = bonus, MELEE = -cost)
+		if("barrel")
+			switch(family)
+				if("ryaznov")
+					modifiers = list("damage" = bonus, "spread" = cost)
+				if("benn")
+					modifiers = list("spread" = -bonus)
+					if(brand != "ishikawa")
+						modifiers["damage"] = brand == "blackrock_investigate" ? -12 : -5
+				if("starlight")
+					if(length(gun_energy_ammo_types))
+						modifiers = list("damage" = bonus, "charge" = (brand == "tesla_science" ? 25 : bonus))
+					else
+						modifiers = list("speed" = bonus, "delay" = cost)
+				if("field_medical")
+					modifiers = list("spread" = -bonus, "delay" = cost)
+		if("core")
+			switch(family)
+				if("ryaznov")
+					modifiers = list("wear" = -bonus, "delay" = cost)
+				if("benn")
+					modifiers = list("noise" = -bonus, "wear" = cost)
+				if("starlight")
+					modifiers = list("speed" = bonus, "wear" = cost)
+				if("field_medical")
+					modifiers = list("spread" = -bonus, "speed" = -cost)
+		if("receiver")
+			switch(family)
+				if("ryaznov")
+					modifiers = list("recoil" = -bonus, "delay" = cost)
+				if("benn")
+					modifiers = list("noise" = -bonus, "delay" = cost)
+				if("starlight")
+					modifiers = list("speed" = bonus, "spread" = cost)
+				if("field_medical")
+					modifiers = list("spread" = -bonus, "wear" = cost)
+		if("action")
+			switch(family)
+				if("ryaznov")
+					modifiers = list("speed" = bonus, "recoil" = cost)
+				if("benn")
+					modifiers = list("noise" = -bonus, "speed" = -cost)
+				if("starlight")
+					modifiers = list("delay" = -bonus, "spread" = cost)
+				if("field_medical")
+					modifiers = list("wear" = -bonus, "speed" = -cost)
+		if("trigger")
+			switch(family)
+				if("ryaznov")
+					modifiers = list("delay" = -bonus, "wear" = (brand == "tyazhmarsh" ? 25 : bonus))
+				if("benn")
+					modifiers = list("recoil" = -bonus, "speed" = -cost)
+				if("starlight")
+					modifiers = list("delay" = -bonus, "recoil" = cost)
+				if("field_medical")
+					modifiers = list("spread" = -bonus, "delay" = cost)
+		if("sight")
+			switch(family)
+				if("ryaznov")
+					modifiers = list("spread" = -bonus, "recoil" = cost)
+				if("benn")
+					modifiers = list("spread" = -bonus, "delay" = cost)
+				if("starlight")
+					modifiers = list("recoil" = -bonus, "wear" = cost)
+				if("field_medical")
+					modifiers = list("radius" = (brand == "sun_yon" ? 2 : 1), "delay" = cost)
+		if("underbarrel")
+			switch(family)
+				if("ryaznov")
+					modifiers = list("recoil" = -bonus, "wear" = cost)
+				if("benn")
+					modifiers = list("noise" = -bonus, "spread" = cost)
+				if("starlight")
+					modifiers = list("speed" = bonus, "delay" = cost)
+				if("field_medical")
+					modifiers = list("spread" = -bonus, "wear" = cost)
+	for(var/stat in modifiers)
+		if(stat == "radius")
+			continue
+		var/precision = (module_slot == "plate" && stat != "slowdown") ? 1 : 0.1
+		modifiers[stat] = round(modifiers[stat] * get_effective_scale(), precision)
+	return modifiers
+
+/datum/cyberpunk_item_module/proc/cp13_part_description()
+	var/static/list/labels = list(
+		"damage" = "урон", "speed" = "скорость снаряда", "delay" = "интервал",
+		"spread" = "разброс", "noise" = "громкость", "recoil" = "отдача",
+		"wear" = "износ", "charge" = "расход заряда", "radius" = "радиус SMART",
+		MELEE = "защита от ударов и порезов", BULLET = "баллистическая защита", ENERGY = "энергозащита",
+		BODYPART_DAMAGE_BLUNT = "защита от дробящего урона",
+		"slowdown" = "замедление",
+	)
+	var/list/modifiers = cp13_part_modifiers()
+	var/list/lines = list()
+	for(var/stat in modifiers)
+		var/value = modifiers[stat]
+		lines += "[labels[stat]] [value > 0 ? "+" : ""][value][stat == "radius" ? " кл." : "%"]"
+	return lines.Join(", ")
+
+/datum/cyberpunk_item_module/proc/cp13_base_part_description()
+	var/scale = get_effective_scale()
+	var/list/stats = list()
+	if(gun_projectile_damage_multiplier_delta)
+		stats += "множитель урона [gun_projectile_damage_multiplier_delta > 0 ? "+" : ""][round(gun_projectile_damage_multiplier_delta * scale, 0.001)]"
+	if(gun_projectile_speed_multiplier_delta)
+		stats += "множитель скорости [gun_projectile_speed_multiplier_delta > 0 ? "+" : ""][round(gun_projectile_speed_multiplier_delta * scale, 0.001)]"
+	if(gun_spread_delta)
+		stats += "разброс [gun_spread_delta > 0 ? "+" : ""][round(gun_spread_delta * scale)]°"
+	if(gun_fire_delay_multiplier != 1)
+		stats += "интервал ×[round(1 + (gun_fire_delay_multiplier - 1) * scale, 0.001)]"
+	if(gun_projectile_wound_bonus_delta)
+		stats += "ранения [gun_projectile_wound_bonus_delta > 0 ? "+" : ""][round(gun_projectile_wound_bonus_delta * scale)]"
+	if(gun_caliber)
+		stats += "калибр [html_encode(gun_caliber)]"
+	if(guard_delta)
+		stats += "блок [guard_delta > 0 ? "+" : ""][round(guard_delta * scale)]"
+	for(var/armor_key in armor_delta)
+		stats += "[armor_key] [armor_delta[armor_key] > 0 ? "+" : ""][round(armor_delta[armor_key] * scale)]%"
+	return stats.Join(", ")
+
 /datum/cyberpunk_item_module/proc/apply_cyberpunk_module_variant()
 	switch(module_variant)
 		if("lightweight")
@@ -239,16 +388,8 @@
 			gun.vars["spawn_magazine_type"] = gun_magazine_type
 		if(gun_ammo_type && ("ammo_type" in gun.vars))
 			gun.vars["ammo_type"] = gun_ammo_type
-		if(length(gun_energy_ammo_types) && ("ammo_type" in gun.vars))
-			gun.vars["ammo_type"] = gun_energy_ammo_types.Copy()
 		if(gun_caliber && ("caliber" in gun.vars))
 			gun.vars["caliber"] = gun_caliber
-		var/obj/item/gun/energy/energy_gun = target
-		if(istype(energy_gun) && length(gun_energy_ammo_types))
-			energy_gun.select = 1
-			energy_gun.update_ammo_types()
-			energy_gun.recharge_newshot(TRUE)
-			energy_gun.update_appearance()
 
 /datum/cyberpunk_item_module/proc/on_install(obj/item/target, mob/living/user)
 	if(!target)

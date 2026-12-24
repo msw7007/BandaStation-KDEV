@@ -42,6 +42,7 @@ export type LoadoutItem = {
   cost: number;
   tier: number;
   slot_flags?: number;
+  buyback?: number[] | null;
 };
 
 // Category of items in the loadout

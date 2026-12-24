@@ -107,6 +107,19 @@
 		zone_override = shooter.zone_selected
 
 	// things like mouth executions and gunpoints can multiply the damage and wounds of projectiles, so this makes sure those effects are applied to each pellet instead of just one
+	var/obj/item/gun/gun = fired_from
+	var/atom/guided_target
+	var/guided_turn_speed
+	var/retention
+	var/penetration_limit
+	if(istype(gun) && gun.cp13_active_mode)
+		gun.cp13_prepare_projectile(shell.loaded_projectile, user)
+		if(shell.loaded_projectile.homing)
+			guided_target = shell.loaded_projectile.homing_target
+			guided_turn_speed = shell.loaded_projectile.homing_turn_speed
+			zone_override = shell.loaded_projectile.def_zone
+		retention = shell.loaded_projectile.cp13_phase_retention
+		penetration_limit = shell.loaded_projectile.max_pierces
 	var/original_damage = shell.loaded_projectile.damage
 	var/original_stamina = shell.loaded_projectile.stamina
 	var/original_speed = shell.loaded_projectile.speed
@@ -128,6 +141,12 @@
 		shell.loaded_projectile.damage = original_damage
 		shell.loaded_projectile.stamina = original_stamina
 		shell.loaded_projectile.speed = original_speed
+		if(guided_target && i > 1)
+			shell.loaded_projectile.homing_turn_speed = guided_turn_speed
+			shell.loaded_projectile.set_homing_target(guided_target)
+		if(retention)
+			shell.loaded_projectile.cp13_phase_retention = retention
+			shell.loaded_projectile.max_pierces = penetration_limit
 		shell.loaded_projectile.wound_bonus = original_wounds_bonus
 		shell.loaded_projectile.exposed_wound_bonus = original_bare_wounds_bonus
 		shell.loaded_projectile.set_faction(original_ignored_faction)

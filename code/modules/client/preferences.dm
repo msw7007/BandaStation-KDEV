@@ -204,6 +204,19 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 		var/list/history = character_id ? account.storage.get_key(character_id) : null
 		data["account_rep"] = account.rep
 		data["character_rep"] = history?["rep"] || 0
+		cp13_species_ui(data, history?["progress"])
+		data["basic_hair"] = cp13_basic_hair()
+		data["property_limit"] = cp13_capacity()
+		if(character_id)
+			data["owned_gear"] = cp13_gear_rows(history?["progress"])
+			var/list/vehicles = list()
+			for(var/list/record as anything in cyberpunk_garage_slots("[parent.ckey]:[character_id]"))
+				if(record["type"] == "[/obj/structure/cyberpunk_nomad_body]")
+					data["parked_body"] = record["name"] || "Кузов"
+					continue
+				vehicles += record["name"] || "Машина"
+			data["parked_cars"] = vehicles
+		data["meta_level"] = cp13_meta_level(history?["progress"]?["xp"] || 0)
 
 	for (var/datum/preference_middleware/preference_middleware as anything in middleware)
 		data += preference_middleware.get_ui_data(user)
@@ -246,6 +259,15 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 		return
 
 	switch (action)
+		if("buy_species")
+			return cp13_buy_species(ui.user, params["slot"], params["species"])
+		if("set_gear")
+			if(ui.user.client != parent || !cyberpunk_uses_city_comms() || params["slot"] != default_slot || !passport_character_id())
+				return FALSE
+			var/datum/cp13_passport_view/preview/preview = new(ui.user)
+			var/changed = preview.selected?.set_starting_item(params["asset"], params["zone"])
+			qdel(preview)
+			return changed
 		if("view_passport")
 			if(ui.user.client != parent || !cyberpunk_uses_city_comms() || params["slot"] != default_slot)
 				return FALSE

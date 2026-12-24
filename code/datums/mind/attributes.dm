@@ -114,6 +114,7 @@
 		final_experience *= living_current.get_experience_multiplier()
 		final_experience *= living_current.get_cyberpunk_active_item_style_xp_multiplier()
 
+	city_passport?.earn(experience = final_experience)
 	add_raw_character_experience(skill_key, final_experience, attribute_limited)
 	living_current?.share_cyberpunk_style_experience_bonus(skill_key, final_experience, attribute_limited)
 	living_current?.cyberpunk_cohort?.share_experience(living_current, skill_key, final_experience, attribute_limited)
@@ -189,6 +190,8 @@
 	return mind?.roll_character_skill_check(skill, difficulty, modifier, apply_body_penalty) || prob(clamp((ATTRIBUTE_DEFAULT * 5) + modifier - difficulty, CHARACTER_SKILL_CHECK_MINIMUM, CHARACTER_SKILL_CHECK_MAXIMUM))
 
 /mob/living/proc/get_character_perk_rank(skill, perk_index)
+	if(mind?.cy_rented_perk && mind.cy_rented_perk.owner?.type == skill && mind.cy_rented_perk.index == perk_index)
+		return mind.cy_rented_perk.get_rank(mind)
 	return mind?.get_character_perk_rank(skill, perk_index) || 0
 
 /mob/living/proc/set_character_perk_rank(skill, perk_index, new_rank, free = FALSE, allow_sequence_break = FALSE, require_experience = FALSE)

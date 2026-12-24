@@ -81,6 +81,12 @@
 	return product.name
 
 /obj/machinery/vending/proc/get_cyberpunk_business_vending_price(base_price, item_label, datum/data/vending_product/product)
+	var/datum/cyberpunk_corporation/benn = cy_benn()
+	if(benn?.has_edict("benn_pyramid") && get_cyberpunk_vendor_service_corporation() == benn)
+		return max(0, round(cy_base_vendor_price(base_price, item_label, product) * 0.9))
+	return cy_base_vendor_price(base_price, item_label, product)
+
+/obj/machinery/vending/proc/cy_base_vendor_price(base_price, item_label, datum/data/vending_product/product)
 	base_price = max(0, round(base_price))
 	if(!cyberpunk_business_id)
 		if(!cyberpunk_corporate_markup_percent || !has_corporate_vending_module())

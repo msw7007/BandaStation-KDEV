@@ -56,6 +56,11 @@
 			message_admins("A restart vote has passed, but there are active admins on with +SERVER, so it has been canceled. If you wish, you may restart the server.")
 			return
 
+		// City shifts have a playable wrap-up. Do not let a second vote skip it.
+		if(cyberpunk_uses_city_comms() && SSticker.IsRoundInProgress())
+			SSautomatic_transfer.start_shift_end_countdown()
+			return
+
 		// If there was a previous map vote, we revert the change.
 		if(!isnull(SSmap_vote.next_map_config))
 			log_game("The next map has been reset due to successful restart vote.")

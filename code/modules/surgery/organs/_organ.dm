@@ -193,7 +193,7 @@ INITIALIZE_IMMEDIATE(/obj/item/organ)
 		add_blood_DNA(blood_dna_info)
 
 /obj/item/organ/proc/on_death(seconds_per_tick) //runs decay when outside of a person
-	if(organ_flags & (ORGAN_ROBOTIC | ORGAN_FROZEN))
+	if((organ_flags & (ORGAN_ROBOTIC | ORGAN_FROZEN)) || world.time < cy_crimson_preserved_until)
 		return
 
 	if(owner)

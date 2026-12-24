@@ -126,6 +126,8 @@
 	return ..()
 
 /obj/item/mod/control/atom_destruction(damage_flag)
+	if(cy_ryaznov_evacuate(src, wearer))
+		return
 	var/atom/visible_atom = wearer || src
 	if(wearer)
 		clean_up()

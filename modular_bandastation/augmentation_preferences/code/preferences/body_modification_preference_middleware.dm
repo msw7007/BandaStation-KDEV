@@ -7,6 +7,7 @@
 
 /datum/preference_middleware/body_modifications/get_ui_data(mob/user)
 	var/list/data = list()
+	data["cp13_test_catalog"] = cp13_test_catalog_open()
 	data["applied_body_modifications"] = get_applied_body_modifications()
 	data["incompatible_body_modifications"] = get_incompatible_body_modifications(user)
 	data["manufacturers"] = get_body_modification_manufacturers()
@@ -17,12 +18,16 @@
 	var/list/data = list()
 	for(var/body_modification_key in GLOB.body_modifications)
 		var/datum/body_modification/body_modification = GLOB.body_modifications[body_modification_key]
+		if(!body_modification.cp13_allowed_in_setup())
+			continue
+		var/datum/body_modification/cybernetic_implant/implant = body_modification
 		data += list(
 			list(
 				"key" = body_modification.key,
 				"name" = body_modification.name,
 				"description" = body_modification.get_description(),
 				"cost" = body_modification.cost,
+				"buyback" = (istype(implant) && cp13_test_catalog_open()) ? cp13_catalog_buyback_prices(implant.implant_type) : null,
 				"category" = body_modification.category,
 				"body_part" = body_modification.body_part,
 				"body_zone" = body_modification.body_zone,
@@ -117,7 +122,7 @@
 		return FALSE
 
 	var/datum/body_modification/modification = GLOB.body_modifications[key]
-	if(!istype(modification) || !modification.listed_in_biometrics || !modification.can_be_applied(user))
+	if(!istype(modification) || !modification.cp13_allowed_in_setup() || !modification.listed_in_biometrics || !modification.can_be_applied(user))
 		return FALSE
 
 	var/list/updated_preference = get_body_modifications_copy()

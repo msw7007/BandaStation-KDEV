@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { CharacterPreview } from 'tgui/interfaces/common/CharacterPreview';
-import { DmIcon, Icon, ImageButton } from 'tgui-core/components';
+import { Button, DmIcon, Icon, ImageButton } from 'tgui-core/components';
 import { classes } from 'tgui-core/react';
 
 import type {
@@ -12,12 +12,15 @@ import type {
 import { LoadoutModifyDimmer } from '../../CharacterPreferences/loadout/ModifyPanel';
 import type {
   CyberpunkPersistentAreaRecord,
-  CyberpunkVisualDesign,
   ServerData,
 } from '../../types';
 import { useServerPrefs } from '../../useServerPrefs';
 import { CyberButton, CyberColorButton } from '../components/CyberInput';
-import { CyberPanel, CyberSectionHeader } from '../components/CyberPanel';
+import {
+  CyberPanel,
+  CyberSectionHeader,
+  TrialCatalogNote,
+} from '../components/CyberPanel';
 import { ItemCard } from '../components/ItemCard';
 import { LoadoutSlotGrid } from '../components/LoadoutSlotGrid';
 import {
@@ -180,57 +183,6 @@ function PersistentCard(props: PersistentCardProps) {
   );
 }
 
-function getWardrobeDesignId(design: CyberpunkVisualDesign, index: number) {
-  return (
-    design.id ||
-    `${design.type_path || design.base || design.kind || 'wardrobe'}-${index}`
-  );
-}
-
-function wardrobeDesignMatchesSlot(
-  design: CyberpunkVisualDesign,
-  slot: string | null,
-) {
-  const normalizedSlot = normalizeLoadoutSlot(slot);
-  if (!normalizedSlot) {
-    return true;
-  }
-  const text =
-    `${design.kind || ''} ${design.base || ''} ${design.type_path || ''} ${design.name || ''}`.toLowerCase();
-  switch (normalizedSlot) {
-    case 'uniform':
-      return /under|uniform|jumpsuit|костюм|униформ/.test(text);
-    case 'suit':
-      return /suit|outer|coat|jacket|верх/.test(text);
-    case 'pants':
-      return /pants|trouser|штаны|брюк/.test(text);
-    case 'shoes':
-      return /shoe|boot|сапог|ботин/.test(text);
-    case 'gloves':
-      return /glove|перчат|ring|finger|кольц|палец|bracer|bracelet|нарукав|браслет/.test(
-        text,
-      );
-    case 'head':
-      return /head|hat|helmet|cap|голов|шлем/.test(text);
-    case 'mask':
-      return /mask|маск/.test(text);
-    case 'glasses':
-      return /glasses|очки/.test(text);
-    case 'neck':
-      return /neck|tie|scarf|collar|шея|галстук|шарф/.test(text);
-    case 'ears':
-      return /ear|headset|уши|науш/.test(text);
-    case 'underwear':
-      return /underwear|нижн/.test(text);
-    case 'undershirt':
-      return /undershirt|верхнее белье/.test(text);
-    case 'tights':
-      return /sock|tights|нос|колгот/.test(text);
-    default:
-      return false;
-  }
-}
-
 function getPreferenceIconCatalog(
   serverData: ServerData | undefined,
   preference: string,
@@ -351,6 +303,7 @@ type StoreTileProps = {
   selected?: boolean;
   disabled?: boolean;
   userTier: number;
+  trial?: boolean;
   onSelect: () => void;
   onAdd: () => void;
 };
@@ -358,6 +311,7 @@ type StoreTileProps = {
 function StoreTile(props: StoreTileProps) {
   const { disabled, item, onAdd, onSelect, selected, userTier } = props;
   const tier = item.tier || 0;
+  const price = item.buyback?.[userTier];
 
   return (
     <button
@@ -391,6 +345,11 @@ function StoreTile(props: StoreTileProps) {
       </span>
       <span className="LoadoutStoreTile__footer">
         <b>{item.cost}</b>
+        {props.trial && (
+          <span className="LoadoutStoreTile__price">
+            {price == null ? 'Без выкупа' : `${price} МС`}
+          </span>
+        )}
         <em>T{tier}</em>
       </span>
     </button>
@@ -410,9 +369,6 @@ export function EquipmentTab() {
   const [selectedCategory, setSelectedCategory] = useState(allCategory);
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [equippedWardrobeSlots, setEquippedWardrobeSlots] = useState<
-    Record<string, string>
-  >({});
   const catalog = flattenLoadoutCatalog(serverData) || [];
   const catalogCategories = useMemo(
     () => [
@@ -441,13 +397,9 @@ export function EquipmentTab() {
   );
   const persistent = data.character_setup?.persistent;
   const wardrobeDesigns = persistent?.wardrobe || [];
-  const availableWardrobeDesigns = wardrobeDesigns.filter(
-    (design, index) =>
-      !equippedWardrobeSlots[getWardrobeDesignId(design, index)],
-  );
-  const equippedWardrobeDesigns = wardrobeDesigns.filter((design, index) =>
-    Boolean(equippedWardrobeSlots[getWardrobeDesignId(design, index)]),
-  );
+  const assets = data.owned_gear || [];
+  const garage = data.parked_cars || [];
+  const capacity = data.property_limit || 1;
   const businessRecords = persistent?.business || [];
   const apartmentRecords = persistent?.apartments || [];
 
@@ -473,15 +425,6 @@ export function EquipmentTab() {
   const selectedSlotItems = selectedSlot
     ? selectedItems.filter((item) => itemMatchesSlot(item, selectedSlot))
     : [];
-  const selectedSlotWardrobeDesigns = equippedWardrobeDesigns.filter((design) =>
-    wardrobeDesigns.some((wardrobeDesign, index) => {
-      const designId = getWardrobeDesignId(wardrobeDesign, index);
-      return (
-        wardrobeDesign === design &&
-        equippedWardrobeSlots[designId] === selectedSlot
-      );
-    }),
-  );
   const selectedUnderwearPreference = selectedSlot
     ? underwearPreferenceBySlot[selectedSlot]
     : undefined;
@@ -611,6 +554,7 @@ export function EquipmentTab() {
             title="B. Магазин разгрузки"
           >
             <div className="CharacterSetup__storeTools">
+              {!!data.cp13_test_catalog && <TrialCatalogNote />}
               <div className="CharacterSetup__loadoutSearch">
                 <span className="CharacterSetup__loadoutSearchLabel">
                   Поиск
@@ -641,6 +585,7 @@ export function EquipmentTab() {
                   disabled={(item.tier || 0) > (data.donator_level || 0)}
                   item={item}
                   selected={!!loadoutList[item.path]}
+                  trial={!!data.cp13_test_catalog}
                   userTier={data.donator_level || 0}
                   onSelect={() => setSelectedPath(item.path)}
                   onAdd={() => act('select_item', { path: item.path })}
@@ -652,94 +597,63 @@ export function EquipmentTab() {
       ) : (
         <div className="CharacterSetup__layout CharacterSetup__layout--equipment">
           <CyberPanel title="A. Что есть" scrollable>
-            <CyberSectionHeader>Гардероб</CyberSectionHeader>
-            {wardrobeDesigns.length ? (
-              <div className="CharacterSetup__persistentList">
-                {wardrobeDesigns.map((design: CyberpunkVisualDesign, index) => {
-                  const designId = getWardrobeDesignId(design, index);
-                  if (equippedWardrobeSlots[designId]) {
-                    return null;
-                  }
-                  return (
-                    <PersistentCard
-                      key={designId}
-                      icon="shirt"
-                      title={design.name || 'Сохраненная вещь'}
-                      subtitle={
-                        design.type_path ||
-                        design.base ||
-                        design.kind ||
-                        'wardrobe'
-                      }
-                      meta={design.material_signature}
-                      onClick={() => {
-                        if (
-                          !selectedSlot ||
-                          !wardrobeDesignMatchesSlot(design, selectedSlot)
-                        ) {
-                          return;
-                        }
-                        setEquippedWardrobeSlots((current) => ({
-                          ...current,
-                          [designId]: selectedSlot,
-                        }));
-                      }}
-                    />
-                  );
-                })}
-                {!availableWardrobeDesigns.length && (
-                  <div className="CharacterSetup__empty">
-                    Все сохраненные вещи выбраны.
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="CharacterSetup__empty">
-                Сохраненных вещей нет.
-              </div>
-            )}
-
-            {!!equippedWardrobeDesigns.length && (
-              <>
-                <CyberSectionHeader>Надето из гардероба</CyberSectionHeader>
-                <div className="CharacterSetup__persistentList">
-                  {wardrobeDesigns.map(
-                    (design: CyberpunkVisualDesign, index) => {
-                      const designId = getWardrobeDesignId(design, index);
-                      const equippedSlot = equippedWardrobeSlots[designId];
-                      if (!equippedSlot) {
-                        return null;
-                      }
-                      return (
-                        <PersistentCard
-                          key={`equipped-${designId}`}
-                          icon="shirt"
-                          selected
-                          title={design.name || 'Сохраненная вещь'}
-                          subtitle={
-                            design.type_path ||
-                            design.base ||
-                            design.kind ||
-                            'wardrobe'
-                          }
-                          meta={`${equippedSlot} / ПКМ снять`}
-                          onClick={() => setSelectedSlot(null)}
-                          onContextMenu={() =>
-                            setEquippedWardrobeSlots((current) => {
-                              const next = { ...current };
-                              delete next[designId];
-                              return next;
-                            })
-                          }
-                        />
-                      );
-                    },
+            <CyberSectionHeader>Гардероб · {assets.length}</CyberSectionHeader>
+            <div className="CharacterSetup__localNote">
+              Выберите вещи для следующего выхода. Если слот занят, вещь останется в гардеробе.
+            </div>
+            <div className="CharacterSetup__persistentList">
+              {assets.map((item) => (
+                <div key={item.id}>
+                  <PersistentCard
+                    icon={item.implant ? 'microchip' : 'shirt'}
+                    title={item.name}
+                    subtitle={item.modules ? `Модулей · ${item.modules}` : undefined}
+                    meta={item.preset ? 'На старте' : 'В шкафу'}
+                    selected={!!item.preset}
+                    onClick={() => act('set_gear', { slot: data.active_slot, asset: item.id })}
+                  />
+                  {!!item.preset && !!item.zones?.length && (
+                    <div className="CharacterSetup__localNote">
+                      {item.zones.map((zone) => (
+                        <Button key={zone.id} selected={zone.id === item.zone}
+                          onClick={() => act('set_gear', {
+                            slot: data.active_slot, asset: item.id, zone: zone.id,
+                          })}>
+                          {zone.title}
+                        </Button>
+                      ))}
+                    </div>
                   )}
                 </div>
-              </>
-            )}
-
-            <CyberSectionHeader>Бизнес</CyberSectionHeader>
+              ))}
+            </div>
+            <CyberSectionHeader>Дизайны · {wardrobeDesigns.length}</CyberSectionHeader>
+            <div className="CharacterSetup__persistentList">
+              {wardrobeDesigns.map((design, index) => (
+                <PersistentCard
+                  key={design.id || index}
+                  icon="palette"
+                  title={design.name || 'Дизайн'}
+                  subtitle="Применяется к своей одежде в гардеробе"
+                />
+              ))}
+            </div>
+            <CyberSectionHeader>
+              Гараж · {garage.length}/{capacity} · Кузов {data.parked_body ? 1 : 0}/1
+            </CyberSectionHeader>
+            <div className="CharacterSetup__persistentList">
+              {garage.map((name, index) => (
+                <PersistentCard key={index} icon="car" title={name} />
+              ))}
+              {data.parked_body && (
+                <PersistentCard
+                  icon="truck"
+                  title={data.parked_body}
+                  subtitle="Бесплатное место для кузова"
+                />
+              )}
+            </div>
+            <CyberSectionHeader>Предприятия · {businessRecords.length}/{capacity}</CyberSectionHeader>
             {businessRecords.length ? (
               <div className="CharacterSetup__persistentList">
                 {businessRecords.map(
@@ -760,7 +674,7 @@ export function EquipmentTab() {
               </div>
             )}
 
-            <CyberSectionHeader>Квартира</CyberSectionHeader>
+            <CyberSectionHeader>Квартиры · {apartmentRecords.length}/{capacity}</CyberSectionHeader>
             {apartmentRecords.length ? (
               <div className="CharacterSetup__persistentList">
                 {apartmentRecords.map(
@@ -873,45 +787,8 @@ export function EquipmentTab() {
                     ))}
                   </div>
                 </>
-              ) : selectedSlotItems.length ||
-                selectedSlotWardrobeDesigns.length ? (
+              ) : selectedSlotItems.length ? (
                 <>
-                  {selectedSlotWardrobeDesigns.map((design) => {
-                    const designId = Object.keys(equippedWardrobeSlots).find(
-                      (id) =>
-                        wardrobeDesigns.some(
-                          (wardrobeDesign, index) =>
-                            getWardrobeDesignId(wardrobeDesign, index) === id &&
-                            wardrobeDesign === design,
-                        ),
-                    );
-                    return (
-                      <ItemCard
-                        key={`wardrobe-${designId || design.name}`}
-                        name={design.name || 'Сохраненная вещь'}
-                        meta={
-                          design.type_path ||
-                          design.base ||
-                          design.kind ||
-                          'wardrobe'
-                        }
-                        tags={['Гардероб']}
-                        selected
-                        onClick={undefined}
-                        onContextMenu={() => {
-                          if (!designId) {
-                            return;
-                          }
-                          setEquippedWardrobeSlots((current) => {
-                            const next = { ...current };
-                            delete next[designId];
-                            return next;
-                          });
-                        }}
-                        onAction={undefined}
-                      />
-                    );
-                  })}
                   {selectedSlotItems.map((item) => (
                     <ItemCard
                       key={item.path}

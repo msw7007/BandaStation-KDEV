@@ -1,6 +1,6 @@
 
-/mob/living/proc/run_armor_check(def_zone = null, attack_flag = MELEE, absorb_text = null, soften_text = null, armour_penetration, penetrated_text, silent=FALSE, weak_against_armour = FALSE)
-	var/our_armor = getarmor(def_zone, attack_flag, TRUE)
+/mob/living/proc/run_armor_check(def_zone = null, attack_flag = MELEE, absorb_text = null, soften_text = null, armour_penetration, penetrated_text, silent=FALSE, weak_against_armour = FALSE, blunt_fraction = 0)
+	var/our_armor = getarmor(def_zone, attack_flag, TRUE, blunt_fraction)
 	our_armor += get_cyberpunk_defense_armor_bonus(attack_flag)
 
 	if(our_armor <= 0)
@@ -29,7 +29,7 @@
 			to_chat(src, span_warning("Ваша броня смягчает удар!"))
 	return our_armor
 
-/mob/living/proc/getarmor(def_zone, type, charge_implant = FALSE)
+/mob/living/proc/getarmor(def_zone, type, charge_implant = FALSE, blunt_fraction = 0)
 	return 0
 
 //this returns the mob's protection against eye damage (number between -1 and 2) from bright lights

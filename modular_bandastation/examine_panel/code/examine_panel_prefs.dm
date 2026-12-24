@@ -38,7 +38,7 @@
 	randomize_by_default = FALSE
 	can_randomize = FALSE
 	should_update_preview = FALSE
-	maximum_value_length = 3079
+	maximum_value_length = 8208
 	var/max_links = 1
 
 /datum/preference/text/profile_image/deserialize(input, datum/preferences/preferences)
@@ -52,7 +52,7 @@
 		if(!cp13_profile_image_url(url))
 			return null
 		links |= url
-		if(length(links) > max_links)
+		if(length(links) > max_links + (max_links > 1 ? 2 * clamp(preferences?.parent?.get_donator_level() || 0, 0, 5) : 0))
 			return null
 	return jointext(links, "\n")
 

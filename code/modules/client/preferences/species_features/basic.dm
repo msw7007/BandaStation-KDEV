@@ -190,7 +190,7 @@
 	if(!gender || !species_real || !species_real.sexes)
 		return ..()
 
-	var/picked_hair = random_hairstyle(gender)
+	var/picked_hair = cyberpunk_uses_city_comms() ? pick(cp13_basic_hair()) : random_hairstyle(gender)
 	var/datum/sprite_accessory/hair_style = SSaccessories.hairstyles_list[picked_hair]
 	if(!hair_style || !hair_style.natural_spawn || hair_style.locked) // Invalid, go with god(bald)
 		return ..()
@@ -442,3 +442,14 @@
 		if(!length(ink))
 			value = SPRITE_ACCESSORY_NONE
 	..(target, value)
+
+/proc/cp13_basic_hair()
+	var/static/list/styles = list(
+		/datum/sprite_accessory/hair/bald::name,
+		/datum/sprite_accessory/hair/short::name,
+		/datum/sprite_accessory/hair/long::name,
+		/datum/sprite_accessory/hair/bob::name,
+		/datum/sprite_accessory/hair/messy::name,
+		/datum/sprite_accessory/hair/shortbraid::name,
+	)
+	return styles

@@ -1,5 +1,147 @@
 // CYBERPUNK MODULARITY - moved out of code/game/objects/items.dm for architecture clarity.
 
+// Separate component types keep Crimson blueprints and licenses intact after disassembly.
+/datum/cyberpunk_item_module/reflex_sight/smart
+	name = "Биометрический прицел"
+
+/obj/item/cyberpunk_item_module/reflex_sight/smart
+	name = /datum/cyberpunk_item_module/reflex_sight/smart::name
+	cyberpunk_manufacturer = "field_medical"
+	cyberpunk_fixed_print_brand = TRUE
+	module_datum_type = /datum/cyberpunk_item_module/reflex_sight/smart
+
+/datum/cyberpunk_item_module/firearm_core/smart
+	name = "Ядро SMART"
+
+/obj/item/cyberpunk_item_module/firearm_core/smart
+	name = /datum/cyberpunk_item_module/firearm_core/smart::name
+	cyberpunk_manufacturer = "field_medical"
+	cyberpunk_fixed_print_brand = TRUE
+	module_datum_type = /datum/cyberpunk_item_module/firearm_core/smart
+
+/datum/cyberpunk_item_module/pistol_barrel/smart
+	name = "Ствол Pulse"
+
+/obj/item/cyberpunk_item_module/pistol_barrel/smart
+	name = /datum/cyberpunk_item_module/pistol_barrel/smart::name
+	cyberpunk_manufacturer = "field_medical"
+	cyberpunk_fixed_print_brand = TRUE
+	module_datum_type = /datum/cyberpunk_item_module/pistol_barrel/smart
+
+/datum/cyberpunk_item_module/pistol_magwell_9mm/smart
+	name = "Шахта Pulse, 9 мм"
+
+/obj/item/cyberpunk_item_module/pistol_magwell_9mm/smart
+	name = /datum/cyberpunk_item_module/pistol_magwell_9mm/smart::name
+	cyberpunk_manufacturer = "field_medical"
+	cyberpunk_fixed_print_brand = TRUE
+	module_datum_type = /datum/cyberpunk_item_module/pistol_magwell_9mm/smart
+
+/datum/cyberpunk_item_module/pistol_barrel/smart/injector
+	name = "Ствол инъектора Panacea"
+	allowed_weapon_forms = list("injector")
+	weapon_form_override = "injector"
+
+/obj/item/cyberpunk_item_module/pistol_barrel/smart/injector
+	name = /datum/cyberpunk_item_module/pistol_barrel/smart/injector::name
+	cyberpunk_manufacturer = "field_medical"
+	cyberpunk_fixed_print_brand = TRUE
+	module_datum_type = /datum/cyberpunk_item_module/pistol_barrel/smart/injector
+
+/datum/cyberpunk_item_module/precision_receiver/smart
+	name = "Точный ресивер SMART"
+
+/obj/item/cyberpunk_item_module/precision_receiver/smart
+	name = /datum/cyberpunk_item_module/precision_receiver/smart::name
+	cyberpunk_manufacturer = "field_medical"
+	cyberpunk_fixed_print_brand = TRUE
+	module_datum_type = /datum/cyberpunk_item_module/precision_receiver/smart
+
+/datum/cyberpunk_item_module/speed_trigger/smart
+	name = "Спусковой механизм SMART"
+
+/obj/item/cyberpunk_item_module/speed_trigger/smart
+	name = /datum/cyberpunk_item_module/speed_trigger/smart::name
+	cyberpunk_manufacturer = "field_medical"
+	cyberpunk_fixed_print_brand = TRUE
+	module_datum_type = /datum/cyberpunk_item_module/speed_trigger/smart
+
+/datum/cyberpunk_item_module/assault_barrel/smart
+	name = "Ствол Systole"
+
+/obj/item/cyberpunk_item_module/assault_barrel/smart
+	name = /datum/cyberpunk_item_module/assault_barrel/smart::name
+	cyberpunk_manufacturer = "field_medical"
+	cyberpunk_fixed_print_brand = TRUE
+	module_datum_type = /datum/cyberpunk_item_module/assault_barrel/smart
+
+/datum/cyberpunk_item_module/assault_magwell_223/smart
+	name = "Шахта Systole, .223"
+
+/obj/item/cyberpunk_item_module/assault_magwell_223/smart
+	name = /datum/cyberpunk_item_module/assault_magwell_223/smart::name
+	cyberpunk_manufacturer = "field_medical"
+	cyberpunk_fixed_print_brand = TRUE
+	module_datum_type = /datum/cyberpunk_item_module/assault_magwell_223/smart
+
+/datum/cyberpunk_item_module/smg_barrel/smart
+	name = "Ствол Abielle"
+
+/obj/item/cyberpunk_item_module/smg_barrel/smart
+	name = /datum/cyberpunk_item_module/smg_barrel/smart::name
+	cyberpunk_manufacturer = "field_medical"
+	cyberpunk_fixed_print_brand = TRUE
+	module_datum_type = /datum/cyberpunk_item_module/smg_barrel/smart
+
+/datum/cyberpunk_item_module/smg_magwell_9mm/smart
+	name = "Шахта Abielle, .160 SMART"
+	gun_magazine_type = /obj/item/ammo_box/magazine/smartgun
+	gun_ammo_type = /obj/item/ammo_casing/c160smart
+	gun_caliber = CALIBER_160SMART
+
+/obj/item/cyberpunk_item_module/smg_magwell_9mm/smart
+	name = /datum/cyberpunk_item_module/smg_magwell_9mm/smart::name
+	cyberpunk_manufacturer = "field_medical"
+	cyberpunk_fixed_print_brand = TRUE
+	module_datum_type = /datum/cyberpunk_item_module/smg_magwell_9mm/smart
+
+/datum/cyberpunk_item_module/shotgun_barrel/smart
+	name = "Ствол Embolus"
+
+/obj/item/cyberpunk_item_module/shotgun_barrel/smart
+	name = /datum/cyberpunk_item_module/shotgun_barrel/smart::name
+	cyberpunk_manufacturer = "field_medical"
+	cyberpunk_fixed_print_brand = TRUE
+	module_datum_type = /datum/cyberpunk_item_module/shotgun_barrel/smart
+
+/datum/cyberpunk_item_module/shotgun_tube/smart
+	name = "Трубчатый магазин Embolus"
+	gun_magazine_type = /obj/item/ammo_box/magazine/internal/shot/tube/slug
+
+/obj/item/cyberpunk_item_module/shotgun_tube/smart
+	name = /datum/cyberpunk_item_module/shotgun_tube/smart::name
+	cyberpunk_manufacturer = "field_medical"
+	cyberpunk_fixed_print_brand = TRUE
+	module_datum_type = /datum/cyberpunk_item_module/shotgun_tube/smart
+
+/datum/cyberpunk_item_module/sniper_barrel/smart
+	name = "Ствол Asystole"
+
+/obj/item/cyberpunk_item_module/sniper_barrel/smart
+	name = /datum/cyberpunk_item_module/sniper_barrel/smart::name
+	cyberpunk_manufacturer = "field_medical"
+	cyberpunk_fixed_print_brand = TRUE
+	module_datum_type = /datum/cyberpunk_item_module/sniper_barrel/smart
+
+/datum/cyberpunk_item_module/sniper_chamber/smart
+	name = "Патронник Asystole, .223"
+
+/obj/item/cyberpunk_item_module/sniper_chamber/smart
+	name = /datum/cyberpunk_item_module/sniper_chamber/smart::name
+	cyberpunk_manufacturer = "field_medical"
+	cyberpunk_fixed_print_brand = TRUE
+	module_datum_type = /datum/cyberpunk_item_module/sniper_chamber/smart
+
 /obj/item/cyberpunk_item_module/melee_core
 	name = "melee core"
 	desc = "A Cyberpunk 13 melee weapon core. Melee frames require a core and attacking element; guard, balancer and coating modules are optional."

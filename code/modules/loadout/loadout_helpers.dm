@@ -103,6 +103,9 @@
 		return FALSE
 	equip_slot = cyberpunk_normalize_loadout_equip_slot(equip_slot)
 	var/obj/item/new_item = new item_path(get_turf(src))
+	// A full loadout can leave the trial item on the floor before mark_issued runs.
+	if(cp13_test_catalog_open())
+		new_item.cp13_issued = TRUE
 	var/slot_id = cyberpunk_loadout_named_slot_to_item_slot(equip_slot)
 	if(slot_id)
 		slot_id = cp13_outfit_slot(new_item, slot_id)

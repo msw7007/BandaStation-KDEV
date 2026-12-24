@@ -1,10 +1,17 @@
-import { expect, it, mock } from 'bun:test';
-import { fireEvent, render } from '@testing-library/react';
+import { afterEach, expect, it, mock, spyOn } from 'bun:test';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 
+import * as actions from '../../../../events/act';
+import { gameDataAtom, store } from '../../../../events/store';
+import { ServerPrefs, useServerPrefs } from '../../useServerPrefs';
+import { CharacterTab } from '../tabs/CharacterTab';
+import { EquipmentTab } from '../tabs/EquipmentTab';
 import { CyberInput, CyberNumberInput } from './CyberInput';
 import { LoadoutSlotGrid } from './LoadoutSlotGrid';
 import { RoleGearPreview } from './RoleGearPreview';
 import { SkillTree } from './SkillTree';
+
+afterEach(cleanup);
 
 it('sends the full name once when the player confirms typing', () => {
   const onChange = mock();
@@ -65,8 +72,8 @@ it('shows the equipped item in a slot and still selects that slot', () => {
       onSelect={onSelect}
     />,
   );
-  const slot = getByRole('button', { name: 'Униформа: Кимоно (Чёрное)' });
-  expect(slot.getAttribute('title')).toBe('Униформа: Кимоно (Чёрное)');
+  const slot = getByRole('button', { name: 'Грудь: Кимоно (Чёрное)' });
+  expect(slot.getAttribute('title')).toBe('Грудь: Кимоно (Чёрное)');
   expect(slot.querySelector('img')?.getAttribute('src')).toBe(
     'data:image/png;base64,preview',
   );
@@ -123,4 +130,149 @@ it('shows the attribute cap that blocks further surgery points', () => {
     />,
   );
   expect(getByTitle(/лимит характеристики «Ловкость» \(4\)/i)).toBeDefined();
+});
+
+it('separates wardrobe, visual designs, garage and implant presets by character', () => {
+  const before = store.get(gameDataAtom);
+  const act = spyOn(actions, 'sendAct');
+  try {
+    store.set(gameDataAtom, {
+      active_slot: 3,
+      character_preferences: { misc: { loadout_list: {} } },
+      character_setup: { persistent: { wardrobe: [{ id: 'pattern', name: 'Линии' }] } },
+      owned_gear: [{ id: 'asset', name: 'Пальто', preset: false }],
+      parked_cars: ['Байк'],
+      parked_body: 'Кузов кочевников',
+      property_limit: 2,
+    });
+    const view = render(<EquipmentTab />);
+    fireEvent.click(view.getByText('Снаряжение'));
+    expect(view.getByText('Гараж · 1/2 · Кузов 1/1')).toBeDefined();
+    expect(view.getByText('Кузов кочевников')).toBeDefined();
+    expect(view.getByText('Байк')).toBeDefined();
+    fireEvent.click(view.getByText('Линии'));
+    expect(act).not.toHaveBeenCalledWith('set_gear', { slot: 3, asset: 'pattern' });
+    fireEvent.click(view.getByText('Пальто'));
+    expect(act).toHaveBeenCalledWith('set_gear', { slot: 3, asset: 'asset' });
+  } finally {
+    act.mockRestore();
+    store.set(gameDataAtom, before);
+  }
+});
+
+it.each([true, false])('gates loadout prices and the trial notice (open %s)', (open) => {
+  const path = '/obj/item/storage/dice';
+  function TrialEquipment() {
+    const defaults = useServerPrefs()!;
+    return (
+      <ServerPrefs.Provider
+        value={{
+          ...defaults,
+          loadout: {
+            loadout_tabs: [{
+              name: 'Разное',
+              category_info: null,
+              category_icon: null,
+              contents: [{
+                name: 'Кости', group: 'Игра', path, tier: 0, cost: 1,
+                buttons: [], reskins: null, information: [],
+                icon: null, icon_state: null,
+                buyback: [600, 400, 200, 100, 100, 100],
+              }],
+            }],
+          },
+        }}
+      >
+        <EquipmentTab />
+      </ServerPrefs.Provider>
+    );
+  }
+  const before = store.get(gameDataAtom);
+  const act = spyOn(actions, 'sendAct');
+  try {
+    store.set(gameDataAtom, {
+      active_slot: 1,
+      character_preferences: { misc: { loadout_list: {} } },
+      cp13_test_catalog: open,
+      donator_level: 2,
+      loadout_maxpoints: 5,
+      loadout_leftpoints: 5,
+    });
+    const view = render(<TrialEquipment />);
+    expect(!!view.queryByText('Тестовый доступ')).toBe(open);
+    expect(!!view.queryByText('200 МС')).toBe(open);
+    expect(view.queryByText('600 МС')).toBeNull();
+    fireEvent.click(view.getByText('Кости'));
+    expect(act).toHaveBeenCalledWith('select_item', { path });
+  } finally {
+    act.mockRestore();
+    store.set(gameDataAtom, before);
+  }
+});
+
+it('opens head slots and clears the implant filter on a zone change', () => {
+  function Biometrics() {
+    const defaults = useServerPrefs()!;
+    return (
+      <ServerPrefs.Provider
+        value={{
+          ...defaults,
+          body_modifications: [{
+            key: 'deck',
+            kind: 'implant',
+            category: 'Импланты',
+            slot_id: 'network_os_device',
+            name: 'Кибердека',
+            buyback: [900, 450, 450, 450, 450, 450],
+            description: 'Тест',
+            cost: 1,
+          }],
+          character_setup: {
+            attributes: {},
+            weapon_skills: [],
+            physical_skills: [],
+            professional_skills: [],
+            implant_slots: [
+              { id: 'network_os_device', name: 'Сетевая ОС', zone: 'head', default_state: 'empty' },
+              { id: 'heart', name: 'Сердце', zone: 'chest', default_state: 'organ' },
+            ],
+          },
+        }}
+      >
+        <CharacterTab />
+      </ServerPrefs.Provider>
+    );
+  }
+
+  const before = store.get(gameDataAtom);
+  try {
+    store.set(gameDataAtom, {
+      character_preferences: { misc: {} },
+      cp13_test_catalog: true,
+      donator_level: 1,
+      character_setup: {
+        implant_metrics: {
+          chromityUsed: 8, chromityMax: 58, iceChromityPenalty: 8,
+          overheat: 50, overheatFloor: 0, overheatLimit: 50,
+        },
+      },
+    });
+    const view = render(<Biometrics />);
+    expect(view.container.querySelector('.ImplantGauge.atLimit')?.textContent)
+      .toContain('Перегрев');
+    fireEvent.click(view.getByText('Сетевая ОС'));
+    const search = view.getByPlaceholderText('Поиск модификации');
+    fireEvent.change(search, { target: { value: 'линза' } });
+    expect(view.queryByText('Кибердека')).toBeNull();
+    fireEvent.click(view.getByText('Торс'));
+    fireEvent.click(view.getByText('Сердце'));
+    expect(view.queryByPlaceholderText('Поиск модификации')).toBeNull();
+    fireEvent.click(view.getByText('Голова'));
+    fireEvent.click(view.getByText('Сетевая ОС'));
+    expect(view.getByText('Кибердека')).toBeDefined();
+    expect(view.getByText('Тестовый доступ')).toBeDefined();
+    expect(view.getByText('Базовый выкуп · 450 МС')).toBeDefined();
+  } finally {
+    store.set(gameDataAtom, before);
+  }
 });

@@ -1663,7 +1663,7 @@
 	implant_flags = IMPLANT_PASSIVE
 	icon_state = "herculean_implant"
 	slot = ORGAN_SLOT_SPINE
-	corp_manufacturer = "Самантас Кеир"
+	corp_manufacturer = "ho_shi"
 	chromity_overheat = 3
 	var/requires_robotic_torso = TRUE
 
@@ -2005,21 +2005,21 @@
 
 /obj/item/organ/cyberimp/arm/smart_link
 	name = "Smart Link"
-	desc = "Синхронизируется с энергетическим оружием в этой руке и уменьшает разброс на 25%."
+	desc = "SMART в этой руке — захват одной цели за 1,5 с в поле 3×3. Разброс энергетического оружия снижен на 25%."
 	icon_state = "implant-toolkit"
 	chromity_overheat = 3
 	var/spread_multiplier = 0.75
 
 /obj/item/organ/cyberimp/arm/smart_link/t2
 	name = "Smart Link T2"
-	desc = "Уменьшает разброс энергетического оружия в этой руке на 35%."
+	desc = "SMART в этой руке — захват до двух целей за 1 с в поле 5×5. Разброс энергетического оружия снижен на 35%."
 	implant_tier = 2
 	spread_multiplier = 0.65
 
 
 /obj/item/organ/cyberimp/arm/smart_link/t3
 	name = "Smart Link T3"
-	desc = "Уменьшает разброс энергетического оружия в этой руке на 45%."
+	desc = "SMART в этой руке — захват до четырёх целей за 0,5 с в поле 7×7. Разброс энергетического оружия снижен на 45%."
 	implant_tier = 3
 	spread_multiplier = 0.55
 

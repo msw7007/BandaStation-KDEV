@@ -242,7 +242,7 @@ Charged extracts:
 	var/list/allowed_species = list()
 	for(var/stype in subtypesof(/datum/species))
 		var/datum/species/try_species = stype
-		if(initial(try_species.changesource_flags) & SLIME_EXTRACT)
+		if((initial(try_species.changesource_flags) & SLIME_EXTRACT) && cp13_species_transform_allowed(try_species))
 			allowed_species += stype
 
 	var/datum/species/changed = pick(allowed_species)

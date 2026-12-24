@@ -179,11 +179,12 @@
 		air_distance++
 	var/turf/current_turf = get_turf(src)
 	var/turf/landing_turf = current_turf
+	var/check_cliffs = world_entry || istype(get_area(current_turf), /area/cyberpunk/overmap)
 	var/atom/jumpable_obstacle
 	for(var/i in 1 to air_distance)
 		var/turf/previous_turf = landing_turf
 		landing_turf = get_step(landing_turf, jump_dir)
-		if(!landing_turf)
+		if(!landing_turf || (check_cliffs && cyberpunk_crosses_scarp(previous_turf, landing_turf)))
 			reset_jump_pixels(original_pixel_x, original_pixel_y, original_pixel_z)
 			handle_jump_collision(jump_dir)
 			currently_jumping = FALSE

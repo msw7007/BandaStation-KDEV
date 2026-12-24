@@ -93,7 +93,7 @@
 /datum/cyberpunk_corporation/proc/process_service_observation()
 	if(!service_auto_enabled || !length(service_sources))
 		return
-	var/medical_provider = id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)
+	var/medical_provider = (id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL))
 	var/observation_edict = medical_provider ? "benn_med_observation" : "ryaznov_tech_observation"
 	if((!medical_provider && id != CYBERPUNK_CORP_RYAZNOV) || !has_edict(observation_edict))
 		return
@@ -224,7 +224,12 @@
 	var/held_by_customer = customer && target?.loc == customer && customer.Adjacent(src)
 	if(!target || !corporation || (!target.IsReachableBy(src) && !held_by_customer))
 		return FALSE
-	if(local_aid_edict ? (!corporation.has_edict(local_aid_edict) || !corporation.is_subscribed(customer_ref?.resolve())) : !corporation.has_edict((corporation_id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)) ? "benn_med_observation" : "ryaznov_tech_observation"))
+	if(local_aid_edict == "ryaznov_business")
+		var/obj/machinery/vending/source = source_ref?.resolve()
+		business = source?.cy_ryaznov_business(corporation)
+		if(!business || !ismachinery(target) || !business.contains_atom(target))
+			return FALSE
+	else if(local_aid_edict ? (!corporation.has_edict(local_aid_edict) || !corporation.is_subscribed(customer_ref?.resolve())) : !corporation.has_edict((corporation_id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL)) ? "benn_med_observation" : "ryaznov_tech_observation"))
 		return FALSE
 	var/cost = 0
 	if(corporation_id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_MEDICAL))

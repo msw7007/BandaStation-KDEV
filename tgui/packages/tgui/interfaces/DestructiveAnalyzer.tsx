@@ -11,6 +11,7 @@ type Data = {
   indestructible: BooleanLike;
   already_deconstructed: BooleanLike;
   recoverable_points: string;
+  corporate_points?: number;
   node_data: NodeData[];
   research_point_id: string;
 };
@@ -84,6 +85,11 @@ export const DestructiveAnalyzer = (props) => {
           )}
           {!!indestructible && (
             <>
+              {!!data.corporate_points && (
+                <Box color="good">
+                  Известная технология · +{data.corporate_points} очков корпорации
+                </Box>
+              )}
               {!!recoverable_points && (
                 <>
                   <Box fontSize="14px">Research points from deconstruction</Box>
@@ -94,7 +100,7 @@ export const DestructiveAnalyzer = (props) => {
                 content="Deconstruct"
                 icon="hammer"
                 tooltip={
-                  already_deconstructed
+                  already_deconstructed && !data.corporate_points
                     ? 'This item item has already been deconstructed, and will not give any additional information.'
                     : 'Destroys the object currently residing in the machine.'
                 }

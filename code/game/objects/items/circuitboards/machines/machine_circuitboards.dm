@@ -1378,6 +1378,9 @@
 	needs_anchored = FALSE
 
 /obj/item/circuitboard/machine/processor/screwdriver_act(mob/living/user, obj/item/tool)
+	if(cyberpunk_genetics_map())
+		to_chat(user, span_notice("Профиль платы фиксирован. Платы для переработки слизней ищите на загородных фермах."))
+		return TRUE
 	if(build_path == /obj/machinery/processor)
 		name = "Slime Processor"
 		build_path = /obj/machinery/processor/slime

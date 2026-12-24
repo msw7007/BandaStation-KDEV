@@ -38,6 +38,7 @@ export function SlotButton(props: SlotButtonProps) {
       ])}
       disabled={disabled}
       type="button"
+      aria-pressed={selected}
       aria-label={occupiedLabel}
       title={warning || occupiedLabel}
       onClick={onClick}

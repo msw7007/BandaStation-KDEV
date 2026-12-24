@@ -32,6 +32,9 @@
 		return FALSE
 
 	if(!strain_data["dna"])
+		if(!cp13_species_transform_allowed(affected_mob.dna.species))
+			cure()
+			return FALSE
 		//Absorbs the target DNA.
 		strain_data["dna"] = new affected_mob.dna.type
 		affected_mob.dna.copy_dna(strain_data["dna"])

@@ -89,6 +89,9 @@
 		loaded_projectile.stamina *= shot_multiplier
 
 		loaded_projectile.speed *= gun.projectile_speed_multiplier * integrity_mult
+		// A pellet cloud applies its mode once per casing, before cloning shot stats.
+		if(gun.cp13_active_mode && pellets == 1)
+			gun.cp13_prepare_projectile(loaded_projectile, user)
 
 		loaded_projectile.wound_bonus += gun.projectile_wound_bonus
 		loaded_projectile.wound_bonus *= loaded_projectile.wound_bonus >= 0 ? 1 : 2 - integrity_mult

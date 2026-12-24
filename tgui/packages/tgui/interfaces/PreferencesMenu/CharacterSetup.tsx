@@ -60,10 +60,10 @@ export function CharacterSetupWindow() {
             ) : (
               <Stack align="center">
                 <span title="Репутация аккаунта (репутация персонажа)">
-                  REP {data.account_rep} ({data.character_rep ?? 0})
+                  {!!data.meta_level && `Ур. ${data.meta_level} · `}REP {data.account_rep} ({data.character_rep ?? 0})
                 </span>
                 <Button
-                  tooltip="Посмотреть паспорт, отзывы и статистику EX"
+                  tooltip="Паспорт, прогресс, гардероб и стартовые импланты"
                   onClick={() => act('view_passport', { slot: data.active_slot })}
                 >
                   Паспорт

@@ -20,6 +20,8 @@
 	manufacturer_text = lowertext(trim("[manufacturer_text]"))
 	if(!manufacturer_text)
 		return FALSE
+	if(cyberpunk_normalize_manufacturer_id(manufacturer_text) == id)
+		return TRUE
 	return findtext(manufacturer_text, lowertext(name)) || findtext(manufacturer_text, lowertext(manufacturer)) || findtext(manufacturer_text, lowertext(id))
 
 /datum/cyberpunk_corporate_subsidiary/proc/to_ui_data()

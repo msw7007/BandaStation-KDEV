@@ -567,6 +567,9 @@
 					return feminine ? /obj/item/clothing/under/cyberpunk_formal/dress/starlight : /obj/item/clothing/under/cyberpunk_formal/three_piece/starlight
 		if("specialist", "agent")
 			switch(corporation_id)
+				if(CYBERPUNK_CORP_MEDICAL)
+					if(role == "specialist")
+						return /obj/item/clothing/under/rank/medical/doctor
 				if(CYBERPUNK_CORP_BENN)
 					if(role == "specialist")
 						return feminine ? /obj/item/clothing/under/cyberpunk_formal/dress/benn : /obj/item/clothing/under/cyberpunk_formal/three_piece/benn

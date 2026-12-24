@@ -118,6 +118,7 @@ function ProfileField(props: {
 }
 
 export function ProfileFields() {
+  const { data } = useBackend<PreferencesMenuData>();
   const [tab, setTab] = useState('sfw');
   const adult = tab === 'nsfw';
   return (
@@ -135,7 +136,7 @@ export function ProfileFields() {
           name={adult ? 'nsfw_art' : 'profile_art'}
           label="Арты"
           placeholder="По одной ссылке на строку · PNG, JPG, WEBP или GIF"
-          links={6}
+          links={6 + 2 * Math.min(5, data.donator_level || 0)}
         />
         <div className="ProfileFields__hosts" title="Загрузите изображение и скопируйте прямую ссылку HTTPS">
           {hosts.map(([name, url]) => (

@@ -66,7 +66,18 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 		var/obj/machinery/vending/vendor = vendor_ref?.resolve()
 		vendor?.accept_cyberpunk_corporate_supply(product_ref?.resolve(), freight, use_depot_quality)
 
+/// Restrict synthetic city stock, leaving off-site and free service machines alone.
+/obj/machinery/vending/proc/cp13_market_vendor()
+	return cyberpunk_reorganized_corporations() && !all_products_free && !istype(src, /obj/machinery/vending/custom) && (cyberpunk_business_id || is_station_level(z))
+
 /obj/machinery/vending/proc/process_cyberpunk_corporate_supply()
+	if(is_operational)
+		var/datum/cyberpunk_corporation/provider = get_cyberpunk_vendor_service_corporation()
+		if(provider?.reorganized)
+			if(provider.id == CYBERPUNK_CORP_MEDICAL)
+				cy_crimson_process(provider)
+			else if(provider.id == CYBERPUNK_CORP_RYAZNOV)
+				cy_ry_circuit(provider)
 	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_supply_corporation()
 	if(!corporation || !length(cyberpunk_supply_targets) || world.time < cyberpunk_supply_retry_at || cyberpunk_supply_courier?.resolve())
 		return
@@ -109,11 +120,14 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	var/obj/structure/closet/crate/freight = new(loading)
 	freight.name = "груз автомата: [product.name]"
 	freight.anchored = FALSE
-	if(!launch_cyberpunk_corporate_supply(loading, landing, product, freight))
+	var/phase = cy_phase_restock()
+	if(!phase && !launch_cyberpunk_corporate_supply(loading, landing, product, freight))
 		qdel(freight)
 		return FALSE
 	for(var/obj/item/item as anything in lot)
 		item.forceMove(freight)
+	if(phase)
+		cy_phase_crate(freight, landing, product, TRUE)
 	return TRUE
 
 /obj/machinery/vending/proc/launch_cyberpunk_corporate_supply(turf/loading, turf/landing, datum/data/vending_product/product, obj/structure/closet/crate/freight, from_depot = TRUE)
@@ -166,20 +180,36 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	var/list/packet = supplier.take_stock(stock_key, units, product.product_path, bundle_size = units_per_product)
 	if(!packet)
 		return FALSE
+	// Materialize only the abstract remainder before payment. Physical lots keep their own payload.
+	var/list/prepared = list()
+	if(!is_stack && cyberpunk_reorganized_corporations())
+		var/missing = units - length(packet["items"])
+		for(var/index in 1 to missing)
+			var/obj/item/item = cp13_prepare_market_item(product.product_path)
+			if(!item)
+				QDEL_LIST(prepared)
+				supplier.receive_stock(stock_key, packet)
+				return FALSE
+			prepared += item
 	var/cost = units * best_price
 	var/reason = "Пополнение автомата [corporation.name]: [product.name]"
 	if(packet["amount"] != units || !corporation.charge_funds(cost, reason))
+		QDEL_LIST(prepared)
 		supplier.receive_stock(stock_key, packet)
 		return FALSE
 	var/obj/structure/closet/crate/freight = new(loading)
 	freight.name = "груз автомата от «[supplier.name]»"
 	freight.anchored = FALSE
-	if(!launch_cyberpunk_corporate_supply(loading, landing, product, freight, from_depot = FALSE))
+	var/phase = cy_phase_restock()
+	if(!phase && !launch_cyberpunk_corporate_supply(loading, landing, product, freight, from_depot = FALSE))
+		QDEL_LIST(prepared)
 		qdel(freight)
 		supplier.receive_stock(stock_key, packet)
 		corporation.get_account()?.adjust_money(cost, "Возврат за несостоявшийся рейс")
 		return FALSE
-	var/unpacked = units
+	var/unpacked = units - length(prepared)
+	for(var/obj/item/item as anything in prepared)
+		item.forceMove(freight)
 	for(var/list/record as anything in packet["items"])
 		unpacked -= record["stack_amount"] || 1
 		if(!is_stack)
@@ -198,6 +228,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 			unpacked -= units_per_product
 		else
 			new product.product_path(freight)
+	if(phase)
+		cy_phase_crate(freight, landing, product, FALSE)
 	supplier.record_income(cost, reason)
 	return TRUE
 
@@ -251,8 +283,12 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	update_static_data_for_all_viewers()
 
 /obj/machinery/vending/proc/has_cyberpunk_supply_certification()
-	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_supply_corporation()
-	var/edict = corporation?.id == CYBERPUNK_CORP_MEDICAL ? "benn_supply_cert" : "[corporation?.id]_supply_cert"
+	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_vendor_service_corporation()
+	if(corporation?.id == CYBERPUNK_CORP_STARLIGHT)
+		return corporation.has_edict("starlight_stock")
+	if(corporation?.id == CYBERPUNK_CORP_MEDICAL)
+		return corporation.has_edict("crimson_stock")
+	var/edict = "[corporation?.id]_supply_cert"
 	return corporation?.has_edict(edict)
 
 /obj/machinery/vending/proc/get_cyberpunk_corporate_stock_multiplier()
@@ -277,6 +313,9 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 
 /obj/machinery/vending/proc/sync_cyberpunk_energy_stock()
 	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_supply_corporation()
+	if(corporation?.reorganized && (corporation.id in list(CYBERPUNK_CORP_STARLIGHT, CYBERPUNK_CORP_RYAZNOV)))
+		cy_sync_workshop_stock(corporation)
+		return
 	if(cyberpunk_energy_stock_added || !corporation)
 		return
 	var/list/energy_products
@@ -306,6 +345,39 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 		record.cyberpunk_sale_entry = get_cyberpunk_sale_entry_for_type(product_type, cyberpunk_sale_source)
 		record.price = record.cyberpunk_sale_entry.get_price(default_price, extra_price)
 		product_records += record
+
+/// Add purchase requests, not free parts. The supplier or depot must actually provide stock.
+/obj/machinery/vending/proc/cy_sync_workshop_stock(datum/cyberpunk_corporation/company)
+	var/list/requests = list()
+	if(company.has_edict("ryaznov_charge"))
+		requests[/obj/item/stock_parts/power_store/battery] = 4
+	if(company.has_edict("ryaznov_ramp"))
+		requests[/obj/item/mod/module/storage] = 2
+		requests[/obj/item/mecha_parts/mecha_equipment/drill] = 2
+	if(company.has_edict("ryaznov_evac"))
+		requests[/obj/item/cyberpunk_machine_module/corporate_vending_bus/ryaznov] = 2
+	if(company.has_edict("starlight_storage") || company.has_edict("starlight_market"))
+		requests[/obj/item/cyberpunk_delivery_beacon] = 4
+	if(company.has_edict("starlight_lift"))
+		requests[/obj/item/cyberpunk_vehicle_part/engine] = 2
+		requests[/obj/item/cyberpunk_vehicle_part/drivetrain] = 2
+		requests[/obj/item/cyberpunk_vehicle_part/hull] = 2
+		requests[/obj/item/cyberpunk_vehicle_part/taximeter] = 2
+	for(var/obj/item/model as anything in requests)
+		if(find_cyberpunk_assortment_product(model))
+			continue
+		var/datum/data/vending_product/record = new
+		record.product_path = model
+		record.name = initial(model.name)
+		record.cyberpunk_base_amount = requests[model]
+		record.max_amount = record.cyberpunk_base_amount
+		record.amount = 0
+		record.age_restricted = initial(model.age_restricted)
+		record.cyberpunk_sale_source = cyberpunk_sale_source
+		record.cyberpunk_sale_entry = get_cyberpunk_sale_entry_for_type(model, cyberpunk_sale_source)
+		record.price = max(cyberpunk_external_trade_price(model), record.cyberpunk_sale_entry?.get_price(default_price, extra_price) || default_price)
+		product_records += record
+		LAZYSET(cyberpunk_supply_targets, record, get_cyberpunk_supply_capacity(record))
 
 /obj/machinery/vending/proc/route_cyberpunk_starlight_purchase(mob/living/customer, obj/item/product)
 	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_supply_corporation()
@@ -364,7 +436,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	shipment.status = status
 	shipment.pickup_turf = pickup || get_turf(src)
 	if(corporation.is_subscribed(customer))
-		shipment.priority_delivery = corporation.has_edict("starlight_trade_subscription")
+		shipment.priority_delivery = TRUE
 		var/obj/item/cyberpunk_delivery_beacon/beacon = find_cyberpunk_shipment_beacon(shipment.owner_key)
 		if(beacon)
 			shipment.beacon_ref = WEAKREF(beacon)
@@ -379,41 +451,41 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	return null
 
 /obj/machinery/vending/proc/can_order_cyberpunk_starlight_stock(mob/living/customer)
-	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_supply_corporation()
-	return istype(customer) && corporation?.id == CYBERPUNK_CORP_STARLIGHT && corporation.service_auto_enabled && (corporation.has_edict("starlight_cargo_tracking") || (corporation.has_edict("starlight_trade_subscription") && corporation.is_subscribed(customer)))
+	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_vendor_service_corporation()
+	return istype(customer) && corporation?.id == CYBERPUNK_CORP_STARLIGHT && corporation.has_edict("starlight_market")
 
 /obj/machinery/vending/proc/schedule_cyberpunk_preorder_supply(datum/data/vending_product/product)
 	LAZYINITLIST(cyberpunk_supply_targets)
 	cyberpunk_supply_targets[product] = max(1, cyberpunk_supply_targets[product], product.cyberpunk_base_amount)
 
 /obj/machinery/vending/proc/order_cyberpunk_starlight_stock(mob/living/customer, datum/data/vending_product/product)
-	if(!can_order_cyberpunk_starlight_stock(customer) || !(product in product_records) || product.amount > 0 || !is_operational || !Adjacent(customer) || customer.incapacitated || is_area_virtual(get_area(src)))
+	var/price = cy_market_import_price(product, customer)
+	if(price <= 0)
+		balloon_alert(customer, "нет предложения на рынке")
 		return FALSE
-	var/obj/item/card/id/card = customer.get_idcard(TRUE)
-	if(age_restrictions && product.age_restricted && (!card?.registered_age || card.registered_age < AGE_MINOR))
+	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_vendor_service_corporation()
+	var/delay = corporation.cy_starlight_delay(customer)
+	if(tgui_alert(customer, "Заказать [product.name] с глобального рынка за [price] кр.? Доставка за [delay / (1 MINUTES)] мин.", name, list("Заказать", "Отмена")) != "Заказать")
+		return FALSE
+	if(QDELETED(src) || QDELETED(customer) || price != cy_market_import_price(product, customer) || corporation != get_cyberpunk_vendor_service_corporation() || delay != corporation.cy_starlight_delay(customer))
 		return FALSE
 	var/datum/bank_account/payer = customer.get_bank_account()
 	if(!payer)
 		return FALSE
-	var/datum/cyberpunk_corporation/corporation = get_cyberpunk_supply_corporation()
 	var/datum/cyberpunk_starlight_shipment/shipment = corporation.register_starlight_tracking(customer, null, product.name)
 	if(!shipment)
 		return FALSE
-	var/price = all_products_free ? 0 : max(0, get_cyberpunk_business_vending_price(product.price, product.name))
-	if(price && payer.account_job?.paycheck_department == payment_department)
-		price = max(1, round(price * DEPARTMENT_DISCOUNT))
-	if(price && !payer.adjust_money(-price, "Заказ с доставкой Старлайта: [product.name]"))
+	if(!payer.adjust_money(-price, "Глобальный рынок Старлайт: [product.name]"))
 		shipment.finish(FALSE)
-		to_chat(customer, span_warning("Заказ не принят. Проверь баланс и доступность банковской сети."))
+		balloon_alert(customer, "не удалось оплатить")
 		return TRUE
 	shipment.payer_ref = WEAKREF(payer)
 	shipment.reserved_payment = price
 	shipment.ordered_product_ref = WEAKREF(product)
-	schedule_cyberpunk_preorder_supply(product)
+	shipment.market_order = TRUE
+	shipment.next_dispatch_at = world.time + delay
 	queue_cyberpunk_starlight_shipment(corporation, customer, shipment, "awaiting stock")
-	if(shipment.priority_delivery)
-		cyberpunk_supply_retry_at = min(cyberpunk_supply_retry_at, world.time)
-	to_chat(customer, span_notice("Заказ принят. Старлайт доставит [product.name], когда он поступит в автомат."))
+	to_chat(customer, span_notice("Старлайт доставит [product.name] через [delay / (1 MINUTES)] мин."))
 	return TRUE
 
 /obj/machinery/vending/proc/get_cyberpunk_diagnostic_service(datum/cyberpunk_corporation/corporation, requested_service)
@@ -592,6 +664,8 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	var/list/offers = list()
 	var/list/prices = list()
 	for(var/product_type in catalogue)
+		if(!cp13_market_can_supply(catalogue[product_type]))
+			continue
 		var/datum/cyberpunk_sale_entry/entry = get_cyberpunk_sale_entry_for_type(catalogue[product_type], "vendor")
 		var/price = entry.get_price()
 		qdel(entry)
@@ -599,7 +673,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 		prices[catalogue[product_type]] = price
 	var/choice = tgui_input_list(customer, "Energy supplies", name, offers)
 	var/product_type = offers[choice]
-	if(!product_type || QDELETED(src) || !has_cyberpunk_energy_shop() || !is_operational || !Adjacent(customer) || customer.incapacitated || customer.stat != CONSCIOUS)
+	if(!cp13_market_can_supply(product_type) || QDELETED(src) || !has_cyberpunk_energy_shop() || !is_operational || !Adjacent(customer) || customer.incapacitated || customer.stat != CONSCIOUS)
 		return TRUE
 	var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations.get_cyberpunk_corporation(CYBERPUNK_CORP_RYAZNOV)
 	LAZYINITLIST(cyberpunk_energy_sales)
@@ -811,7 +885,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	if(attacker == src || attacker?.z != z || get_dist(attacker, src) > 7)
 		attacker = null
 
-	for(var/id in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT))
+	for(var/id in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids())
 		var/datum/cyberpunk_corporation/corporation = SScyberpunk_corporations?.cyberpunk_corporations[id]
 		if(corporation?.has_edict(corporation.service_guardian_edict()))
 			corporation.dispatch_guardian_response(src, attacker)
@@ -1099,6 +1173,18 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	set_cyberpunk_corporate_vendor(preloaded_corporate_manufacturer)
 	if(cyberpunk_fixed_supply)
 		rotate_cyberpunk_sale_stock(TRUE)
+	// Only the mapped, ordinary assortment is preloaded. Later rotations
+	// and all edict products must wait for actual supply deliveries.
+	if(mapload && cyberpunk_reorganized_corporations())
+		for(var/datum/data/vending_product/product as anything in product_records)
+			if(product.cyberpunk_subscription_only || !products[product.product_path])
+				continue
+			if(!cp13_market_can_supply(product.product_path))
+				product.amount = 0
+				product.cyberpunk_sale_available = FALSE
+				continue
+			product.amount = products[product.product_path]
+			product.cyberpunk_sale_available = TRUE
 
 /obj/machinery/vending/cyberpunk_corporate/ui_data(mob/user)
 	. = ..()
@@ -1132,6 +1218,9 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	preloaded_corporation_id = CYBERPUNK_CORP_STARLIGHT
 	preloaded_corporate_manufacturer = "Starlight"
 	preloaded_module_type = /datum/cyberpunk_machine_module/corporate_vending_bus/starlight
+	icon_state = "tool"
+	payment_department = NO_FREEBIES
+	products = list(/obj/item/flashlight/starlight_beacon = 4)
 
 /obj/machinery/vending/cyberpunk_corporate/benn/cyberpunk_test
 	icon_state = "med"
@@ -1144,6 +1233,13 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	cyberpunk_fixed_supply = TRUE
 	payment_department = NO_FREEBIES
 	products = list(/obj/item/stock_parts/power_store/cell = 4, /obj/item/stack/cable_coil = 4)
+
+// The test stand has no stock parts by default. Keep the chassis wear that
+// apply_cyberpunk_machine_wear() records until the drone actually repairs it.
+/obj/machinery/vending/cyberpunk_corporate/ryaznov/cyberpunk_test/recalculate_cyberpunk_machine_wear()
+	if(!length(component_parts) && !length(cyberpunk_component_wear))
+		return cyberpunk_machine_wear
+	return ..()
 
 /obj/machinery/vending/cyberpunk_corporate/starlight/cyberpunk_test
 	icon_state = "tool"
@@ -1335,7 +1431,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	return vendors
 
 /obj/machinery/vending/cyberpunk_corporate/field_medical
-	name = "Автомат · Полевая медицина"
+	name = "Автомат · Кримсон Тим"
 	corp_manufacturer = CYBERPUNK_CORP_MEDICAL
 	cyberpunk_corporate_vendor_id = CYBERPUNK_CORP_MEDICAL
 	preloaded_corporation_id = CYBERPUNK_CORP_MEDICAL
@@ -1368,7 +1464,7 @@ GLOBAL_LIST_EMPTY(cyberpunk_corporate_supply_depots)
 	products = list(/obj/item/multitool = 4)
 
 /obj/machinery/vending/cyberpunk_corporate/trans_travel
-	name = "Автомат · Trans Travel"
+	name = "Автомат · Старлайт"
 	corp_manufacturer = CYBERPUNK_CORP_STARLIGHT
 	cyberpunk_corporate_vendor_id = CYBERPUNK_CORP_STARLIGHT
 	preloaded_corporation_id = CYBERPUNK_CORP_STARLIGHT

@@ -17,7 +17,7 @@ type Data = {
   biomass: number;
   mutagen: number;
   growth?: { remaining: number; duration: number };
-  sample?: { name: string; ref: string; genotype: string };
+  sample?: { name: string; ref: string; genotype: string; tissueOnly?: boolean };
   hasNeutralAllele?: boolean;
   tissues?: { name: string; effects: string }[];
 };
@@ -82,8 +82,8 @@ export const Biogenics = () => {
                 </LabeledList>
               ) : (
                 <Box>
-                  Возьмите картридж, нажмите им ЛКМ по животному и вставьте
-                  пробу в станцию.
+                  Нажмите картриджем ЛКМ по животному или персонажу и вставьте
+                  пробу в станцию. От персонажа можно вырастить органы и кожу.
                 </Box>
               )}
             </Section>
@@ -127,7 +127,7 @@ export const Biogenics = () => {
           {!!sample && !growth && (
             <Stack.Item>
               <Stack>
-                <Stack.Item basis="225px">
+                {!sample.tissueOnly && <Stack.Item basis="225px">
                   <Stack vertical>
                     <Stack.Item>
                       <Section title="Клонирование">
@@ -183,7 +183,7 @@ export const Biogenics = () => {
                       </Section>
                     </Stack.Item>
                   </Stack>
-                </Stack.Item>
+                </Stack.Item>}
                 <Stack.Item grow basis={0}>
                   <Section title="Органы и кожа">
                     <Box mb={0.5}>

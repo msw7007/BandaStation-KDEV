@@ -41,7 +41,19 @@
 	grid.cyberpunk_remove_delay = 0
 	grid.cyberpunk_insert_delay = 0
 	var/datum/storage_interface/window = grid.cp13_test_open_grid(user)
-	TEST_ASSERT(window.closer.cp13_frame_file && window.closer.cp13_frame_state == "idle" && window.closer.icon_state != "storage_close", "Storage retained the old close button.")
+	// The CP13 close control recolours the stock art without adding a frame.
+	TEST_ASSERT(window.closer.icon && !window.closer.icon_state && !window.closer.cp13_frame_file, "Storage retained the old close button or an extra frame.")
+	var/icon/close_art = icon(window.closer.icon)
+	var/icon/stock_art = icon('icons/hud/screen_midnight.dmi', "storage_close")
+	var/recoloured = FALSE
+	for(var/x in 1 to stock_art.Width())
+		for(var/y in 1 to stock_art.Height())
+			var/pixel = close_art.GetPixel(x, y)
+			var/original = stock_art.GetPixel(x, y)
+			TEST_ASSERT_EQUAL(!!pixel, !!original, "Storage close button silhouette changed at [x],[y].")
+			if(pixel != original)
+				recoloured = TRUE
+	TEST_ASSERT(recoloured, "Storage close button still uses the stock colours.")
 	var/obj/item/healthanalyzer/simple/scanner = locate() in kit
 	var/obj/item/stack/medical/wrap/gauze/gauze = locate() in kit
 	TEST_ASSERT(grid.move_cyberpunk_grid_item(scanner, 4, 3, user) && grid.move_cyberpunk_grid_item(gauze, 1, 3, user), "Could not prepare the two free cells.")

@@ -620,3 +620,239 @@ GLOBAL_LIST_EMPTY(crematoriums)
 
 #undef BREAKOUT_COOLDOWN
 #undef BREAKDOWN_TIME
+
+// CP13 municipal intake. These fixtures exist only in the city, never in ordinary station morgues.
+/area/cyberpunk/city/morgue
+	name = "Городской морг"
+	requires_power = FALSE
+	cyberpunk_safe_zone = TRUE
+
+GLOBAL_DATUM(cp13_intake_marker, /obj/effect/landmark/cp13_morgue/intake)
+GLOBAL_DATUM(cp13_roof_marker, /obj/effect/landmark/cp13_morgue/roof)
+
+/proc/cp13_morgue_intake()
+	return get_turf(GLOB.cp13_intake_marker)
+
+/proc/cp13_morgue_roof()
+	return get_turf(GLOB.cp13_roof_marker)
+
+/obj/effect/landmark/cp13_morgue
+	icon = 'icons/turf/decals.dmi'
+	icon_state = "delivery_white"
+	invisibility = 0
+	plane = FLOOR_PLANE
+	layer = TURF_DECAL_LAYER
+	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+
+/obj/effect/landmark/cp13_morgue/roof
+	name = "Городской морг · посадка АВИ"
+
+/obj/effect/landmark/cp13_morgue/roof/Initialize(mapload)
+	. = ..()
+	GLOB.cp13_roof_marker = src
+
+/obj/effect/landmark/cp13_morgue/roof/Destroy()
+	if(GLOB.cp13_roof_marker == src)
+		GLOB.cp13_roof_marker = null
+	return ..()
+
+/obj/effect/landmark/cp13_morgue/intake
+	name = "Городской морг · приёмка"
+	icon_state = "delivery_red"
+
+/obj/effect/landmark/cp13_morgue/intake/Initialize(mapload)
+	. = ..()
+	GLOB.cp13_intake_marker = src
+	var/static/list/connections = list(COMSIG_ATOM_ENTERED = PROC_REF(on_arrival))
+	AddElement(/datum/element/connect_loc, connections)
+
+/obj/effect/landmark/cp13_morgue/intake/Destroy()
+	if(GLOB.cp13_intake_marker == src)
+		GLOB.cp13_intake_marker = null
+	return ..()
+
+/obj/effect/landmark/cp13_morgue/intake/proc/on_arrival(turf/source, atom/movable/cargo)
+	SIGNAL_HANDLER
+	if(!ishuman(cargo) && !istype(cargo, /obj/structure/closet/body_bag))
+		return
+	// Capture the puller before the haul ends. Do not move cargo inside its own Move().
+	addtimer(CALLBACK(src, PROC_REF(receive), cargo, cargo.pulledby), 1)
+
+/obj/effect/landmark/cp13_morgue/intake/proc/receive(atom/movable/cargo, mob/living/deliverer)
+	if(QDELETED(cargo) || cargo.loc != loc)
+		return
+	if(!isliving(deliverer) || QDELETED(deliverer))
+		deliverer = null
+	if(ishuman(cargo))
+		cp13_morgue_store(cargo, deliverer)
+	else if(istype(cargo, /obj/structure/closet/body_bag))
+		for(var/mob/living/carbon/human/body in cargo.contents.Copy())
+			cp13_morgue_store(body, deliverer)
+
+/// A pending delivery keeps its original city time even when all drawers are taken.
+/// A new death gets a new case and therefore a new admission stamp.
+/datum/cp13_morgue_case
+	var/arrival_stamp
+
+/proc/cp13_morgue_arrival(mob/living/carbon/human/body)
+	var/datum/cp13_morgue_case/recovery = body.cp13_recovery
+	if(recovery?.arrival_stamp)
+		return recovery.arrival_stamp
+	SScyberpunk_round.update_cyberpunk_round_clock()
+	var/minutes = SScyberpunk_round.cyberpunk_round_ingame_minutes
+	var/hours = FLOOR(minutes / 60, 1)
+	minutes %= 60
+	var/stamp = "[hours < 10 ? "0" : ""][hours]:[minutes < 10 ? "0" : ""][minutes]"
+	if(recovery)
+		recovery.arrival_stamp = stamp
+	return stamp
+
+/// Only accept loose bodies and body bags placed directly on the marked tile.
+/// A full hall still counts as a delivery. Recheck the tile when a drawer closes empty.
+/proc/cp13_morgue_store(mob/living/carbon/human/body, mob/living/deliverer)
+	var/turf/pad = cp13_morgue_intake()
+	if(!pad || QDELETED(body) || body.stat != DEAD || body.buckled)
+		return FALSE
+	if(body.loc != pad && !(istype(body.loc, /obj/structure/closet/body_bag) && body.loc.loc == pad))
+		return FALSE
+	cp13_morgue_arrival(body)
+	cp13_morgue_delivered(body, deliverer)
+	var/obj/structure/bodycontainer/morgue/cp13/nearest
+	var/best = INFINITY
+	for(var/obj/structure/bodycontainer/morgue/cp13/drawer in GLOB.bodycontainers)
+		if(drawer.z != pad.z || get_area(drawer) != get_area(pad) || !drawer.available())
+			continue
+		var/distance = get_dist(pad, drawer)
+		if(distance < best)
+			nearest = drawer
+			best = distance
+	if(!nearest)
+		return FALSE
+	// Move one corpse, never another passenger or the bag's other contents.
+	var/obj/structure/closet/body_bag/cp13_morgue/service_bag = body.loc
+	body.forceMove(nearest)
+	if(istype(service_bag) && service_bag.loc == pad && !length(service_bag.contents))
+		qdel(service_bag)
+	return body.loc == nearest
+
+/obj/structure/bodycontainer/morgue/cp13
+	name = "Холодильная камера"
+	desc = "Автоматическая камера городского морга. Выдвиньте лоток, чтобы забрать тело."
+	dir = SOUTH
+	beeper = FALSE
+	var/datum/weakref/patient_ref
+
+/obj/structure/bodycontainer/morgue/cp13/proc/available()
+	return !QDELETED(src) && !locked && connected?.loc == src && length(contents) == 1
+
+/obj/structure/bodycontainer/morgue/cp13/proc/register_patient(mob/living/carbon/human/body)
+	if(QDELETED(body) || body.stat != DEAD || patient_ref?.resolve())
+		return
+	patient_ref = WEAKREF(body)
+	RegisterSignal(body, COMSIG_LIVING_REVIVE, PROC_REF(on_revival))
+	RegisterSignal(body, COMSIG_MOVABLE_MOVED, PROC_REF(on_patient_move))
+	RegisterSignal(body, COMSIG_QDELETING, PROC_REF(clear_patient))
+	name = "[cp13_morgue_arrival(body)] — [body.real_name]"
+	update_morgue_status()
+	update_appearance(UPDATE_ICON)
+
+/obj/structure/bodycontainer/morgue/cp13/proc/clear_patient(mob/living/carbon/human/body)
+	SIGNAL_HANDLER
+	if(body)
+		UnregisterSignal(body, list(COMSIG_LIVING_REVIVE, COMSIG_MOVABLE_MOVED, COMSIG_QDELETING))
+	patient_ref = null
+	name = initial(name)
+	if(!QDELETED(src))
+		update_morgue_status()
+		update_appearance(UPDATE_ICON)
+
+/obj/structure/bodycontainer/morgue/cp13/proc/on_patient_move(mob/living/carbon/human/body)
+	SIGNAL_HANDLER
+	if(body.loc != src && body.loc?.loc != src)
+		clear_patient(body)
+
+/obj/structure/bodycontainer/morgue/cp13/proc/on_revival(mob/living/carbon/human/body)
+	SIGNAL_HANDLER
+	if(body.stat == DEAD)
+		return
+	clear_patient(body)
+	addtimer(CALLBACK(src, PROC_REF(release_patient), body), 1 SECONDS)
+
+/obj/structure/bodycontainer/morgue/cp13/proc/release_patient(mob/living/carbon/human/body)
+	if(!QDELETED(body) && body.stat != DEAD && (body.loc == src || body.loc?.loc == src))
+		open()
+
+/obj/structure/bodycontainer/morgue/cp13/Entered(atom/movable/arrived, atom/old_loc, list/atom/old_locs)
+	. = ..()
+	if(ishuman(arrived))
+		register_patient(arrived)
+	else if(istype(arrived, /obj/structure/closet/body_bag))
+		for(var/mob/living/carbon/human/body in arrived)
+			register_patient(body)
+
+/obj/structure/bodycontainer/morgue/cp13/Exited(atom/movable/gone, direction)
+	. = ..()
+	var/mob/living/carbon/human/body = patient_ref?.resolve()
+	if(body && (body == gone || body.loc == gone))
+		clear_patient(body)
+
+/obj/structure/bodycontainer/morgue/cp13/close()
+	. = ..()
+	if(!.)
+		return
+	// Manual tray loading bypasses the intake tile.
+	for(var/mob/living/carbon/human/body in get_all_contents_type(/mob/living/carbon/human))
+		cp13_morgue_delivered(body, null)
+	if(available())
+		var/turf/pad = cp13_morgue_intake()
+		if(pad)
+			for(var/atom/movable/cargo in pad)
+				GLOB.cp13_intake_marker.receive(cargo, cargo.pulledby)
+				if(!available())
+					break
+
+/obj/machinery/computer/cp13_morgue
+	name = "Городской морг · реестр поступивших"
+	desc = "Показывает занятые холодильные камеры и заявки на реанимацию."
+	icon_screen = "crew"
+	icon_keyboard = "med_key"
+	use_power = NO_POWER_USE
+
+/obj/machinery/computer/cp13_morgue/attack_hand(mob/living/user, list/modifiers)
+	if(!is_operational || !isliving(user) || user.incapacitated || !Adjacent(user))
+		return TRUE
+	var/list/entries = list()
+	var/free = 0
+	for(var/obj/structure/bodycontainer/morgue/cp13/drawer in GLOB.bodycontainers)
+		if(drawer.z != z || get_area(drawer) != get_area(src))
+			continue
+		if(drawer.available())
+			free++
+			continue
+		var/mob/living/carbon/human/body = drawer.patient_ref?.resolve()
+		if(body)
+			entries["[drawer.name] · [drawer.x], [drawer.y]"] = WEAKREF(body)
+	var/turf/pad = cp13_morgue_intake()
+	if(pad)
+		for(var/mob/living/carbon/human/body in pad.get_all_contents_type(/mob/living/carbon/human))
+			if(body.stat == DEAD)
+				var/stamp = body.cp13_recovery?.arrival_stamp
+				entries["Приёмка · [stamp ? "[stamp] — " : ""][body.real_name] · №[length(entries) + 1]"] = WEAKREF(body)
+	var/help = "Свободно камер — [free]. Тела доставляют на красную площадку. Для работы откройте «Контракты» и примите заказ на реанимацию до начала операции."
+	if(!length(entries))
+		tgui_alert(user, "Поступивших нет. [help]", name, list("Закрыть"))
+		return TRUE
+	var/choice = tgui_input_list(user, help, name, entries)
+	if(!choice || QDELETED(src) || QDELETED(user) || !Adjacent(user) || user.incapacitated)
+		return TRUE
+	var/datum/weakref/selected = entries[choice]
+	var/mob/living/carbon/human/patient = selected?.resolve()
+	if(!patient || patient.stat != DEAD || get_area(patient) != get_area(src))
+		balloon_alert(user, "запись устарела")
+		return TRUE
+	var/datum/cyberpunk_contract/morgue/job = patient.cp13_recovery?.job
+	var/status = "Нет открытого заказа на реанимацию."
+	if(job?.recovery?.received)
+		status = "Заказ №[job.id] · [job.payment] кр. [job.worker_ref?.resolve() ? "Исполнитель уже назначен." : "Доступен в приложении «Контракты»."]"
+	tgui_alert(user, "[status]\n[help]", "[choice]", list("Закрыть"))
+	return TRUE

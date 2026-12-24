@@ -1,7 +1,7 @@
 #define BASE_LOADOUT_POINTS 3
 #define LOADOUT_POINTS_PER_DONATION_LEVEL 0
 #define BASE_SAVE_SLOTS 5
-#define MAX_SAVE_SLOTS 9
+#define MAX_SAVE_SLOTS 10
 #define SAVE_SLOTS_PER_DONATOR_LEVEL 1
 
 /datum/preferences
@@ -21,6 +21,9 @@
 		unlock_content = TRUE
 
 /datum/preferences/proc/get_loadout_max_points()
+	if(cyberpunk_uses_city_comms())
+		var/static/list/budgets = list(3, 4, 5, 7, 8, 10)
+		return budgets[1 + clamp(parent.get_donator_level(), 0, 5)]
 	return BASE_LOADOUT_POINTS + parent.get_donator_level() * LOADOUT_POINTS_PER_DONATION_LEVEL
 
 /datum/preference/choiced/ghost_orbit/create_default_value()

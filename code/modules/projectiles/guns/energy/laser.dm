@@ -76,10 +76,11 @@
 
 /obj/item/gun/energy/laser/cyberpunk/Initialize(mapload)
 	. = ..()
-	setup_cyberpunk_weapon("energy", list("core" = 1, "barrel" = 1, "receiver" = 1, "trigger" = 1, "sight" = 1, "underbarrel" = 1), list("core" = 1, "barrel" = 1, "receiver" = 1, "trigger" = 1), FALSE, cyberpunk_weapon_material)
+	setup_cyberpunk_weapon("energy", list("core" = 1, "barrel" = 1, "receiver" = 1, "trigger" = 1, "sight" = 1, "underbarrel" = 1), list("core" = 1, "barrel" = 1, "receiver" = 1, "trigger" = 1), !!length(cyberpunk_initial_module_types), cyberpunk_weapon_material)
 
 /obj/item/gun/energy/laser/cyberpunk/radiant
 	name = "Radiant modular laser"
+	cyberpunk_manufacturer = "starlight"
 	cyberpunk_initial_module_types = list(
 		/datum/cyberpunk_item_module/firearm_core,
 		/datum/cyberpunk_item_module/laser_emitter,
@@ -88,13 +89,9 @@
 		/datum/cyberpunk_item_module/reflex_sight,
 	)
 
-/obj/item/gun/energy/laser/cyberpunk/radiant/Initialize(mapload)
-	. = ..()
-	cyberpunk_weapon_assembled = TRUE
-	recalculate_cyberpunk_weapon_stats()
-
 /obj/item/gun/energy/laser/cyberpunk/plasma
 	name = "Plasma Arc modular projector"
+	cyberpunk_manufacturer = "tesla_science"
 	cyberpunk_initial_module_types = list(
 		/datum/cyberpunk_item_module/firearm_core,
 		/datum/cyberpunk_item_module/plasma_emitter,
@@ -102,11 +99,6 @@
 		/datum/cyberpunk_item_module/damage_trigger,
 		/datum/cyberpunk_item_module/tactical_light,
 	)
-
-/obj/item/gun/energy/laser/cyberpunk/plasma/Initialize(mapload)
-	. = ..()
-	cyberpunk_weapon_assembled = TRUE
-	recalculate_cyberpunk_weapon_stats()
 
 /obj/item/gun/energy/laser/practice
 	name = "practice laser gun"

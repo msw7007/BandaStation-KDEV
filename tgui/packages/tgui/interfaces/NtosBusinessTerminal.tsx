@@ -1204,6 +1204,9 @@ function WarehouseSettings({ business }: { business: Business }) {
     { id: 'benn', label: 'Бэнь' },
     { id: 'ryaznov', label: 'Рязнов' },
     { id: 'starlight', label: 'Старлайт' },
+    ...(data.adjustments?.field_medical !== undefined
+      ? [{ id: 'field_medical', label: 'Кримсон Тим' }]
+      : []),
     ...partners.map(({ id, name }) => ({ id: String(id), label: name })),
   ];
   const [buyer, setBuyer] = useState('civilian');

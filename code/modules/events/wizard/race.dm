@@ -13,7 +13,7 @@
 
 	for(var/stype in subtypesof(/datum/species))
 		var/datum/species/S = stype
-		if(initial(S.changesource_flags) & RACE_SWAP)
+		if((initial(S.changesource_flags) & RACE_SWAP) && cp13_species_transform_allowed(S))
 			all_species += stype
 
 	var/datum/species/new_species = pick(all_species)

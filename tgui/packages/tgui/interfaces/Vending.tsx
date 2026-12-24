@@ -62,6 +62,8 @@ type VendingData = {
   };
   corporateChip?: { name: string; price: number };
   corporateSubscription?: {
+    benefits: string;
+    edictServices: BooleanLike;
     name: string;
     price: number;
     subscribed: BooleanLike;
@@ -275,6 +277,7 @@ function Services() {
 
   return (
     <CyberPanel title="Услуги" className="CyberVending__services" scrollable>
+      {subscription?.benefits && <div className="CyberNet__hint">{subscription.benefits}</div>}
       {supply && (
         <div className="CyberNet__hint">
           Сертификация {supply.active ? 'действует' : 'не действует'} · Интервал{' '}
@@ -286,11 +289,16 @@ function Services() {
           <CutButton
             icon="id-card"
             disabled={subscription.subscribed}
-            onClick={() => act('buy_corporate_subscription')}
+            onClick={() => act('buy_corporate_subscription', { price: subscription.price })}
           >
             {subscription.subscribed
               ? 'Подписка активна'
               : 'Оформить подписку · ' + subscription.price + ' кр.'}
+          </CutButton>
+        )}
+        {!!subscription?.edictServices && (
+          <CutButton icon="layer-group" onClick={() => act('edict_services')}>
+            Услуги · {subscription.name}
           </CutButton>
         )}
         {subscription?.services?.map((service) => (

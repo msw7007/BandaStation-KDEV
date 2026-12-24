@@ -452,6 +452,10 @@ Nothing else in the console has ID requirements.
 				if(!is_operational || !ui.user.Adjacent(src))
 					return FALSE
 				return corporate_data_disk?.import_cyberpunk_technology_key(corporation, params["key_code"], ui.user, src)
+			if("submit_experiment")
+				if(!is_operational || !ui.user.Adjacent(src))
+					return FALSE
+				return corporation.cp13_submit_experiment(params["technology_id"], ui.user)
 			if("unlock_technology")
 				return corporation.unlock_technology(params["technology_id"])
 			if("invest_foreign_tech")

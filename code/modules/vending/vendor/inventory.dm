@@ -97,6 +97,7 @@
 	sync_cyberpunk_subscription_stock()
 	cyberpunk_next_sale_rotation = world.time + get_cyberpunk_corporate_supply_interval()
 	var/corporate_supply = !!get_cyberpunk_supply_corporation()
+	var/market_supply = cp13_market_vendor()
 	for(var/datum/data/vending_product/record as anything in product_records + coin_records + hidden_records)
 		if(!record.cyberpunk_sale_entry && !(corporate_supply && record.cyberpunk_subscription_only))
 			record.cyberpunk_sale_available = TRUE
@@ -109,6 +110,8 @@
 			LAZYSET(cyberpunk_supply_targets, record, rotated_amount)
 			record.cyberpunk_sale_available = rotated_amount > 0 || record.amount > 0
 			continue
+		if(market_supply && !cp13_market_can_supply(record.product_path))
+			rotated_amount = length(record.cyberpunk_warehouse_items)
 		record.cyberpunk_sale_available = rotated_amount > 0 || returned_count > 0
 		record.amount = rotated_amount + returned_count
 	return TRUE
@@ -153,6 +156,7 @@
 
 	var/list/datum/data/vending_product/record_list
 	var/list/canister_list
+	var/market_supply = cp13_market_vendor()
 
 	for(var/i in 1 to 3)
 		switch(i)
@@ -169,6 +173,8 @@
 			continue
 
 		for(var/datum/data/vending_product/record as anything in record_list)
+			if(market_supply && !cp13_market_can_supply(record.product_path))
+				continue
 			var/diff = min(record.max_amount - record.amount, canister_list[record.product_path] || 0)
 			if (diff > 0)
 				canister_list[record.product_path] -= diff
@@ -220,6 +226,7 @@
 		speak("Sold out of [item_record.name].")
 		flick(icon_deny, src)
 		return
+	var/obj/item/prepared
 	if(!all_products_free)
 		// Here we do additional handing ahead of the payment component's logic, such as age restrictions and additional logging
 		var/obj/item/card/id/card_used
@@ -244,7 +251,14 @@
 			flick(icon_deny, src)
 			return
 
+		// Check the actual bundle before charging. A return or a warehouse lot already exists.
+		if(cp13_market_vendor() && !length(item_record.returned_products) && !length(item_record.cyberpunk_warehouse_items))
+			prepared = cp13_prepare_market_item(item_record.product_path)
+			if(!prepared)
+				speak("Поставка [item_record.name] недоступна.")
+				return
 		if(!proceed_payment(card_used, living_user, item_record, price_to_use, params["discountless"]))
+			qdel(prepared)
 			return
 
 	if(last_shopper != REF(user) || purchase_message_cooldown < world.time)
@@ -258,7 +272,9 @@
 
 	// Always give out free returned stuff first, e.g. to avoid walling a traitor objective in a bag behind paid items
 	var/sold_name = business_product_name(item_record)
-	var/obj/item/vended_item = dispense(item_record, get_turf(src), dispense_returned = LAZYLEN(item_record.returned_products))
+	var/obj/item/vended_item = dispense(item_record, get_turf(src), dispense_returned = LAZYLEN(item_record.returned_products), prepared = prepared)
+	if(prepared && prepared != vended_item)
+		qdel(prepared)
 	if(!vended_item)
 		return
 	if(cyberpunk_business_id && sold_name != business_product_name(item_record))
@@ -290,7 +306,7 @@
  * * silent - should we play the vending sound
  * * dispense_returned - are we vending out an returned item
 */
-/obj/machinery/vending/proc/dispense(datum/data/vending_product/item_record, atom/spawn_location, silent = FALSE, dispense_returned = FALSE)
+/obj/machinery/vending/proc/dispense(datum/data/vending_product/item_record, atom/spawn_location, silent = FALSE, dispense_returned = FALSE, obj/item/prepared)
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	if(!silent)
@@ -306,6 +322,11 @@
 		if(from_warehouse)
 			vended_item = dispense_cyberpunk_warehouse_item(item_record, spawn_location)
 			if(!vended_item)
+				return null
+		else if(prepared || cp13_market_vendor())
+			vended_item = prepared || cp13_prepare_market_item(item_record.product_path)
+			if(QDELETED(vended_item) || !vended_item.forceMove(spawn_location))
+				qdel(vended_item)
 				return null
 		else
 			vended_item = new item_record.product_path(spawn_location)
@@ -362,11 +383,14 @@
 	//deduct money from person
 	if(!discountless && account?.account_job?.paycheck_department == payment_department)
 		price_to_use = max(round(price_to_use * DEPARTMENT_DISCOUNT), 1) //No longer free, but signifigantly cheaper.
-	if(attempt_charge(src, mob_paying, price_to_use) & COMPONENT_OBJ_CANCEL_CHARGE)
+	var/financed = cy_finance_purchase(mob_paying, account, price_to_use)
+	if(!financed && (attempt_charge(src, mob_paying, price_to_use) & COMPONENT_OBJ_CANCEL_CHARGE))
 		speak("You do not possess the funds to purchase [product_to_vend.name].")
 		flick(icon_deny,src)
 		return FALSE
 
+	if(!financed)
+		account?.cy_benn_cashback(mob_paying, price_to_use, "retail")
 	//transfer money to machine
 	SSblackbox.record_feedback("amount", "vending_spent", price_to_use)
 	log_econ("[price_to_use][MONEY_NAME] were inserted into [src] by [account?.account_holder || mob_paying.name] to buy [product_to_vend].")

@@ -57,7 +57,7 @@
 	var/list/formatted_list = list()
 
 	for(var/datum/loadout_item/item as anything in associated_items)
-		if(item.is_disabled())
+		if(item.is_disabled() || !item.cp13_starter())
 			continue
 
 		var/list/item_data = item.to_ui_data()

@@ -35,3 +35,9 @@
 	var/obj/vehicle/sealed/car/cyberpunk/car = client.mob?.loc
 	if(istype(car) && car.is_driver(client.mob))
 		car.cy_reset_driver_input()
+
+/datum/preference/toggle/cyberpunk_auto_overmap
+	savefile_key = "cyberpunk_auto_overmap"
+	savefile_identifier = PREFERENCE_PLAYER
+	category = PREFERENCE_CATEGORY_GAME_PREFERENCES
+	default_value = FALSE

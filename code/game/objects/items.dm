@@ -760,7 +760,7 @@
 		cyberpunk_manufacturer = manufacturer
 
 /obj/item/proc/get_cyberpunk_synergy_multiplier(mob/living/user)
-	if(!istype(user) || cyberpunk_reorganized_corporations())
+	if(!istype(user) || (cyberpunk_reorganized_corporations() && !(isgun(src) && is_cyberpunk_modular_weapon())))
 		return 1
 	var/best_multiplier = user.get_corporate_synergy_multiplier(get_cyberpunk_manufacturer())
 	for(var/datum/cyberpunk_item_module/module as anything in cyberpunk_modules)
@@ -771,6 +771,9 @@
 
 /obj/item/proc/get_cyberpunk_base_effect_strength(mob/living/user, manufacturer_id)
 	if(!istype(user) || !manufacturer_id)
+		return 0
+	// Modular guns already apply their parts' profiles during assembly.
+	if(isgun(src) && is_cyberpunk_modular_weapon() && cyberpunk_reorganized_corporations())
 		return 0
 	var/normalized_manufacturer = cyberpunk_normalize_manufacturer_id(get_cyberpunk_manufacturer())
 	if(cyberpunk_reorganized_corporations())
@@ -855,6 +858,8 @@
 	return TRUE
 
 /obj/item/proc/apply_cyberpunk_manufacturer_projectile_hit(mob/living/target, mob/living/user, obj/projectile/projectile, blocked = 0)
+	if(isgun(src) && is_cyberpunk_modular_weapon() && cyberpunk_reorganized_corporations())
+		return FALSE
 	if(!istype(target) || !istype(user) || !projectile)
 		return FALSE
 	var/applied = FALSE

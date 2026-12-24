@@ -45,7 +45,13 @@
 	base_icon_state = "byteforge"
 	density = TRUE
 	anchored = TRUE
-	circuit = null
+	circuit = /obj/item/circuitboard/machine/dedigitizer
+
+/obj/machinery/dedigitizer/screwdriver_act(mob/living/user, obj/item/tool)
+	return default_deconstruction_screwdriver(user, tool)
+
+/obj/machinery/dedigitizer/crowbar_act(mob/living/user, obj/item/tool)
+	return default_deconstruction_crowbar(user, tool)
 
 /obj/machinery/dedigitizer/attackby(obj/item/attacking_item, mob/user, list/modifiers, list/attack_modifiers)
 	if(istype(attacking_item, /obj/item/cyberspace_storage))
@@ -333,7 +339,13 @@
 	base_icon_state = "comm_server"
 	density = TRUE
 	anchored = TRUE
-	circuit = null
+	circuit = /obj/item/circuitboard/machine/cyberspace_terminal
+
+/obj/machinery/cyberspace_terminal/screwdriver_act(mob/living/user, obj/item/tool)
+	return default_deconstruction_screwdriver(user, tool)
+
+/obj/machinery/cyberspace_terminal/crowbar_act(mob/living/user, obj/item/tool)
+	return default_deconstruction_crowbar(user, tool)
 
 /obj/machinery/cyberspace_terminal/proc/toggle_cyberspace_access(mob/living/user)
 	if(!istype(user))
@@ -472,9 +484,24 @@
 	base_icon_state = "comm_server"
 	density = TRUE
 	anchored = TRUE
+	circuit = /obj/item/circuitboard/machine/engrammator
 	var/datum/weakref/bound_body_ref
 	var/datum/weakref/bound_mind_ref
 	var/obj/item/cyberspace_engram_chip/inserted_chip
+
+/obj/machinery/engrammator/screwdriver_act(mob/living/user, obj/item/tool)
+	return default_deconstruction_screwdriver(user, tool)
+
+/obj/machinery/engrammator/crowbar_act(mob/living/user, obj/item/tool)
+	if(!can_crowbar_deconstruct() || !tool.use_tool(src, user, 2 SECONDS, volume = 50) || !can_crowbar_deconstruct())
+		return ITEM_INTERACT_BLOCKING
+	// A chip or an engram can connect while the crowbar action is in progress.
+	var/mob/living/bound_body = get_bound_body()
+	if(inserted_chip || bound_body?.cyberspace_session?.get_engram_anchor() == src)
+		balloon_alert(user, "сначала отключите чип и энграмму!")
+		return ITEM_INTERACT_BLOCKING
+	deconstruct(TRUE)
+	return ITEM_INTERACT_SUCCESS
 
 /obj/machinery/engrammator/Destroy(force)
 	var/mob/living/bound_body = get_bound_body()
@@ -768,7 +795,10 @@
 	return 10 * (user.mind?.get_effective_character_skill_level(SKILL_HACKING) || 0)
 
 /datum/cyberspace_demon/proc/compile_price(mob/living/user)
-	return max(1, round(get_net_data_cost() * (100 - cyberdemon_compile_discount(user)) / 100))
+	var/price = get_net_data_cost() * (100 - cyberdemon_compile_discount(user)) / 100
+	if(cy_benn()?.has_edict("benn_demonology"))
+		price *= 0.9
+	return max(1, round(price))
 
 /datum/cyberspace_demon/proc/get_net_data_cost()
 	if(net_data_cost)
@@ -2223,30 +2253,11 @@
 	)
 
 /proc/get_cyberdemon_manufacturer_choices()
-	return list(
-		"Independent",
-		"Benn",
-		"Benn Bio",
-		"Benn Clinic",
-		"Benn Shadow",
-		"Ryaznov",
-		"Ryaznov Works",
-		"Ryaznov Energy",
-		"Ryaznov Defense",
-		"Starlight",
-		"Starlight Logistics",
-		"Starlight Transit",
-		"Starlight Market",
-		"Сан Йон Корпорейшн",
-		"Ишикава Индастриз",
-		"Хо Ши Текнолоджис",
-		"Ковальски и Ко",
-		"ТяжМарш Продакшен",
-		"Тесла Саенс",
-		"Блэкрок Инвестигейт",
-		"Транс Трэвел",
-		"Самантас Кеир",
-	)
+	var/list/choices = list("Independent")
+	var/list/brands = cyberpunk_neural_interface_choices()
+	for(var/brand in brands)
+		choices += brands[brand]
+	return choices
 
 /proc/is_valid_cyberdemon_effect(effect_id)
 	var/list/effects = get_cyberdemon_effect_choices()
@@ -2263,7 +2274,7 @@
 	return FALSE
 
 /proc/is_valid_cyberdemon_manufacturer(manufacturer)
-	return manufacturer in get_cyberdemon_manufacturer_choices()
+	return manufacturer == "Independent" || !isnull(cyberpunk_major_corp_for_manufacturer(manufacturer))
 
 /proc/get_cyberdemon_skill_from_id(skill_id)
 	for(var/skill_type in GLOB.skill_types)
@@ -3229,6 +3240,8 @@
 	return max(0, get_memory_capacity() - get_used_memory())
 
 /obj/item/clothing/gloves/cyberdeck/proc/get_memory_capacity()
+	if(cy_benn()?.has_edict("benn_cloud"))
+		return memory_capacity + (istype(src, /obj/item/clothing/gloves/cyberdeck/implant_proxy) ? 1 : 2)
 	return memory_capacity
 
 /obj/item/clothing/gloves/cyberdeck/proc/can_store_demon(datum/cyberspace_demon/demon, mob/user)
@@ -3934,7 +3947,33 @@
 	parent_type = /obj/machinery/modular_computer/preset
 	name = "станция сборки демонов"
 	desc = "Рабочая станция с установленным компилятором демонов."
+	circuit = /obj/item/circuitboard/machine/cyberdemon_terminal
 	starting_programs = list(/datum/computer_file/program/demon_compiler)
+
+/obj/machinery/cyberdemon_terminal/screwdriver_act(mob/living/user, obj/item/tool)
+	return default_deconstruction_screwdriver(user, tool)
+
+/obj/machinery/cyberdemon_terminal/crowbar_act(mob/living/user, obj/item/tool)
+	return default_deconstruction_crowbar(user, tool)
+
+// The portable processor's wrench path dismantles it for iron and deletes its host, including the board.
+/obj/machinery/cyberdemon_terminal/wrench_act_secondary(mob/living/user, obj/item/tool)
+	balloon_alert(user, "нужны отвёртка и лом!")
+	return ITEM_INTERACT_BLOCKING
+
+/obj/machinery/cyberdemon_terminal/on_deconstruction(disassembled)
+	. = ..()
+	if(!cpu)
+		return
+	var/atom/drop = drop_location()
+	cpu.remove_pai()
+	cpu.eject_aicard()
+	cpu.stored_id?.forceMove(drop)
+	cpu.alt_stored_id?.forceMove(drop)
+	cpu.inserted_disk?.forceMove(drop)
+	// Every console starts with a free backup cell. Only return replacement batteries.
+	if(cpu.internal_cell && cpu.internal_cell.type != /obj/item/stock_parts/power_store/cell/crap)
+		cpu.internal_cell.forceMove(drop)
 
 /obj/item/disk/computer/advanced/demon_compiler
 	name = "установочный диск «Компилятор демонов»"
@@ -4141,7 +4180,9 @@
 	if(!ice.alarm_triggered && ice.current_reserve >= ice.get_max_reserve())
 		user.balloon_alert(user, "ЛЁД в норме")
 		return FALSE
-	if(!do_after(user, 1.5 SECONDS, user) || QDELETED(src) || user.get_active_held_item() != src)
+	var/datum/cyberpunk_corporation/company = cy_benn()
+	var/delay = company?.has_edict("benn_memory") && company.is_subscribed(user) ? 0.75 SECONDS : 1.5 SECONDS
+	if(!do_after(user, delay, user) || QDELETED(src) || user.get_active_held_item() != src)
 		return FALSE
 	if(user.get_neural_interface() != interface || !interface.is_implant_functional() || user.is_projected_into_cyberspace())
 		return FALSE
@@ -4246,3 +4287,236 @@
 	customer.put_in_hands(shard)
 	to_chat(customer, span_notice("Демон записан на новую щепку. Списано [fee] кр. и [cost] ед. данных."))
 	return TRUE
+
+// Benn network equipment. Machines are built from boards, storage media use their empty base types.
+/obj/item/circuitboard/machine/cyberspace_terminal
+	name = "терминал киберпространства"
+	greyscale_colors = CIRCUIT_COLOR_SCIENCE
+	build_path = /obj/machinery/cyberspace_terminal
+	req_components = list(
+		/obj/item/stack/cable_coil = 5,
+		/datum/stock_part/scanning_module = 1,
+		/datum/stock_part/capacitor = 1,
+	)
+
+/obj/item/circuitboard/machine/cyberdemon_terminal
+	name = "станция сборки демонов"
+	greyscale_colors = CIRCUIT_COLOR_SCIENCE
+	build_path = /obj/machinery/cyberdemon_terminal
+	req_components = list(
+		/obj/item/stack/cable_coil = 5,
+		/datum/stock_part/scanning_module = 2,
+		/datum/stock_part/capacitor = 1,
+	)
+
+/obj/item/circuitboard/machine/dedigitizer
+	name = "дедигитизатор"
+	greyscale_colors = CIRCUIT_COLOR_SCIENCE
+	build_path = /obj/machinery/dedigitizer
+	req_components = list(
+		/obj/item/stack/cable_coil = 5,
+		/datum/stock_part/matter_bin = 1,
+		/datum/stock_part/micro_laser = 2,
+		/datum/stock_part/capacitor = 2,
+	)
+
+/obj/item/circuitboard/machine/engrammator
+	name = "энграмматор"
+	greyscale_colors = CIRCUIT_COLOR_SCIENCE
+	build_path = /obj/machinery/engrammator
+	req_components = list(
+		/obj/item/stack/cable_coil = 10,
+		/datum/stock_part/scanning_module = 2,
+		/datum/stock_part/micro_laser = 2,
+		/datum/stock_part/capacitor = 2,
+	)
+
+/datum/design/board/cp13_benn_access_board
+	name = "Плата терминала киберпространства"
+	desc = /obj/machinery/cyberspace_terminal::desc
+	id = "cp13_benn_access_board"
+	build_path = /obj/item/circuitboard/machine/cyberspace_terminal
+	category = list(RND_CATEGORY_MACHINE + RND_SUBCATEGORY_MACHINE_RESEARCH)
+	departmental_flags = DEPARTMENT_BITFLAG_SCIENCE
+
+/datum/design/board/cp13_benn_compiler_board
+	name = "Плата терминала сборки демонов"
+	desc = /obj/machinery/cyberdemon_terminal::desc
+	id = "cp13_benn_compiler_board"
+	build_path = /obj/item/circuitboard/machine/cyberdemon_terminal
+	category = list(RND_CATEGORY_MACHINE + RND_SUBCATEGORY_MACHINE_RESEARCH)
+	departmental_flags = DEPARTMENT_BITFLAG_SCIENCE
+
+/datum/design/board/cp13_benn_dedigitizer_board
+	name = "Плата вывода грузов из сетевого хранилища"
+	desc = /obj/machinery/dedigitizer::desc
+	id = "cp13_benn_dedigitizer_board"
+	build_path = /obj/item/circuitboard/machine/dedigitizer
+	category = list(RND_CATEGORY_MACHINE + RND_SUBCATEGORY_MACHINE_RESEARCH)
+	departmental_flags = DEPARTMENT_BITFLAG_SCIENCE
+
+/datum/design/board/cp13_benn_engrammator_board
+	name = "Плата энграмматора"
+	desc = /obj/machinery/engrammator::desc
+	id = "cp13_benn_engrammator_board"
+	build_path = /obj/item/circuitboard/machine/engrammator
+	category = list(RND_CATEGORY_MACHINE + RND_SUBCATEGORY_MACHINE_RESEARCH)
+	departmental_flags = DEPARTMENT_BITFLAG_SCIENCE
+
+/datum/design/cp13_benn_equipment
+	abstract_type = /datum/design/cp13_benn_equipment
+	id = DESIGN_ID_IGNORE
+	build_type = PROTOLATHE | AWAY_LATHE
+	category = list(RND_CATEGORY_EQUIPMENT + RND_SUBCATEGORY_EQUIPMENT_SCIENCE)
+	departmental_flags = DEPARTMENT_BITFLAG_SCIENCE
+
+/datum/design/cp13_benn_equipment/cp13_benn_ice_reset
+	name = "Устройство сброса ЛЬДа"
+	desc = /obj/item/cp13_ice_reset::desc
+	id = "cp13_benn_ice_reset"
+	build_path = /obj/item/cp13_ice_reset
+	materials = list(/datum/material/iron = SMALL_MATERIAL_AMOUNT * 2, /datum/material/glass = SMALL_MATERIAL_AMOUNT * 3)
+
+/datum/design/cp13_benn_equipment/cp13_benn_gloves_cheap
+	name = "Бюджетная ручная дека"
+	desc = /obj/item/clothing/gloves/cyberdeck/cheap::desc
+	id = "cp13_benn_gloves_cheap"
+	build_path = /obj/item/clothing/gloves/cyberdeck/cheap
+	materials = list(/datum/material/iron = HALF_SHEET_MATERIAL_AMOUNT, /datum/material/glass = HALF_SHEET_MATERIAL_AMOUNT)
+
+/datum/design/cp13_benn_equipment/cp13_benn_blank_disk
+	name = "Чистая щепка"
+	desc = /obj/item/cyberdemon_disk::desc
+	id = "cp13_benn_blank_disk"
+	build_path = /obj/item/cyberdemon_disk
+	materials = list(/datum/material/iron = SMALL_MATERIAL_AMOUNT, /datum/material/glass = SMALL_MATERIAL_AMOUNT * 2)
+
+/datum/design/cp13_benn_equipment/cp13_benn_gloves_cyberdeck
+	name = "Стандартная ручная дека"
+	desc = /obj/item/clothing/gloves/cyberdeck::desc
+	id = "cp13_benn_gloves_cyberdeck"
+	build_path = /obj/item/clothing/gloves/cyberdeck
+	materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT, /datum/material/glass = SHEET_MATERIAL_AMOUNT, /datum/material/silver = SMALL_MATERIAL_AMOUNT * 2)
+
+/datum/design/cp13_benn_equipment/cp13_benn_demon_compiler
+	name = "Установочный диск компилятора демонов"
+	desc = /obj/item/disk/computer/advanced/demon_compiler::desc
+	id = "cp13_benn_demon_compiler"
+	build_path = /obj/item/disk/computer/advanced/demon_compiler
+	materials = list(/datum/material/iron = SMALL_MATERIAL_AMOUNT * 2, /datum/material/glass = HALF_SHEET_MATERIAL_AMOUNT)
+
+/datum/design/cp13_benn_equipment/cp13_benn_engram_chip
+	name = "Чистый чип энграммы"
+	desc = /obj/item/cyberspace_engram_chip::desc
+	id = "cp13_benn_engram_chip"
+	build_path = /obj/item/cyberspace_engram_chip
+	materials = list(/datum/material/glass = HALF_SHEET_MATERIAL_AMOUNT, /datum/material/gold = SMALL_MATERIAL_AMOUNT * 2)
+
+/datum/design/cp13_benn_equipment/cp13_benn_gloves_advanced
+	name = "Продвинутая ручная дека"
+	desc = /obj/item/clothing/gloves/cyberdeck/advanced::desc
+	id = "cp13_benn_gloves_advanced"
+	build_path = /obj/item/clothing/gloves/cyberdeck/advanced
+	materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT, /datum/material/glass = SHEET_MATERIAL_AMOUNT, /datum/material/silver = HALF_SHEET_MATERIAL_AMOUNT, /datum/material/gold = SMALL_MATERIAL_AMOUNT * 2)
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_cyberdeck
+	name = /obj/item/organ/cyberimp/brain/operating_system/cyberdeck::name
+	desc = /obj/item/organ/cyberimp/brain/operating_system/cyberdeck::desc
+	id = "cp13_benn_cyberdeck"
+	build_path = /obj/item/organ/cyberimp/brain/operating_system/cyberdeck
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_self_ice_t2
+	name = /obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice/t2::name
+	desc = /obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice/t2::desc
+	id = "cp13_benn_self_ice_t2"
+	build_path = /obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice/t2
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_berserk
+	name = /obj/item/organ/cyberimp/brain/operating_system/berserk::name
+	desc = /obj/item/organ/cyberimp/brain/operating_system/berserk::desc
+	id = "cp13_benn_berserk"
+	build_path = /obj/item/organ/cyberimp/brain/operating_system/berserk
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_eagle
+	name = /obj/item/organ/cyberimp/brain/operating_system/eagle::name
+	desc = /obj/item/organ/cyberimp/brain/operating_system/eagle::desc
+	id = "cp13_benn_eagle"
+	build_path = /obj/item/organ/cyberimp/brain/operating_system/eagle
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_cyberdeck_t2
+	name = /obj/item/organ/cyberimp/brain/operating_system/cyberdeck/t2::name
+	desc = /obj/item/organ/cyberimp/brain/operating_system/cyberdeck/t2::desc
+	id = "cp13_benn_cyberdeck_t2"
+	build_path = /obj/item/organ/cyberimp/brain/operating_system/cyberdeck/t2
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_ex_disk_t2
+	name = /obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk/t2::name
+	desc = /obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk/t2::desc
+	id = "cp13_benn_ex_disk_t2"
+	build_path = /obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk/t2
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_self_ice_t3
+	name = /obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice/t3::name
+	desc = /obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice/t3::desc
+	id = "cp13_benn_self_ice_t3"
+	build_path = /obj/item/organ/cyberimp/brain/cp13_coprocessor/self_ice/t3
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_berserk_t2
+	name = /obj/item/organ/cyberimp/brain/operating_system/berserk/t2::name
+	desc = /obj/item/organ/cyberimp/brain/operating_system/berserk/t2::desc
+	id = "cp13_benn_berserk_t2"
+	build_path = /obj/item/organ/cyberimp/brain/operating_system/berserk/t2
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_kerenzikov_t2
+	name = /obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov/t2::name
+	desc = /obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov/t2::desc
+	id = "cp13_benn_kerenzikov_t2"
+	build_path = /obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov/t2
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_eagle_t2
+	name = /obj/item/organ/cyberimp/brain/operating_system/eagle/t2::name
+	desc = /obj/item/organ/cyberimp/brain/operating_system/eagle/t2::desc
+	id = "cp13_benn_eagle_t2"
+	build_path = /obj/item/organ/cyberimp/brain/operating_system/eagle/t2
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_sandevistan_t2
+	name = /obj/item/organ/cyberimp/brain/operating_system/sandevistan/t2::name
+	desc = /obj/item/organ/cyberimp/brain/operating_system/sandevistan/t2::desc
+	id = "cp13_benn_sandevistan_t2"
+	build_path = /obj/item/organ/cyberimp/brain/operating_system/sandevistan/t2
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_cyberdeck_t3
+	name = /obj/item/organ/cyberimp/brain/operating_system/cyberdeck/t3::name
+	desc = /obj/item/organ/cyberimp/brain/operating_system/cyberdeck/t3::desc
+	id = "cp13_benn_cyberdeck_t3"
+	build_path = /obj/item/organ/cyberimp/brain/operating_system/cyberdeck/t3
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_ex_disk_t3
+	name = /obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk/t3::name
+	desc = /obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk/t3::desc
+	id = "cp13_benn_ex_disk_t3"
+	build_path = /obj/item/organ/cyberimp/brain/cp13_coprocessor/ex_disk/t3
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_berserk_t3
+	name = /obj/item/organ/cyberimp/brain/operating_system/berserk/t3::name
+	desc = /obj/item/organ/cyberimp/brain/operating_system/berserk/t3::desc
+	id = "cp13_benn_berserk_t3"
+	build_path = /obj/item/organ/cyberimp/brain/operating_system/berserk/t3
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_kerenzikov_t3
+	name = /obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov/t3::name
+	desc = /obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov/t3::desc
+	id = "cp13_benn_kerenzikov_t3"
+	build_path = /obj/item/organ/cyberimp/brain/cp13_coprocessor/kerenzikov/t3
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_eagle_t3
+	name = /obj/item/organ/cyberimp/brain/operating_system/eagle/t3::name
+	desc = /obj/item/organ/cyberimp/brain/operating_system/eagle/t3::desc
+	id = "cp13_benn_eagle_t3"
+	build_path = /obj/item/organ/cyberimp/brain/operating_system/eagle/t3
+
+/datum/design/cp13_cyberimplant_combat/cp13_benn_sandevistan_t3
+	name = /obj/item/organ/cyberimp/brain/operating_system/sandevistan/t3::name
+	desc = /obj/item/organ/cyberimp/brain/operating_system/sandevistan/t3::desc
+	id = "cp13_benn_sandevistan_t3"
+	build_path = /obj/item/organ/cyberimp/brain/operating_system/sandevistan/t3

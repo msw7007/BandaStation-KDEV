@@ -422,7 +422,7 @@
 		if(!required_type || record["type"] == "[required_type]")
 			matching_amount += units - (units % bundle_size)
 	var/legacy_type = text2path(warehouse_item_types[stock_key])
-	if(ispath(legacy_type, /obj/item) && (!required_type || legacy_type == required_type))
+	if(ispath(legacy_type, /obj/item) && (!required_type || legacy_type == required_type) && (!cyberpunk_reorganized_corporations() || cp13_market_can_supply(legacy_type)))
 		var/legacy_amount = max(0, warehouse_stock[stock_key] - physical_amount)
 		matching_amount += legacy_amount - (legacy_amount % bundle_size)
 	return FLOOR(matching_amount * warehouse_surplus_percent / 100, 1)
@@ -498,7 +498,7 @@
 /// Legacy and external supply can refill a standard vend, without consuming any physical lots.
 /datum/cyberpunk_business/proc/consume_fungible_stock(item_label, amount, expected_type, list/reservations)
 	var/stock_key = get_stock_key(item_label)
-	if(!stock_key || amount <= 0)
+	if(!stock_key || amount <= 0 || (cyberpunk_reorganized_corporations() && !cp13_market_can_supply(expected_type)))
 		return 0
 	var/stored_type = warehouse_item_types[stock_key]
 	if(stored_type && stored_type != "[expected_type]")
@@ -547,7 +547,8 @@
 		taken_items += list(selected)
 		taken += count
 	var/legacy_type = warehouse_item_types[stock_key]
-	if(allow_abstract && (!required_type || legacy_type == "[required_type]"))
+	// Physical lots above are already paid for. Only a generic count would create a new item.
+	if(allow_abstract && (!required_type || legacy_type == "[required_type]") && (!legacy_type || !cyberpunk_reorganized_corporations() || cp13_market_can_supply(text2path(legacy_type))))
 		var/legacy_count = min(max(0, warehouse_stock[stock_key] - physical_stock), amount - taken)
 		taken += legacy_count - (legacy_count % bundle_size)
 	if(!taken)
@@ -649,10 +650,16 @@
 	if(legacy_units && ispath(item_type, /obj/item))
 		if(ispath(item_type, /obj/item/stack))
 			new item_type(drop_turf, legacy_units, FALSE)
+			taken += legacy_units
 		else
 			for(var/i in 1 to legacy_units)
-				new item_type(drop_turf)
-		taken += legacy_units
+				var/obj/item/product = new item_type(null)
+				if(QDELETED(product) || (cyberpunk_reorganized_corporations() && !cp13_market_package_allowed(product)))
+					qdel(product)
+					add_stock(stock_key, 1)
+					continue
+				product.forceMove(drop_turf)
+				taken++
 	add_history("[user.real_name || user.name] получает со склада [taken] × [stock_key].")
 	return taken > 0
 
@@ -665,7 +672,7 @@
 	var/adjustment = buyer_key ? warehouse_buyer_adjustments[buyer_key] : null
 	if(!isnum(adjustment))
 		var/registration = corporate_buyer_id || SScyberpunk_corporations.cyberpunk_normalize_corporation_id(buyer?.registered_to)
-		var/buyer_group = (registration in list(CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT)) ? registration : "civilian"
+		var/buyer_group = (registration in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids()) ? registration : "civilian"
 		adjustment = warehouse_buyer_adjustments[buyer_group] || 0
 	return max(1, round(base_price * (100 + adjustment) / 100))
 
@@ -692,7 +699,7 @@
 	if(!has_access(user, CYBERPUNK_BUSINESS_ACCESS_FINANCE) || !isnum(adjustment))
 		return FALSE
 	var/buyer_key = lowertext(trim("[buyer]"))
-	if(!(buyer_key in list("civilian", CYBERPUNK_CORP_BENN, CYBERPUNK_CORP_RYAZNOV, CYBERPUNK_CORP_STARLIGHT)))
+	if(buyer_key != "civilian" && !(buyer_key in SScyberpunk_corporations.get_cyberpunk_commercial_corporation_ids()))
 		var/datum/cyberpunk_business/partner = SScyberpunk_property.get_cyberpunk_business(buyer_key)
 		if(!partner || partner == src)
 			return FALSE
@@ -812,6 +819,7 @@
 		if(!employee_account.transfer_money(business_account, wage, "Business payroll: [name]"))
 			add_history("Не хватает средств на зарплату сотруднику [employee["name"]].")
 			continue
+		employee_account.city_earner?.earn(wage)
 		paid_count++
 		paid_total += wage
 		employee_account.bank_card_talk("На счёт поступил оклад от «[name]» — [wage][MONEY_SYMBOL].")
@@ -1175,7 +1183,7 @@
 /datum/cyberpunk_business/proc/request_delivery(mob/living/user, item_label, amount, source_label)
 	if(!has_access(user, CYBERPUNK_BUSINESS_ACCESS_STOCK) || !warehouse_enabled || !warehouse_valid)
 		return FALSE
-	return !!SScyberpunk_property.create_cyberpunk_business_delivery(src, item_label, amount, source_label, allow_debt = has_access(user, CYBERPUNK_BUSINESS_ACCESS_FINANCE))
+	return !!SScyberpunk_property.create_cyberpunk_business_delivery(src, item_label, amount, source_label, allow_debt = has_access(user, CYBERPUNK_BUSINESS_ACCESS_FINANCE), requester = user)
 
 /datum/cyberpunk_business/proc/export_stock(mob/living/user, item_label, amount)
 	if(!legal || !warehouse_enabled || !warehouse_valid || !has_access(user, CYBERPUNK_BUSINESS_ACCESS_STOCK) || !has_access(user, CYBERPUNK_BUSINESS_ACCESS_FINANCE))
@@ -1359,6 +1367,8 @@
 		var/list/catalog = cyberpunk_business_import_catalog()
 		for(var/catalog_name in catalog)
 			var/obj/item/product = catalog[catalog_name]
+			if(!cp13_market_can_supply(product))
+				continue
 			var/import_price = cyberpunk_external_trade_price(product)
 			external_catalog += list(list("name" = initial(product.name), "price" = import_price, "category" = cyberpunk_external_trade_category(product)))
 	var/list/stock_records = list()

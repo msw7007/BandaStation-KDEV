@@ -384,6 +384,7 @@ type CyberPointControlProps = {
   min?: number;
   max?: number;
   disabled?: boolean;
+  showScale?: boolean;
   minusDisabled?: boolean;
   plusDisabled?: boolean;
   reason?: string;
@@ -406,6 +407,15 @@ export function CyberPointControl(props: CyberPointControlProps) {
           onClick={onSelect}
         >
           {label}
+          {props.showScale && !!max && (
+            <i
+              className="CyberPointControl__scale"
+              aria-hidden="true"
+              style={{ maskSize: `${100 / max}% 100%` }}
+            >
+              <i style={{ width: `${Math.min(100, (value / max) * 100)}%` }} />
+            </i>
+          )}
           {!!reason && <span>{reason}</span>}
         </button>
       ) : (

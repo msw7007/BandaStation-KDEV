@@ -145,7 +145,7 @@
 
 	for(var/design_id in designs)
 		var/datum/design/design = SSresearch.techweb_design_by_id(design_id)
-		if(design.make_reagent)
+		if(design.make_reagent || !design.cp13_can_fabricate(stored_research))
 			continue
 
 		//compute cost & maximum number of printable items
@@ -270,7 +270,7 @@
 	if(isnull(design))
 		stack_trace("got passed an invalid design id: [design_id] and somehow made it past all checks")
 		return
-	if(!(design.build_type & AUTOLATHE))
+	if(!(design.build_type & AUTOLATHE) || !design.cp13_can_fabricate(stored_research))
 		say("This fabricator does not have the necessary keys to decrypt this design.")
 		return
 	var/cyberpunk_material_choice = design.select_cyberpunk_material(ui.user, src)
